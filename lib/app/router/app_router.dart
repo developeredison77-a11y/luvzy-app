@@ -1,0 +1,138 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/auth/presentation/screens/auth_screens.dart';
+import '../../features/calls/presentation/screens/calls_screen.dart';
+import '../../features/chat/presentation/screens/chat_screens.dart';
+import '../../features/discovery/presentation/screens/discovery_screens.dart';
+import '../../features/profile/presentation/screens/profile_screens.dart';
+import '../../features/settings/presentation/screens/settings_screens.dart';
+import '../../features/stories/presentation/screens/home_screen.dart';
+import '../../features/wallet/presentation/screens/wallet_screens.dart';
+import 'app_routes.dart';
+import 'app_shell.dart';
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  return GoRouter(
+    initialLocation: AppRoutes.welcome,
+    routes: [
+      GoRoute(
+        path: AppRoutes.welcome,
+        builder: (context, state) => const WelcomeScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.login,
+        builder: (context, state) => LoginScreen(
+          registrationIntent:
+              (state.extra as Map?)?['registrationIntent'] == true,
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.register,
+        builder: (context, state) {
+          final extra = state.extra is Map ? state.extra as Map : const {};
+          return RegisterScreen(
+            phone: extra['phone']?.toString(),
+            challengeId: extra['challengeId']?.toString(),
+            registrationToken: extra['registrationToken']?.toString(),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.setup,
+        builder: (context, state) => const SetupScreen(),
+      ),
+      ShellRoute(
+        builder: (context, state, child) => AppShell(child: child),
+        routes: [
+          GoRoute(
+            path: AppRoutes.home,
+            builder: (context, state) => const HomeScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.discover,
+            builder: (context, state) => const DiscoverScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.explore,
+            builder: (context, state) => const ExploreScreen(),
+          ),
+          GoRoute(
+            path: '/profile/:id',
+            builder: (context, state) => ProfileDetailScreen(
+              personId: int.tryParse(state.pathParameters['id'] ?? '') ?? 1,
+            ),
+          ),
+          GoRoute(
+            path: AppRoutes.likes,
+            builder: (context, state) => const LikesScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.matches,
+            builder: (context, state) => const MatchesScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.chats,
+            builder: (context, state) => const ChatsScreen(),
+          ),
+          GoRoute(
+            path: '/chats/:id',
+            builder: (context, state) => ChatThreadScreen(
+              personId: int.tryParse(state.pathParameters['id'] ?? '') ?? 1,
+            ),
+          ),
+          GoRoute(
+            path: AppRoutes.calls,
+            builder: (context, state) => const CallsScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.lounge,
+            builder: (context, state) => const LoungeScreen(),
+          ),
+          GoRoute(
+            path: '/call/:id',
+            builder: (context, state) => CallPreviewScreen(
+              personId: int.tryParse(state.pathParameters['id'] ?? '') ?? 1,
+            ),
+          ),
+          GoRoute(
+            path: '/live-preview',
+            builder: (context, state) => const LivePreviewScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.earnings,
+            builder: (context, state) => const EarningsScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.wallet,
+            builder: (context, state) => const WalletScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.notifications,
+            builder: (context, state) => const NotificationsScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.profile,
+            builder: (context, state) => const MyProfileScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.editProfile,
+            builder: (context, state) => const EditProfileScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.settings,
+            builder: (context, state) => const SettingsScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.safety,
+            builder: (context, state) => const SafetyScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.help,
+            builder: (context, state) => const HelpScreen(),
+          ),
+        ],
+      ),
+    ],
+  );
+});

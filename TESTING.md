@@ -1,0 +1,5 @@
+# Testing
+
+Coverage targets: immutable fixture/model mapping, phone/name/date/age validators, local repository persistence, role-based profile/call/interest availability, local chat and story state, wallet and withdrawal eligibility, route gating, shared widgets and critical journeys (guest → registration → home; discover → interest/like → chat; call → balance billing; earnings → withdrawal request).
+
+Run `dart format .`, `flutter analyze`, `flutter test`, `flutter test integration_test`, `flutter build apk --debug`, and `flutter build apk --release` with the pinned Flutter SDK. This host passed formatting, analysis, 13 unit/widget tests (40 `expect` checks) and both APK builds. The integration journey could not run: Flutter reports `Web devices are not supported for integration tests yet`, and no Android device/emulator is attached. A welcome-screen screenshot was compared at 390×844 in a browser; this does not verify native Android/iOS rendering. iOS requires Xcode and an available simulator/device. Exact outcomes and remaining checks are in `docs/ai/verification.md`.
