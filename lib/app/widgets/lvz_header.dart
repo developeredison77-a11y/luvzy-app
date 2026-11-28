@@ -6,6 +6,8 @@ import '../../core/constants/app_tokens.dart';
 import '../../core/network/customer_api.dart';
 import '../../features/profile/domain/entities/demo_state.dart';
 import '../../features/profile/presentation/state/demo_controller.dart';
+import '../../features/profile/presentation/state/profile_providers.dart';
+import '../../features/wallet/presentation/state/wallet_providers.dart';
 import '../router/app_routes.dart';
 
 class LuvzyHeader extends ConsumerWidget {
@@ -15,13 +17,22 @@ class LuvzyHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(demoControllerProvider);
     final inbox = ref.watch(notificationInboxProvider);
+    // Only members who can buy coins show (and therefore load) a balance.
+    final balance = state.role == DemoRole.boy
+        ? ref.watch(walletBalanceProvider)
+        : null;
+    // Presence only matters (and only loads the profile) for girl accounts.
+    final online = state.role != DemoRole.girl
+        ? true
+        : ref.watch(myProfileProvider).valueOrNull?.online ??
+              state.settings['online'] == true;
     final meta = inbox.valueOrNull?['meta'];
     final unreadCount = meta is Map
         ? (meta['unread_count'] as num?)?.toInt() ?? 0
         : 0;
     final notificationsVisible = state.notificationBadgesVisible;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 5, 14, 8),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 5, 14, 8),
       child: Row(
         children: [
           GestureDetector(
@@ -44,16 +55,21 @@ class LuvzyHeader extends ConsumerWidget {
           const Spacer(),
           if (state.role == DemoRole.girl)
             IconButton(
-              onPressed: () => ref
-                  .read(demoControllerProvider.notifier)
-                  .toggleSetting('online'),
-              tooltip: state.settings['online'] == true ? 'Online' : 'Offline',
+              onPressed: () async {
+                final error = await ref
+                    .read(myProfileProvider.notifier)
+                    .setOnline(!online);
+                if (error != null && context.mounted) {
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(SnackBar(content: Text(error)));
+                }
+              },
+              tooltip: online ? 'Online' : 'Offline',
               icon: Icon(
                 Icons.circle,
                 size: 12,
-                color: state.settings['online'] == true
-                    ? AppTokens.good
-                    : AppTokens.dim,
+                color: online ? AppTokens.good : AppTokens.dim,
               ),
             ),
           if (state.role == DemoRole.boy)
@@ -63,7 +79,7 @@ class LuvzyHeader extends ConsumerWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
                 child: Text(
-                  '🪙 ${state.walletCoins}',
+                  '🪙 ${balance ?? '—'}',
                   style: const TextStyle(
                     color: AppTokens.gold,
                     fontSize: 13,

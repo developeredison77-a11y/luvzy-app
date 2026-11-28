@@ -1,21 +1,72 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/screens/auth_screens.dart';
 import '../../features/calls/presentation/screens/calls_screen.dart';
 import '../../features/chat/presentation/screens/chat_screens.dart';
+import '../../features/discovery/data/discovery_models.dart';
 import '../../features/discovery/presentation/screens/discovery_screens.dart';
 import '../../features/profile/presentation/screens/profile_screens.dart';
 import '../../features/settings/presentation/screens/settings_screens.dart';
 import '../../features/stories/presentation/screens/home_screen.dart';
+import '../../features/wallet/presentation/screens/earnings_screen.dart';
 import '../../features/wallet/presentation/screens/wallet_screens.dart';
+import '../../features/session/session_controller.dart';
+import '../../core/constants/app_tokens.dart';
 import 'app_routes.dart';
 import 'app_shell.dart';
 
+/// Routes a signed-out member may open. Everything else needs a session.
+const _publicRoutes = {
+  AppRoutes.boot,
+  AppRoutes.welcome,
+  AppRoutes.login,
+  AppRoutes.register,
+};
+
+/// Pure routing rule so it can be unit tested: where should [location] go for
+/// the given session status? Returns null to stay put.
+String? sessionRedirect(SessionStatus status, String location) {
+  switch (status) {
+    case SessionStatus.unknown:
+      return location == AppRoutes.boot ? null : AppRoutes.boot;
+    case SessionStatus.authenticated:
+      return const {
+            AppRoutes.boot,
+            AppRoutes.welcome,
+            AppRoutes.login,
+          }.contains(location)
+          ? AppRoutes.home
+          : null;
+    case SessionStatus.unauthenticated:
+      if (location == AppRoutes.boot) return AppRoutes.welcome;
+      return _publicRoutes.contains(location) ? null : AppRoutes.welcome;
+  }
+}
+
+class _SessionRefresh extends ChangeNotifier {
+  void notify() => notifyListeners();
+}
+
 final appRouterProvider = Provider<GoRouter>((ref) {
+  final refresh = _SessionRefresh();
+  ref.listen<SessionState>(sessionControllerProvider, (previous, next) {
+    if (previous?.status != next.status) refresh.notify();
+  });
+  ref.onDispose(refresh.dispose);
   return GoRouter(
-    initialLocation: AppRoutes.welcome,
+    initialLocation: AppRoutes.boot,
+    refreshListenable: refresh,
+    redirect: (context, state) => sessionRedirect(
+      ref.read(sessionControllerProvider).status,
+      state.uri.path,
+    ),
     routes: [
+      GoRoute(
+        path: AppRoutes.boot,
+        builder: (context, state) => const _BootScreen(),
+      ),
       GoRoute(
         path: AppRoutes.welcome,
         builder: (context, state) => const WelcomeScreen(),
@@ -60,7 +111,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/profile/:id',
             builder: (context, state) => ProfileDetailScreen(
-              personId: int.tryParse(state.pathParameters['id'] ?? '') ?? 1,
+              personId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+              seed: state.extra is MemberProfile
+                  ? state.extra as MemberProfile
+                  : null,
             ),
           ),
           GoRoute(
@@ -78,7 +132,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/chats/:id',
             builder: (context, state) => ChatThreadScreen(
-              personId: int.tryParse(state.pathParameters['id'] ?? '') ?? 1,
+              conversationId:
+                  int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
             ),
           ),
           GoRoute(
@@ -90,10 +145,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const LoungeScreen(),
           ),
           GoRoute(
-            path: '/call/:id',
-            builder: (context, state) => CallPreviewScreen(
-              personId: int.tryParse(state.pathParameters['id'] ?? '') ?? 1,
-            ),
+            path: AppRoutes.liveCall,
+            builder: (context, state) => const CallPreviewScreen(),
           ),
           GoRoute(
             path: '/live-preview',
@@ -136,3 +189,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+class _BootScreen extends StatelessWidget {
+  const _BootScreen();
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+    backgroundColor: AppTokens.background,
+    body: Center(child: CircularProgressIndicator()),
+  );
+}

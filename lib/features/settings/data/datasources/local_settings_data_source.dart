@@ -1,43 +1,9 @@
-import 'package:flutter/material.dart';
-
-const demoNotifications = [
-  (
-    'Your demo profile is ready',
-    'You can start exploring fictional profiles.',
-    Icons.favorite_border,
-  ),
-  (
-    'A new story is waiting',
-    'View a sample moment from the LUVZY community.',
-    Icons.auto_awesome_outlined,
-  ),
-  (
-    'Safety reminder',
-    'Take your time and only share what feels right.',
-    Icons.shield_outlined,
-  ),
-];
-
+/// The Help screen's questions and answers, as text keys (question, answer).
 const demoFaq = [
-  (
-    'Is LUVZY a real dating service?',
-    'No. This is a frontend concept with fictional sample profiles and local demo interactions.',
-  ),
-  (
-    'Can I send messages to another user?',
-    'No. Chat messages are saved on this device only. Nothing is transmitted to real people.',
-  ),
-  (
-    'Does video calling connect two people?',
-    'No. The other person is a placeholder. Your local camera preview is optional and never transmitted.',
-  ),
-  (
-    'Are payments or withdrawals processed?',
-    'No. Coin top-ups and withdrawal requests are local illustrations. No money is charged or paid.',
-  ),
-  ('What is the demo verification code?', 'Use 123456. No SMS is sent.'),
-  (
-    'How do account roles work?',
-    'Boy and girl demo accounts show different sample profiles and actions. Girl profiles send interest and cannot place calls.',
-  ),
+  ('help.screen.faq.service.question', 'help.screen.faq.service.answer'),
+  ('help.screen.faq.messages.question', 'help.screen.faq.messages.answer'),
+  ('help.screen.faq.calls.question', 'help.screen.faq.calls.answer'),
+  ('help.screen.faq.payments.question', 'help.screen.faq.payments.answer'),
+  ('help.screen.faq.code.question', 'help.screen.faq.code.answer'),
+  ('help.screen.faq.roles.question', 'help.screen.faq.roles.answer'),
 ];

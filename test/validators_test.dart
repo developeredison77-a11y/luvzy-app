@@ -41,8 +41,6 @@ void main() {
         validateAdultDate(DateTime(2000, 1, 1), today: DateTime(2026, 1, 1)),
         isNull,
       );
-      expect(isQuarterRupee(500.25), isTrue);
-      expect(isQuarterRupee(500.10), isFalse);
     });
   });
 }

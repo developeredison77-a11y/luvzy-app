@@ -1,19 +1,28 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/app_routes.dart';
 import '../../../../core/constants/app_tokens.dart';
-import '../../../../core/navigation/app_navigation.dart';
+import '../../../../core/text/english_text.dart';
+import '../../../../core/network/customer_api.dart';
 import '../../../../core/widgets/app_widgets.dart';
-import '../../../discovery/domain/entities/person.dart';
-import '../../../discovery/data/datasources/local_profile_data_source.dart';
-import '../../data/datasources/local_call_data_source.dart';
+import '../../../discovery/data/discovery_models.dart';
+import '../../../discovery/presentation/state/discovery_providers.dart';
 import '../../../profile/presentation/state/demo_controller.dart';
 import '../../../profile/domain/entities/demo_state.dart';
+import '../../../wallet/presentation/widgets/coin_purchase.dart';
+import '../../data/call_models.dart';
+import '../../data/call_repository.dart';
+import '../state/call_controller.dart';
+import '../widgets/call_flow.dart';
+import '../widgets/call_visuals.dart';
+import '../widgets/peer_avatar.dart';
 
 class CallsScreen extends ConsumerStatefulWidget {
   const CallsScreen({super.key});
@@ -22,84 +31,93 @@ class CallsScreen extends ConsumerStatefulWidget {
 }
 
 class _CallsScreenState extends ConsumerState<CallsScreen> {
-  String _filter = 'All';
-  final Set<String> _removedRecords = {};
+  /// `all` or a call kind (`incoming`, `outgoing`, `missed`).
+  String _filter = 'all';
+
+  /// Rows swiped away whose removal the server has not settled yet. Cleared
+  /// once the request fails (the row comes back) or the history is reloaded.
+  final Set<int> _hiding = {};
+
+  @override
+  void initState() {
+    super.initState();
+    // Re-check on every visit that calling is configured on the server.
+    Future<void>.microtask(() => ref.invalidate(callConfigProvider));
+  }
+
+  /// Removes [record] from the log right away, then hides it on the server.
+  /// A refusal or network failure restores the row and shows the reason.
+  Future<void> _hide(CallPayload record) async {
+    setState(() => _hiding.add(record.id));
+    String? failure;
+    try {
+      await ref.read(callRepositoryProvider).hideCall(record.id);
+    } on CustomerApiException catch (error) {
+      failure = error.message;
+    } catch (_) {
+      failure = 'This call could not be removed. Please try again.';
+    }
+    // Let the frame that dropped the row finish first, so a fast refusal
+    // brings back a fresh row rather than the already dismissed one.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    if (failure != null) {
+      setState(() => _hiding.remove(record.id));
+      showLocalMessage(context, failure);
+      return;
+    }
+    // Reload so the hidden call stays gone, keeping the row out meanwhile.
+    ref.invalidate(callHistoryProvider);
+    try {
+      await ref.read(callHistoryProvider.future);
+    } catch (_) {
+      // The list shows its own error state with a retry.
+    }
+    if (mounted) setState(() => _hiding.remove(record.id));
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(demoControllerProvider);
-    final controller = ref.read(demoControllerProvider.notifier);
     final girl = state.role == DemoRole.girl;
-    final people = controller.availablePeople;
-    final filtered = demoCallRecords
+    final activeBoys = girl ? ref.watch(activeProfilesProvider) : null;
+    final config = ref.watch(callConfigProvider);
+    final callsUnavailable =
+        config.hasError || config.valueOrNull?.enabled == false;
+    final callable = ref.watch(callableProfilesProvider);
+    final history = ref.watch(callHistoryProvider);
+    final records = (history.valueOrNull?.items ?? const <CallPayload>[])
         .where(
-          (record) =>
-              !_removedRecords.contains(record.$1) &&
-              (_filter == 'All' ||
-                  record.$2.toLowerCase() == _filter.toLowerCase()),
+          (call) =>
+              !_hiding.contains(call.id) &&
+              (_filter == 'all' || _kind(call) == _filter),
         )
         .toList();
     return PageScroll(
       children: [
-        const PageHeading(
+        PageHeading(
           eyebrow: 'VIDEO LOUNGE',
           title: 'Calls',
-          subtitle: 'Sample activity · no connected callers.',
+          subtitle: 'Your live calls and recent call activity.',
         ),
-        if (girl) ...[
-          const StateNote(
-            icon: Icons.favorite_border,
-            title: 'Connect with active boys',
+        if (callsUnavailable) ...[
+          StateNote(
+            icon: Icons.phone_disabled,
+            title: 'Calls unavailable',
             message:
-                'Girl demo accounts can send or withdraw interest. Calling is unavailable for this account.',
+                'Calling is not available right now. Please try again later.',
           ),
           const SizedBox(height: 15),
-          ...people.map(
-            (person) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: AppCard(
-                child: Row(
-                  children: [
-                    ProfileAvatar(person: person, size: 48),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${person.name}, ${person.age}',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          Text(
-                            '${person.city} · online · demo',
-                            style: const TextStyle(
-                              color: AppTokens.muted,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    OutlinedButton(
-                      onPressed: () {
-                        controller.toggleInterest(person.id);
-                        showLocalMessage(
-                          context,
-                          state.sentInterests.contains(person.id)
-                              ? 'Interest withdrawn · demo only.'
-                              : 'Interest sent · demo only.',
-                        );
-                      },
-                      child: Text(
-                        state.sentInterests.contains(person.id)
-                            ? 'Undo'
-                            : 'Interest',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+        ],
+        if (girl) ...[
+          StateNote(
+            icon: Icons.favorite_border,
+            title: 'Receive calls',
+            message:
+                'Members call you directly. Stay online and keep the app open to receive incoming calls.',
           ),
+          const SizedBox(height: 15),
+          ..._activeBoys(context, ref, activeBoys!),
         ] else ...[
           AppCard(
             gradient: const LinearGradient(
@@ -107,22 +125,25 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
             ),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Eyebrow('MEET SOMEONE NEW'),
-                      SizedBox(height: 5),
+                      const SizedBox(height: 5),
                       Text(
                         'Random video calls',
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 17,
                         ),
                       ),
                       Text(
-                        'Surprise connection · call preview only',
-                        style: TextStyle(color: AppTokens.muted, fontSize: 11),
+                        'Surprise connection · live video call',
+                        style: const TextStyle(
+                          color: AppTokens.muted,
+                          fontSize: 11,
+                        ),
                       ),
                     ],
                   ),
@@ -131,95 +152,101 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
                   compact: true,
                   label: 'Find',
                   icon: Icons.videocam,
-                  onPressed: people.isEmpty
+                  onPressed: callsUnavailable
                       ? null
-                      : () {
-                          final person =
-                              people[DateTime.now().millisecondsSinceEpoch %
-                                  people.length];
-                          _confirmCall(
-                            context,
-                            person,
-                            controller.callRate(person.id),
-                            state.walletCoins,
-                          );
-                        },
+                      : () => startOutgoingCall(
+                          context,
+                          ref,
+                          type: CallType.video,
+                          target: const CallTarget.random(),
+                        ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 13),
           _SectionHeader(
-            title: 'Available demo profiles',
-            trailing: '${people.length} active',
+            title: 'Available now',
+            trailing: callable.hasValue
+                ? EnglishText.instance.t('calls.list.active_count', {
+                    'count': callable.value!.length,
+                  })
+                : '',
           ),
           const SizedBox(height: 8),
-          ...people.map(
-            (person) => Padding(
-              padding: const EdgeInsets.only(bottom: 9),
-              child: AppCard(
-                child: Row(
-                  children: [
-                    ProfileAvatar(person: person, size: 45),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${person.name}, ${person.age}',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          Text(
-                            '${person.city} · ${controller.callRate(person.id)} coins/min',
-                            style: const TextStyle(
-                              color: AppTokens.muted,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => _confirmCall(
-                        context,
-                        person,
-                        controller.callRate(person.id),
-                        state.walletCoins,
-                      ),
-                      icon: const Icon(
-                        Icons.videocam_outlined,
-                        color: AppTokens.violet,
-                      ),
-                      tooltip: 'Preview call',
-                    ),
-                  ],
-                ),
-              ),
+          callable.when(
+            loading: () => const Column(
+              children: [
+                LoadingSkeleton(height: 66, radius: 22),
+                SizedBox(height: 9),
+                LoadingSkeleton(height: 66, radius: 22),
+              ],
             ),
+            error: (error, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                StateNote(
+                  icon: Icons.lock_outline,
+                  title: EnglishText.instance.t(
+                    'home.active.unavailable_title',
+                  ),
+                  message: error is CustomerApiException
+                      ? error.message
+                      : 'Members who are online could not be loaded.',
+                ),
+                const SizedBox(height: 8),
+                OutlineButton(
+                  label: 'Retry',
+                  icon: Icons.refresh,
+                  onPressed: () => ref.invalidate(callableProfilesProvider),
+                ),
+              ],
+            ),
+            data: (profiles) => profiles.isEmpty
+                ? StateNote(
+                    icon: Icons.people_outline,
+                    title: 'No one is online right now',
+                    message:
+                        'Members who are available for calls appear here. Check back soon.',
+                  )
+                : Column(
+                    children: [
+                      for (final profile in profiles)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 9),
+                          child: _CallableProfileCard(
+                            profile: profile,
+                            enabled: !callsUnavailable,
+                          ),
+                        ),
+                    ],
+                  ),
           ),
         ],
         const SizedBox(height: 18),
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'Call activity · fictional sample',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                'Call activity',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
             TextButton(
               onPressed: () => context.go(AppRoutes.lounge),
-              child: const Text('Video lounge'),
+              child: Text('Video lounge'),
             ),
           ],
         ),
         Wrap(
           spacing: 7,
-          children: ['All', 'Incoming', 'Outgoing', 'Missed']
+          children: ['all', 'incoming', 'outgoing', 'missed']
               .map(
                 (value) => ChoiceChip(
-                  label: Text(value),
+                  label: Text(EnglishText.instance.t('calls.filter.$value')),
                   selected: _filter == value,
                   onSelected: (_) => setState(() => _filter = value),
                 ),
@@ -227,21 +254,46 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
               .toList(),
         ),
         const SizedBox(height: 8),
-        ...filtered.map(
+        if (history.isLoading && !history.hasValue)
+          const LoadingSkeleton(height: 56, radius: 18)
+        else if (history.hasError) ...[
+          StateNote(
+            icon: Icons.lock_outline,
+            title: 'Call activity unavailable',
+            message: history.error is CustomerApiException
+                ? (history.error! as CustomerApiException).message
+                : 'Your call activity could not be loaded.',
+          ),
+          const SizedBox(height: 8),
+          OutlineButton(
+            label: 'Retry',
+            icon: Icons.refresh,
+            onPressed: () => ref.invalidate(callHistoryProvider),
+          ),
+        ] else if (records.isEmpty)
+          StateNote(
+            icon: Icons.history,
+            title: 'No calls to show',
+            message: 'Calls you make or receive will be listed here.',
+          ),
+        ...records.map(
           (record) => Dismissible(
-            key: ValueKey(record.$1),
-            direction: DismissDirection.endToStart,
+            key: ValueKey(record.id),
+            // Only finished calls can be removed; live ones stay put.
+            direction: record.status.isTerminal
+                ? DismissDirection.endToStart
+                : DismissDirection.none,
             background: Container(
-              alignment: Alignment.centerRight,
+              alignment: AlignmentDirectional.centerEnd,
               margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.only(right: 18),
+              padding: const EdgeInsetsDirectional.only(end: 18),
               decoration: BoxDecoration(
                 color: AppTokens.danger.withValues(alpha: .2),
                 borderRadius: BorderRadius.circular(18),
               ),
               child: const Icon(Icons.delete_outline, color: AppTokens.danger),
             ),
-            onDismissed: (_) => setState(() => _removedRecords.add(record.$1)),
+            onDismissed: (_) => unawaited(_hide(record)),
             child: Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: AppCard(
@@ -249,14 +301,14 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
                   context: context,
                   builder: (context) => AlertDialog(
                     backgroundColor: AppTokens.surface2,
-                    title: Text(record.$1),
+                    title: Text(record.peer.name),
                     content: Text(
-                      '${record.$2} · ${record.$3}\n${record.$4} sample coins\n\nThis is fictional call history. No money or call was processed.',
+                      '${_kindLine(context, record)}\n${_coinsText(context, record)}\n${_whenText(context, record)}',
                     ),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(context),
-                        child: const Text('Close'),
+                        child: Text('Close'),
                       ),
                     ],
                   ),
@@ -264,12 +316,12 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
                 child: Row(
                   children: [
                     Icon(
-                      record.$2 == 'incoming'
+                      _kind(record) == 'incoming'
                           ? Icons.call_received
-                          : record.$2 == 'missed'
+                          : _kind(record) == 'missed'
                           ? Icons.phone_missed
                           : Icons.call_made,
-                      color: record.$2 == 'missed'
+                      color: _kind(record) == 'missed'
                           ? AppTokens.danger
                           : AppTokens.violet,
                     ),
@@ -279,11 +331,11 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            record.$1,
+                            record.peer.name,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           Text(
-                            '${record.$2} · ${record.$3}',
+                            _kindLine(context, record),
                             style: const TextStyle(
                               color: AppTokens.muted,
                               fontSize: 11,
@@ -293,7 +345,7 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
                       ),
                     ),
                     Text(
-                      '${record.$4} coins',
+                      _coinsText(context, record),
                       style: const TextStyle(
                         color: AppTokens.muted,
                         fontSize: 11,
@@ -306,104 +358,267 @@ class _CallsScreenState extends ConsumerState<CallsScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        const StateNote(
+        StateNote(
           icon: Icons.shield_outlined,
-          title: 'No calls are connected',
+          title: 'Live calls',
           message:
-              'Starting a preview may request local camera permission. Video is not transmitted; call coin charges remain fictional.',
+              'Calls use your microphone, plus the camera for video. Coins are charged for each started minute once a call is answered.',
         ),
       ],
     );
   }
 }
 
-Future<void> _confirmCall(
-  BuildContext context,
-  Person person,
-  int rate,
-  int balance,
-) async {
-  if (balance < rate) {
-    final buy = await showConfirmDialog(
-      context,
-      title: 'Not enough coins',
-      message:
-          'You need $rate demo coins for the first minute and have $balance. Buy a sample pack?',
-      confirm: 'View coin packs',
-    );
-    if (buy == true && context.mounted) context.go(AppRoutes.wallet);
-    return;
+/// `incoming`, `outgoing` or `missed` (an incoming call that was never answered).
+String _kind(CallPayload call) {
+  if (call.isIncoming && call.answeredAt == null) return 'missed';
+  return call.isIncoming ? 'incoming' : 'outgoing';
+}
+
+/// "incoming · 2 min": the call kind and its outcome or duration.
+String _kindLine(BuildContext context, CallPayload call) =>
+    EnglishText.instance.t('calls.history.line', {
+      'kind': EnglishText.instance.t('calls.kind.${_kind(call)}'),
+      'summary': _summary(context, call),
+    });
+
+String _summary(BuildContext context, CallPayload call) {
+  final l10n = EnglishText.instance;
+  if (call.answeredAt == null) {
+    return l10n.t(switch (call.status) {
+      CallStatus.rejected => 'calls.summary.declined',
+      CallStatus.cancelled => 'calls.summary.cancelled',
+      CallStatus.ringing || CallStatus.ongoing => 'calls.summary.in_progress',
+      CallStatus.failed => 'calls.summary.not_connected',
+      _ => 'calls.summary.no_answer',
+    });
   }
-  final start = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: AppTokens.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
-    ),
-    builder: (context) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 26),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Eyebrow('CALL PREVIEW · SIMULATED'),
-            const SizedBox(height: 7),
-            Text(
-              'Call ${person.name}?',
-              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 13),
-            AppCard(
-              child: Row(
-                children: [
-                  ProfileAvatar(person: person, size: 48),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Text(
-                      '${person.name} is a fictional profile. No other person joins.',
-                      style: const TextStyle(
-                        color: AppTokens.muted,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ],
+  final seconds = call.durationSeconds;
+  return seconds < 60
+      ? l10n.t('calls.summary.seconds', {'seconds': seconds})
+      : l10n.t('calls.summary.minutes', {'minutes': (seconds / 60).ceil()});
+}
+
+String _coinsText(BuildContext context, CallPayload call) {
+  final l10n = EnglishText.instance;
+  if (call.isIncoming) {
+    return call.earningsAmount == null
+        ? '—'
+        : l10n.t('calls.coins.earned', {'amount': call.earningsAmount});
+  }
+  if (!call.isBillable) {
+    return call.answeredAt == null ? '—' : 'Free';
+  }
+  return call.coinsCharged == 0
+      ? '—'
+      : l10n.t('calls.coins.charged', {'coins': call.coinsCharged});
+}
+
+String _whenText(BuildContext context, CallPayload call) {
+  final at = call.createdAt?.toLocal();
+  if (at == null) return '';
+  const months = [
+    'jan',
+    'feb',
+    'mar',
+    'apr',
+    'may',
+    'jun',
+    'jul',
+    'aug',
+    'sep',
+    'oct',
+    'nov',
+    'dec',
+  ];
+  final l10n = EnglishText.instance;
+  final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
+  final minute = at.minute.toString().padLeft(2, '0');
+  return l10n.t('calls.when.format', {
+    'day': at.day,
+    'month': l10n.t('common.month_short.${months[at.month - 1]}'),
+    'hour': hour,
+    'minute': minute,
+    'period': l10n.t(at.hour < 12 ? 'common.time.am' : 'common.time.pm'),
+  });
+}
+
+extension on _CallsScreenState {
+  List<Widget> _activeBoys(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<ActiveProfilesResult> active,
+  ) => active.when(
+    loading: () => const [LoadingSkeleton(height: 66, radius: 22)],
+    error: (error, _) => [
+      StateNote(
+        icon: Icons.lock_outline,
+        title: 'Members unavailable',
+        message: error is CustomerApiException
+            ? error.message
+            : 'Members who are online could not be loaded.',
+      ),
+      const SizedBox(height: 8),
+      OutlineButton(
+        label: 'Retry',
+        icon: Icons.refresh,
+        onPressed: () => ref.invalidate(activeProfilesProvider),
+      ),
+    ],
+    data: (result) => result.profiles.isEmpty
+        ? [
+            StateNote(
+              icon: Icons.people_outline,
+              title: 'No one is online right now',
+              message: EnglishText.instance.t(
+                'calls.list.active_empty_message',
               ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              'First minute: $rate coins · Available: $balance coins. Later minutes are charged at the start of each minute.',
-              style: const TextStyle(color: AppTokens.muted, fontSize: 12),
+          ]
+        : [
+            for (final person in result.profiles)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _ActiveMemberCard(person: person),
+              ),
+          ],
+  );
+}
+
+/// Active member with the interest toggle girls use to connect.
+class _ActiveMemberCard extends ConsumerWidget {
+  const _ActiveMemberCard({required this.person});
+  final ActiveProfile person;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => AppCard(
+    child: Row(
+      children: [
+        PeerAvatar(name: person.name, photoUrl: person.photo, size: 48),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                person.title,
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              Text(
+                'Online now',
+                style: const TextStyle(color: AppTokens.muted, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        OutlinedButton(
+          onPressed: () async {
+            final error = await ref
+                .read(activeProfilesProvider.notifier)
+                .setInterest(person.profileKey, !person.interested);
+            if (!context.mounted) return;
+            showLocalMessage(
+              context,
+              error ??
+                  (person.interested
+                      ? EnglishText.instance.t(
+                          'discovery.toast.interest_withdrawn',
+                        )
+                      : EnglishText.instance.t(
+                          'discovery.toast.interest_sent',
+                          {'name': person.name},
+                        )),
+            );
+          },
+          child: Text(
+            EnglishText.instance.t(
+              person.interested
+                  ? 'discovery.action.undo'
+                  : 'discovery.action.interest',
             ),
-            const SizedBox(height: 15),
-            Row(
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _CallableProfileCard extends ConsumerWidget {
+  const _CallableProfileCard({required this.profile, required this.enabled});
+  final CallableProfile profile;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rate = profile.videoRate ?? profile.audioRate;
+    return AppCard(
+      child: Row(
+        children: [
+          PeerAvatar(name: profile.name, photoUrl: profile.photo, size: 45),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: OutlineButton(
-                    label: 'Cancel',
-                    onPressed: () => Navigator.pop(context, false),
-                  ),
+                Text(
+                  profile.age == null
+                      ? profile.name
+                      : '${profile.name}, ${profile.age}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: GradientButton(
-                    label: 'Start preview',
-                    icon: Icons.videocam,
-                    onPressed: () => Navigator.pop(context, true),
-                  ),
+                Text(
+                  rate == null
+                      ? 'Free · online'
+                      : EnglishText.instance.t('calls.list.rate_online', {
+                          'rate': rate,
+                        }),
+                  style: const TextStyle(color: AppTokens.muted, fontSize: 11),
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+          if (profile.audioAvailable)
+            IconButton(
+              onPressed: enabled
+                  ? () => startOutgoingCall(
+                      context,
+                      ref,
+                      type: CallType.audio,
+                      target: CallTarget.profile(profile.profileKey),
+                      peerName: profile.name,
+                      peerPhoto: profile.photo,
+                      peerAge: profile.age,
+                      rate: profile.audioRate,
+                      free: profile.audioRate == null,
+                    )
+                  : null,
+              icon: const Icon(Icons.call_outlined, color: AppTokens.violet),
+              tooltip: 'Audio call',
+            ),
+          if (profile.videoAvailable)
+            IconButton(
+              onPressed: enabled
+                  ? () => startOutgoingCall(
+                      context,
+                      ref,
+                      type: CallType.video,
+                      target: CallTarget.profile(profile.profileKey),
+                      peerName: profile.name,
+                      peerPhoto: profile.photo,
+                      peerAge: profile.age,
+                      rate: profile.videoRate,
+                      free: profile.videoRate == null,
+                    )
+                  : null,
+              icon: const Icon(
+                Icons.videocam_outlined,
+                color: AppTokens.violet,
+              ),
+              tooltip: 'Video call',
+            ),
+        ],
       ),
-    ),
-  );
-  if (start == true && context.mounted) {
-    context.push(AppNavigation.callPreview(person.id));
+    );
   }
 }
 
@@ -412,20 +627,22 @@ class LoungeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(demoControllerProvider);
-    final people = ref.read(demoControllerProvider.notifier).availablePeople;
     final girl = state.role == DemoRole.girl;
+    final active = ref.watch(activeProfilesProvider);
     return PageScroll(
       children: [
         PageHeading(
           eyebrow: 'THE VIDEO LOUNGE',
-          title: girl ? 'Active boys' : 'See who you connect with.',
+          title: EnglishText.instance.t(
+            girl ? 'home.active.title_girl' : 'calls.lounge.title_boy',
+          ),
           subtitle: 'An introduction is more personal face-to-face.',
         ),
         if (girl)
-          const StateNote(
+          StateNote(
             icon: Icons.favorite_border,
             title: 'Send interest to connect',
-            message: 'Girl demo profiles cannot start calls.',
+            message: 'Girl accounts cannot start calls.',
           ),
         if (!girl)
           AppCard(
@@ -435,16 +652,19 @@ class LoungeScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Eyebrow('LOCAL CAMERA PREVIEW'),
+                Eyebrow('LOCAL CAMERA PREVIEW'),
                 const SizedBox(height: 7),
-                const Text(
+                Text(
                   'Go live',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Preview a live room using your camera. Nothing is broadcast.',
-                  style: TextStyle(color: AppTokens.muted),
+                  style: const TextStyle(color: AppTokens.muted),
                 ),
                 const SizedBox(height: 12),
                 GradientButton(
@@ -456,462 +676,1114 @@ class LoungeScreen extends ConsumerWidget {
             ),
           ),
         const SizedBox(height: 15),
-        ...people.map(
-          (person) => Padding(
-            padding: const EdgeInsets.only(bottom: 9),
-            child: AppCard(
-              child: Row(
-                children: [
-                  ProfileAvatar(person: person, size: 45),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Text(
-                      '${person.name}, ${person.age}\n${person.city} · fictional profile',
-                      style: const TextStyle(height: 1.5),
-                    ),
-                  ),
-                  if (girl)
-                    TextButton(
-                      onPressed: () {
-                        ref
-                            .read(demoControllerProvider.notifier)
-                            .toggleInterest(person.id);
-                        showLocalMessage(
-                          context,
-                          'Interest updated · demo only.',
-                        );
-                      },
-                      child: Text(
-                        state.sentInterests.contains(person.id)
-                            ? 'Undo'
-                            : 'Interest',
-                      ),
-                    )
-                  else
-                    const Text(
-                      'Preview only',
-                      style: TextStyle(color: AppTokens.dim, fontSize: 10),
-                    ),
-                ],
-              ),
+        ...active.when(
+          loading: () => const [LoadingSkeleton(height: 66, radius: 22)],
+          error: (error, _) => [
+            StateNote(
+              icon: Icons.lock_outline,
+              title: 'Members unavailable',
+              message: error is CustomerApiException
+                  ? error.message
+                  : 'Members who are online could not be loaded.',
             ),
-          ),
+            const SizedBox(height: 8),
+            OutlineButton(
+              label: 'Retry',
+              icon: Icons.refresh,
+              onPressed: () => ref.invalidate(activeProfilesProvider),
+            ),
+          ],
+          data: (result) => [
+            if (result.profiles.isEmpty)
+              StateNote(
+                icon: Icons.people_outline,
+                title: 'No one is online right now',
+                message: EnglishText.instance.t(
+                  'calls.list.active_empty_message',
+                ),
+              ),
+            for (final person in result.profiles)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 9),
+                child: AppCard(
+                  child: Row(
+                    children: [
+                      PeerAvatar(
+                        name: person.name,
+                        photoUrl: person.photo,
+                        size: 45,
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Text(
+                          '${person.title}\n${'Online now'}',
+                          style: const TextStyle(height: 1.5),
+                        ),
+                      ),
+                      if (girl)
+                        TextButton(
+                          onPressed: () async {
+                            final error = await ref
+                                .read(activeProfilesProvider.notifier)
+                                .setInterest(
+                                  person.profileKey,
+                                  !person.interested,
+                                );
+                            if (!context.mounted) return;
+                            showLocalMessage(
+                              context,
+                              error ??
+                                  (person.interested
+                                      ? EnglishText.instance.t(
+                                          'discovery.toast.interest_withdrawn',
+                                        )
+                                      : EnglishText.instance.t(
+                                          'discovery.toast.interest_sent',
+                                          {'name': person.name},
+                                        )),
+                            );
+                          },
+                          child: Text(
+                            EnglishText.instance.t(
+                              person.interested
+                                  ? 'discovery.action.undo'
+                                  : 'discovery.action.interest',
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
-        const StateNote(
+        StateNote(
           icon: Icons.privacy_tip_outlined,
           title: 'No remote callers',
           message:
-              'Camera preview is local to this device. No live broadcast or call connection exists.',
+              'Camera preview is local to this device. Nothing is broadcast from this screen.',
         ),
       ],
     );
   }
 }
 
+/// Live call screen (formerly the local call preview). Renders the state of
+/// [activeCallProvider]: ringing, connected, reconnecting and ended.
 class CallPreviewScreen extends ConsumerStatefulWidget {
-  const CallPreviewScreen({required this.personId, super.key});
-  final int personId;
+  const CallPreviewScreen({super.key});
   @override
   ConsumerState<CallPreviewScreen> createState() => _CallPreviewScreenState();
 }
 
 class _CallPreviewScreenState extends ConsumerState<CallPreviewScreen> {
-  CameraController? _camera;
-  Timer? _clock;
-  int _elapsed = 0;
-  int _paidMinutes = 1;
-  bool _muted = false;
-  bool _cameraOff = false;
-  String? _cameraMessage;
-  bool _ended = false;
-  Person get _person => personById(widget.personId);
-  int get _rate =>
-      ref.read(demoControllerProvider.notifier).callRate(widget.personId);
+  late final ActiveCallController _controller;
+  bool _left = false;
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startPreview());
-  }
+  // The overlay sections the floating preview must clear; measured after layout.
+  final _topKey = GlobalKey();
+  final _bottomKey = GlobalKey();
+  double? _topHeight;
+  double? _bottomHeight;
 
-  Future<void> _startPreview() async {
-    final notifier = ref.read(demoControllerProvider.notifier);
-    if (!notifier.canCall || !notifier.chargeCallMinute(_rate)) {
-      if (mounted) {
-        showLocalMessage(
-          context,
-          'Not enough demo coins for the first minute.',
-        );
-        context.pop();
-      }
-      return;
-    }
-    try {
-      final cameras = await availableCameras();
-      final frontCameras = cameras
-          .where((camera) => camera.lensDirection == CameraLensDirection.front)
-          .toList();
-      final selected = frontCameras.isNotEmpty
-          ? frontCameras.first
-          : (cameras.isNotEmpty ? cameras.first : null);
-      if (selected == null) {
-        setState(
-          () => _cameraMessage =
-              'No camera is available. This remains a local call simulation.',
-        );
-      } else {
-        final camera = CameraController(
-          selected,
-          ResolutionPreset.medium,
-          enableAudio: false,
-          imageFormatGroup: ImageFormatGroup.jpeg,
-        );
-        await camera.initialize();
-        if (mounted) {
-          setState(() => _camera = camera);
-        } else {
-          await camera.dispose();
-        }
-      }
-    } on CameraException catch (error) {
-      if (mounted) {
-        setState(
-          () => _cameraMessage =
-              error.description ??
-              'Camera permission or hardware is unavailable.',
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _cameraMessage =
-              'Camera preview is unavailable. The call simulation can still be ended.',
-        );
-      }
-    }
-    if (!mounted || _ended) return;
-    _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-  }
-
-  void _tick() {
-    if (!mounted || _ended) return;
-    setState(() => _elapsed++);
-    final needed = _elapsed ~/ 60 + 1;
-    if (needed > _paidMinutes) {
-      if (!ref.read(demoControllerProvider.notifier).chargeCallMinute(_rate)) {
-        _end(insufficient: true);
-        return;
-      }
-      _paidMinutes = needed;
-      showLocalMessage(context, 'Next simulated minute charged: $_rate coins.');
-    }
-  }
-
-  void _advanceMinute() {
-    _tick();
-    for (var i = 1; i < 60; i++) {
-      _tick();
-    }
-  }
-
-  Future<void> _end({bool insufficient = false}) async {
-    if (_ended) return;
-    _ended = true;
-    _clock?.cancel();
-    final camera = _camera;
-    _camera = null;
-    await camera?.dispose();
+  void _measureSections() {
     if (!mounted) return;
-    context.pop();
-    if (insufficient) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          showLocalMessage(
-            context,
-            'Call ended because the next demo minute could not be paid.',
-          );
-        }
+    final top = _topKey.currentContext?.size?.height;
+    final bottom = _bottomKey.currentContext?.size?.height;
+    final changed =
+        (top != null &&
+            (_topHeight == null || (top - _topHeight!).abs() > 0.5)) ||
+        (bottom != null &&
+            (_bottomHeight == null || (bottom - _bottomHeight!).abs() > 0.5));
+    if (changed) {
+      setState(() {
+        _topHeight = top ?? _topHeight;
+        _bottomHeight = bottom ?? _bottomHeight;
       });
     }
   }
 
   @override
+  void initState() {
+    super.initState();
+    _controller = ref.read(activeCallProvider.notifier);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final call = ref.read(activeCallProvider);
+      // Opened without a live call (e.g. after a restart): nothing to show. A
+      // call that already failed to connect leaves with its reason.
+      if (!call.active) {
+        _leave(call.phase == CallPhase.ended ? call.endMessage : null);
+      }
+    });
+  }
+
+  @override
   void dispose() {
-    _clock?.cancel();
-    _camera?.dispose();
+    // Never leave a call running without its screen. Deferred because state
+    // must not change while the widget tree is being torn down.
+    if (_controller.isActive) {
+      final controller = _controller;
+      scheduleMicrotask(() => unawaited(controller.hangUp()));
+    }
     super.dispose();
+  }
+
+  void _leave(String? message) {
+    if (_left || !mounted) return;
+    _left = true;
+    final messenger = ScaffoldMessenger.of(context);
+    _controller.reset();
+    context.pop();
+    if (message != null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final coins = ref.watch(demoControllerProvider).walletCoins;
+    listenPurchaseResults(context, ref);
+    ref.listen<ActiveCallState>(activeCallProvider, (previous, next) {
+      if (next.phase == CallPhase.ended) {
+        _leave(next.endMessage);
+      } else if (previous?.active == true && next.phase == CallPhase.idle) {
+        // The call never got placed (the server refused it); the caller shows
+        // the reason.
+        _leave(null);
+      }
+    });
+    final call = ref.watch(activeCallProvider);
+    final peer = call.call?.peer;
+    final peerName = peer?.name ?? '';
+    final video = call.call?.isVideo ?? true;
+    final ringing =
+        call.phase == CallPhase.starting || call.phase == CallPhase.ringing;
+    final remote = video && !call.reconnecting
+        ? _controller.remoteView()
+        : null;
+    final local = video && !call.cameraOff ? _controller.localView() : null;
+    final payload = call.call;
+    final isCaller = payload != null && !payload.isIncoming;
+    final billable = payload?.isBillable ?? false;
+    final rate = payload?.rateCoinsPerMinute ?? 0;
+    final balance = call.balance;
+    // An incoming call is already answered by us: it connects, it does not ring.
+    final connectingIncoming = ringing && payload != null && payload.isIncoming;
+    final l10n = EnglishText.instance;
+    // The other member's name, or "the other person" while it is unknown.
+    final Object otherName = peer?.name ?? {'t': 'calls.live.other_person'};
+    final String chip;
+    final Color chipColor;
+    if (call.phase == CallPhase.ending) {
+      chip = 'ENDING';
+      chipColor = callEndRed;
+    } else if (connectingIncoming) {
+      chip = 'CONNECTING';
+      chipColor = AppTokens.violet;
+    } else if (ringing) {
+      chip = 'RINGING';
+      chipColor = AppTokens.gold;
+    } else if (call.reconnecting) {
+      chip = 'RECONNECTING';
+      chipColor = AppTokens.gold;
+    } else {
+      chip = 'LIVE';
+      chipColor = AppTokens.good;
+    }
+    final String headline;
+    final String subline;
+    if (connectingIncoming) {
+      headline = 'Connecting…';
+      subline = l10n.t('calls.live.joining', {'name': otherName});
+    } else if (ringing) {
+      headline = l10n.t('calls.screen.heading_calling', {'name': peerName});
+      subline = 'Waiting for them to answer';
+    } else if (call.reconnecting) {
+      headline = 'Reconnecting…';
+      subline = 'Trying to restore the connection';
+    } else if (video) {
+      headline = 'Waiting for video…';
+      subline = l10n.t('calls.live.connecting_to', {'name': otherName});
+    } else {
+      headline = peerName;
+      subline = 'Audio call in progress';
+    }
+    final showRemote = remote != null && !ringing && !call.reconnecting;
+    final showCenter = !showRemote;
+    final mm = (call.elapsedSeconds ~/ 60).toString().padLeft(2, '0');
+    final ss = (call.elapsedSeconds % 60).toString().padLeft(2, '0');
+    final age = peer?.age;
+    final subtitleParts = <String>[
+      if (age != null) l10n.t('calls.live.age', {'age': age}),
+      if (!ringing) '$mm:$ss',
+      if (!ringing && isCaller && billable)
+        l10n.t('home.active.rate_per_minute', {'rate': rate}),
+    ];
+    final String footer;
+    if (connectingIncoming) {
+      footer = l10n.t(
+        video
+            ? 'calls.live.footer_connecting_video'
+            : 'calls.live.footer_connecting_audio',
+      );
+    } else if (ringing) {
+      footer = l10n.t(
+        isCaller && billable
+            ? 'calls.live.footer_ringing_paid'
+            : 'calls.live.footer_ringing',
+      );
+    } else {
+      footer = l10n.t(
+        video ? 'calls.live.footer_live_video' : 'calls.live.footer_live_audio',
+        {'name': otherName},
+      );
+    }
+    final coinLine = _coinLine(
+      l10n,
+      isCaller: isCaller,
+      billable: billable,
+      balance: balance,
+      rate: rate,
+      earnings: payload?.earningsAmount,
+    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _end();
+        if (!didPop) unawaited(_controller.hangUp());
       },
-      child: Scaffold(
-        backgroundColor: AppTokens.background,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.asset(_person.portrait, fit: BoxFit.cover),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xBB090B18),
-                    Colors.transparent,
-                    Color(0xDD090B18),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              top: MediaQuery.paddingOf(context).top + 74,
-              right: 16,
-              width: 112,
-              height: 158,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(color: AppTokens.surface2),
-                  child:
-                      _camera != null &&
-                          _camera!.value.isInitialized &&
-                          !_cameraOff
-                      ? CameraPreview(_camera!)
-                      : _cameraMessage == null && !_cameraOff
-                      ? const LoadingSkeleton(height: 158, radius: 0)
-                      : Center(
-                          child: Icon(
-                            _cameraOff
-                                ? Icons.videocam_off_outlined
-                                : Icons.person_outline,
-                            size: 34,
-                            color: AppTokens.muted,
-                          ),
-                        ),
-                ),
-              ),
-            ),
-            SafeArea(
-              child: Column(
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: callOverlayStyle,
+        child: Scaffold(
+          backgroundColor: AppTokens.background,
+          body: LayoutBuilder(
+            builder: (context, box) {
+              final compact = box.maxHeight < 520;
+              final scale =
+                  MediaQuery.textScalerOf(
+                    context,
+                  ).scale(14).clamp(14, 28).toDouble() /
+                  14;
+              // Short phones with big text or a banner: drop the footer line
+              // and use slightly smaller buttons so the controls always fit.
+              final tight =
+                  box.maxHeight < 700 && (scale > 1.15 || call.lowBalance);
+              final landscape = box.maxWidth > box.maxHeight;
+              final basePreview = landscape
+                  ? (compact ? const Size(128, 88) : const Size(168, 116))
+                  : const Size(112, 158);
+              // Shrink the preview (down to 60%) when the space between the
+              // measured top and bottom sections is smaller than it.
+              final insets = MediaQuery.paddingOf(context);
+              final gap =
+                  box.maxHeight -
+                  insets.top -
+                  insets.bottom -
+                  (_topHeight ?? 0) -
+                  (_bottomHeight ?? 0) -
+                  24;
+              final fit = (_topHeight == null || _bottomHeight == null)
+                  ? 1.0
+                  : (gap / basePreview.height).clamp(0.6, 1.0);
+              final previewSize = basePreview * fit;
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _measureSections(),
+              );
+              return Stack(
+                fit: StackFit.expand,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 9,
+                  if (showRemote) ...[
+                    remote,
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Color(0xBB090B18),
+                            Colors.transparent,
+                            Color(0xDD090B18),
+                          ],
+                        ),
+                      ),
                     ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${_person.name} · Video preview',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 17,
+                  ] else
+                    CallBackdrop(photoUrl: peer?.photo),
+                  SafeArea(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 760),
+                        child: Column(
+                          children: [
+                            Column(
+                              key: _topKey,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _CallTopBar(
+                                  compact: compact,
+                                  name: peerName,
+                                  photoUrl: peer?.photo,
+                                  video: video,
+                                  subtitle: subtitleParts.join(' · '),
+                                  chip: chip,
+                                  chipColor: chipColor,
                                 ),
-                              ),
-                              Text(
-                                '${(_elapsed ~/ 60).toString().padLeft(2, '0')}:${(_elapsed % 60).toString().padLeft(2, '0')} · $_rate coins/min · Demo',
-                                style: const TextStyle(
-                                  color: AppTokens.muted,
-                                  fontSize: 11,
+                                _CoinPill(
+                                  compact: compact,
+                                  text: coinLine,
+                                  low: call.lowBalance,
+                                  onAddCoins: isCaller && billable
+                                      ? () => showCoinPackSheet(context, ref)
+                                      : null,
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Chip(
-                          label: Text(
-                            'NOT CONNECTED',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
+                              ],
                             ),
-                          ),
-                          backgroundColor: AppTokens.surface2,
+                            Expanded(
+                              child: showCenter
+                                  ? _CallCenter(
+                                      name: peerName,
+                                      photoUrl: peer?.photo,
+                                      headline: headline,
+                                      subline: subline,
+                                      // The ripple belongs to ringing and
+                                      // connecting only.
+                                      pulse: ringing,
+                                      audioClock: !video && !ringing
+                                          ? '$mm:$ss'
+                                          : null,
+                                      compact: compact,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                            Column(
+                              key: _bottomKey,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (call.lowBalance)
+                                  Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      compact ? 4 : 10,
+                                    ),
+                                    child: Center(
+                                      heightFactor: 1,
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          // Leave the preview's side corner
+                                          // slots free.
+                                          maxWidth: compact && video
+                                              ? box.maxWidth -
+                                                    2 * (previewSize.width + 14)
+                                              : double.infinity,
+                                        ),
+                                        child: StateNote(
+                                          icon: Icons.warning_amber_rounded,
+                                          color: AppTokens.gold,
+                                          title: l10n.t(
+                                            'calls.screen.low_balance',
+                                          ),
+                                          message: call.secondsRemaining != null
+                                              ? l10n.t(
+                                                  'calls.live.low_seconds',
+                                                  {
+                                                    'seconds':
+                                                        call.secondsRemaining,
+                                                  },
+                                                )
+                                              : l10n.t(
+                                                  'calls.live.low_unknown',
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (!compact && !tight)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 24,
+                                    ),
+                                    child: Text(
+                                      footer,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                _CallControls(
+                                  video: video,
+                                  muted: call.muted,
+                                  speakerOn: call.speakerOn,
+                                  cameraOff: call.cameraOff,
+                                  compact: compact,
+                                  tight: tight,
+                                  onMute: _controller.toggleMute,
+                                  onSpeaker: _controller.toggleSpeaker,
+                                  onCamera: _controller.toggleCamera,
+                                  onFlip: _controller.switchCamera,
+                                  onEnd: _controller.hangUp,
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
-                  const Spacer(),
-                  Column(
+                  if (video)
+                    _DraggablePreview(
+                      area: box.biggest,
+                      insets: insets,
+                      size: previewSize,
+                      // Measured sections (estimates until the first layout).
+                      topReserve:
+                          (_topHeight ?? (compact ? 70 : 112) * scale) + 8,
+                      bottomReserve:
+                          (_bottomHeight ??
+                              (compact ? 96 : 224) * (0.7 + 0.3 * scale)) +
+                          8,
+                      child:
+                          local ??
+                          _PreviewPlaceholder(cameraOff: call.cameraOff),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _coinLine(
+    EnglishText l10n, {
+    required bool isCaller,
+    required bool billable,
+    required int? balance,
+    required int rate,
+    required String? earnings,
+  }) {
+    if (!isCaller) {
+      return earnings == null
+          ? 'Call in progress'
+          : l10n.t('calls.live.coin_line_earned', {'amount': earnings});
+    }
+    if (!billable) return 'Free call';
+    return l10n.t('calls.live.coin_line_balance', {
+      'balance': balance ?? '—',
+      'rate': rate,
+    });
+  }
+}
+
+/// Peer avatar, name, status chip and the running time.
+class _CallTopBar extends StatelessWidget {
+  const _CallTopBar({
+    required this.compact,
+    required this.name,
+    required this.photoUrl,
+    required this.video,
+    required this.subtitle,
+    required this.chip,
+    required this.chipColor,
+  });
+  final bool compact;
+  final String name;
+  final String? photoUrl;
+  final bool video;
+  final String subtitle;
+  final String chip;
+  final Color chipColor;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(16, compact ? 4 : 8, 16, compact ? 2 : 6),
+    child: Row(
+      children: [
+        PeerAvatar(
+          name: name,
+          photoUrl: photoUrl,
+          size: compact ? 36 : 42,
+          border: true,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                EnglishText.instance.t(
+                  video ? 'calls.live.title_video' : 'calls.live.title_audio',
+                  {'name': name},
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                  shadows: [Shadow(blurRadius: 8, color: Colors.black45)],
+                ),
+              ),
+              if (subtitle.isNotEmpty)
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        _StatusChip(label: chip, color: chipColor),
+      ],
+    ),
+  );
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.label, required this.color});
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: 0.35),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: color.withValues(alpha: 0.7)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.8,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Coin balance (caller), earnings (host) or "Free call", with the add-coins
+/// action for a paying caller.
+class _CoinPill extends StatelessWidget {
+  const _CoinPill({
+    required this.text,
+    required this.low,
+    required this.compact,
+    this.onAddCoins,
+  });
+  final bool compact;
+  final String text;
+  final bool low;
+  final VoidCallback? onAddCoins;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = low ? AppTokens.gold : Colors.white.withValues(alpha: 0.2);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          key: const ValueKey('coin-pill'),
+          constraints: BoxConstraints(minHeight: compact ? 36 : 40),
+          padding: EdgeInsetsDirectional.only(
+            start: 12,
+            end: onAddCoins == null ? 14 : 2,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.monetization_on_outlined,
+                color: AppTokens.gold,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              if (onAddCoins != null)
+                IconButton(
+                  onPressed: onAddCoins,
+                  icon: const Icon(Icons.add_circle_outline),
+                  tooltip: 'Add coins',
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Large avatar with ripple, headline and subline; on audio calls also the
+/// live clock and a sound wave.
+class _CallCenter extends StatelessWidget {
+  const _CallCenter({
+    required this.name,
+    required this.photoUrl,
+    required this.headline,
+    required this.subline,
+    required this.pulse,
+    required this.audioClock,
+    required this.compact,
+  });
+  final String name;
+  final String? photoUrl;
+  final String headline;
+  final String subline;
+  final bool pulse;
+  final String? audioClock;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final avatar = math.max(
+        64.0,
+        math.min(
+          compact ? 110.0 : 190.0,
+          math.min(box.maxWidth * 0.42, box.maxHeight * 0.34),
+        ),
+      );
+      return Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: math.max(200.0, box.maxWidth - 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PulseAvatar(
+                  name: name,
+                  photoUrl: photoUrl,
+                  size: avatar,
+                  animate: pulse,
+                  avatarKey: const ValueKey('call-center-avatar'),
+                ),
+                const SizedBox(height: 8),
+                // Only the status text is a live region. The per-second clock
+                // below must not be, or screen readers would read it out
+                // every second.
+                Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      ProfileAvatar(person: _person, size: 78, border: true),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Remote video unavailable',
-                        style: TextStyle(
-                          fontSize: 21,
+                      Text(
+                        headline,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 26,
                           fontWeight: FontWeight.w800,
+                          shadows: [
+                            Shadow(blurRadius: 10, color: Colors.black54),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 5),
-                      const Text(
-                        'Fictional demo profile · not connected',
-                        style: TextStyle(color: Colors.white70, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  AppCard(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.monetization_on_outlined,
-                          color: AppTokens.gold,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '$coins demo coins left · $_rate/min',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () => _showTopUp(context),
-                          icon: const Icon(Icons.add_circle_outline),
-                          tooltip: 'Add demo coins',
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_cameraMessage != null)
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        _cameraMessage!,
+                      const SizedBox(height: 6),
+                      Text(
+                        subline,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white70,
-                          fontSize: 12,
+                          fontSize: 14,
                         ),
                       ),
-                    ),
-                  const SizedBox(height: 15),
-                  const Text(
-                    'Fictional demo profile · No audio or video is being transmitted.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white70, fontSize: 11),
+                    ],
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _CallAction(
-                          icon: _muted ? Icons.mic_off : Icons.mic_none,
-                          label: _muted ? 'Muted' : 'Mic',
-                          onTap: () => setState(() => _muted = !_muted),
-                        ),
-                        _CallAction(
-                          icon: _cameraOff
-                              ? Icons.videocam_off_outlined
-                              : Icons.videocam_outlined,
-                          label: _cameraOff ? 'Camera off' : 'Camera',
-                          onTap: () => setState(() => _cameraOff = !_cameraOff),
-                        ),
-                        _CallAction(
-                          icon: Icons.cameraswitch_outlined,
-                          label: 'Flip',
-                          onTap: _flipCamera,
-                        ),
-                        _CallAction(
-                          icon: Icons.fast_forward,
-                          label: '+1 min',
-                          onTap: _advanceMinute,
-                        ),
-                        FloatingActionButton.small(
-                          backgroundColor: AppTokens.danger,
-                          onPressed: _end,
-                          child: const Icon(Icons.call_end),
-                        ),
-                      ],
+                ),
+                if (audioClock != null) ...[
+                  const SizedBox(height: 14),
+                  Semantics(
+                    key: const ValueKey('audio-clock-semantics'),
+                    container: true,
+                    label: 'Call duration',
+                    value: audioClock,
+                    excludeSemantics: true,
+                    child: Text(
+                      audioClock!,
+                      style: const TextStyle(
+                        fontSize: 40,
+                        fontWeight: FontWeight.w300,
+                        letterSpacing: 2,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  const SoundWave(),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Mute, speaker, camera, flip and the prominent End call button.
+class _CallControls extends StatelessWidget {
+  const _CallControls({
+    required this.video,
+    required this.muted,
+    required this.speakerOn,
+    required this.cameraOff,
+    required this.compact,
+    required this.tight,
+    required this.onMute,
+    required this.onSpeaker,
+    required this.onCamera,
+    required this.onFlip,
+    required this.onEnd,
+  });
+  final bool video;
+  final bool muted;
+  final bool speakerOn;
+  final bool cameraOff;
+  final bool compact;
+  final bool tight;
+  final VoidCallback onMute;
+  final VoidCallback onSpeaker;
+  final VoidCallback onCamera;
+  final VoidCallback onFlip;
+  final VoidCallback onEnd;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final l10n = EnglishText.instance;
+      final dense = compact || tight;
+      final small = compact ? 44.0 : (dense ? 48.0 : 56.0);
+      final count = video ? 4 : 2;
+      final inner = box.maxWidth - 32;
+      // Every secondary button gets an equal slot so the row never wraps on a
+      // narrow phone; captions shrink to fit their slot.
+      final slot = math
+          .max(
+            56.0,
+            math.min(
+              88.0,
+              (inner - 12 * (count - 1) - (compact ? 90 : 0)) / (count),
+            ),
+          )
+          .toDouble();
+      final secondary = <Widget>[
+        CallRoundButton(
+          icon: muted ? Icons.mic_off : Icons.mic_none,
+          label: l10n.t(muted ? 'calls.live.mic_muted' : 'calls.live.mic'),
+          semanticLabel: l10n.t(
+            muted ? 'calls.live.unmute_semantic' : 'calls.live.mute_semantic',
+          ),
+          active: muted,
+          size: small,
+          width: slot,
+          onTap: onMute,
+        ),
+        CallRoundButton(
+          icon: speakerOn
+              ? Icons.volume_up_outlined
+              : Icons.volume_down_outlined,
+          label: l10n.t(
+            speakerOn ? 'calls.screen.speaker' : 'calls.screen.speaker_off',
+          ),
+          semanticLabel: l10n.t(
+            speakerOn ? 'calls.screen.speaker_on' : 'calls.screen.speaker_off',
+          ),
+          active: speakerOn,
+          size: small,
+          width: slot,
+          onTap: onSpeaker,
+        ),
+        if (video) ...[
+          CallRoundButton(
+            icon: cameraOff
+                ? Icons.videocam_off_outlined
+                : Icons.videocam_outlined,
+            label: l10n.t(
+              cameraOff ? 'calls.screen.camera_off' : 'calls.screen.camera',
+            ),
+            semanticLabel: l10n.t(
+              cameraOff
+                  ? 'calls.live.camera_on_semantic'
+                  : 'calls.live.camera_off_semantic',
+            ),
+            active: cameraOff,
+            size: small,
+            width: slot,
+            onTap: onCamera,
+          ),
+          CallRoundButton(
+            icon: Icons.cameraswitch_outlined,
+            label: 'Flip',
+            semanticLabel: 'Switch camera',
+            size: small,
+            width: slot,
+            onTap: onFlip,
+          ),
+        ],
+      ];
+      final end = Tooltip(
+        message: 'End call',
+        excludeFromSemantics: true,
+        child: CallRoundButton(
+          icon: Icons.call_end,
+          label: 'End call',
+          semanticLabel: 'End call',
+          background: callEndRed,
+          size: compact
+              ? 54
+              : tight
+              ? 64
+              : 72,
+          onTap: onEnd,
+        ),
+      );
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          compact ? 2 : (dense ? 6 : 12),
+          16,
+          compact ? 6 : (dense ? 10 : 20),
+        ),
+        child: compact
+            ? Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 6,
+                children: [...secondary, end],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: secondary,
+                  ),
+                  SizedBox(height: dense ? 10 : 14),
+                  end,
                 ],
               ),
-            ),
-          ],
-        ),
+      );
+    },
+  );
+}
+
+class _PreviewPlaceholder extends StatelessWidget {
+  const _PreviewPlaceholder({required this.cameraOff});
+  final bool cameraOff;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [AppTokens.surface3, AppTokens.surface],
       ),
-    );
-  }
-
-  Future<void> _flipCamera() async {
-    final cameras = await availableCameras();
-    if (cameras.length < 2 || _camera == null) {
-      if (mounted) showLocalMessage(context, 'A second camera is unavailable.');
-      return;
-    }
-    final current = _camera!.description;
-    final other = cameras.firstWhere((item) => item.name != current.name);
-    final old = _camera!;
-    final next = CameraController(
-      other,
-      ResolutionPreset.medium,
-      enableAudio: false,
-    );
-    try {
-      await next.initialize();
-      if (mounted) setState(() => _camera = next);
-      await old.dispose();
-    } catch (_) {
-      await next.dispose();
-      if (mounted) showLocalMessage(context, 'Could not switch camera.');
-    }
-  }
-
-  void _showTopUp(BuildContext context) => showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: AppTokens.surface,
-    builder: (context) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Add fictional demo coins',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 9),
-            const Text(
-              'No purchase or payment is made.',
-              style: TextStyle(color: AppTokens.muted),
-            ),
-            const SizedBox(height: 14),
-            for (final pack in const [(100, 20.0), (300, 50.0)])
-              ListTile(
-                leading: const Icon(
-                  Icons.monetization_on,
-                  color: AppTokens.gold,
-                ),
-                title: Text('+${pack.$1} coins · ₹${pack.$2.toInt()} sample'),
-                onTap: () {
-                  ref
-                      .read(demoControllerProvider.notifier)
-                      .addCoins(pack.$1, pack.$2);
-                  Navigator.pop(context);
-                  showLocalMessage(context, '${pack.$1} demo coins added.');
-                },
-              ),
-          ],
-        ),
+    ),
+    child: Center(
+      child: Icon(
+        cameraOff ? Icons.videocam_off_outlined : Icons.person_outline,
+        size: 34,
+        color: AppTokens.muted,
       ),
     ),
   );
+}
+
+enum _Corner { topLeft, topRight, bottomLeft, bottomRight }
+
+/// Floating local preview. Dragged freely (kept on screen) and, on release,
+/// glides to the nearest corner.
+class _DraggablePreview extends StatefulWidget {
+  const _DraggablePreview({
+    required this.area,
+    required this.insets,
+    required this.size,
+    required this.topReserve,
+    required this.bottomReserve,
+    required this.child,
+  });
+  final Size area;
+  final EdgeInsets insets;
+  final Size size;
+
+  /// Space kept free at the top and bottom of the corner slots (top bar and
+  /// controls); a drag may still cross it.
+  final double topReserve;
+  final double bottomReserve;
+  final Widget child;
+
+  @override
+  State<_DraggablePreview> createState() => _DraggablePreviewState();
+}
+
+class _DraggablePreviewState extends State<_DraggablePreview> {
+  static const _margin = 12.0;
+  _Corner _corner = _Corner.topRight;
+
+  /// Top-left while the finger is down; null when resting in a corner.
+  Offset? _drag;
+
+  /// Glide only to a corner chosen by a release; layout changes (a measured
+  /// section, rotation) move the preview at once.
+  bool _glide = false;
+
+  @override
+  void didUpdateWidget(_DraggablePreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.area != widget.area ||
+        oldWidget.insets != widget.insets ||
+        oldWidget.size != widget.size ||
+        oldWidget.topReserve != widget.topReserve ||
+        oldWidget.bottomReserve != widget.bottomReserve) {
+      _glide = false;
+    }
+  }
+
+  Rect get _bounds {
+    final a = widget.area;
+    final i = widget.insets;
+    final s = widget.size;
+    final left = i.left + _margin;
+    final top = i.top + _margin;
+    return Rect.fromLTRB(
+      left,
+      top,
+      math.max(left, a.width - i.right - _margin - s.width),
+      math.max(top, a.height - i.bottom - _margin - s.height),
+    );
+  }
+
+  Offset _clamp(Offset o) {
+    final b = _bounds;
+    return Offset(o.dx.clamp(b.left, b.right), o.dy.clamp(b.top, b.bottom));
+  }
+
+  Offset _cornerOffset(_Corner corner) {
+    final b = _bounds;
+    final a = widget.area;
+    final i = widget.insets;
+    final s = widget.size;
+    final topY = i.top + widget.topReserve;
+    final bottomY = a.height - i.bottom - widget.bottomReserve - s.height;
+    final left = corner == _Corner.topLeft || corner == _Corner.bottomLeft;
+    final top = corner == _Corner.topLeft || corner == _Corner.topRight;
+    return _clamp(
+      Offset(left ? b.left : b.right, top ? topY : math.max(topY, bottomY)),
+    );
+  }
+
+  void _snap() {
+    final current = _drag;
+    if (current == null) return;
+    final center =
+        current + Offset(widget.size.width / 2, widget.size.height / 2);
+    final left = center.dx < widget.area.width / 2;
+    final top = center.dy < widget.area.height / 2;
+    setState(() {
+      _drag = null;
+      _glide = true;
+      _corner = top
+          ? (left ? _Corner.topLeft : _Corner.topRight)
+          : (left ? _Corner.bottomLeft : _Corner.bottomRight);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final position = _drag != null ? _clamp(_drag!) : _cornerOffset(_corner);
+    final animate =
+        _glide && _drag == null && !MediaQuery.disableAnimationsOf(context);
+    return AnimatedPositioned(
+      duration: animate ? const Duration(milliseconds: 240) : Duration.zero,
+      curve: Curves.easeOutCubic,
+      left: position.dx,
+      top: position.dy,
+      width: widget.size.width,
+      height: widget.size.height,
+      child: Semantics(
+        label: 'Your camera preview. Drag to move it.',
+        child: GestureDetector(
+          key: const ValueKey('local-preview'),
+          onPanStart: (_) =>
+              setState(() => _drag = _drag ?? _cornerOffset(_corner)),
+          onPanUpdate: (details) => setState(
+            () => _drag = _clamp(
+              (_drag ?? _cornerOffset(_corner)) + details.delta,
+            ),
+          ),
+          onPanEnd: (_) => _snap(),
+          onPanCancel: _snap,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.35),
+                width: 1.5,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x88000000),
+                  blurRadius: 18,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16.5),
+              child: widget.child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class LivePreviewScreen extends StatelessWidget {
@@ -981,7 +1853,7 @@ class _LivePreviewBodyState extends State<_LivePreviewBody> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppTokens.background,
     appBar: AppBar(
-      title: const Text('Live preview · demo'),
+      title: Text('Live preview · demo'),
       leading: IconButton(
         onPressed: () => context.pop(),
         icon: const Icon(Icons.close),
@@ -1033,7 +1905,11 @@ class _LivePreviewBodyState extends State<_LivePreviewBody> {
                   children: [
                     Expanded(
                       child: OutlineButton(
-                        label: _off ? 'Camera on' : 'Camera off',
+                        label: EnglishText.instance.t(
+                          _off
+                              ? 'calls.screen.camera_on'
+                              : 'calls.screen.camera_off',
+                        ),
                         onPressed: () => setState(() => _off = !_off),
                       ),
                     ),
@@ -1052,24 +1928,6 @@ class _LivePreviewBodyState extends State<_LivePreviewBody> {
         ),
       ],
     ),
-  );
-}
-
-class _CallAction extends StatelessWidget {
-  const _CallAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      IconButton.filledTonal(onPressed: onTap, icon: Icon(icon)),
-      Text(label, style: const TextStyle(fontSize: 10, color: AppTokens.muted)),
-    ],
   );
 }
 

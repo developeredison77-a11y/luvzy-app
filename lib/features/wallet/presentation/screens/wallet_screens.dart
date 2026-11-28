@@ -1,27 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../../../app/router/app_routes.dart';
 import '../../../../core/constants/app_tokens.dart';
+import '../../../../core/text/english_text.dart';
 import '../../../../core/network/customer_api.dart';
 import '../../../../core/widgets/app_widgets.dart';
-import '../../../profile/presentation/state/demo_controller.dart';
-import '../../data/datasources/local_wallet_data_source.dart';
+import '../../data/wallet_models.dart';
+import '../state/wallet_providers.dart';
+import '../widgets/coin_purchase.dart';
 
 class WalletScreen extends ConsumerWidget {
   const WalletScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(demoControllerProvider);
-    final controller = ref.read(demoControllerProvider.notifier);
+    listenPurchaseResults(context, ref);
+    final wallet = ref.watch(walletProvider);
+    final packages = ref.watch(coinPackagesProvider);
+    final purchase = ref.watch(purchaseControllerProvider);
+    final transactions = ref.watch(transactionsProvider);
+    final summary = wallet.valueOrNull;
+    final payments = summary?.payments;
+    final paymentsUnavailable =
+        wallet.hasError || (payments != null && !payments.enabled);
     return PageScroll(
       children: [
-        const PageHeading(
+        PageHeading(
           eyebrow: 'COIN WALLET',
           title: 'Buy calling coins',
           subtitle:
-              'Top up your calling balance. Displayed prices are illustrative only.',
+              'Top up your calling balance. Payments are handled by Razorpay.',
         ),
         AppCard(
           gradient: const LinearGradient(
@@ -30,9 +37,9 @@ class WalletScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'AVAILABLE CALLING BALANCE',
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 10,
                   letterSpacing: 1.2,
                   color: Color(0xFFD7B2FF),
@@ -41,153 +48,236 @@ class WalletScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 7),
               Text(
-                '🪙 ${state.walletCoins}',
+                '🪙 ${summary?.balance ?? '—'}',
                 style: const TextStyle(
                   fontSize: 30,
                   fontWeight: FontWeight.w900,
                 ),
               ),
-              const Text(
-                'Purchased demo coins are for calls only. They cannot be withdrawn.',
-                style: TextStyle(color: AppTokens.muted, fontSize: 11),
-              ),
-              const SizedBox(height: 10),
-              OutlineButton(
-                label: 'Preview low balance',
-                onPressed: () {
-                  controller.setLowBalance();
-                  showLocalMessage(
-                    context,
-                    'Wallet set to 25 demo coins to test insufficient balance.',
-                  );
-                },
+              Text(
+                'Purchased coins are for calls only. They cannot be withdrawn.',
+                style: const TextStyle(color: AppTokens.muted, fontSize: 11),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
-        const Text(
-          'Choose a coin pack',
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 10),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final cols = constraints.maxWidth > 600 ? 2 : 1;
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: demoCoinPacks.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: cols,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: cols == 1 ? 2.1 : 1.75,
-              ),
-              itemBuilder: (context, i) {
-                final pack = demoCoinPacks[i];
-                return _CoinPackCard(
-                  coins: pack.$1,
-                  price: pack.$2,
-                  label: pack.$3,
-                  onTap: () => _confirmPack(context, ref, pack.$1, pack.$2),
-                );
-              },
-            );
-          },
-        ),
-        const SizedBox(height: 15),
-        const StateNote(
-          icon: Icons.info_outline,
-          title: 'Prototype checkout',
-          message:
-              'Confirming adds fictional coins locally. No card, UPI, money or external checkout is involved.',
-        ),
-        if (state.coinHistory.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          const Text(
-            'Demo top-up history',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        if (wallet.hasError) ...[
+          const SizedBox(height: 12),
+          StateNote(
+            icon: Icons.lock_outline,
+            title: 'Wallet unavailable',
+            message: wallet.error is CustomerApiException
+                ? (wallet.error! as CustomerApiException).message
+                : 'Your wallet could not be loaded. Check your connection and retry.',
           ),
           const SizedBox(height: 8),
-          ...state.coinHistory.reversed
-              .take(4)
-              .map(
-                (entry) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: AppCard(
-                    child: Row(
+          OutlineButton(
+            label: 'Retry',
+            icon: Icons.refresh,
+            onPressed: () => ref.invalidate(walletProvider),
+          ),
+        ] else if (payments != null && !payments.enabled) ...[
+          const SizedBox(height: 12),
+          StateNote(
+            icon: Icons.lock_outline,
+            title: 'Purchases unavailable',
+            message: EnglishText.instance.t(
+              'wallet.purchases_unavailable.message',
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
+        Text(
+          'Choose a coin pack',
+          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 10),
+        packages.when(
+          loading: () => const LoadingSkeleton(height: 110, radius: 22),
+          error: (error, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              StateNote(
+                icon: Icons.lock_outline,
+                title: 'Coin packs unavailable',
+                message: error is CustomerApiException
+                    ? error.message
+                    : 'Coin packs could not be loaded.',
+              ),
+              const SizedBox(height: 8),
+              OutlineButton(
+                label: 'Retry',
+                icon: Icons.refresh,
+                onPressed: () => ref.invalidate(coinPackagesProvider),
+              ),
+            ],
+          ),
+          data: (items) => items.isEmpty
+              ? StateNote(
+                  icon: Icons.monetization_on_outlined,
+                  title: 'No coin packs yet',
+                  message:
+                      'Coin packs will appear here when they are available.',
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cols = constraints.maxWidth > 600 ? 2 : 1;
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: items.length,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: cols == 1 ? 2.1 : 1.75,
+                      ),
+                      itemBuilder: (context, i) => _CoinPackCard(
+                        package: items[i],
+                        onTap: purchase.busy || paymentsUnavailable
+                            ? null
+                            : () => confirmAndBuyPack(context, ref, items[i]),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        const SizedBox(height: 15),
+        if (purchase.busy)
+          StateNote(
+            icon: Icons.hourglass_top,
+            title: 'Confirming your payment',
+            message:
+                'Please keep this screen open while Razorpay and LUVZY confirm the payment.',
+          )
+        else
+          StateNote(
+            icon: Icons.info_outline,
+            title: payments?.isTestMode == true
+                ? 'Razorpay test mode'
+                : 'Secure checkout',
+            message: payments?.isTestMode == true
+                ? 'Payments use Razorpay test mode. No real money is charged.'
+                : 'Payments are processed securely by Razorpay. Your card or UPI details never reach LUVZY.',
+          ),
+        const SizedBox(height: 18),
+        Text(
+          'Transaction history',
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        if (transactions.loading)
+          const LoadingSkeleton(height: 56, radius: 18)
+        else if (transactions.error != null && transactions.items.isEmpty) ...[
+          StateNote(
+            icon: Icons.lock_outline,
+            title: 'History unavailable',
+            message: transactions.error!,
+          ),
+          const SizedBox(height: 8),
+          OutlineButton(
+            label: 'Retry',
+            icon: Icons.refresh,
+            onPressed: () => ref.read(transactionsProvider.notifier).refresh(),
+          ),
+        ] else if (transactions.isEmpty)
+          StateNote(
+            icon: Icons.receipt_long_outlined,
+            title: 'No transactions yet',
+            message: 'Coin purchases and call charges will appear here.',
+          )
+        else ...[
+          for (final entry in transactions.items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: AppCard(
+                child: Row(
+                  children: [
+                    Icon(
+                      entry.isCredit
+                          ? Icons.add_circle_outline
+                          : Icons.remove_circle_outline,
+                      color: entry.isCredit ? AppTokens.good : AppTokens.danger,
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(entry.description),
+                          Text(
+                            EnglishText.instance.t(
+                              'wallet.history.balance_after',
+                              {'balance': entry.balanceAfter},
+                            ),
+                            style: const TextStyle(
+                              color: AppTokens.muted,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        const Icon(
-                          Icons.add_circle_outline,
-                          color: AppTokens.good,
-                        ),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            '+${entry['coins']} coins · ₹${entry['rupees']} (simulated)',
-                          ),
-                        ),
                         Text(
-                          _shortDate('${entry['date']}'),
-                          style: const TextStyle(
-                            color: AppTokens.dim,
-                            fontSize: 10,
+                          '${entry.isCredit ? '+' : '-'}${entry.coins}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: entry.isCredit
+                                ? AppTokens.good
+                                : AppTokens.danger,
                           ),
                         ),
+                        if (entry.createdAt != null)
+                          Text(
+                            _shortDate(
+                              entry.createdAt!.toLocal().toIso8601String(),
+                            ),
+                            style: const TextStyle(
+                              color: AppTokens.dim,
+                              fontSize: 10,
+                            ),
+                          ),
                       ],
                     ),
-                  ),
+                  ],
                 ),
               ),
+            ),
+          if (transactions.error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                transactions.error!,
+                style: const TextStyle(color: AppTokens.danger, fontSize: 12),
+              ),
+            ),
+          if (transactions.hasMore)
+            OutlineButton(
+              label: transactions.loadingMore ? 'Loading…' : 'Load more',
+              onPressed: transactions.loadingMore
+                  ? null
+                  : () => ref.read(transactionsProvider.notifier).loadMore(),
+            ),
         ],
         const SizedBox(height: 15),
-        const StateNote(
+        StateNote(
           icon: Icons.shield_outlined,
-          title: 'No real payment processing',
+          title: 'Your coins',
           message:
-              'Balances in this interface are not funds or transaction records. Production payment security requires a trusted backend.',
+              'Coins are added after Razorpay confirms your payment. Every purchase and call charge is listed in your transaction history.',
         ),
       ],
     );
   }
-
-  Future<void> _confirmPack(
-    BuildContext context,
-    WidgetRef ref,
-    int coins,
-    double rupees,
-  ) async {
-    final yes = await showConfirmDialog(
-      context,
-      title: 'Confirm sample coin pack',
-      message:
-          'Add $coins fictional coins (displayed price ₹${rupees.toInt()}) to the local calling balance? You will not be charged.',
-      confirm: 'Confirm demo top-up',
-    );
-    if (yes == true) {
-      ref.read(demoControllerProvider.notifier).addCoins(coins, rupees);
-      if (context.mounted) {
-        showLocalMessage(
-          context,
-          '$coins demo coins added · no payment taken.',
-        );
-      }
-    }
-  }
 }
 
 class _CoinPackCard extends StatelessWidget {
-  const _CoinPackCard({
-    required this.coins,
-    required this.price,
-    required this.label,
-    required this.onTap,
-  });
-  final int coins;
-  final double price;
-  final String label;
-  final VoidCallback onTap;
+  const _CoinPackCard({required this.package, required this.onTap});
+  final CoinPackage package;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => AppCard(
     padding: const EdgeInsets.all(15),
@@ -200,7 +290,7 @@ class _CoinPackCard extends StatelessWidget {
             const SizedBox(width: 7),
             Expanded(
               child: Text(
-                label.toUpperCase(),
+                (package.label ?? package.name).toUpperCase(),
                 style: const TextStyle(
                   fontSize: 9,
                   letterSpacing: 1,
@@ -213,11 +303,18 @@ class _CoinPackCard extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          '🪙 $coins coins',
+          '🪙 ${EnglishText.instance.t('wallet.pack.total_coins', {'coins': package.totalCoins})}',
           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
         ),
         Text(
-          '$coins calling coins · demo',
+          package.bonusCoins > 0
+              ? EnglishText.instance.t('wallet.pack.coins_with_bonus', {
+                  'coins': package.coins,
+                  'bonus': package.bonusCoins,
+                })
+              : EnglishText.instance.t('wallet.pack.calling_coins', {
+                  'coins': package.coins,
+                }),
           style: const TextStyle(color: AppTokens.muted, fontSize: 11),
         ),
         const Spacer(),
@@ -225,7 +322,7 @@ class _CoinPackCard extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                '₹${price.toInt()}',
+                package.priceText,
                 style: const TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
@@ -247,384 +344,55 @@ class _CoinPackCard extends StatelessWidget {
   );
 }
 
-class EarningsScreen extends ConsumerWidget {
-  const EarningsScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(demoControllerProvider);
-    final controller = ref.read(demoControllerProvider.notifier);
-    final available = state.withdrawalAvailable;
-    final eligibility = controller.withdrawalEligibility();
-    return PageScroll(
-      children: [
-        const PageHeading(
-          eyebrow: 'YOUR REWARDS',
-          title: 'Earnings',
-          subtitle: 'Illustrative coins and activity from the fictional demo.',
-        ),
-        AppCard(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF372065), Color(0xFF1A2140)],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Eyebrow('SAMPLE REWARD BALANCE'),
-              const SizedBox(height: 8),
-              Text(
-                '₹${available.toStringAsFixed(available % 1 == 0 ? 0 : 2)}',
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              Text(
-                '${state.rewardCoins} earned reward coins · 4 coins = ₹1 (demo)',
-                style: const TextStyle(color: AppTokens.muted, fontSize: 11),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: GradientButton(
-                  label: 'Request demo withdrawal',
-                  icon: Icons.account_balance_outlined,
-                  onPressed: eligibility.isEmpty
-                      ? () => _withdraw(context, ref)
-                      : null,
-                ),
-              ),
-              if (eligibility.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    eligibility,
-                    style: const TextStyle(
-                      color: AppTokens.muted,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 15),
-        const Text(
-          'Today · sample activity',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            for (final item in sampleEarningsOverview)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 7),
-                  child: AppCard(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.$1,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        Text(
-                          item.$2,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppTokens.muted,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 15),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Last 7 days · fictional values',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                height: 116,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: sampleEarningsChart
-                      .map(
-                        (value) => Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                Text(
-                                  '${value ~/ 1000}.${(value % 1000) ~/ 100}k',
-                                  style: const TextStyle(
-                                    color: AppTokens.dim,
-                                    fontSize: 8,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Container(
-                                  height: value / 40,
-                                  decoration: BoxDecoration(
-                                    gradient: AppTokens.gradient,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  '${sampleEarningsChart.indexOf(value) + 4} Nov',
-                                  style: const TextStyle(
-                                    fontSize: 8,
-                                    color: AppTokens.dim,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 15),
-        const StateNote(
-          icon: Icons.info_outline,
-          title: 'Separate balances',
-          message:
-              'Calling coins are purchased and cannot be withdrawn. Reward coins are fictional sample earnings. No money is transferred.',
-        ),
-        const SizedBox(height: 15),
-        const Text(
-          'Recent activity',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 7),
-        for (final item in sampleEarningsActivity)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: AppCard(
-              child: Row(
-                children: [
-                  const CircleAvatar(
-                    radius: 17,
-                    backgroundColor: AppTokens.surface3,
-                    child: Icon(
-                      Icons.videocam_outlined,
-                      size: 17,
-                      color: AppTokens.violet,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.$1,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        Text(
-                          item.$2,
-                          style: const TextStyle(
-                            color: AppTokens.muted,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    item.$3,
-                    style: const TextStyle(
-                      color: AppTokens.good,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        if (state.withdrawals.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          const Text(
-            'Withdrawal requests',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
-          for (final request in state.withdrawals.reversed)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: AppCard(
-                child: Row(
-                  children: [
-                    const Icon(Icons.hourglass_top, color: AppTokens.gold),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Text(
-                        '₹${request.amount} · ${request.method} · demo only',
-                      ),
-                    ),
-                    Text(
-                      request.status,
-                      style: const TextStyle(
-                        color: AppTokens.muted,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ],
-    );
-  }
-
-  Future<void> _withdraw(BuildContext context, WidgetRef ref) async {
-    final state = ref.read(demoControllerProvider);
-    final amount = TextEditingController(text: '500');
-    String method = '';
-    bool acknowledged = false;
-    final result = await showModalBottomSheet<(double, String, bool)>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppTokens.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            19,
-            20,
-            MediaQuery.viewInsetsOf(context).bottom + 18,
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTokens.dim,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 15),
-                const Eyebrow('SAMPLE WITHDRAWAL'),
-                const SizedBox(height: 7),
-                const Text(
-                  'Request a demo withdrawal',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 21),
-                ),
-                Text(
-                  'Available sample rewards: ₹${state.withdrawalAvailable.toStringAsFixed(2)}. No payout is sent.',
-                  style: const TextStyle(color: AppTokens.muted, fontSize: 12),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: amount,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText:
-                        'Amount in ₹ · minimum ₹500 · max ₹${state.withdrawalAvailable.toStringAsFixed(2)}',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  value: method.isEmpty ? null : method,
-                  decoration: const InputDecoration(
-                    labelText: 'Withdrawal method',
-                  ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'Demo bank transfer',
-                      child: Text('Bank transfer (demo only)'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Demo UPI',
-                      child: Text('UPI (demo only)'),
-                    ),
-                  ],
-                  onChanged: (value) =>
-                      setSheetState(() => method = value ?? ''),
-                ),
-                CheckboxListTile(
-                  value: acknowledged,
-                  contentPadding: EdgeInsets.zero,
-                  onChanged: (value) =>
-                      setSheetState(() => acknowledged = value ?? false),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text(
-                    'This is a sample request, not a payout. Do not enter real bank credentials.',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                GradientButton(
-                  label: 'Submit withdrawal request',
-                  onPressed: () {
-                    final parsed = double.tryParse(amount.text) ?? double.nan;
-                    Navigator.pop(context, (parsed, method, acknowledged));
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    amount.dispose();
-    if (result == null || !context.mounted) return;
-    final error = ref
-        .read(demoControllerProvider.notifier)
-        .requestWithdrawal(
-          amount: result.$1,
-          method: result.$2,
-          acknowledged: result.$3,
-        );
-    if (error.isNotEmpty) {
-      showLocalMessage(context, error);
-      return;
-    }
-    showLocalMessage(
-      context,
-      'Demo withdrawal request submitted. No money sent.',
-    );
-  }
-}
-
-class NotificationsScreen extends ConsumerWidget {
+class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final inbox = ref.watch(notificationInboxProvider);
-    final notifications = inbox.valueOrNull?['data'] as List? ?? const [];
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  int _page = 1;
+  String _category = 'all';
+
+  void _refreshInbox() {
+    ref.invalidate(notificationInboxProvider);
+    ref.invalidate(notificationPageProvider);
+    ref.invalidate(notificationCategoryPageProvider);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inbox = _category == 'all'
+        ? ref.watch(notificationInboxProvider)
+        : ref.watch(notificationCategoryPageProvider((_category, 1)));
+    final pages = [
+      inbox,
+      for (var page = 2; page <= _page; page++)
+        _category == 'all'
+            ? ref.watch(notificationPageProvider(page))
+            : ref.watch(notificationCategoryPageProvider((_category, page))),
+    ];
+    final seenIds = <Object?>{};
+    final notifications = [
+      for (final page in pages)
+        for (final item in (page.valueOrNull?['data'] as List? ?? const []))
+          if (item is Map && seenIds.add(item['id'])) item,
+    ];
+    final last = pages.last;
+    final meta = last.valueOrNull?['meta'];
+    final lastPage = meta is Map
+        ? (meta['last_page'] as num?)?.toInt() ?? 1
+        : 1;
+    final firstMeta = inbox.valueOrNull?['meta'];
+    final unreadCount = firstMeta is Map
+        ? (firstMeta['unread_count'] as num?)?.toInt()
+        : null;
     Future<void> markAllRead() async {
       try {
         await ref.read(customerApiProvider).markAllRead();
-        ref.invalidate(notificationInboxProvider);
+        if (!mounted) return;
+        _refreshInbox();
         if (context.mounted) {
           showLocalMessage(context, 'All notifications marked as read.');
         }
@@ -637,21 +405,52 @@ class NotificationsScreen extends ConsumerWidget {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: PageHeading(
                 eyebrow: 'IN THE LOOP',
                 title: 'Notifications',
-                subtitle: 'Updates sent to your LUVZY in-app inbox.',
+                subtitle: EnglishText.instance.t(
+                  'notifications.screen.subtitle',
+                ),
               ),
             ),
             TextButton(
               onPressed:
-                  notifications.any((item) => (item as Map)['read_at'] == null)
+                  (unreadCount ??
+                          notifications
+                              .where((item) => item['read_at'] == null)
+                              .length) >
+                      0
                   ? markAllRead
                   : null,
-              child: const Text('Mark all read'),
+              child: Text('Mark all read'),
             ),
           ],
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final tab in const [
+                ('all', 'All'),
+                ('matches', 'Matches'),
+                ('chats', 'Chats'),
+                ('calls', 'Calls'),
+                ('system', 'System'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(tab.$2),
+                    selected: _category == tab.$1,
+                    onSelected: (_) => setState(() {
+                      _category = tab.$1;
+                      _page = 1;
+                    }),
+                  ),
+                ),
+            ],
+          ),
         ),
         if (inbox.isLoading)
           const Padding(
@@ -661,24 +460,32 @@ class NotificationsScreen extends ConsumerWidget {
         else if (inbox.hasError) ...[
           StateNote(
             icon: Icons.lock_outline,
-            title: 'Inbox unavailable',
+            title: EnglishText.instance.t(
+              'notifications.inbox.unavailable_title',
+            ),
             message: inbox.error is CustomerApiException
                 ? (inbox.error! as CustomerApiException).message
                 : 'Your notification inbox could not be loaded. Sign in again or retry.',
           ),
           OutlineButton(
-            label: 'Sign in again',
-            icon: Icons.login_rounded,
-            onPressed: () => context.go(AppRoutes.login),
+            label: 'Retry',
+            icon: Icons.refresh_rounded,
+            onPressed: () => _category == 'all'
+                ? ref.invalidate(notificationInboxProvider)
+                : ref.invalidate(
+                    notificationCategoryPageProvider((_category, 1)),
+                  ),
           ),
         ] else if (notifications.isEmpty)
-          const StateNote(
+          StateNote(
             icon: Icons.notifications_none_rounded,
             title: 'Your inbox is empty',
-            message: 'New in-app notifications will appear here.',
+            message: EnglishText.instance.t(
+              'notifications.inbox.empty_message',
+            ),
           ),
         ...notifications.map((raw) {
-          final item = Map<String, Object?>.from(raw as Map);
+          final item = Map<String, Object?>.from(raw);
           final id = (item['id'] as num).toInt();
           final unread = item['read_at'] == null;
           return Padding(
@@ -688,7 +495,8 @@ class NotificationsScreen extends ConsumerWidget {
                 if (unread) {
                   try {
                     await ref.read(customerApiProvider).markRead(id);
-                    ref.invalidate(notificationInboxProvider);
+                    if (!mounted) return;
+                    _refreshInbox();
                   } on CustomerApiException catch (error) {
                     if (context.mounted) {
                       showLocalMessage(context, error.message);
@@ -744,6 +552,28 @@ class NotificationsScreen extends ConsumerWidget {
             ),
           );
         }),
+        for (var page = 2; page <= _page; page++)
+          if (pages[page - 1].hasError)
+            OutlineButton(
+              label: page == _page ? 'Retry loading more' : 'Retry page $page',
+              icon: Icons.refresh_rounded,
+              onPressed: () => _category == 'all'
+                  ? ref.invalidate(notificationPageProvider(page))
+                  : ref.invalidate(
+                      notificationCategoryPageProvider((_category, page)),
+                    ),
+            ),
+        if (pages.skip(1).any((page) => page.isLoading))
+          const Center(child: CircularProgressIndicator())
+        else if (!pages.any((page) => page.hasError) && _page < lastPage)
+          OutlineButton(
+            label: 'Load more',
+            icon: Icons.expand_more,
+            onPressed: () {
+              _refreshInbox();
+              setState(() => _page++);
+            },
+          ),
         const SizedBox(height: 10),
       ],
     );

@@ -25,9 +25,11 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>LUVZY uses the camera for local simulated call and story previews.</string>
+	<string>LUVZY uses the camera for video calls and story previews.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>LUVZY uses the microphone so the other person can hear you during audio and video calls.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose local photos or videos for your demo stories.</string>
+	<string>Choose photos or videos for your stories.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

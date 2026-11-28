@@ -1,5 +1,40 @@
 # Decisions
 
+## 2026-11-19 — Member safety and account closure (M3)
+
+- New `features/safety` (repository, models, `BlockedMembersController`, report sheet, delete-account dialog); the Safety screen stays in `settings_screens.dart` and the account button in `profile_screens.dart`.
+- The blocked list's next page is `items.length ~/ 20 + 1`, not `currentPage + 1`: unblocking pulls later members forward, so a plain increment would skip one member per unblock. Members already held are dropped by id.
+- Unblocking reloads only discovery lists that are alive (`ref.exists`); `ref.invalidate` on an absent provider would create it and fetch for nothing.
+- A duplicate report is read from the body (`duplicate: true`), not the 200/201 status, which `CustomerApi` does not expose.
+- `CustomerApi.unauthorized` now emits the server's 401 message. `SessionState.notice` carries it to the welcome/login screens (one snackbar, then `clearNotice`). Laravel's bare "Unauthenticated." and empty messages produce no notice, so an ordinary expired token signs out silently as before. `_expire` ignores repeats once signed out so several rejected requests announce once.
+- Account closure: dialog closes first, then `SessionController.markAccountClosed(message)` clears the device preferences, drops the session and the router goes to welcome with the confirmation. A 401 inside the dialog closes it (the sign-in screen explains why); a 422 stays inline using `errors.account`.
+- "Delete local demo data" became "Delete local data": device-only, signed in afterwards (it previously reset role/name and `signedIn`, which left a signed-in member on the welcome screen), role/name/city are restored after clearing.
+- Report is offered only on the member profile page; the story "Report" stays a separate content report (`/home/stories/{id}/reports`).
+
+## 2026-11-19 — Real API for discovery, chat, stories, earnings and profile (M2)
+
+- Date of birth is a hard gate: explore, profile detail, interactions, stories and chat all answer 403 until the member's profile has an adult date of birth and a city, and app registration stores neither. Edit profile and the post-registration setup screen therefore ask for the date of birth (`PATCH /home/profile` requires it) and discovery screens show a "Complete your profile" note on 403.
+- `/home/active-profiles` and `/home/favorites` only identify members by an opaque `profile_key`. Calls and interest use the key endpoints; profile pages open only where a numeric id exists (explore, likes, chat). Likes list uses `GET /home/explore?favorites_only=1` for that reason.
+- `/home/explore` has no liked/interested flags and `/home/profiles/{id}` has no call availability or rates: the detail screen merges the explore result passed as the route `extra` (call info) with the detail response (flags).
+- Own bio, occupation and interests are only readable from `GET /home` (`profile`); `/app/auth/me` omits them.
+- Matches and photo posts have no API: neutral empty states, no invented numbers. Goals and levels likewise.
+- Chat: conversation id (not member id) is the `/chats/:id` route parameter; polling is 4 s while the thread is on screen and the app is resumed. A retry of the same draft reuses its idempotency key; contact-details rejections (422) are shown as the server words them.
+- Withdrawals and extension purchases reuse their idempotency key until the server gives a definitive answer.
+- `CustomerApi` gained `put`, `delete`, repeated list query values and `postMultipart` (streams files from disk, 2-3 minute timeout for uploads). Story reactions use the backend allow-list (❤️ 😂 😮 😍 😢 🔥), not the old prototype set.
+- `imageAuthHeadersProvider` now depends on the session so avatars never reuse a previous member's token.
+- Removed fixtures: sample people, story, chat, home metric and earnings data, the demo withdrawal flow. `personById` stays only as a neutral placeholder for the Safety lists.
+
+## 2026-11-19 — Wallet, Razorpay and Agora wiring (M1)
+
+- Registration sends free-text `city` (backend `RegisterCustomerRequest` no longer accepts `city_id`; the cities endpoint was removed). Screen keeps its City field, now a text input.
+- Session is resolved at startup with `GET /app/auth/me`; GoRouter redirects by session status (`/boot` while unknown). Offline with a stored token keeps the session; a 401 clears the token and signs out.
+- Plugins sit behind `RazorpayGateway` and `RtcEngineGateway` so purchase and call state machines are unit tested with fakes. Call logic lives in `ActiveCallController`; the call screen only renders its state.
+- Incoming-call polling (3 s, foreground only) runs for girl accounts only, because calls are boy to girl; widen the check in `IncomingCallController.build` if the backend allows more.
+- Outgoing calls use `GET /home/random-call-profiles` (`profile_key`) for direct calls and `random: true` for the random card. Sample-profile call buttons in discovery show a notice instead of faking a call.
+- Cleartext HTTP is allowed only by the debug manifest. Release builds refuse non-HTTPS base URLs (`--dart-define=LUVZY_API_BASE_URL=https://...`).
+- permission_handler pinned to 12.0.1: 13.x/14.x Android plugin build scripts fail with Flutter 3.32.8 (Kotlin DSL `compilerOptions`).
+- `ios/Podfile` added (platform 12.0, permission_handler camera/microphone macros). Not built: no Xcode on this host.
+
 ## 2026-11-13 — OTP request registration result (SUPERSEDED by OTP-first registration handoff)
 
 - **Area:** Flutter App login.

@@ -1,35 +1,33 @@
 # LUVZY Flutter
 
-Static Flutter adaptation of the mobile-only LUVZY v23 HTML prototype. Every profile, message, story, coin, call and withdrawal is fictional and local. No API calls, remote chat, real calls, push notifications, payment processing or payouts are implemented.
+The mobile app uses the LUVZY Laravel API for authentication, profiles, chat, wallet, notifications, calls and host workflows. It uses Laravel Reverb for real-time events and Agora for call media. Payment gateway and payout provider integration are outside the current production audit.
 
 ## Toolchain
 
-Pinned to Flutter stable **3.32.8** / Dart **3.8.1** (x64), selected for Intel macOS 13 compatibility. Official x64 release archive SHA-256: `8bc345f85565346a02b2afa190a58bba5f1ee17aa64233f595c4e8e319efa23d`. The host has macOS 13.7.8, Temurin Java **17.0.20+8**, Android SDK platforms 34–36, Android build tools 35.0.0 and NDK 27.0.12077973. Android package ID is `com.luvzy.luvzy_app`, minimum API 23, target API 35. Flutter 3.44.9 currently installed globally requires macOS 14, so the pinned SDK is installed separately under `~/development/flutter-3.32.8`. Xcode and CocoaPods are not installed; iOS builds cannot be verified here. The checked-in `.flutter-version` records the expected SDK.
+This checkout is pinned to Flutter **3.32.8** / Dart **3.8.1** for the available Intel macOS 13 host. The host's global Flutter 3.44.9 requires macOS 14, so use the pinned SDK in `~/development/flutter-3.32.8`. The expected version is in `.flutter-version`. Xcode and CocoaPods are unavailable on the audit host; iOS builds and device tests have not been verified.
 
-## Run
+## Development and checks
 
 ```sh
-cd /Users/edisonkpaul/Documents/Own/luvzy/luvzy-app
+cd luvzy-app
 export PATH="$HOME/development/flutter-3.32.8/flutter/bin:$PATH"
 flutter pub get
 flutter run
+flutter analyze --no-pub lib test integration_test
+flutter test --no-pub --concurrency=1
 ```
 
-Android builds:
+Configure the backend base URL and real-time service for the target environment before running on a device. Do not use production user data in a development build.
+
+## Android build
 
 ```sh
 flutter build apk --debug
-flutter build apk --release
+bash tool/build_android_release.sh
 ```
 
-For iOS, install Xcode compatible with the host macOS, then run `flutter run -d <ios-device-or-simulator>` or `flutter build ios --debug --no-codesign`.
+Flutter 3.32.8 writes dev-only `integration_test` into its generated Android plugin registrant while the release Gradle configuration excludes the plugin. The release script runs `flutter pub get`, removes dev-plugin entries from that ignored generated file, then builds with `--no-pub`. It keeps all production plugin registrations; a release build produced with the registrant deleted is invalid even if compilation succeeds.
 
-Built APKs are written to `build/app/outputs/flutter-apk/app-debug.apk` and `app-release.apk`. The release manifest requests `CAMERA` only and marks camera hardware optional; it contains no network, microphone, or external-storage permission. The local release build uses Flutter's debug signing config and is for development only.
+The resulting APK is `build/app/outputs/flutter-apk/app-release.apk`. It is **not a publishable store artifact**: `android/app/build.gradle.kts` still uses debug signing and the default `com.luvzy.luvzy_app` application ID. The owner must set the final package ID and secure release signing, then verify installation and the critical workflows on Android devices. No Android device or emulator was available in this audit. iOS release configuration and builds also require an Apple toolchain and owner credentials.
 
-## App areas
-
-Welcome/authentication, discovery, profile details, likes/matches, local chat, role-specific home and calls, stories, notifications, coin wallet, simulated earnings/withdrawals, profile editing, preferences, safety and help. See [PROTOTYPE_PARITY.md](PROTOTYPE_PARITY.md) for source inventory and implementation mapping.
-
-## Local assets and privacy
-
-The logo, welcome video/poster, eight embedded profile portraits and 15 unique story photos are bundled. The app does not request backend credentials or make API calls. Local preferences can contain demo profile details, chats and wallet state; phone contact is kept in memory only. Preferences are not encrypted. Clear app storage to reset. Never use real bank details, payments, or sensitive personal information in this prototype.
+The [production audit report](../docs/ai/production-audit-final.md) records the verified tests, runtime gaps and launch blockers.

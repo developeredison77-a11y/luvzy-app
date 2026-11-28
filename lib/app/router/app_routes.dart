@@ -1,4 +1,5 @@
 abstract final class AppRoutes {
+  static const boot = '/boot';
   static const welcome = '/welcome';
   static const login = '/login';
   static const register = '/register';
@@ -12,6 +13,7 @@ abstract final class AppRoutes {
   static const chats = '/chats';
   static const thread = '/chats/:id';
   static const calls = '/calls';
+  static const liveCall = '/call/live';
   static const lounge = '/lounge';
   static const earnings = '/earnings';
   static const wallet = '/wallet';

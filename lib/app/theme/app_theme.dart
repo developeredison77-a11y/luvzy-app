@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_tokens.dart';
 
+/// The app theme, using the established English typography.
 ThemeData buildAppTheme() {
   final scheme = const ColorScheme.dark(
     primary: AppTokens.violet,
@@ -17,25 +18,7 @@ ThemeData buildAppTheme() {
     brightness: Brightness.dark,
     colorScheme: scheme,
     scaffoldBackgroundColor: AppTokens.background,
-    textTheme: const TextTheme(
-      headlineLarge: TextStyle(
-        fontSize: 32,
-        height: 1.12,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.7,
-      ),
-      headlineMedium: TextStyle(
-        fontSize: 25,
-        height: 1.2,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.4,
-      ),
-      titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-      titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-      bodyLarge: TextStyle(fontSize: 15, height: 1.5),
-      bodyMedium: TextStyle(fontSize: 14, height: 1.5),
-      bodySmall: TextStyle(fontSize: 12, height: 1.45),
-    ),
+    textTheme: _textTheme(),
     appBarTheme: const AppBarTheme(
       backgroundColor: AppTokens.background,
       foregroundColor: AppTokens.text,
@@ -94,5 +77,27 @@ ThemeData buildAppTheme() {
         ),
       ),
     ),
+  );
+}
+
+TextTheme _textTheme() {
+  return const TextTheme(
+    headlineLarge: TextStyle(
+      fontSize: 32,
+      height: 1.12,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.7,
+    ),
+    headlineMedium: TextStyle(
+      fontSize: 25,
+      height: 1.2,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.4,
+    ),
+    titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+    titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+    bodyLarge: TextStyle(fontSize: 15, height: 1.5),
+    bodyMedium: TextStyle(fontSize: 14, height: 1.5),
+    bodySmall: TextStyle(fontSize: 12, height: 1.45),
   );
 }

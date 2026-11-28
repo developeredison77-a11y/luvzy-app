@@ -1,5 +1,33 @@
 # Verification log
 
+## M3 member safety and account closure (2026-11-19, pinned Flutter 3.32.8)
+
+- `dart format --output=none --set-exit-if-changed lib test integration_test` — PASS (0 changed).
+- `flutter analyze` — PASS, no issues.
+- `flutter test` — PASS, 178/178 (147 kept; 31 added in `test/safety_test.dart`: repository paging/unblock/report 201, 200 and 422/closure 200 and 422, blocked-list controller paging and the unblock page shift, discovery reload on unblock, 401 "not active" sign-out with notice at runtime and at startup, plain 401 without notice, Safety screen data/empty/error/load-more/unblock, report sheet with category + details + block, duplicate and 429, delete-account dialog (DELETE gate, success, 422, cancel), delete local data, sign-in notice, Help note).
+- `flutter build apk --debug` — PASS.
+- `integration_test/app_journeys_test.dart` rewritten for the OTP, register and setup flow with a scripted transport. `flutter test integration_test/...` cannot run without a device ("No supported devices connected"); a temporary copy under `test/` passed as a widget test and was removed.
+- Device/emulator run, iOS build and live backend traffic — NOT RUN.
+
+## M2 real API for discovery, chat, stories, earnings and profile (2026-11-19, pinned Flutter 3.32.8)
+
+- `dart format --output=none --set-exit-if-changed lib test integration_test` — PASS (0 changed).
+- `flutter analyze` — PASS, no issues.
+- `flutter test` — PASS, 147/147 (65 from M1 kept; 82 added: multipart/PUT/DELETE/list-query transport incl. a real loopback multipart body, explore pagination and filters, interactions, chat send/poll/pause/extension, story upload request shape, comments, earnings parsing and withdrawal idempotency, profile update/photo/presence, and a render + error-state widget test for Home, Explore, Discover, Likes, Profile detail, Chats, Thread, Earnings, My profile, Edit profile and Setup).
+- `flutter build apk --debug` — PASS.
+- Widget tests use the Ahem test font, which is wider than the real font; dense rows (Home active tiles, Earnings cards) call `ignoreTestFontOverflow()` in `test/support/harness.dart`. Check those rows on a device.
+- `integration_test/app_journeys_test.dart` was stale at this point (updated in M3).
+- Device/emulator run, iOS build and live backend traffic — NOT RUN.
+
+## M1 wallet, Razorpay and Agora wiring (2026-11-19, pinned Flutter 3.32.8)
+
+- `flutter pub get` — PASS.
+- `dart format --set-exit-if-changed lib test` — PASS (0 changed).
+- `flutter analyze` — PASS, no issues.
+- `flutter test` — PASS, 65/65 (baseline 13; one obsolete demo-charging test removed, 53 added: CustomerApi parsing, wallet purchase state machine, call state machine, incoming calls, session bootstrap and routing, wallet/live-call/register screens).
+- `flutter build apk --debug` — PASS. Merged debug manifest has INTERNET, ACCESS_NETWORK_STATE, CAMERA, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, BLUETOOTH_CONNECT and usesCleartextTraffic; merged release manifest has no cleartext flag.
+- iOS build, device/emulator run, live Razorpay Checkout and live Agora media — NOT RUN.
+
 ## Demo OTP registration routing (2026-11-13)
 
 - Flutter format/analyzer — BLOCKED; installed VM requires macOS 14 and host is macOS 13.7.8.

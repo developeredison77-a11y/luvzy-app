@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_tokens.dart';
-import '../../features/discovery/domain/entities/person.dart';
+import '../text/english_text.dart';
 
 class PageScroll extends StatelessWidget {
   const PageScroll({
@@ -34,17 +34,27 @@ class PageScroll extends StatelessWidget {
   );
 }
 
+/// Upper-cases small label text in English only. Other scripts have no case,
+/// and forcing it breaks letters that join (Urdu) or form conjuncts (Indic).
+String eyebrowCase(BuildContext context, String text) =>
+    EnglishText.instance.isEnglish ? text.toUpperCase() : text;
+
+/// Wide letter-spacing for small labels in English only; joined and conjunct
+/// scripts need their letters left together.
+double eyebrowLetterSpacing(BuildContext context, double english) =>
+    EnglishText.instance.isEnglish ? english : 0;
+
 class Eyebrow extends StatelessWidget {
   const Eyebrow(this.text, {super.key});
   final String text;
   @override
   Widget build(BuildContext context) => Text(
-    text.toUpperCase(),
-    style: const TextStyle(
-      color: Color(0xFFC2A0FF),
+    eyebrowCase(context, text),
+    style: TextStyle(
+      color: const Color(0xFFC2A0FF),
       fontSize: 10,
       fontWeight: FontWeight.w800,
-      letterSpacing: 1.8,
+      letterSpacing: eyebrowLetterSpacing(context, 1.8),
     ),
   );
 }
@@ -146,12 +156,14 @@ class GradientButton extends StatelessWidget {
                 Icon(icon, size: 18),
                 const SizedBox(width: 8),
               ],
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
+              Flexible(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ],
@@ -182,41 +194,6 @@ class OutlineButton extends StatelessWidget {
       foregroundColor: AppTokens.text,
       side: const BorderSide(color: AppTokens.line),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-    ),
-  );
-}
-
-class ProfileAvatar extends StatelessWidget {
-  const ProfileAvatar({
-    required this.person,
-    this.size = 54,
-    this.border = false,
-    super.key,
-  });
-  final Person person;
-  final double size;
-  final bool border;
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    padding: EdgeInsets.all(border ? 2 : 0),
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      gradient: border ? AppTokens.gradient : null,
-      color: border ? null : Color(person.color),
-    ),
-    child: ClipOval(
-      child: Image.asset(
-        person.portrait,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => Center(
-          child: Text(
-            person.initial,
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: size * .42),
-          ),
-        ),
-      ),
     ),
   );
 }
@@ -289,7 +266,7 @@ Future<bool?> showConfirmDialog(
   BuildContext context, {
   required String title,
   required String message,
-  String confirm = 'Continue',
+  String? confirm,
 }) => showDialog<bool>(
   context: context,
   builder: (context) => AlertDialog(
@@ -299,11 +276,11 @@ Future<bool?> showConfirmDialog(
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context, false),
-        child: const Text('Cancel'),
+        child: Text('Cancel'),
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, true),
-        child: Text(confirm),
+        child: Text(confirm ?? 'Continue'),
       ),
     ],
   ),

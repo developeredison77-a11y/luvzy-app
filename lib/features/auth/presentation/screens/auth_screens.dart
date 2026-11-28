@@ -6,10 +6,39 @@ import 'package:video_player/video_player.dart';
 
 import '../../../../app/router/app_routes.dart';
 import '../../../../core/constants/app_tokens.dart';
+import '../../../../core/text/english_text.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../core/network/customer_api.dart';
+import '../../../../core/utils/validators.dart';
+import '../../../profile/presentation/screens/profile_screens.dart';
 import '../../../profile/presentation/state/demo_controller.dart';
+import '../../../profile/presentation/state/profile_providers.dart';
+import '../../../profile/presentation/widgets/date_of_birth_field.dart';
+import '../../../session/session_controller.dart';
 import '../../../profile/domain/entities/demo_state.dart';
+
+/// Shows the one-time notice the session left for the signed-out screens (for
+/// example "Your account is not active.") in the usual snackbar, then clears
+/// it so it is announced once.
+mixin _SessionNoticeMixin<T extends ConsumerStatefulWidget>
+    on ConsumerState<T> {
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual<String?>(
+      sessionControllerProvider.select((session) => session.notice),
+      (_, notice) {
+        if (notice == null) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          showLocalMessage(context, notice);
+          ref.read(sessionControllerProvider.notifier).clearNotice();
+        });
+      },
+      fireImmediately: true,
+    );
+  }
+}
 
 class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
@@ -17,7 +46,8 @@ class WelcomeScreen extends ConsumerStatefulWidget {
   ConsumerState<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
-class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
+class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
+    with _SessionNoticeMixin<WelcomeScreen> {
   late final VideoPlayerController _video;
   bool _videoReady = false;
 
@@ -65,21 +95,36 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                   color: Color(0xFF100B22),
                   border: Border(bottom: BorderSide(color: AppTokens.line)),
                 ),
-                alignment: Alignment.centerLeft,
-                child: Image.asset(
-                  'assets/images/luvzy_logo.png',
-                  width: 116,
-                  height: 34,
-                  fit: BoxFit.contain,
-                  alignment: Alignment.centerLeft,
+                child: Row(
+                  children: [
+                    Image.asset(
+                      'assets/images/luvzy_logo.png',
+                      width: 116,
+                      height: 34,
+                      fit: BoxFit.contain,
+                      alignment: AlignmentDirectional.centerStart,
+                    ),
+                    // The chip fills the width it is offered, so give it
+                    // only what its text needs, at the end of the row.
+                    const Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(13, 12, 13, 0),
                 child: Row(
                   children: [
-                    const Expanded(
-                      child: Eyebrow('YOUR CONNECTION STARTS HERE'),
+                    Expanded(
+                      child: Eyebrow(
+                        EnglishText.instance.t(
+                          'auth.eyebrow.connection_starts_here',
+                        ),
+                      ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -151,9 +196,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                             ),
                           ),
                         ),
-                        Positioned(
-                          left: 21,
-                          right: 21,
+                        PositionedDirectional(
+                          start: 21,
+                          end: 21,
                           bottom: 24,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -164,26 +209,30 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                                   borderRadius: BorderRadius.circular(24),
                                   border: Border.all(color: AppTokens.line),
                                 ),
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
                                     horizontal: 11,
                                     vertical: 8,
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(
+                                      const Icon(
                                         Icons.favorite_border,
                                         size: 15,
                                         color: Color(0xFFDEAFFF),
                                       ),
-                                      SizedBox(width: 6),
-                                      Text(
-                                        'Meet · Match · Connect',
-                                        style: TextStyle(
-                                          color: Color(0xFFDEAFFF),
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 11,
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          EnglishText.instance.t(
+                                            'auth.welcome.tagline',
+                                          ),
+                                          style: const TextStyle(
+                                            color: Color(0xFFDEAFFF),
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 11,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -191,19 +240,29 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                                 ),
                               ),
                               const SizedBox(height: 10),
-                              const Text(
+                              Text(
                                 'Find your kind of spark.',
-                                style: TextStyle(
-                                  fontSize: 28,
-                                  height: 1.08,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -1.5,
-                                ),
+                                // Tight, heavy display type suits English
+                                // only; other scripts need room for marks and
+                                // a weight their system fonts really have.
+                                style: EnglishText.instance.isEnglish
+                                    ? const TextStyle(
+                                        fontSize: 28,
+                                        height: 1.08,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -1.5,
+                                      )
+                                    : const TextStyle(
+                                        fontSize: 28,
+                                        height: 1.3,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0,
+                                      ),
                               ),
                               const SizedBox(height: 7),
-                              const Text(
+                              Text(
                                 'Meet people who share your vibe. Make the first hello feel effortless.',
-                                style: TextStyle(
+                                style: const TextStyle(
                                   color: Color(0xFFE6DDF5),
                                   fontSize: 13,
                                   height: 1.52,
@@ -232,9 +291,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       alignment: WrapAlignment.center,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        const Text(
+                        Text(
                           'Already have an account?',
-                          style: TextStyle(
+                          style: const TextStyle(
                             color: Color(0xFFB9AFCA),
                             fontSize: 12,
                           ),
@@ -250,20 +309,20 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                             minimumSize: Size.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          child: const Text(
+                          child: Text(
                             'Sign in',
-                            style: TextStyle(fontWeight: FontWeight.w800),
+                            style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 20),
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 5),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
                       child: Text(
                         'For adults 18+ · A private, respectful space to connect',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: Color(0xFF8B84A4),
                           fontSize: 10,
                         ),
@@ -297,7 +356,6 @@ class _WelcomeButton extends StatelessWidget {
           onTap: onPressed,
           borderRadius: BorderRadius.circular(15),
           child: Ink(
-            height: 56,
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [AppTokens.purple, AppTokens.violet, AppTokens.pink],
@@ -311,27 +369,44 @@ class _WelcomeButton extends StatelessWidget {
                 ),
               ],
             ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                const Text(
-                  'Get started',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                ),
-                Positioned(
-                  right: 8,
-                  top: 7,
-                  bottom: 7,
-                  child: Container(
-                    width: 42,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .16),
-                      borderRadius: BorderRadius.circular(12),
+            // At least 56 tall, and taller when a long translation wraps. The
+            // text keeps clear of the arrow tile on both sides.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Stack(
+                alignment: AlignmentDirectional.center,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 58,
+                      vertical: 12,
                     ),
-                    child: const Icon(Icons.arrow_forward, size: 19),
+                    child: Text(
+                      'Get started',
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  PositionedDirectional(
+                    end: 8,
+                    top: 7,
+                    bottom: 7,
+                    child: Container(
+                      width: 42,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .16),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.arrow_forward, size: 19),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -367,7 +442,8 @@ class LoginScreen extends ConsumerStatefulWidget {
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen>
+    with _SessionNoticeMixin<LoginScreen> {
   final _form = GlobalKey<FormState>();
   final _phone = TextEditingController();
   final _otpControllers = List.generate(6, (_) => TextEditingController());
@@ -518,16 +594,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         }
         return;
       }
-      final role = DemoRole.values.firstWhere(
-        (value) => value.name == user['profile_type'],
-        orElse: () => DemoRole.boy,
-      );
       ref
-          .read(demoControllerProvider.notifier)
-          .signIn(role: role, contact: phone);
-      ref
-          .read(demoControllerProvider.notifier)
-          .setSetting('notifications', user['notifications_enabled'] == true);
+          .read(sessionControllerProvider.notifier)
+          .markAuthenticated(user, contact: phone);
       ref.invalidate(notificationInboxProvider);
       if (mounted) context.go(AppRoutes.home);
     } on CustomerApiException catch (error) {
@@ -545,233 +614,236 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: PageScroll(
-        children: [
-          _AuthHeader(
-            eyebrow: _otpRequested
-                ? 'SECURE SIGN-IN'
-                : widget.registrationIntent
-                ? 'SECURE REGISTRATION'
-                : 'WELCOME BACK',
-            title: _otpRequested
-                ? 'Enter verification code'
-                : _accountLink
-                ? 'Link your mobile number'
-                : widget.registrationIntent
-                ? 'Verify your mobile number'
-                : 'Sign in',
-            subtitle: _otpRequested
-                ? 'Enter the 6-digit code for $_maskedPhone.'
-                : _accountLink
-                ? 'Verify your existing account once to use mobile sign-in.'
-                : widget.registrationIntent
-                ? 'Verify your number first. If it is new to LUVZY, you will continue to profile setup.'
-                : 'Sign in securely with your mobile number.',
-          ),
-          Form(
-            key: _form,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_otpRequested && _notice != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      _notice!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppTokens.muted),
-                    ),
-                  ),
-                if (_otpRequested) ...[
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final boxSize = ((constraints.maxWidth - 50) / 6).clamp(
-                        36.0,
-                        60.0,
-                      );
-                      return Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: List.generate(6, (index) {
-                          final focusNode = _otpFocusNodes[index];
-                          return SizedBox(
-                            width: boxSize,
-                            height: boxSize + 6,
-                            child: Focus(
-                              onKeyEvent: (node, event) =>
-                                  _handleOtpKey(index, node, event),
-                              child: TextField(
-                                controller: _otpControllers[index],
-                                focusNode: focusNode,
-                                keyboardType: TextInputType.number,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Color(0xFF201729),
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                                autofillHints: index == 0
-                                    ? const [AutofillHints.oneTimeCode]
-                                    : null,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                decoration: InputDecoration(
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  contentPadding: EdgeInsets.zero,
-                                  counterText: '',
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(18),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFF858397),
-                                      width: 2,
-                                    ),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(18),
-                                    borderSide: const BorderSide(
-                                      color: AppTokens.violet,
-                                      width: 2,
-                                    ),
-                                  ),
-                                ),
-                                onChanged: (value) =>
-                                    _onOtpChanged(index, value),
-                              ),
-                            ),
-                          );
-                        }),
-                      );
-                    },
-                  ),
-                  if (_fieldError('otp') != null)
+  Widget build(BuildContext context) {
+    final l10n = EnglishText.instance;
+    return Scaffold(
+      body: SafeArea(
+        child: PageScroll(
+          children: [
+            _AuthHeader(
+              eyebrow: _otpRequested
+                  ? 'Secure sign-in'
+                  : widget.registrationIntent
+                  ? 'Secure registration'
+                  : 'Welcome back',
+              title: _otpRequested
+                  ? 'Enter verification code'
+                  : _accountLink
+                  ? 'Link your mobile number'
+                  : widget.registrationIntent
+                  ? 'Verify your mobile number'
+                  : 'Sign in',
+              subtitle: _otpRequested
+                  ? l10n.t('auth.login.subtitle.otp', {'phone': _maskedPhone})
+                  : _accountLink
+                  ? 'Verify your existing account once to use mobile sign-in.'
+                  : widget.registrationIntent
+                  ? 'Verify your number first. If it is new to LUVZY, you will continue to profile setup.'
+                  : 'Sign in securely with your mobile number.',
+            ),
+            Form(
+              key: _form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_otpRequested && _notice != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.only(bottom: 16),
                       child: Text(
-                        _fieldError('otp')!,
+                        _notice!,
                         textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppTokens.muted),
+                      ),
+                    ),
+                  if (_otpRequested) ...[
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final boxSize = ((constraints.maxWidth - 50) / 6).clamp(
+                          36.0,
+                          60.0,
+                        );
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: List.generate(6, (index) {
+                            final focusNode = _otpFocusNodes[index];
+                            return SizedBox(
+                              width: boxSize,
+                              height: boxSize + 6,
+                              child: Focus(
+                                onKeyEvent: (node, event) =>
+                                    _handleOtpKey(index, node, event),
+                                child: TextField(
+                                  controller: _otpControllers[index],
+                                  focusNode: focusNode,
+                                  keyboardType: TextInputType.number,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Color(0xFF201729),
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  autofillHints: index == 0
+                                      ? const [AutofillHints.oneTimeCode]
+                                      : null,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  decoration: InputDecoration(
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    contentPadding: EdgeInsets.zero,
+                                    counterText: '',
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                      borderSide: const BorderSide(
+                                        color: Color(0xFF858397),
+                                        width: 2,
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                      borderSide: const BorderSide(
+                                        color: AppTokens.violet,
+                                        width: 2,
+                                      ),
+                                    ),
+                                  ),
+                                  onChanged: (value) =>
+                                      _onOtpChanged(index, value),
+                                ),
+                              ),
+                            );
+                          }),
+                        );
+                      },
+                    ),
+                    if (_fieldError('otp') != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          _fieldError('otp')!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppTokens.danger),
+                        ),
+                      ),
+                  ],
+                  if (!_otpRequested && _accountLink) ...[
+                    TextFormField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.email],
+                      decoration: InputDecoration(
+                        labelText: 'Email address',
+                        hintText: 'you@example.com',
+                        errorText: _fieldError('email'),
+                      ),
+                      onChanged: (_) => _clearFieldError('email'),
+                    ),
+                    const SizedBox(height: 18),
+                    TextFormField(
+                      controller: _password,
+                      obscureText: true,
+                      autofillHints: const [AutofillHints.password],
+                      decoration: InputDecoration(
+                        labelText: 'Current account password',
+                        errorText: _fieldError('password'),
+                      ),
+                      onChanged: (_) => _clearFieldError('password'),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+                  if (!_otpRequested)
+                    TextFormField(
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      autofillHints: const [
+                        AutofillHints.telephoneNumberNational,
+                      ],
+                      inputFormatters: [IndianMobileInputFormatter()],
+                      decoration: InputDecoration(
+                        labelText: 'Mobile number',
+                        hintText: '10-digit mobile number',
+                        prefixText: '+91 ',
+                        errorText: _fieldError('phone'),
+                      ),
+                      onChanged: (_) => _clearFieldError('phone'),
+                    ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        _error!,
                         style: const TextStyle(color: AppTokens.danger),
                       ),
                     ),
-                ],
-                if (!_otpRequested && _accountLink) ...[
-                  TextFormField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: InputDecoration(
-                      labelText: 'Email address',
-                      hintText: 'you@example.com',
-                      errorText: _fieldError('email'),
-                    ),
-                    onChanged: (_) => _clearFieldError('email'),
-                  ),
                   const SizedBox(height: 18),
-                  TextFormField(
-                    controller: _password,
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
-                    decoration: InputDecoration(
-                      labelText: 'Current account password',
-                      errorText: _fieldError('password'),
-                    ),
-                    onChanged: (_) => _clearFieldError('password'),
+                  GradientButton(
+                    label: _busy
+                        ? 'Please wait…'
+                        : _otpRequested
+                        ? _accountLink
+                              ? 'Verify and link number'
+                              : 'Verify and sign in'
+                        : 'Send verification code',
+                    onPressed: _busy ? null : _submit,
                   ),
-                  const SizedBox(height: 18),
+                  if (_otpRequested) ...[
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _otpRequested = false;
+                              _challengeId = null;
+                              _notice = null;
+                              _fieldErrors = {};
+                            }),
+                      child: Text('Change number'),
+                    ),
+                  ],
                 ],
-                if (!_otpRequested)
-                  TextFormField(
-                    controller: _phone,
-                    keyboardType: TextInputType.phone,
-                    autofillHints: const [
-                      AutofillHints.telephoneNumberNational,
-                    ],
-                    inputFormatters: [IndianMobileInputFormatter()],
-                    decoration: InputDecoration(
-                      labelText: 'Mobile number',
-                      hintText: '10-digit mobile number',
-                      prefixText: '+91 ',
-                      errorText: _fieldError('phone'),
-                    ),
-                    onChanged: (_) => _clearFieldError('phone'),
-                  ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      _error!,
-                      style: const TextStyle(color: AppTokens.danger),
-                    ),
-                  ),
-                const SizedBox(height: 18),
-                GradientButton(
-                  label: _busy
-                      ? 'Please wait…'
-                      : _otpRequested
-                      ? _accountLink
-                            ? 'Verify and link number'
-                            : 'Verify and sign in'
-                      : 'Send verification code',
-                  onPressed: _busy ? null : _submit,
-                ),
-                if (_otpRequested) ...[
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                            _otpRequested = false;
-                            _challengeId = null;
-                            _notice = null;
-                            _fieldErrors = {};
-                          }),
-                    child: const Text('Change number'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (!_otpRequested) const SizedBox(height: 14),
-          if (!_otpRequested)
-            Center(
-              child: TextButton(
-                onPressed: () => setState(() {
-                  _accountLink = !_accountLink;
-                  _otpRequested = false;
-                  _challengeId = null;
-                  _notice = null;
-                  _fieldErrors = {};
-                }),
-                child: Text(
-                  _accountLink
-                      ? 'Back to phone sign in'
-                      : 'First time? Link an existing account',
-                ),
               ),
             ),
-          if (!_otpRequested)
-            Center(
-              child: TextButton(
-                onPressed: () => context.go(
-                  AppRoutes.login,
-                  extra: {'registrationIntent': true},
+            if (!_otpRequested) const SizedBox(height: 14),
+            if (!_otpRequested)
+              Center(
+                child: TextButton(
+                  onPressed: () => setState(() {
+                    _accountLink = !_accountLink;
+                    _otpRequested = false;
+                    _challengeId = null;
+                    _notice = null;
+                    _fieldErrors = {};
+                  }),
+                  child: Text(
+                    _accountLink
+                        ? 'Back to phone sign in'
+                        : 'First time? Link an existing account',
+                  ),
                 ),
-                child: const Text('New to LUVZY? Create an account'),
               ),
-            ),
-          if (!_otpRequested)
-            const StateNote(
-              icon: Icons.lock_outline,
-              title: 'Secure account access',
-              message:
-                  'Sign in with a verified mobile number and one-time code.',
-            ),
-        ],
+            if (!_otpRequested)
+              Center(
+                child: TextButton(
+                  onPressed: () => context.go(
+                    AppRoutes.login,
+                    extra: {'registrationIntent': true},
+                  ),
+                  child: Text('New to LUVZY? Create an account'),
+                ),
+              ),
+            if (!_otpRequested)
+              StateNote(
+                icon: Icons.lock_outline,
+                title: 'Secure account access',
+                message:
+                    'Sign in with a verified mobile number and one-time code.',
+              ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -794,8 +866,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
   DemoRole _role = DemoRole.boy;
-  List<Map<String, Object?>> _cities = [];
-  int? _cityId;
+  final _city = TextEditingController();
   late String _challengeId;
   late String _registrationToken;
   bool _agree = false;
@@ -821,9 +892,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _challengeId = widget.challengeId ?? '';
     _registrationToken = widget.registrationToken ?? '';
     _phone.text = (widget.phone ?? '').replaceFirst(RegExp(r'^\+91'), '');
-    if (_challengeId.isNotEmpty && _registrationToken.isNotEmpty) {
-      _loadCities();
-    } else {
+    if (_challengeId.isEmpty || _registrationToken.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           context.go(AppRoutes.login, extra: {'registrationIntent': true});
@@ -832,27 +901,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
   }
 
-  Future<void> _loadCities() async {
-    try {
-      final result = await ref.read(customerApiProvider).cities();
-      final values = (result['data'] as List? ?? const [])
-          .whereType<Map>()
-          .map((value) => Map<String, Object?>.from(value))
-          .toList(growable: false);
-      if (!mounted) return;
-      setState(() {
-        _cities = values;
-        _cityId = (result['default_city_id'] as num?)?.toInt();
-      });
-    } on CustomerApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    }
-  }
-
   @override
   void dispose() {
     _name.dispose();
     _phone.dispose();
+    _city.dispose();
     super.dispose();
   }
 
@@ -869,7 +922,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         'challenge_id': _challengeId,
         'registration_token': _registrationToken,
         'name': _name.text.trim(),
-        'city_id': _cityId,
+        'city': _city.text.trim(),
         'account_type': _role.name,
         'notifications_enabled': _notificationsEnabled,
         'adult_consent': _agree,
@@ -879,13 +932,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           .register(
             name: _name.text,
             contact: phone,
-            city: user['city']?.toString() ?? 'Kochi',
-            age: 26,
+            city: user['city']?.toString() ?? _city.text.trim(),
             role: _role,
           );
       ref
-          .read(demoControllerProvider.notifier)
-          .setSetting('notifications', user['notifications_enabled'] == true);
+          .read(sessionControllerProvider.notifier)
+          .markAuthenticated(user, contact: phone);
       ref.invalidate(notificationInboxProvider);
       if (mounted) context.go(AppRoutes.setup);
     } on CustomerApiException catch (error) {
@@ -907,18 +959,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (_challengeId.isEmpty || _registrationToken.isEmpty) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
+    final l10n = EnglishText.instance;
     return Scaffold(
       body: SafeArea(
         child: PageScroll(
           children: [
-            const _AuthHeader(
-              eyebrow: 'YOUR CONNECTION STARTS HERE',
+            _AuthHeader(
+              eyebrow: 'Your connection starts here',
               title: 'Create account',
               subtitle:
                   'Your mobile number is verified. Finish your profile to continue.',
             ),
             Text(
-              'Mobile number verified: +91 ${_phone.text}',
+              l10n.t('registration.form.phone_verified', {
+                'phone': _phone.text,
+              }),
               style: const TextStyle(color: AppTokens.muted, fontSize: 12),
             ),
             const SizedBox(height: 12),
@@ -936,36 +991,27 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     onChanged: (_) => _clearFieldError('name'),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<int>(
-                    value: _cityId,
+                  TextFormField(
+                    controller: _city,
+                    textCapitalization: TextCapitalization.words,
                     decoration: InputDecoration(
                       labelText: 'City',
-                      errorText: _fieldError('city_id'),
+                      errorText: _fieldError('city'),
                     ),
-                    items: _cities
-                        .map(
-                          (city) => DropdownMenuItem<int>(
-                            value: (city['id'] as num).toInt(),
-                            child: Text('${city['name']}, ${city['state']}'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) => setState(() {
-                      _cityId = value;
-                      _clearFieldError('city_id');
-                    }),
+                    onChanged: (_) => _clearFieldError('city'),
                   ),
+                  const SizedBox(height: 12),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'Profile type',
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: AppTokens.muted,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 8),
                   SegmentedButton<DemoRole>(
-                    segments: const [
+                    segments: [
                       ButtonSegment(value: DemoRole.boy, label: Text('Boy')),
                       ButtonSegment(value: DemoRole.girl, label: Text('Girl')),
                     ],
@@ -993,14 +1039,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     }),
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
-                    title: const Text(
+                    title: Text(
                       'I am 18+ and accept the demo terms.',
-                      style: TextStyle(fontSize: 13),
+                      style: const TextStyle(fontSize: 13),
                     ),
                   ),
                   if (_fieldError('adult_consent') != null)
                     Padding(
-                      padding: const EdgeInsets.only(left: 48),
+                      padding: const EdgeInsetsDirectional.only(start: 48),
                       child: Text(
                         _fieldError('adult_consent')!,
                         style: const TextStyle(
@@ -1015,9 +1061,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         setState(() => _notificationsEnabled = value ?? false),
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
-                    title: const Text(
+                    title: Text(
                       'Enable in-app notifications.',
-                      style: TextStyle(fontSize: 13),
+                      style: const TextStyle(fontSize: 13),
                     ),
                   ),
                   if (_error != null)
@@ -1031,15 +1077,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   const SizedBox(height: 12),
                   GradientButton(
                     label: _busy ? 'Creating account…' : 'Create account',
-                    onPressed: _busy || _cityId == null || _cities.isEmpty
-                        ? null
-                        : _createAccount,
+                    onPressed: _busy ? null : _createAccount,
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 14),
-            const StateNote(
+            StateNote(
               icon: Icons.lock_outline,
               title: 'Secure account creation',
               message:
@@ -1060,22 +1104,16 @@ class SetupScreen extends ConsumerStatefulWidget {
 
 class _SetupScreenState extends ConsumerState<SetupScreen> {
   late final TextEditingController _bio;
-  final _choices = [
-    'Travel',
-    'Coffee',
-    'Music',
-    'Art',
-    'Food',
-    'Books',
-    'Fitness',
-  ];
-  late Set<String> _selected;
+  final _choices = profileInterestChoices;
+  final Set<String> _selected = {};
+  DateTime? _dateOfBirth;
+  bool _saving = false;
+  String? _error;
+
   @override
   void initState() {
     super.initState();
-    final state = ref.read(demoControllerProvider);
-    _bio = TextEditingController(text: state.bio);
-    _selected = {...state.interests};
+    _bio = TextEditingController();
   }
 
   @override
@@ -1084,67 +1122,107 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     super.dispose();
   }
 
-  void _finish() {
-    final state = ref.read(demoControllerProvider);
-    ref
-        .read(demoControllerProvider.notifier)
-        .saveProfile(
-          name: state.name,
-          city: state.city,
-          bio: _bio.text,
-          interests: _selected.toList(),
-        );
-    context.go(AppRoutes.home);
+  Future<void> _finish() async {
+    final dobError = validateAdultDate(_dateOfBirth);
+    if (dobError != null) {
+      setState(() => _error = dobError);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final profile = await ref.read(myProfileProvider.future);
+      await ref
+          .read(myProfileProvider.notifier)
+          .save(
+            dateOfBirth: _dateOfBirth!,
+            city: profile?.city ?? '',
+            bio: _bio.text,
+            occupation: profile?.occupation ?? '',
+            interests: _selected.toList(),
+          );
+      if (mounted) context.go(AppRoutes.home);
+    } on CustomerApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error =
+              error.fieldErrors['date_of_birth']?.first ??
+              error.fieldErrors['city']?.first ??
+              error.message;
+        });
+      }
+    }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: PageScroll(
-        children: [
-          const _AuthHeader(
-            eyebrow: 'YOUR PROFILE',
-            title: 'Make it yours.',
-            subtitle: 'Add a little about yourself, then start discovering.',
-          ),
-          TextField(
-            controller: _bio,
-            maxLength: 230,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'A short introduction',
-              hintText: 'What makes you, you?',
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: PageScroll(
+          children: [
+            _AuthHeader(
+              eyebrow: 'Your profile',
+              title: 'Make it yours.',
+              subtitle: 'Add a little about yourself, then start discovering.',
             ),
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'Choose your interests',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _choices
-                .map(
-                  (item) => FilterChip(
-                    label: Text(item),
-                    selected: _selected.contains(item),
-                    onSelected: (value) => setState(
-                      () =>
-                          value ? _selected.add(item) : _selected.remove(item),
+            DateOfBirthField(
+              value: _dateOfBirth,
+              errorText: _error,
+              onChanged: (value) => setState(() {
+                _dateOfBirth = value;
+                _error = null;
+              }),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _bio,
+              maxLength: 500,
+              maxLines: 4,
+              decoration: InputDecoration(
+                labelText: 'A short introduction',
+                hintText: 'What makes you, you?',
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Choose your interests',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _choices
+                  .map(
+                    (item) => FilterChip(
+                      label: Text(item),
+                      selected: _selected.contains(item),
+                      onSelected: (value) => setState(
+                        () => value
+                            ? _selected.add(item)
+                            : _selected.remove(item),
+                      ),
                     ),
-                  ),
-                )
-                .toList(),
-          ),
-          const SizedBox(height: 24),
-          GradientButton(label: 'Start discovering', onPressed: _finish),
-          TextButton(onPressed: _finish, child: const Text('Skip for now')),
-        ],
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 24),
+            GradientButton(
+              label: _saving ? 'Saving…' : 'Start discovering',
+              onPressed: _saving ? null : _finish,
+            ),
+            TextButton(
+              onPressed: _saving ? null : () => context.go(AppRoutes.home),
+              child: Text('Skip for now'),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _AuthHeader extends StatelessWidget {

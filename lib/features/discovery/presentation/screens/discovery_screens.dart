@@ -1,15 +1,94 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/app_routes.dart';
 import '../../../../core/constants/app_tokens.dart';
+import '../../../../core/text/english_text.dart';
 import '../../../../core/navigation/app_navigation.dart';
 import '../../../../core/widgets/app_widgets.dart';
-import '../../../profile/presentation/state/demo_controller.dart';
+import '../../../calls/data/call_models.dart';
+import '../../../calls/presentation/widgets/call_flow.dart';
+import '../../../calls/presentation/widgets/peer_avatar.dart';
+import '../../../chat/presentation/widgets/open_conversation.dart';
 import '../../../profile/domain/entities/demo_state.dart';
-import '../../data/datasources/local_profile_data_source.dart';
-import '../../domain/entities/person.dart';
+import '../../../safety/presentation/widgets/report_member.dart';
+import '../../../stories/presentation/state/story_providers.dart';
+import '../../../profile/presentation/state/demo_controller.dart';
+import '../../data/discovery_models.dart';
+import '../state/discovery_providers.dart';
+import '../widgets/member_photo.dart';
+
+bool _isGirl(WidgetRef ref) => ref.watch(
+  demoControllerProvider.select((state) => state.role == DemoRole.girl),
+);
+
+/// Places a direct call to a member opened from discovery or a profile.
+Future<void> callMember(
+  BuildContext context,
+  WidgetRef ref,
+  MemberProfile person,
+  CallType type,
+) {
+  final rate = type == CallType.video ? person.videoRate : person.audioRate;
+  return startOutgoingCall(
+    context,
+    ref,
+    type: type,
+    target: CallTarget.callee(person.id),
+    peerName: person.name,
+    peerPhoto: person.photo,
+    peerAge: person.age,
+    rate: rate != null && rate > 0 ? rate : null,
+    free: rate == 0,
+  );
+}
+
+/// Shown when the server refuses discovery (403) because the member's own
+/// profile has no date of birth or city yet.
+class _CompleteProfileNote extends StatelessWidget {
+  const _CompleteProfileNote();
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      StateNote(
+        icon: Icons.person_outline,
+        title: 'Complete your profile',
+        message:
+            'Add your date of birth and city to discover people, chat and see stories.',
+      ),
+      const SizedBox(height: 10),
+      OutlineButton(
+        label: 'Edit profile',
+        icon: Icons.edit_outlined,
+        onPressed: () => context.go(AppRoutes.editProfile),
+      ),
+    ],
+  );
+}
+
+class _ErrorNote extends StatelessWidget {
+  const _ErrorNote({
+    required this.title,
+    required this.message,
+    required this.onRetry,
+  });
+  final String title;
+  final String message;
+  final VoidCallback onRetry;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      StateNote(icon: Icons.lock_outline, title: title, message: message),
+      const SizedBox(height: 8),
+      OutlineButton(label: 'Retry', icon: Icons.refresh, onPressed: onRetry),
+    ],
+  );
+}
 
 class DiscoverScreen extends ConsumerStatefulWidget {
   const DiscoverScreen({super.key});
@@ -19,6 +98,7 @@ class DiscoverScreen extends ConsumerStatefulWidget {
 
 class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   final _page = PageController();
+  final Set<int> _passed = {};
   int _current = 0;
   @override
   void dispose() {
@@ -26,55 +106,179 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     super.dispose();
   }
 
+  void _toast(String message) => showLocalMessage(context, message);
+
+  Future<void> _toggleInterest(MemberProfile person, bool interested) async {
+    final error = await ref
+        .read(interactionsProvider.notifier)
+        .set(person.id, InteractionType.interest, !interested);
+    if (!mounted) return;
+    _toast(
+      error ??
+          (interested
+              ? 'Interest withdrawn.'
+              : EnglishText.instance.t('discovery.toast.interest_sent', {
+                  'name': person.name,
+                })),
+    );
+  }
+
+  Future<void> _like(MemberProfile person, bool liked) async {
+    if (liked) {
+      _toast(
+        EnglishText.instance.t('discovery.toast.already_liked', {
+          'name': person.name,
+        }),
+      );
+      return;
+    }
+    final error = await ref
+        .read(interactionsProvider.notifier)
+        .set(person.id, InteractionType.like, true);
+    if (!mounted) return;
+    _toast(
+      error ??
+          EnglishText.instance.t('discovery.toast.saved_to_likes', {
+            'name': person.name,
+          }),
+    );
+  }
+
+  void _call(MemberProfile person) {
+    if (person.canVideo) {
+      callMember(context, ref, person, CallType.video);
+    } else if (person.canAudio) {
+      callMember(context, ref, person, CallType.audio);
+    } else {
+      _toast(
+        EnglishText.instance.t('discovery.toast.not_taking_calls', {
+          'name': person.name,
+        }),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(demoControllerProvider);
-    final controller = ref.read(demoControllerProvider.notifier);
-    final people = controller.availablePeople
-        .where((person) => !state.passes.contains(person.id))
+    final explore = ref.watch(exploreControllerProvider(ExploreScope.discover));
+    final girl = _isGirl(ref);
+    final people = explore.items
+        .where((person) => !_passed.contains(person.id))
         .toList();
     if (_current >= people.length) _current = 0;
-    if (people.isEmpty) {
+
+    if (explore.loading && explore.items.isEmpty) {
       return PageScroll(
         children: [
-          const PageHeading(
+          PageHeading(
+            eyebrow: 'DISCOVER',
+            title: 'Find your spark',
+            subtitle: 'Swipe through people you can connect with.',
+          ),
+          const LoadingSkeleton(height: 360, radius: 24),
+        ],
+      );
+    }
+    if (explore.profileIncomplete) {
+      return PageScroll(
+        children: [
+          PageHeading(
+            eyebrow: 'DISCOVER',
+            title: 'Find your spark',
+            subtitle: 'Swipe through people you can connect with.',
+          ),
+          const _CompleteProfileNote(),
+        ],
+      );
+    }
+    if (explore.error != null && explore.items.isEmpty) {
+      return PageScroll(
+        children: [
+          PageHeading(
+            eyebrow: 'DISCOVER',
+            title: 'Find your spark',
+            subtitle: 'Swipe through people you can connect with.',
+          ),
+          _ErrorNote(
+            title: EnglishText.instance.t(
+              'discovery.discover.profiles_unavailable',
+            ),
+            message: explore.error!,
+            onRetry: () => ref
+                .read(exploreControllerProvider(ExploreScope.discover).notifier)
+                .refresh(),
+          ),
+        ],
+      );
+    }
+    if (people.isEmpty) {
+      if (explore.hasMore && !explore.loadingMore) {
+        // Everything loaded so far was passed; fetch the next page.
+        Future<void>.microtask(
+          () => ref
+              .read(exploreControllerProvider(ExploreScope.discover).notifier)
+              .loadMore(),
+        );
+      }
+      return PageScroll(
+        children: [
+          PageHeading(
             eyebrow: 'MEET YOUR VIBE',
             title: 'Discover people',
-            subtitle: 'You have viewed every available demo profile.',
+            subtitle: EnglishText.instance.t(
+              'discovery.discover.done_subtitle',
+            ),
           ),
-          const StateNote(
+          StateNote(
             icon: Icons.check_circle_outline,
             title: 'You are all caught up',
-            message:
-                'Explore profiles or reset your demo account to start again.',
+            message: EnglishText.instance.t(
+              'discovery.discover.caught_up_message',
+            ),
           ),
           const SizedBox(height: 14),
           OutlineButton(
-            label: 'Explore profiles',
+            label: EnglishText.instance.t(
+              'discovery.discover.explore_profiles',
+            ),
             onPressed: () => context.go(AppRoutes.explore),
           ),
         ],
       );
     }
-    final girl = state.role == DemoRole.girl;
     final person = people[_current];
+    final flags = ref.watch(interactionsProvider)[person.id];
+    final detail = ref.watch(profileDetailProvider(person.id)).valueOrNull;
+    final interested = flags?.interested ?? detail?.interestSent ?? false;
+    final liked = flags?.liked ?? detail?.liked ?? false;
     return PageScroll(
       children: [
-        const PageHeading(
+        PageHeading(
           eyebrow: 'DISCOVER',
           title: 'Find your spark',
-          subtitle: 'Swipe through fictional demo profiles.',
+          subtitle: 'Swipe through people you can connect with.',
         ),
         SizedBox(
           height: MediaQuery.sizeOf(context).height * .53,
           child: PageView.builder(
             controller: _page,
             itemCount: people.length,
-            onPageChanged: (value) => setState(() => _current = value),
+            onPageChanged: (value) {
+              setState(() => _current = value);
+              if (value >= people.length - 2) {
+                ref
+                    .read(
+                      exploreControllerProvider(ExploreScope.discover).notifier,
+                    )
+                    .loadMore();
+              }
+            },
             itemBuilder: (context, index) => _DiscoverCard(
               person: people[index],
-              onOpen: () =>
-                  context.push(AppNavigation.profile(people[index].id)),
+              onOpen: () => context.push(
+                AppNavigation.profile(people[index].id),
+                extra: people[index],
+              ),
             ),
           ),
         ),
@@ -84,29 +288,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           children: [
             if (girl)
               _CircleAction(
-                icon: state.sentInterests.contains(person.id)
-                    ? Icons.close
-                    : Icons.favorite_border,
-                label: state.sentInterests.contains(person.id)
-                    ? 'Undo'
-                    : 'Interest',
+                icon: interested ? Icons.close : Icons.favorite_border,
+                label: interested ? 'Undo' : 'Interest',
                 color: AppTokens.pink,
-                onTap: () {
-                  if (![3, 5, 7].contains(person.id)) {
-                    showLocalMessage(
-                      context,
-                      'Interest can only be sent to a boy profile.',
-                    );
-                    return;
-                  }
-                  controller.toggleInterest(person.id);
-                  showLocalMessage(
-                    context,
-                    state.sentInterests.contains(person.id)
-                        ? 'Interest withdrawn · demo only.'
-                        : 'Interest sent · demo only.',
-                  );
-                },
+                onTap: () => _toggleInterest(person, interested),
               )
             else ...[
               _CircleAction(
@@ -114,9 +299,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 label: 'Pass',
                 color: AppTokens.muted,
                 onTap: () {
-                  controller.pass(person.id);
-                  setState(() => _current = 0);
-                  showLocalMessage(context, 'Skipped ${person.name}.');
+                  setState(() {
+                    _passed.add(person.id);
+                    // The next card slides into this position.
+                    if (_current >= people.length - 1) {
+                      _current = people.length > 1 ? people.length - 2 : 0;
+                    }
+                  });
+                  _toast(
+                    EnglishText.instance.t('discovery.toast.skipped', {
+                      'name': person.name,
+                    }),
+                  );
                 },
               ),
               const SizedBox(width: 26),
@@ -124,65 +318,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 icon: Icons.favorite,
                 label: 'Like',
                 color: AppTokens.pink,
-                onTap: () async {
-                  final matched = controller.like(person.id);
-                  if (!matched) {
-                    showLocalMessage(context, '${person.name} saved to Likes.');
-                    return;
-                  }
-                  final openChat = await showDialog<bool>(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      backgroundColor: AppTokens.surface2,
-                      title: const Text('It’s a spark!'),
-                      content: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ProfileAvatar(person: person, size: 74),
-                          const SizedBox(height: 10),
-                          Text(
-                            'You and ${person.name} matched in this demo.',
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 7),
-                          const Text(
-                            'No real profile owner is connected.',
-                            style: TextStyle(
-                              color: AppTokens.muted,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(context, false),
-                          child: const Text('Keep exploring'),
-                        ),
-                        FilledButton.icon(
-                          onPressed: () => Navigator.pop(context, true),
-                          icon: const Icon(Icons.chat_outlined),
-                          label: const Text('Say hello'),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (openChat == true && context.mounted) {
-                    context.go(AppNavigation.conversation(person.id));
-                  }
-                },
+                onTap: () => _like(person, liked),
               ),
               const SizedBox(width: 26),
               _CircleAction(
                 icon: Icons.videocam_outlined,
                 label: 'Call',
                 color: AppTokens.violet,
-                onTap: () => _callPrompt(
-                  context,
-                  person,
-                  state.walletCoins,
-                  controller.callRate(person.id),
-                ),
+                onTap: () => _call(person),
               ),
             ],
           ],
@@ -194,137 +337,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           onPressed: () => context.go(AppRoutes.explore),
         ),
         const SizedBox(height: 12),
-        const StateNote(
+        StateNote(
           icon: Icons.shield_outlined,
-          title: 'Every profile is fictional',
+          title: 'Be kind and stay safe',
           message:
-              'Likes, interests and matches stay on this device. No profile owner receives your action.',
+              'Likes and interests are sent to the member. You can block a profile from its page at any time.',
         ),
       ],
     );
-  }
-}
-
-Future<void> _callPrompt(
-  BuildContext context,
-  Person person,
-  int balance,
-  int rate,
-) async {
-  final navigator = GoRouter.of(context);
-  final start = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: AppTokens.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
-    builder: (context) => Padding(
-      padding: const EdgeInsets.fromLTRB(22, 20, 22, 28),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTokens.dim,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ),
-            const SizedBox(height: 19),
-            const Eyebrow('FICTIONAL VIDEO CALL'),
-            const SizedBox(height: 7),
-            const Text(
-              'Confirm your video call',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 13),
-            Row(
-              children: [
-                ProfileAvatar(person: person, size: 58),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${person.name}, ${person.age}',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    const Text(
-                      'Fictional profile · no remote user',
-                      style: TextStyle(color: AppTokens.muted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '🪙 $rate coins / minute',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Balance: $balance coins · ${balance ~/ rate} full minutes available',
-                    style: const TextStyle(
-                      color: AppTokens.muted,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Your camera preview starts only after tapping Start. No audio/video is sent to another person.',
-              style: TextStyle(color: AppTokens.muted, fontSize: 12),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlineButton(
-                    label: 'Not now',
-                    onPressed: () => Navigator.pop(context, false),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: GradientButton(
-                    label: 'Start preview',
-                    icon: Icons.videocam,
-                    onPressed: balance >= rate
-                        ? () => Navigator.pop(context, true)
-                        : null,
-                  ),
-                ),
-              ],
-            ),
-            if (balance < rate)
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context, false);
-                  navigator.go(AppRoutes.wallet);
-                },
-                child: const Text('Buy demo coins'),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
-  if (start == true && context.mounted) {
-    navigator.push(AppNavigation.callPreview(person.id));
   }
 }
 
@@ -335,49 +355,57 @@ class ExploreScreen extends ConsumerStatefulWidget {
 }
 
 class _ExploreScreenState extends ConsumerState<ExploreScreen> {
-  String _search = '';
-  String _city = 'All';
-  String _interest = 'All';
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  ExploreController get _controller =>
+      ref.read(exploreControllerProvider(ExploreScope.explore).notifier);
+
+  void _onSearch(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      final filters = ref
+          .read(exploreControllerProvider(ExploreScope.explore))
+          .filters;
+      _controller.setFilters(filters.copyWith(query: value));
+    });
+  }
+
+  /// 'All' is the filter's "no filter" value (it is never sent to the API), so
+  /// only its label is translated.
+  String _optionLabel(BuildContext context, String value) =>
+      value == 'All' ? 'All' : value;
+
+  List<String> _options(List<String> available, String selected) => [
+    'All',
+    ...available,
+    if (selected != 'All' && !available.contains(selected)) selected,
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(demoControllerProvider);
-    final people = ref
-        .read(demoControllerProvider.notifier)
-        .availablePeople
-        .where(
-          (person) =>
-              (_city == 'All' || person.city == _city) &&
-              (_interest == 'All' || person.interests.contains(_interest)) &&
-              ('${person.name} ${person.city} ${person.work} ${person.bio} ${person.interests.join(' ')}'
-                  .toLowerCase()
-                  .contains(_search.toLowerCase())),
-        )
-        .toList();
-    final cities = [
-      'All',
-      ...{for (final person in demoPeople) person.city},
-    ];
-    const interests = [
-      'All',
-      'Travel',
-      'Coffee',
-      'Music',
-      'Art',
-      'Food',
-      'Books',
-      'Fitness',
-    ];
+    final explore = ref.watch(exploreControllerProvider(ExploreScope.explore));
+    final girl = _isGirl(ref);
+    final people = explore.items;
+    final cities = _options(explore.cities, explore.filters.city);
+    final interests = _options(explore.interests, explore.filters.interest);
     return PageScroll(
       children: [
-        const PageHeading(
+        PageHeading(
           eyebrow: 'MEET YOUR VIBE',
           title: 'Explore people',
           subtitle: 'Search profiles and discover shared interests.',
         ),
         TextField(
-          onChanged: (value) => setState(() => _search = value),
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search),
+          onChanged: _onSearch,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
             hintText: 'Search by name, city or interest',
           ),
         ),
@@ -386,30 +414,62 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
           children: [
             Expanded(
               child: DropdownButtonFormField<String>(
-                value: _city,
-                decoration: const InputDecoration(labelText: 'City'),
+                value: explore.filters.city,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: 'City'),
                 items: cities
-                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                    .map(
+                      (v) => DropdownMenuItem(
+                        value: v,
+                        child: Text(_optionLabel(context, v)),
+                      ),
+                    )
                     .toList(),
-                onChanged: (v) => setState(() => _city = v ?? 'All'),
+                onChanged: (v) => _controller.setFilters(
+                  explore.filters.copyWith(city: v ?? 'All'),
+                ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: DropdownButtonFormField<String>(
-                value: _interest,
-                decoration: const InputDecoration(labelText: 'Interest'),
+                value: explore.filters.interest,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: EnglishText.instance.t(
+                    'discovery.explore.interest',
+                  ),
+                ),
                 items: interests
-                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                    .map(
+                      (v) => DropdownMenuItem(
+                        value: v,
+                        child: Text(_optionLabel(context, v)),
+                      ),
+                    )
                     .toList(),
-                onChanged: (v) => setState(() => _interest = v ?? 'All'),
+                onChanged: (v) => _controller.setFilters(
+                  explore.filters.copyWith(interest: v ?? 'All'),
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 15),
-        if (people.isEmpty)
-          const StateNote(
+        if (explore.loading && people.isEmpty)
+          const LoadingSkeleton(height: 240, radius: 20)
+        else if (explore.profileIncomplete)
+          const _CompleteProfileNote()
+        else if (explore.error != null && people.isEmpty)
+          _ErrorNote(
+            title: EnglishText.instance.t(
+              'discovery.discover.profiles_unavailable',
+            ),
+            message: explore.error!,
+            onRetry: _controller.refresh,
+          )
+        else if (people.isEmpty)
+          StateNote(
             icon: Icons.search_off,
             title: 'No profiles found',
             message: 'Try another search or clear a filter.',
@@ -430,14 +490,37 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 ),
                 itemBuilder: (context, i) => _ExploreTile(
                   person: people[i],
-                  onTap: () => context.push('/profile/${people[i].id}'),
+                  onTap: () => context.push(
+                    AppNavigation.profile(people[i].id),
+                    extra: people[i],
+                  ),
                 ),
               );
             },
           ),
+        if (explore.hasMore && people.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          OutlineButton(
+            label: explore.loadingMore ? 'Loading…' : 'Load more',
+            onPressed: explore.loadingMore ? null : _controller.loadMore,
+          ),
+        ],
+        if (explore.error != null && people.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              explore.error!,
+              style: const TextStyle(color: AppTokens.danger, fontSize: 12),
+            ),
+          ),
         const SizedBox(height: 15),
         Text(
-          '${state.role == DemoRole.girl ? 'Active boys' : 'Available profiles'} · ${people.length}',
+          EnglishText.instance.t(
+            girl
+                ? 'discovery.explore.total_boys'
+                : 'discovery.explore.total_profiles',
+            {'total': explore.total},
+          ),
           style: const TextStyle(color: AppTokens.muted, fontSize: 12),
         ),
       ],
@@ -447,82 +530,99 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
 
 class _ExploreTile extends StatelessWidget {
   const _ExploreTile({required this.person, required this.onTap});
-  final Person person;
+  final MemberProfile person;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(person.portrait, fit: BoxFit.cover),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0x00302050), Color(0xE6090B18)],
-              ),
-            ),
-          ),
-          Positioned(
-            left: 12,
-            right: 8,
-            top: 11,
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: const Color(0xAA211839),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  child: Text(
-                    person.city,
-                    style: const TextStyle(fontSize: 10),
-                  ),
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: EnglishText.instance.t('discovery.explore.open_profile', {
+      'name': person.title,
+    }),
+    child: GestureDetector(
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            MemberPhoto(name: person.name, photoUrl: person.photo),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x00302050), Color(0xE6090B18)],
                 ),
               ),
             ),
-          ),
-          Positioned(
-            left: 12,
-            right: 8,
-            bottom: 12,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${person.name}, ${person.age}',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
+            if (person.city.isNotEmpty)
+              PositionedDirectional(
+                start: 12,
+                end: 8,
+                top: 11,
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xAA211839),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      child: Text(
+                        person.city,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 10),
+                      ),
+                    ),
                   ),
                 ),
-                Text(
-                  person.work,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: AppTokens.muted, fontSize: 11),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  person.interests.take(2).join(' · '),
-                  style: const TextStyle(
-                    color: Color(0xFFD9B4FF),
-                    fontSize: 10,
+              ),
+            PositionedDirectional(
+              start: 12,
+              end: 8,
+              bottom: 12,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    person.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-              ],
+                  if (person.work.isNotEmpty)
+                    Text(
+                      person.work,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppTokens.muted,
+                        fontSize: 11,
+                      ),
+                    ),
+                  const SizedBox(height: 5),
+                  Text(
+                    person.interests.take(2).join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFFD9B4FF),
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );
@@ -530,7 +630,7 @@ class _ExploreTile extends StatelessWidget {
 
 class _DiscoverCard extends StatelessWidget {
   const _DiscoverCard({required this.person, required this.onOpen});
-  final Person person;
+  final MemberProfile person;
   final VoidCallback onOpen;
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -540,7 +640,7 @@ class _DiscoverCard extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(person.portrait, fit: BoxFit.cover),
+          MemberPhoto(name: person.name, photoUrl: person.photo),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -550,66 +650,70 @@ class _DiscoverCard extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
-            left: 17,
-            top: 17,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0xAA25173B),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppTokens.line),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
+          if (person.city.isNotEmpty)
+            PositionedDirectional(
+              start: 17,
+              top: 17,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xAA25173B),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppTokens.line),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      size: 14,
-                      color: AppTokens.violet,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${person.city} · ${person.distance}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 14,
+                        color: AppTokens.violet,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      Text(
+                        person.city,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          Positioned(
-            left: 18,
-            right: 18,
+          PositionedDirectional(
+            start: 18,
+            end: 18,
             bottom: 18,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${person.name}, ${person.age}',
+                  person.title,
                   style: const TextStyle(
                     fontSize: 27,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                Text(
-                  person.work,
-                  style: const TextStyle(color: AppTokens.muted),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  person.bio,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13),
-                ),
+                if (person.work.isNotEmpty)
+                  Text(
+                    person.work,
+                    style: const TextStyle(color: AppTokens.muted),
+                  ),
+                if (person.bio.isNotEmpty) ...[
+                  const SizedBox(height: 7),
+                  Text(
+                    person.bio,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 6,
@@ -678,29 +782,89 @@ class _CircleAction extends StatelessWidget {
 }
 
 class ProfileDetailScreen extends ConsumerWidget {
-  const ProfileDetailScreen({required this.personId, super.key});
+  const ProfileDetailScreen({required this.personId, this.seed, super.key});
   final int personId;
+
+  /// The explore result this profile was opened from, if any. It carries the
+  /// call availability and rates that the detail endpoint does not return.
+  final MemberProfile? seed;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final person = personById(personId);
-    final state = ref.watch(demoControllerProvider);
-    final controller = ref.read(demoControllerProvider.notifier);
-    final girl = state.role == DemoRole.girl;
-    final canInterest = girl && const [3, 5, 7].contains(person.id);
-    final canSee = controller.availablePeople.any(
-      (item) => item.id == person.id,
+    final detail = ref.watch(profileDetailProvider(personId));
+    final loaded = detail.valueOrNull;
+    final person = loaded?.profile.withCallInfoFrom(seed) ?? seed;
+    final back = TextButton.icon(
+      onPressed: () =>
+          context.canPop() ? context.pop() : context.go(AppRoutes.explore),
+      icon: const Icon(Icons.arrow_back),
+      label: Text('Back to explore'),
+      style: TextButton.styleFrom(
+        alignment: AlignmentDirectional.centerStart,
+        foregroundColor: AppTokens.muted,
+      ),
     );
+    if (person == null) {
+      return PageScroll(
+        children: [
+          back,
+          if (detail.hasError)
+            _ErrorNote(
+              title: 'Profile unavailable',
+              message: detail.error is Exception
+                  ? '${detail.error}'
+                  : 'This profile could not be loaded.',
+              onRetry: () => ref.invalidate(profileDetailProvider(personId)),
+            )
+          else
+            const LoadingSkeleton(height: 260, radius: 23),
+        ],
+      );
+    }
+    final girl = _isGirl(ref);
+    final flags = ref.watch(interactionsProvider)[person.id];
+    final liked = flags?.liked ?? loaded?.liked ?? false;
+    final interested = flags?.interested ?? loaded?.interestSent ?? false;
+    final following =
+        flags?.following ??
+        // The story feed is the only place the server reports follows.
+        (ref.exists(storiesProvider) &&
+            (ref
+                    .read(storiesProvider)
+                    .valueOrNull
+                    ?.feed
+                    .any(
+                      (story) =>
+                          story.author.id == person.id && story.isFollowing,
+                    ) ??
+                false));
+    final interactions = ref.read(interactionsProvider.notifier);
+
+    Future<void> toggle(
+      InteractionType type,
+      bool current,
+      String on,
+      String off,
+    ) async {
+      final error = await interactions.set(person.id, type, !current);
+      if (context.mounted) {
+        showLocalMessage(context, error ?? (current ? off : on));
+      }
+    }
+
+    // The member is hidden from discovery now, so drop them from the lists and
+    // leave their profile.
+    void leaveBlockedProfile() {
+      for (final scope in ExploreScope.values) {
+        ref.invalidate(exploreControllerProvider(scope));
+      }
+      ref.invalidate(activeProfilesProvider);
+      context.canPop() ? context.pop() : context.go(AppRoutes.explore);
+    }
+
     return PageScroll(
       children: [
-        TextButton.icon(
-          onPressed: () => context.pop(),
-          icon: const Icon(Icons.arrow_back),
-          label: const Text('Back to explore'),
-          style: TextButton.styleFrom(
-            alignment: Alignment.centerLeft,
-            foregroundColor: AppTokens.muted,
-          ),
-        ),
+        back,
         ClipRRect(
           borderRadius: BorderRadius.circular(23),
           child: AspectRatio(
@@ -708,7 +872,7 @@ class ProfileDetailScreen extends ConsumerWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(person.portrait, fit: BoxFit.cover),
+                MemberPhoto(name: person.name, photoUrl: person.photo),
                 const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -718,11 +882,11 @@ class ProfileDetailScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                Positioned(
-                  left: 18,
+                PositionedDirectional(
+                  start: 18,
                   bottom: 18,
                   child: Text(
-                    '${person.name}, ${person.age}',
+                    person.title,
                     style: const TextStyle(
                       fontSize: 29,
                       fontWeight: FontWeight.w800,
@@ -734,14 +898,28 @@ class ProfileDetailScreen extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 15),
-        const Eyebrow('FICTIONAL DEMO PROFILE'),
-        Text(person.work, style: const TextStyle(color: AppTokens.muted)),
-        Text(
-          '${person.city} · ${person.distance}',
-          style: const TextStyle(color: AppTokens.muted),
+        Eyebrow(
+          EnglishText.instance.t(
+            person.verified
+                ? 'discovery.profile.verified'
+                : 'discovery.profile.member',
+          ),
         ),
+        if (person.work.isNotEmpty)
+          Text(person.work, style: const TextStyle(color: AppTokens.muted)),
+        if (person.city.isNotEmpty)
+          Text(person.city, style: const TextStyle(color: AppTokens.muted)),
         const SizedBox(height: 14),
-        AppCard(child: Text(person.bio)),
+        AppCard(
+          child: Text(
+            person.bio.isEmpty
+                ? 'This member has not added an introduction yet.'
+                : person.bio,
+            style: person.bio.isEmpty
+                ? const TextStyle(color: AppTokens.muted)
+                : null,
+          ),
+        ),
         const SizedBox(height: 13),
         Wrap(
           spacing: 7,
@@ -755,67 +933,75 @@ class ProfileDetailScreen extends ConsumerWidget {
               .toList(),
         ),
         const SizedBox(height: 17),
-        if (canSee)
-          Wrap(
-            spacing: 9,
-            runSpacing: 9,
-            children: [
-              if (canInterest)
-                GradientButton(
-                  compact: true,
-                  label: state.sentInterests.contains(person.id)
-                      ? 'Undo interest'
-                      : 'Send interest',
-                  icon: state.sentInterests.contains(person.id)
-                      ? Icons.close
-                      : Icons.favorite_border,
-                  onPressed: () {
-                    controller.toggleInterest(person.id);
-                    showLocalMessage(
-                      context,
-                      state.sentInterests.contains(person.id)
-                          ? 'Interest withdrawn · demo only.'
-                          : 'Interest sent · demo only.',
-                    );
-                  },
+        Wrap(
+          spacing: 9,
+          runSpacing: 9,
+          children: [
+            if (girl)
+              GradientButton(
+                compact: true,
+                label: interested ? 'Undo interest' : 'Send interest',
+                icon: interested ? Icons.close : Icons.favorite_border,
+                onPressed: () => toggle(
+                  InteractionType.interest,
+                  interested,
+                  EnglishText.instance.t('discovery.toast.interest_sent', {
+                    'name': person.name,
+                  }),
+                  'Interest withdrawn.',
                 ),
-              if (girl && !canInterest)
-                OutlineButton(
-                  label: 'View active boys',
-                  onPressed: () => context.go(AppRoutes.calls),
+              )
+            else
+              GradientButton(
+                compact: true,
+                label: liked ? 'Liked' : 'Like',
+                icon: liked ? Icons.favorite : Icons.favorite_border,
+                onPressed: () => toggle(
+                  InteractionType.like,
+                  liked,
+                  'Saved to Likes.',
+                  'Removed from Likes.',
                 ),
-              if (!girl)
-                GradientButton(
-                  compact: true,
-                  label: 'Like',
-                  icon: Icons.favorite_border,
-                  onPressed: () {
-                    controller.like(person.id);
-                    showLocalMessage(context, 'Saved to Likes · demo only.');
-                  },
-                ),
-              if (!girl)
-                OutlineButton(
-                  label: 'Video intro',
-                  icon: Icons.videocam_outlined,
-                  onPressed: () => _callPrompt(
-                    context,
-                    person,
-                    state.walletCoins,
-                    controller.callRate(person.id),
-                  ),
-                ),
+              ),
+            if (!girl && person.canVideo)
+              OutlineButton(
+                label: 'Video intro',
+                icon: Icons.videocam_outlined,
+                onPressed: () =>
+                    callMember(context, ref, person, CallType.video),
+              ),
+            if (!girl && person.canAudio)
+              OutlineButton(
+                label: 'Audio call',
+                icon: Icons.call_outlined,
+                onPressed: () =>
+                    callMember(context, ref, person, CallType.audio),
+              ),
+            if (person.canChat)
               OutlineButton(
                 label: 'Message',
                 icon: Icons.chat_bubble_outline,
-                onPressed: () =>
-                    context.go(AppNavigation.conversation(person.id)),
+                onPressed: () => openConversationWith(context, ref, person.id),
               ),
-            ],
-          ),
+            OutlineButton(
+              label: following ? 'Following' : 'Follow',
+              icon: following ? Icons.check : Icons.person_add_alt,
+              onPressed: () => toggle(
+                InteractionType.follow,
+                following,
+                EnglishText.instance.t('discovery.toast.followed', {
+                  'name': person.name,
+                }),
+                EnglishText.instance.t('discovery.toast.unfollowed', {
+                  'name': person.name,
+                }),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 15),
         OutlineButton(
-          label: 'Report or block this fictional profile',
+          label: 'Report or block this profile',
           icon: Icons.shield_outlined,
           onPressed: () async {
             final action = await showModalBottomSheet<String>(
@@ -830,14 +1016,31 @@ class ProfileDetailScreen extends ConsumerWidget {
                         Icons.report_outlined,
                         color: AppTokens.gold,
                       ),
-                      title: const Text('Report this profile'),
-                      subtitle: const Text('Saved as a local demo report'),
+                      title: Text(
+                        EnglishText.instance.t(
+                          'discovery.profile.report_title',
+                        ),
+                      ),
+                      subtitle: Text(
+                        EnglishText.instance.t(
+                          'discovery.profile.report_subtitle',
+                        ),
+                      ),
                       onTap: () => Navigator.pop(context, 'report'),
                     ),
                     ListTile(
                       leading: const Icon(Icons.block, color: AppTokens.danger),
-                      title: Text('Block ${person.name}'),
-                      subtitle: const Text('Hide this profile on this device'),
+                      title: Text(
+                        EnglishText.instance.t(
+                          'discovery.profile.block_title',
+                          {'name': person.name},
+                        ),
+                      ),
+                      subtitle: Text(
+                        EnglishText.instance.t(
+                          'discovery.profile.block_subtitle',
+                        ),
+                      ),
                       onTap: () => Navigator.pop(context, 'block'),
                     ),
                   ],
@@ -845,27 +1048,46 @@ class ProfileDetailScreen extends ConsumerWidget {
               ),
             );
             if (action == 'report' && context.mounted) {
-              controller.report(person.id);
-              showLocalMessage(
+              final blocked = await reportMember(
                 context,
-                'Report saved locally · no moderation team is notified.',
+                ref,
+                userId: person.id,
+                name: person.name,
               );
+              if (blocked == true && context.mounted) leaveBlockedProfile();
             }
             if (action == 'block' && context.mounted) {
               final yes = await showConfirmDialog(
                 context,
-                title: 'Block ${person.name}?',
-                message:
-                    'This removes the sample profile from discovery on this device.',
-                confirm: 'Block profile',
+                title: EnglishText.instance.t(
+                  'discovery.profile.block_confirm_title',
+                  {'name': person.name},
+                ),
+                message: EnglishText.instance.t(
+                  'discovery.profile.block_confirm_message',
+                ),
+                confirm: EnglishText.instance.t(
+                  'discovery.profile.block_confirm',
+                ),
               );
-              if (yes == true) {
-                controller.block(person.id);
-                if (context.mounted) {
-                  context.pop();
-                  showLocalMessage(context, 'Profile blocked locally.');
-                }
+              if (yes != true || !context.mounted) return;
+              final error = await interactions.set(
+                person.id,
+                InteractionType.block,
+                true,
+              );
+              if (!context.mounted) return;
+              if (error != null) {
+                showLocalMessage(context, error);
+                return;
               }
+              leaveBlockedProfile();
+              showLocalMessage(
+                context,
+                EnglishText.instance.t('discovery.toast.blocked', {
+                  'name': person.name,
+                }),
+              );
             }
           },
         ),
@@ -878,88 +1100,92 @@ class LikesScreen extends ConsumerWidget {
   const LikesScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(demoControllerProvider);
-    final people = state.likes
-        .map(personById)
-        .where((person) => !state.blocked.contains(person.id))
-        .toList();
+    final likes = ref.watch(exploreControllerProvider(ExploreScope.favorites));
+    final controller = ref.read(
+      exploreControllerProvider(ExploreScope.favorites).notifier,
+    );
     return PageScroll(
       children: [
-        const PageHeading(
+        PageHeading(
           eyebrow: 'PEOPLE YOU LIKED',
           title: 'Your likes',
           subtitle: 'Profiles saved during your discovery.',
         ),
-        const StateNote(
+        StateNote(
           icon: Icons.favorite_border,
-          title: 'Mutual sparks are simulated',
-          message:
-              'A few selected demo profiles create a sample match when liked.',
+          title: 'Saved for later',
+          message: 'Profiles you like or send interest to are kept here.',
         ),
         const SizedBox(height: 15),
-        if (people.isEmpty)
-          const StateNote(
+        if (likes.loading && likes.items.isEmpty)
+          const LoadingSkeleton(height: 72, radius: 22)
+        else if (likes.profileIncomplete)
+          const _CompleteProfileNote()
+        else if (likes.error != null && likes.items.isEmpty)
+          _ErrorNote(
+            title: 'Likes unavailable',
+            message: likes.error!,
+            onRetry: controller.refresh,
+          )
+        else if (likes.items.isEmpty)
+          StateNote(
             icon: Icons.people_outline,
             title: 'No likes yet',
-            message: 'Explore profiles and tap Like to save a local sample.',
+            message: 'Explore profiles and tap Like to save them here.',
           ),
-        ...people.map(
+        ...likes.items.map(
           (person) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: _PersonRow(
               person: person,
-              trailing: state.matches.contains(person.id) ? 'Matched' : 'Liked',
-              onTap: () => context.push(AppNavigation.profile(person.id)),
+              trailing: 'Liked',
+              onTap: () =>
+                  context.push(AppNavigation.profile(person.id), extra: person),
             ),
           ),
         ),
+        if (likes.hasMore)
+          OutlineButton(
+            label: likes.loadingMore ? 'Loading…' : 'Load more',
+            onPressed: likes.loadingMore ? null : controller.loadMore,
+          ),
       ],
     );
   }
 }
 
-class MatchesScreen extends ConsumerWidget {
+/// Mutual matches have no backend API yet, so this screen only explains that
+/// and points to the screens that do work.
+class MatchesScreen extends StatelessWidget {
   const MatchesScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(demoControllerProvider);
-    final people = state.matches
-        .map(personById)
-        .where((person) => !state.blocked.contains(person.id))
-        .toList();
-    return PageScroll(
-      children: [
-        PageHeading(
-          eyebrow: 'MEANINGFUL CONNECTIONS',
-          title: 'Your matches',
-          subtitle:
-              '${people.length} simulated matches · no real people are connected.',
-        ),
-        const StateNote(
-          icon: Icons.chat_outlined,
-          title: 'Say hello when it feels right',
-          message: 'Messages are stored locally and are not delivered.',
-        ),
-        const SizedBox(height: 14),
-        if (people.isEmpty)
-          const StateNote(
-            icon: Icons.favorite_border,
-            title: 'No matches yet',
-            message: 'Some sample profiles become a match when liked.',
-          ),
-        ...people.map(
-          (person) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: _PersonRow(
-              person: person,
-              trailing: 'Say hello',
-              onTap: () => context.go(AppNavigation.conversation(person.id)),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => PageScroll(
+    children: [
+      PageHeading(
+        eyebrow: 'MEANINGFUL CONNECTIONS',
+        title: 'Your matches',
+        subtitle: 'Mutual matches are not available yet.',
+      ),
+      StateNote(
+        icon: Icons.chat_outlined,
+        title: 'Say hello when it feels right',
+        message:
+            'Start a conversation from any profile. Your chats are in Messages.',
+      ),
+      const SizedBox(height: 14),
+      StateNote(
+        icon: Icons.favorite_border,
+        title: 'No matches yet',
+        message: 'Matches will be listed here once they are available.',
+      ),
+      const SizedBox(height: 14),
+      OutlineButton(
+        label: 'Open messages',
+        icon: Icons.chat_bubble_outline,
+        onPressed: () => context.go(AppRoutes.chats),
+      ),
+    ],
+  );
 }
 
 class _PersonRow extends StatelessWidget {
@@ -968,7 +1194,7 @@ class _PersonRow extends StatelessWidget {
     required this.trailing,
     required this.onTap,
   });
-  final Person person;
+  final MemberProfile person;
   final String trailing;
   final VoidCallback onTap;
   @override
@@ -976,20 +1202,21 @@ class _PersonRow extends StatelessWidget {
     onTap: onTap,
     child: Row(
       children: [
-        ProfileAvatar(person: person, size: 49),
+        PeerAvatar(name: person.name, photoUrl: person.photo, size: 49),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${person.name}, ${person.age}',
+                person.title,
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
-              Text(
-                '${person.city} · Fictional profile',
-                style: const TextStyle(color: AppTokens.muted, fontSize: 11),
-              ),
+              if (person.city.isNotEmpty)
+                Text(
+                  person.city,
+                  style: const TextStyle(color: AppTokens.muted, fontSize: 11),
+                ),
             ],
           ),
         ),

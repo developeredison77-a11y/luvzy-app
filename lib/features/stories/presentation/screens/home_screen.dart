@@ -1,22 +1,31 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../../app/router/app_routes.dart';
-import '../../../../core/constants/app_tokens.dart';
 import '../../../../core/config/demo_config.dart';
+import '../../../../core/constants/app_tokens.dart';
+import '../../../../core/text/english_text.dart';
+import '../../../../core/navigation/app_navigation.dart';
+import '../../../../core/network/customer_api.dart';
 import '../../../../core/widgets/app_widgets.dart';
-import '../../../discovery/domain/entities/person.dart';
-import '../../../profile/presentation/state/demo_controller.dart';
+import '../../../calls/data/call_models.dart';
+import '../../../calls/presentation/widgets/call_flow.dart';
+import '../../../calls/presentation/widgets/peer_avatar.dart';
+import '../../../discovery/data/discovery_models.dart';
+import '../../../discovery/presentation/state/discovery_providers.dart';
 import '../../../profile/domain/entities/demo_state.dart';
-import '../../data/datasources/local_story_data_source.dart';
-import '../../data/datasources/local_home_data_source.dart';
+import '../../../profile/presentation/state/demo_controller.dart';
+import '../../../profile/presentation/state/profile_providers.dart';
+import '../../../wallet/presentation/state/wallet_providers.dart';
+import '../../data/story_models.dart';
+import '../../data/story_repository.dart';
+import '../state/story_providers.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -26,14 +35,32 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _picker = ImagePicker();
-  final Set<int> _viewed = {};
-  final Map<int, String> _reactions = {};
-  String? _myStory;
-  bool _myStoryIsVideo = false;
-  final List<XFile> _posts = [];
-  final Set<int> _hiddenSamplePosts = {};
+  final _storyScroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _storyScroll.addListener(() {
+      if (_storyScroll.hasClients && _storyScroll.position.extentAfter < 160) {
+        ref.read(storiesProvider.notifier).loadMore();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _storyScroll.dispose();
+    super.dispose();
+  }
+
+  void _toast(String message) => showLocalMessage(context, message);
 
   Future<void> _addStory() async {
+    final settings = ref.read(storySettingsProvider).valueOrNull;
+    if (settings != null && !settings.enabled) {
+      _toast('Stories are not available right now.');
+      return;
+    }
     final kind = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppTokens.surface,
@@ -43,12 +70,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.image_outlined),
-              title: const Text('Choose a photo'),
+              title: Text('Choose a photo'),
               onTap: () => Navigator.pop(context, 'image'),
             ),
             ListTile(
               leading: const Icon(Icons.video_library_outlined),
-              title: const Text('Choose a video'),
+              title: Text('Choose a video'),
               onTap: () => Navigator.pop(context, 'video'),
             ),
           ],
@@ -65,155 +92,171 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           );
     if (file == null) return;
     final bytes = await file.length();
-    if (kind == 'image' &&
-        bytes > DemoConfig.maximumStoryImageBytes &&
-        mounted) {
-      showLocalMessage(context, 'Choose a photo under 1.5 MB.');
+    if (!mounted) return;
+    if (kind == 'image' && bytes > DemoConfig.maximumStoryImageBytes) {
+      _toast('Choose a photo under 1.5 MB.');
       return;
     }
-    if (kind == 'video' &&
-        bytes > DemoConfig.maximumStoryVideoBytes &&
-        mounted) {
-      showLocalMessage(context, 'Choose a video under 35 MB.');
+    if (kind == 'video' && bytes > DemoConfig.maximumStoryVideoBytes) {
+      _toast('Choose a video under 35 MB.');
       return;
     }
-    if (mounted) {
-      setState(() {
-        _myStory = file.path;
-        _myStoryIsVideo = kind == 'video';
-      });
+    final caption = await _askCaption();
+    if (caption == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String message) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+    try {
+      final upload = await ApiUpload.file(
+        field: 'media',
+        path: file.path,
+        filename: file.name,
+      );
+      final result = await ref
+          .read(storiesProvider.notifier)
+          .upload(upload, caption: caption);
+      say(
+        result.pendingReview
+            ? 'Story submitted for review.'
+            : 'Your story is live.',
+      );
+    } on CustomerApiException catch (error) {
+      say(error.fieldErrors['media']?.first ?? error.message);
     }
   }
 
-  Future<void> _addPost() async {
-    final file = await _picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 88,
-    );
-    if (file == null) return;
-    if (await file.length() > 5 * 1024 * 1024) {
-      if (mounted) showLocalMessage(context, 'Choose a photo under 5 MB.');
-      return;
-    }
-    if (mounted) setState(() => _posts.add(file));
-  }
-
-  Future<void> _openPost({int? sample, XFile? userPost, int? index}) async {
-    await showModalBottomSheet<void>(
+  Future<String?> _askCaption() {
+    final controller = TextEditingController();
+    return showDialog<String>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: AppTokens.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 17, 18, 25),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Photo post · demo only',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 17,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(sheetContext),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(17),
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: userPost != null
-                      ? Image.file(File(userPost.path), fit: BoxFit.cover)
-                      : Container(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                Color(sampleHomePosts[sample!].$2),
-                                Color(sampleHomePosts[sample].$3),
-                              ],
-                            ),
-                          ),
-                          child: const Center(
-                            child: Icon(
-                              Icons.image_outlined,
-                              size: 50,
-                              color: Colors.white70,
-                            ),
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(height: 9),
-              Text(
-                userPost != null
-                    ? 'Your photo is saved only for this session.'
-                    : '${sampleHomePosts[sample!].$1} sample likes · fictional post.',
-                style: const TextStyle(color: AppTokens.muted, fontSize: 12),
-              ),
-              TextButton.icon(
-                onPressed: () {
-                  if (userPost != null) {
-                    setState(() => _posts.removeAt(index!));
-                  } else {
-                    setState(() => _hiddenSamplePosts.add(sample!));
-                  }
-                  Navigator.pop(sheetContext);
-                },
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Remove from preview'),
-              ),
-            ],
-          ),
+      builder: (context) => AlertDialog(
+        backgroundColor: AppTokens.surface2,
+        title: Text('Share your story'),
+        content: TextField(
+          controller: controller,
+          maxLength: 240,
+          decoration: InputDecoration(hintText: 'Add a caption (optional)'),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: Text('Share story'),
+          ),
+        ],
       ),
-    );
+    ).whenComplete(controller.dispose);
   }
 
-  Future<void> _openStory(List<Person> people, int index) async {
+  Future<void> _openViewer(List<StoryGroup> groups, int index) async {
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: false,
       barrierColor: Colors.black,
-      pageBuilder: (context, animation, secondaryAnimation) => _StoryViewer(
-        people: people,
-        startIndex: index,
-        myStoryPath: _myStory,
-        myStoryIsVideo: _myStoryIsVideo,
-        viewed: _viewed,
-        reactions: _reactions,
-        onReaction: (id, reaction) => setState(
-          () => _reactions[id] = _reactions[id] == reaction ? '' : reaction,
-        ),
-        onRemoveStory: () => setState(() {
-          _myStory = null;
-          _myStoryIsVideo = false;
-        }),
-      ),
+      pageBuilder: (context, animation, secondaryAnimation) =>
+          _StoryViewer(groups: groups, startIndex: index),
       transitionDuration: const Duration(milliseconds: 220),
       transitionBuilder: (context, animation, secondaryAnimation, child) =>
           FadeTransition(opacity: animation, child: child),
     );
   }
 
+  Future<void> _onOwnStoryTap(StoriesState stories) async {
+    final own = stories.ownLive;
+    if (own.isEmpty) return _addStory();
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppTokens.surface,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.play_circle_outline),
+              title: Text('View your story'),
+              onTap: () => Navigator.pop(context, 'view'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.add_photo_alternate_outlined),
+              title: Text('Add another story'),
+              onTap: () => Navigator.pop(context, 'add'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'add') return _addStory();
+    if (choice == 'view') {
+      // Played oldest first, like everyone else's stories.
+      final ordered = own.reversed.toList();
+      await _openViewer([
+        StoryGroup(author: ordered.first.author, stories: ordered),
+      ], 0);
+    }
+  }
+
+  Future<void> _toggleInterest(ActiveProfile profile) async {
+    final error = await ref
+        .read(activeProfilesProvider.notifier)
+        .setInterest(profile.profileKey, !profile.interested);
+    if (!mounted) return;
+    _toast(
+      error ??
+          (profile.interested
+              ? 'Interest withdrawn.'
+              : EnglishText.instance.t('discovery.toast.interest_sent', {
+                  'name': profile.name,
+                })),
+    );
+  }
+
+  void _connect(ActiveProfile profile) {
+    final video = profile.videoEnabled;
+    final rate = video ? profile.videoRate : profile.audioRate;
+    startOutgoingCall(
+      context,
+      ref,
+      type: video ? CallType.video : CallType.audio,
+      target: CallTarget.profile(profile.profileKey),
+      peerName: profile.name,
+      peerPhoto: profile.photo,
+      peerAge: profile.age,
+      rate: rate,
+      free: rate == null,
+    );
+  }
+
+  Future<void> _togglePresence(bool online) async {
+    final error = await ref.read(myProfileProvider.notifier).setOnline(online);
+    if (!mounted) return;
+    _toast(
+      error ??
+          EnglishText.instance.t(
+            online ? 'home.toast.online' : 'home.toast.offline',
+          ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(demoControllerProvider);
-    final controller = ref.read(demoControllerProvider.notifier);
-    final people = controller.availablePeople;
-    final girl = state.role == DemoRole.girl;
+    final demo = ref.watch(demoControllerProvider);
+    final girl = demo.role == DemoRole.girl;
+    final me = ref.watch(myProfileProvider).valueOrNull;
+    final active = ref.watch(activeProfilesProvider);
+    final stories = ref.watch(storiesProvider);
+    // Watched so the settings are loaded by the time a story is added.
+    ref.watch(storySettingsProvider);
+    final storyData = stories.valueOrNull ?? const StoriesState();
+    final groups = storyData.groups;
+    final balance = ref.watch(walletBalanceProvider);
+    final name = me?.name.isNotEmpty == true ? me!.name : demo.name;
+    final city = me?.city.isNotEmpty == true ? me!.city : demo.city;
+    final age = me?.age;
     return PageScroll(
       children: [
         Row(
@@ -222,10 +265,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Eyebrow('YOUR SPACE · LUVZY'),
+                  Eyebrow('YOUR SPACE · LUVZY'),
                   const SizedBox(height: 5),
                   Text(
-                    girl ? 'Find your connection' : 'Call & connect',
+                    EnglishText.instance.t(
+                      girl ? 'home.header.title_girl' : 'home.header.title_boy',
+                    ),
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
                 ],
@@ -234,9 +279,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                const Text(
-                  'DEMO ACCOUNT',
-                  style: TextStyle(
+                Text(
+                  'YOUR ACCOUNT',
+                  style: const TextStyle(
                     fontSize: 9,
                     letterSpacing: 1.1,
                     color: AppTokens.dim,
@@ -244,15 +289,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 3),
+                // The account type is fixed by the server, so this is shown
+                // for reference and cannot be switched.
                 SegmentedButton<DemoRole>(
                   showSelectedIcon: false,
-                  segments: const [
+                  segments: [
                     ButtonSegment(value: DemoRole.boy, label: Text('Boy')),
                     ButtonSegment(value: DemoRole.girl, label: Text('Girl')),
                   ],
-                  selected: {state.role},
-                  onSelectionChanged: (value) =>
-                      controller.setRole(value.first),
+                  selected: {demo.role},
+                  onSelectionChanged: null,
                 ),
               ],
             ),
@@ -260,110 +306,64 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         const SizedBox(height: 22),
         _SectionIntro(
-          title: girl ? 'Active boys' : 'Active users',
-          subtitle: girl
-              ? 'Meet boys who are active and send your interest.'
-              : 'Discover people and start a video introduction.',
-          action: '${people.length} online',
+          title: EnglishText.instance.t(
+            girl ? 'home.active.title_girl' : 'home.active.title_boy',
+          ),
+          subtitle: EnglishText.instance.t(
+            girl ? 'home.active.subtitle_girl' : 'home.active.subtitle_boy',
+          ),
+          action: active.hasValue
+              ? EnglishText.instance.t('home.active.online_count', {
+                  'count': active.value!.online,
+                })
+              : null,
         ),
         const SizedBox(height: 10),
-        SizedBox(
-          height: 173,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: people.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (context, index) {
-              final person = people[index];
-              return SizedBox(
-                width: 134,
-                child: AppCard(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    children: [
-                      InkWell(
-                        onTap: () => context.push('/profile/${person.id}'),
-                        child: Stack(
-                          children: [
-                            ProfileAvatar(person: person, size: 67),
-                            const Positioned(
-                              right: 2,
-                              bottom: 2,
-                              child: CircleAvatar(
-                                radius: 6,
-                                backgroundColor: AppTokens.good,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 7),
-                      Text(
-                        '${person.name}, ${person.age}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 12,
-                        ),
-                      ),
-                      Text(
-                        person.city,
-                        style: const TextStyle(
-                          color: AppTokens.muted,
-                          fontSize: 10,
-                        ),
-                      ),
-                      const Spacer(),
-                      if (girl)
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            onPressed: () {
-                              controller.toggleInterest(person.id);
-                              showLocalMessage(
-                                context,
-                                state.sentInterests.contains(person.id)
-                                    ? 'Interest withdrawn · demo only.'
-                                    : 'Interest sent · demo only.',
-                              );
-                            },
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 31),
-                              foregroundColor: AppTokens.pink,
-                              side: const BorderSide(color: AppTokens.line),
-                            ),
-                            child: Text(
-                              state.sentInterests.contains(person.id)
-                                  ? 'Undo interest'
-                                  : 'Send interest',
-                              style: const TextStyle(fontSize: 10),
-                            ),
-                          ),
-                        )
-                      else
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: () => context.go(AppRoutes.calls),
-                            icon: const Icon(Icons.videocam_outlined, size: 14),
-                            label: const Text(
-                              'Connect',
-                              style: TextStyle(fontSize: 10),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 31),
-                              foregroundColor: AppTokens.violet,
-                              side: const BorderSide(color: AppTokens.line),
-                            ),
-                          ),
-                        ),
-                    ],
+        active.when(
+          loading: () => const LoadingSkeleton(height: 173, radius: 22),
+          error: (error, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              StateNote(
+                icon: Icons.lock_outline,
+                title: 'Members unavailable',
+                message: error is CustomerApiException
+                    ? error.statusCode == 403
+                          ? EnglishText.instance.t(
+                              'home.active.profile_incomplete',
+                            )
+                          : error.message
+                    : 'Members who are online could not be loaded.',
+              ),
+              const SizedBox(height: 8),
+              OutlineButton(
+                label: 'Retry',
+                icon: Icons.refresh,
+                onPressed: () => ref.invalidate(activeProfilesProvider),
+              ),
+            ],
+          ),
+          data: (result) => result.profiles.isEmpty
+              ? StateNote(
+                  icon: Icons.people_outline,
+                  title: 'No one is online right now',
+                  message:
+                      'Members who are active appear here. Check back soon.',
+                )
+              : SizedBox(
+                  height: 173,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: result.profiles.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) => _ActiveTile(
+                      profile: result.profiles[index],
+                      girl: girl,
+                      onInterest: () => _toggleInterest(result.profiles[index]),
+                      onConnect: () => _connect(result.profiles[index]),
+                    ),
                   ),
                 ),
-              );
-            },
-          ),
         ),
         if (!girl) ...[
           const SizedBox(height: 15),
@@ -373,20 +373,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Eyebrow('MEET SOMEONE NEW'),
-                      SizedBox(height: 5),
+                      const SizedBox(height: 5),
                       Text(
                         'Ready for a random call?',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
-                      SizedBox(height: 3),
+                      const SizedBox(height: 3),
                       Text(
-                        'A fictional match · preview only',
-                        style: TextStyle(color: AppTokens.muted, fontSize: 12),
+                        'Matched live with someone online',
+                        style: const TextStyle(
+                          color: AppTokens.muted,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ),
@@ -404,66 +407,98 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         _SectionIntro(
           title: 'Stories',
           subtitle: 'Moments from your community.',
-          action: 'FICTIONAL',
         ),
         const SizedBox(height: 11),
-        SizedBox(
-          height: 100,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
+        if (stories.isLoading && stories.valueOrNull == null)
+          const LoadingSkeleton(height: 100, radius: 22)
+        else if (stories.hasError)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _StoryTile(
-                name: _myStory == null ? 'Add story' : 'Your story',
-                own: true,
-                viewed: false,
-                person: people.first,
-                imagePath: _myStory,
-                onTap: () =>
-                    _myStory == null ? _addStory() : _openStory(people, -1),
-              ),
-              ...people.asMap().entries.map(
-                (entry) => _StoryTile(
-                  name: entry.value.name,
-                  person: entry.value,
-                  viewed: _viewed.contains(entry.value.id),
-                  onTap: () => _openStory(people, entry.key),
+              StateNote(
+                icon: Icons.lock_outline,
+                title: EnglishText.instance.t(
+                  'stories.section.unavailable_title',
                 ),
+                message: stories.error is CustomerApiException
+                    ? (stories.error! as CustomerApiException).message
+                    : 'Stories could not be loaded.',
+              ),
+              const SizedBox(height: 8),
+              OutlineButton(
+                label: 'Retry',
+                icon: Icons.refresh,
+                onPressed: () => ref.invalidate(storiesProvider),
               ),
             ],
+          )
+        else
+          SizedBox(
+            height: 100,
+            child: ListView(
+              controller: _storyScroll,
+              scrollDirection: Axis.horizontal,
+              children: [
+                _StoryTile(
+                  name: EnglishText.instance.t(
+                    storyData.ownLive.isEmpty
+                        ? 'stories.tile.add'
+                        : 'stories.tile.yours',
+                  ),
+                  own: true,
+                  viewed: false,
+                  authorName: name,
+                  photoUrl: me?.photo,
+                  uploading: storyData.uploading,
+                  onTap: storyData.uploading
+                      ? () {}
+                      : () => _onOwnStoryTap(storyData),
+                ),
+                for (var i = 0; i < groups.length; i++)
+                  _StoryTile(
+                    name: groups[i].author.name,
+                    authorName: groups[i].author.name,
+                    photoUrl: groups[i].author.photo,
+                    viewed: groups[i].viewed,
+                    onTap: () => _openViewer(groups, i),
+                  ),
+              ],
+            ),
           ),
-        ),
         const SizedBox(height: 6),
-        const Text(
-          'Your story, reactions and comments stay in this local demo.',
-          style: TextStyle(color: AppTokens.dim, fontSize: 11),
+        Text(
+          storyData.feedError ??
+              (groups.isEmpty
+                  ? 'No stories from your community yet.'
+                  : 'Stories you share may be reviewed before they appear.'),
+          style: const TextStyle(color: AppTokens.dim, fontSize: 11),
         ),
         const SizedBox(height: 20),
         AppCard(
           onTap: () => context.go(AppRoutes.editProfile),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 25,
-                backgroundColor: AppTokens.surface3,
-                child: Text(
-                  state.name.isEmpty ? 'L' : state.name[0].toUpperCase(),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
+              PeerAvatar(name: name, photoUrl: me?.photo, size: 50),
               const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${state.name}, ${state.age}',
+                      age == null ? name : '$name, $age',
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                     Text(
-                      '${state.city} · ${state.role.name} demo profile',
+                      city.isEmpty
+                          ? EnglishText.instance.t(
+                              girl ? 'home.profile.girl' : 'home.profile.boy',
+                            )
+                          : EnglishText.instance.t(
+                              girl
+                                  ? 'home.profile.city_girl'
+                                  : 'home.profile.city_boy',
+                              {'city': city},
+                            ),
                       style: const TextStyle(
                         color: AppTokens.muted,
                         fontSize: 11,
@@ -481,111 +516,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Your posts',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '${sampleHomePosts.length - _hiddenSamplePosts.length + _posts.length} posts',
-                    style: const TextStyle(
-                      color: AppTokens.muted,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
+              Text(
+                'Your posts',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-              const SizedBox(height: 10),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final tile = (constraints.maxWidth - 16) / 3;
-                  return Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (var i = 0; i < sampleHomePosts.length; i++)
-                        if (!_hiddenSamplePosts.contains(i))
-                          GestureDetector(
-                            onTap: () => _openPost(sample: i),
-                            child: Container(
-                              width: tile,
-                              height: tile,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Color(sampleHomePosts[i].$2),
-                                    Color(sampleHomePosts[i].$3),
-                                  ],
-                                ),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Align(
-                                alignment: Alignment.bottomRight,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(6),
-                                  child: Text(
-                                    '♥ ${sampleHomePosts[i].$1}',
-                                    style: const TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      for (final entry in _posts.asMap().entries)
-                        GestureDetector(
-                          onTap: () => _openPost(
-                            userPost: entry.value,
-                            index: entry.key,
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: SizedBox(
-                              width: tile,
-                              height: tile,
-                              child: Image.file(
-                                File(entry.value.path),
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                        ),
-                      GestureDetector(
-                        onTap: _addPost,
-                        child: Container(
-                          width: tile,
-                          height: tile,
-                          decoration: BoxDecoration(
-                            color: AppTokens.surface2,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppTokens.line),
-                          ),
-                          child: const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.add, color: AppTokens.violet),
-                              Text(
-                                'Add post',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: AppTokens.muted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                },
+              const SizedBox(height: 8),
+              Text(
+                'Photo posts are not available yet.',
+                style: const TextStyle(color: AppTokens.muted, fontSize: 12),
               ),
             ],
           ),
@@ -593,39 +534,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         const SizedBox(height: 12),
         if (girl)
           _GirlHomeCard(
-            online: state.settings['online'] == true,
-            onToggle: () {
-              controller.toggleSetting('online');
-              showLocalMessage(context, 'Availability updated · demo only.');
-            },
+            online: me?.online ?? demo.settings['online'] == true,
+            onToggle: (value) => _togglePresence(value),
           )
         else
-          _BoyEarningsCard(onTap: () => context.go(AppRoutes.earnings)),
+          _BoyWalletCard(
+            balance: balance,
+            onTap: () => context.go(AppRoutes.wallet),
+          ),
         const SizedBox(height: 12),
         AppCard(
           child: Row(
             children: [
               const Icon(Icons.donut_large, color: AppTokens.violet, size: 30),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Daily goal · sample progress',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                      'Daily goal',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      '${SampleHomeMetrics.dailyTalkMinutes} of ${SampleHomeMetrics.dailyTalkTarget} min · ${SampleHomeMetrics.streakDays}-day sample streak',
-                      style: TextStyle(color: AppTokens.muted, fontSize: 12),
+                      'Daily goals are not available yet.',
+                      style: const TextStyle(
+                        color: AppTokens.muted,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
               ),
-              Text(
-                '${SampleHomeMetrics.dailyGoalPercent}%',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+              const Text('—', style: TextStyle(fontSize: 22)),
             ],
           ),
         ),
@@ -633,26 +574,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (!girl)
           AppCard(
             onTap: () => context.go(AppRoutes.lounge),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.sensors, color: AppTokens.pink),
-                SizedBox(width: 12),
+                const Icon(Icons.sensors, color: AppTokens.pink),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'Go live',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                       Text(
                         'Preview a live room · simulated',
-                        style: TextStyle(color: AppTokens.muted, fontSize: 12),
+                        style: const TextStyle(
+                          color: AppTokens.muted,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                Icon(Icons.arrow_forward, color: AppTokens.muted),
+                const Icon(Icons.arrow_forward, color: AppTokens.muted),
               ],
             ),
           ),
@@ -661,22 +605,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Your level · sample',
-                style: TextStyle(fontWeight: FontWeight.w800),
+              Text(
+                'Your level',
+                style: const TextStyle(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 10),
-              LinearProgressIndicator(
-                value:
-                    SampleHomeMetrics.experiencePoints /
-                    SampleHomeMetrics.nextLevelPoints,
+              const LinearProgressIndicator(
+                value: 0,
                 color: AppTokens.violet,
                 backgroundColor: AppTokens.surface3,
                 minHeight: 7,
               ),
               const SizedBox(height: 7),
               Text(
-                'Lv ${SampleHomeMetrics.level} · ${SampleHomeMetrics.experiencePoints} / ${SampleHomeMetrics.nextLevelPoints} XP · Illustrative progression only.',
+                'Levels are not available yet.',
                 style: const TextStyle(color: AppTokens.muted, fontSize: 11),
               ),
             ],
@@ -713,13 +655,122 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ),
         const SizedBox(height: 15),
-        const StateNote(
+        StateNote(
           icon: Icons.info_outline,
-          title: 'Fictional account activity',
+          title: 'Your account activity',
           message:
-              'Profiles, calls, ratings, goals and earnings shown here are samples. No live broadcast, payment or payout is active.',
+              'Profiles, calls, chats, stories and earnings are live. Goals, levels and photo posts are not available yet.',
         ),
       ],
+    );
+  }
+}
+
+class _ActiveTile extends StatelessWidget {
+  const _ActiveTile({
+    required this.profile,
+    required this.girl,
+    required this.onInterest,
+    required this.onConnect,
+  });
+  final ActiveProfile profile;
+  final bool girl;
+  final VoidCallback onInterest;
+  final VoidCallback onConnect;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = profile.id;
+    final canCall = profile.videoEnabled || profile.audioEnabled;
+    final rate = profile.videoEnabled ? profile.videoRate : profile.audioRate;
+    return SizedBox(
+      width: 134,
+      child: AppCard(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            InkWell(
+              onTap: id == null
+                  ? null
+                  : () => context.push(AppNavigation.profile(id)),
+              child: Stack(
+                children: [
+                  PeerAvatar(
+                    name: profile.name,
+                    photoUrl: profile.photo,
+                    size: 67,
+                  ),
+                  const PositionedDirectional(
+                    end: 2,
+                    bottom: 2,
+                    child: CircleAvatar(
+                      radius: 6,
+                      backgroundColor: AppTokens.good,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              profile.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+            ),
+            Text(
+              girl
+                  ? 'Online now'
+                  : canCall
+                  ? (rate == null
+                        ? 'Free · online'
+                        : EnglishText.instance.t(
+                            'home.active.rate_per_minute',
+                            {'rate': rate},
+                          ))
+                  : 'Online now',
+              style: const TextStyle(color: AppTokens.muted, fontSize: 10),
+            ),
+            const Spacer(),
+            if (girl)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: onInterest,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 31),
+                    foregroundColor: AppTokens.pink,
+                    side: const BorderSide(color: AppTokens.line),
+                  ),
+                  child: Text(
+                    profile.interested
+                        ? EnglishText.instance.t(
+                            'discovery.profile.undo_interest',
+                          )
+                        : EnglishText.instance.t(
+                            'discovery.profile.send_interest',
+                          ),
+                    style: const TextStyle(fontSize: 10),
+                  ),
+                ),
+              )
+            else
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: canCall ? onConnect : null,
+                  icon: const Icon(Icons.videocam_outlined, size: 14),
+                  label: Text('Connect', style: const TextStyle(fontSize: 10)),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 31),
+                    foregroundColor: AppTokens.violet,
+                    side: const BorderSide(color: AppTokens.line),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -727,18 +778,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 class _StoryTile extends StatelessWidget {
   const _StoryTile({
     required this.name,
-    required this.person,
+    required this.authorName,
     required this.onTap,
     required this.viewed,
+    this.photoUrl,
     this.own = false,
-    this.imagePath,
+    this.uploading = false,
   });
   final String name;
-  final Person person;
+  final String authorName;
+  final String? photoUrl;
   final VoidCallback onTap;
   final bool viewed;
   final bool own;
-  final String? imagePath;
+  final bool uploading;
   @override
   Widget build(BuildContext context) => SizedBox(
     width: 78,
@@ -762,24 +815,19 @@ class _StoryTile extends StatelessWidget {
                 color: AppTokens.background,
               ),
               child: ClipOval(
-                child: imagePath != null
-                    ? Image.file(
-                        File(imagePath!),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) =>
-                            const Icon(Icons.play_circle_outline),
-                      )
-                    : own
-                    ? Center(
-                        child: Text(
-                          person.initial,
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                          ),
+                child: uploading
+                    ? const Center(
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                       )
-                    : ProfileAvatar(person: person, size: 54),
+                    : PeerAvatar(
+                        name: authorName,
+                        photoUrl: photoUrl,
+                        size: 54,
+                      ),
               ),
             ),
           ),
@@ -796,113 +844,130 @@ class _StoryTile extends StatelessWidget {
   );
 }
 
-class _StoryViewer extends StatefulWidget {
-  const _StoryViewer({
-    required this.people,
-    required this.startIndex,
-    required this.myStoryPath,
-    required this.myStoryIsVideo,
-    required this.viewed,
-    required this.reactions,
-    required this.onReaction,
-    required this.onRemoveStory,
-  });
-  final List<Person> people;
+class _StoryViewer extends ConsumerStatefulWidget {
+  const _StoryViewer({required this.groups, required this.startIndex});
+  final List<StoryGroup> groups;
   final int startIndex;
-  final String? myStoryPath;
-  final bool myStoryIsVideo;
-  final Set<int> viewed;
-  final Map<int, String> reactions;
-  final void Function(int id, String reaction) onReaction;
-  final VoidCallback onRemoveStory;
   @override
-  State<_StoryViewer> createState() => _StoryViewerState();
+  ConsumerState<_StoryViewer> createState() => _StoryViewerState();
 }
 
-class _StoryViewerState extends State<_StoryViewer> {
-  late int _personIndex;
+class _StoryViewerState extends ConsumerState<_StoryViewer> {
+  late int _groupIndex;
+  late List<Story> _stories;
   int _frame = 0;
   double _progress = 0;
   bool _paused = false;
   bool _comments = false;
+  bool _modal = false;
   Timer? _timer;
-  final _comment = TextEditingController();
   VideoPlayerController? _video;
-  final List<String> _commentsList = [...sampleStoryComments];
-  final Set<int> _likedComments = {};
-  static const _reactions = ['💜', '😍', '👏', '🔥', '✨', '😂'];
+  Map<String, String> _headers = const {};
 
-  bool get _own => _personIndex < 0;
-  Person get _person =>
-      _own ? widget.people.first : widget.people[_personIndex];
-  (String, String, String) get _story => storyFixtures[_person.id - 1][_frame];
+  StoryGroup get _group => widget.groups[_groupIndex];
+  Story get _storyBase => _stories[_frame];
+
+  /// The story with the reaction and counts the provider currently holds.
+  Story get _story {
+    final data = ref.read(storiesProvider).valueOrNull;
+    if (data != null) {
+      for (final story in [...data.mine, ...data.feed]) {
+        if (story.id == _storyBase.id) return story;
+      }
+    }
+    return _storyBase;
+  }
 
   @override
   void initState() {
     super.initState();
-    _personIndex = widget.startIndex;
+    _groupIndex = widget.startIndex;
+    _stories = [..._group.stories];
+    ref.read(customerApiProvider).authHeaders().then((headers) {
+      if (!mounted) return;
+      setState(() => _headers = headers);
+      _showStory();
+    });
     _startTimer();
-    if (!_own) widget.viewed.add(_person.id);
-    if (_own && widget.myStoryIsVideo && widget.myStoryPath != null) {
-      _loadVideo();
-    }
-  }
-
-  Future<void> _loadVideo() async {
-    final video = VideoPlayerController.file(File(widget.myStoryPath!));
-    _video = video;
-    try {
-      await video.initialize();
-      await video.setLooping(false);
-      await video.play();
-      if (mounted) setState(() {});
-    } catch (_) {
-      if (mounted) {
-        showLocalMessage(
-          context,
-          'This video could not be previewed on this device.',
-        );
-      }
-    }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _comment.dispose();
     _video?.dispose();
     super.dispose();
+  }
+
+  Map<String, String> _headersFor(String url) =>
+      ref.read(customerApiProvider).authHeadersFor(url, _headers);
+
+  Future<void> _showStory() async {
+    final old = _video;
+    _video = null;
+    unawaited(old?.dispose());
+    final story = _storyBase;
+    ref.read(storiesProvider.notifier).markViewed(story);
+    if (!story.isVideo) {
+      if (mounted) setState(() {});
+      return;
+    }
+    final video = VideoPlayerController.networkUrl(
+      Uri.parse(story.mediaUrl),
+      httpHeaders: _headersFor(story.mediaUrl),
+    );
+    _video = video;
+    try {
+      await video.initialize();
+      if (!mounted || _video != video) return;
+      await video.setLooping(false);
+      await video.play();
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted && _video == video) {
+        showLocalMessage(context, 'This video could not be played.');
+      }
+    }
+  }
+
+  bool get _videoLoading =>
+      _storyBase.isVideo && _video?.value.isInitialized != true;
+
+  double get _seconds {
+    final video = _video;
+    if (_storyBase.isVideo && video?.value.isInitialized == true) {
+      return video!.value.duration.inMilliseconds.clamp(1000, 60000) / 1000;
+    }
+    return 6.5;
   }
 
   void _startTimer() {
     _timer?.cancel();
     _progress = 0;
     _timer = Timer.periodic(const Duration(milliseconds: 65), (timer) {
-      if (!mounted || _paused || _comments) return;
-      setState(
-        () => _progress += .065 / (_own && widget.myStoryIsVideo ? 10 : 6.5),
-      );
+      if (!mounted || _paused || _comments || _modal || _videoLoading) return;
+      setState(() => _progress += .065 / _seconds);
       if (_progress >= 1) _next();
     });
   }
 
+  void _goTo({required int group, required int frame}) {
+    setState(() {
+      _groupIndex = group;
+      _stories = [...widget.groups[group].stories];
+      _frame = frame;
+      _comments = false;
+    });
+    _startTimer();
+    _showStory();
+  }
+
   void _next() {
-    if (_own) {
-      Navigator.pop(context);
-      return;
-    }
-    if (_frame < 1) {
+    if (_frame + 1 < _stories.length) {
       setState(() => _frame++);
       _startTimer();
-      return;
-    }
-    if (_personIndex + 1 < widget.people.length) {
-      setState(() {
-        _personIndex++;
-        _frame = 0;
-        widget.viewed.add(_person.id);
-      });
-      _startTimer();
+      _showStory();
+    } else if (_groupIndex + 1 < widget.groups.length) {
+      _goTo(group: _groupIndex + 1, frame: 0);
     } else {
       Navigator.pop(context);
     }
@@ -912,18 +977,180 @@ class _StoryViewerState extends State<_StoryViewer> {
     if (_frame > 0) {
       setState(() => _frame--);
       _startTimer();
-    } else if (!_own && _personIndex > 0) {
-      setState(() {
-        _personIndex--;
-        _frame = 1;
-      });
-      _startTimer();
+      _showStory();
+    } else if (_groupIndex > 0) {
+      final previous = widget.groups[_groupIndex - 1].stories;
+      _goTo(group: _groupIndex - 1, frame: previous.length - 1);
     }
+  }
+
+  String _ago(DateTime? at) {
+    final l10n = EnglishText.instance;
+    if (at == null) return 'Today';
+    final diff = DateTime.now().difference(at);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) {
+      return l10n.t('stories.viewer.minutes_ago', {'minutes': diff.inMinutes});
+    }
+    if (diff.inHours < 24) {
+      return l10n.t('stories.viewer.hours_ago', {'hours': diff.inHours});
+    }
+    return l10n.t('stories.viewer.days_ago', {'days': diff.inDays});
+  }
+
+  String _statusLine(Story story) => switch (story.status) {
+    StoryStatus.pending => EnglishText.instance.t(
+      'stories.viewer.status_pending',
+    ),
+    StoryStatus.rejected => EnglishText.instance.t(
+      'stories.viewer.status_rejected',
+    ),
+    StoryStatus.expired => EnglishText.instance.t(
+      'stories.viewer.status_expired',
+    ),
+    _ =>
+      story.publishedAt == null
+          ? 'Live'
+          : EnglishText.instance.t('stories.viewer.status_live_ago', {
+              'ago': _ago(story.publishedAt),
+            }),
+  };
+
+  Future<void> _react(Story story, String emoji) async {
+    final removing = story.reaction == emoji;
+    final error = await ref
+        .read(storiesProvider.notifier)
+        .react(story, removing ? null : emoji);
+    if (!mounted) return;
+    showLocalMessage(
+      context,
+      error ??
+          EnglishText.instance.t(
+            removing
+                ? 'stories.viewer.reaction_removed'
+                : 'stories.viewer.reaction_sent',
+          ),
+    );
+  }
+
+  Future<void> _delete(Story story) async {
+    setState(() => _modal = true);
+    final yes = await showConfirmDialog(
+      context,
+      title: 'Delete this story?',
+      message: 'It will be removed for everyone. This cannot be undone.',
+      confirm: 'Delete story',
+    );
+    if (!mounted) return;
+    setState(() => _modal = false);
+    if (yes != true) return;
+    final error = await ref.read(storiesProvider.notifier).delete(story);
+    if (!mounted) return;
+    if (error != null) {
+      showLocalMessage(context, error);
+      return;
+    }
+    showLocalMessage(context, 'Your story was deleted.');
+    if (_stories.length <= 1) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _stories.removeAt(_frame);
+      if (_frame >= _stories.length) _frame = _stories.length - 1;
+    });
+    _startTimer();
+    _showStory();
+  }
+
+  Future<void> _report(Story story) async {
+    setState(() => _modal = true);
+    final category = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppTokens.surface,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  'Report this story',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 17,
+                  ),
+                ),
+              ),
+            ),
+            for (final option in storyReportCategories)
+              ListTile(
+                leading: const Icon(Icons.flag_outlined, color: AppTokens.gold),
+                title: Text(EnglishText.instance.t(option.$2)),
+                onTap: () => Navigator.pop(context, option.$1),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _modal = false);
+    if (category == null) return;
+    try {
+      final message = await ref
+          .read(storyRepositoryProvider)
+          .report(story.id, category);
+      if (mounted) showLocalMessage(context, message);
+    } on CustomerApiException catch (error) {
+      if (mounted) showLocalMessage(context, error.message);
+    }
+  }
+
+  Widget _media(Story story) {
+    final error = Center(
+      child: Padding(
+        padding: const EdgeInsets.all(30),
+        child: Text(
+          'This story could not be loaded.',
+          style: TextStyle(color: Colors.white.withValues(alpha: .7)),
+        ),
+      ),
+    );
+    if (story.isVideo) {
+      final video = _video;
+      if (video?.value.isInitialized == true) {
+        return FittedBox(
+          fit: BoxFit.cover,
+          child: SizedBox(
+            width: video!.value.size.width,
+            height: video.value.size.height,
+            child: VideoPlayer(video),
+          ),
+        );
+      }
+      return const Center(child: CircularProgressIndicator());
+    }
+    return Image.network(
+      story.mediaUrl,
+      headers: _headersFor(story.mediaUrl),
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => error,
+      loadingBuilder: (context, child, progress) => progress == null
+          ? child
+          : const Center(child: CircularProgressIndicator()),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final story = _own ? ('', 'Sharing a moment 💜', 'YOUR STORY') : _story;
+    ref.watch(storiesProvider);
+    final story = _story;
+    final own = story.isMine;
+    final settings =
+        ref.watch(storySettingsProvider).valueOrNull ?? const StorySettings();
+    final caption = story.caption ?? '';
     return Scaffold(
       backgroundColor: AppTokens.background,
       body: GestureDetector(
@@ -957,23 +1184,7 @@ class _StoryViewerState extends State<_StoryViewer> {
                 onTap: _next,
               ),
             ),
-            if (_own &&
-                widget.myStoryIsVideo &&
-                _video?.value.isInitialized == true)
-              FittedBox(
-                fit: BoxFit.cover,
-                child: SizedBox(
-                  width: _video!.value.size.width,
-                  height: _video!.value.size.height,
-                  child: VideoPlayer(_video!),
-                ),
-              )
-            else if (_own &&
-                widget.myStoryPath != null &&
-                !widget.myStoryIsVideo)
-              Image.file(File(widget.myStoryPath!), fit: BoxFit.cover)
-            else if (!_own)
-              Image.asset('assets/images/${story.$1}.jpg', fit: BoxFit.cover),
+            if (_headers.isNotEmpty || !story.isVideo) _media(story),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -1021,10 +1232,18 @@ class _StoryViewerState extends State<_StoryViewer> {
                         IconButton(
                           onPressed: () => setState(() => _paused = !_paused),
                           icon: Icon(_paused ? Icons.play_arrow : Icons.pause),
+                          tooltip: EnglishText.instance.t(
+                            _paused
+                                ? 'stories.viewer.resume'
+                                : 'stories.viewer.pause',
+                          ),
                         ),
                         IconButton(
                           onPressed: () => Navigator.pop(context),
                           icon: const Icon(Icons.close),
+                          tooltip: EnglishText.instance.t(
+                            'stories.viewer.close',
+                          ),
                         ),
                       ],
                     ),
@@ -1036,30 +1255,48 @@ class _StoryViewerState extends State<_StoryViewer> {
                     ),
                     child: Row(
                       children: [
-                        _own
-                            ? CircleAvatar(
-                                backgroundColor: AppTokens.violet,
-                                child: Text(_person.initial),
-                              )
-                            : ProfileAvatar(person: _person, size: 36),
+                        PeerAvatar(
+                          name: story.author.name,
+                          photoUrl: story.author.photo,
+                          size: 36,
+                        ),
                         const SizedBox(width: 9),
                         Expanded(
                           child: Text(
-                            _own
-                                ? 'Your story · only visible in this demo'
-                                : '${_person.name} · Today · sample story',
+                            own
+                                ? EnglishText.instance.t(
+                                    'stories.viewer.own_line',
+                                    {'status': _statusLine(story)},
+                                  )
+                                : EnglishText.instance
+                                      .t('stories.viewer.author_line', {
+                                        'name': story.author.name,
+                                        'ago': _ago(story.publishedAt),
+                                      }),
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 13,
                             ),
                           ),
                         ),
-                        if (!_own)
+                        if (!own) ...[
                           IconButton(
-                            onPressed: () =>
-                                setState(() => _comments = !_comments),
-                            icon: const Icon(Icons.chat_bubble_outline),
+                            onPressed: () => _report(story),
+                            icon: const Icon(Icons.flag_outlined),
+                            tooltip: EnglishText.instance.t(
+                              'stories.viewer.report_tooltip',
+                            ),
                           ),
+                          if (settings.commentsEnabled)
+                            IconButton(
+                              onPressed: () =>
+                                  setState(() => _comments = !_comments),
+                              icon: const Icon(Icons.chat_bubble_outline),
+                              tooltip: EnglishText.instance.t(
+                                'stories.viewer.comments_tooltip',
+                              ),
+                            ),
+                        ],
                       ],
                     ),
                   ),
@@ -1070,7 +1307,11 @@ class _StoryViewerState extends State<_StoryViewer> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          story.$3,
+                          own
+                              ? EnglishText.instance.t(
+                                  'stories.viewer.own_label',
+                                )
+                              : (story.author.city ?? '').toUpperCase(),
                           style: const TextStyle(
                             color: Color(0xFFE2B9FF),
                             fontSize: 10,
@@ -1078,89 +1319,73 @@ class _StoryViewerState extends State<_StoryViewer> {
                             letterSpacing: 1.6,
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          story.$2,
-                          style: const TextStyle(
-                            fontSize: 27,
-                            fontWeight: FontWeight.w800,
-                            height: 1.15,
+                        if (caption.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            caption,
+                            style: const TextStyle(
+                              fontSize: 27,
+                              fontWeight: FontWeight.w800,
+                              height: 1.15,
+                            ),
                           ),
-                        ),
+                        ],
+                        if (own) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            EnglishText.instance.t('stories.viewer.stats', {
+                              'views': story.viewCount,
+                              'reactions': story.reactionCount,
+                              'comments': story.commentCount,
+                            }),
+                            style: const TextStyle(
+                              color: AppTokens.muted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 22),
                       ],
                     ),
                   ),
-                  if (!_own)
+                  if (!own && settings.reactionsEnabled)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          for (final emoji in _reactions)
+                          for (final emoji in storyReactions)
                             IconButton(
-                              onPressed: () {
-                                widget.onReaction(_person.id, emoji);
-                                setState(() {});
-                                showLocalMessage(
-                                  context,
-                                  'Reaction added · demo only.',
-                                );
-                              },
-                              tooltip: 'React $emoji',
+                              onPressed: () => _react(story, emoji),
+                              tooltip: EnglishText.instance.t(
+                                'stories.viewer.react_tooltip',
+                                {'emoji': emoji},
+                              ),
                               icon: Text(
-                                widget.reactions[_person.id] == emoji
-                                    ? '$emoji✓'
-                                    : emoji,
+                                story.reaction == emoji ? '$emoji✓' : emoji,
                                 style: const TextStyle(fontSize: 25),
                               ),
                             ),
                         ],
                       ),
                     ),
-                  if (_own)
+                  if (own)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
                       child: OutlinedButton.icon(
-                        onPressed: () {
-                          widget.onRemoveStory();
-                          showLocalMessage(
-                            context,
-                            'Your story was removed from this demo.',
-                          );
-                          Navigator.pop(context);
-                        },
+                        onPressed: () => _delete(story),
                         icon: const Icon(Icons.delete_outline),
-                        label: const Text('Delete story'),
+                        label: Text('Delete story'),
                       ),
                     ),
                 ],
               ),
             ),
-            if (_comments && !_own)
+            if (_comments && !own)
               Align(
                 alignment: Alignment.bottomCenter,
                 child: _StoryComments(
-                  comments: _commentsList,
-                  liked: _likedComments,
-                  controller: _comment,
-                  onLike: (index) => setState(
-                    () => _likedComments.contains(index)
-                        ? _likedComments.remove(index)
-                        : _likedComments.add(index),
-                  ),
-                  onReply: (index) {
-                    _comment.text = 'Reply to sample comment ${index + 1}: ';
-                  },
-                  onSend: () {
-                    final value = _comment.text.trim();
-                    if (value.isNotEmpty) {
-                      setState(() {
-                        _commentsList.add(value);
-                        _comment.clear();
-                      });
-                    }
-                  },
+                  storyId: story.id,
                   onClose: () => setState(() => _comments = false),
                 ),
               ),
@@ -1169,23 +1394,24 @@ class _StoryViewerState extends State<_StoryViewer> {
               right: 12,
               bottom: 72,
               child: Align(
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerEnd,
                 child: IconButton(
                   onPressed: () async {
                     await Clipboard.setData(
                       ClipboardData(
-                        text:
-                            '${_person.name} shared a moment on LUVZY · demo only',
+                        text: EnglishText.instance.t(
+                          'stories.viewer.share_text',
+                          {'name': story.author.name},
+                        ),
                       ),
                     );
                     if (!context.mounted) return;
-                    showLocalMessage(
-                      context,
-                      'Story description copied · demo only.',
-                    );
+                    showLocalMessage(context, 'Story description copied.');
                   },
                   icon: const Icon(Icons.share_outlined),
-                  tooltip: 'Copy sample share text',
+                  tooltip: EnglishText.instance.t(
+                    'stories.viewer.share_tooltip',
+                  ),
                 ),
               ),
             ),
@@ -1196,109 +1422,266 @@ class _StoryViewerState extends State<_StoryViewer> {
   }
 }
 
-class _StoryComments extends StatelessWidget {
-  const _StoryComments({
-    required this.comments,
-    required this.liked,
-    required this.controller,
-    required this.onLike,
-    required this.onReply,
-    required this.onSend,
-    required this.onClose,
-  });
-  final List<String> comments;
-  final Set<int> liked;
-  final TextEditingController controller;
-  final void Function(int index) onLike;
-  final void Function(int index) onReply;
-  final VoidCallback onSend;
+class _StoryComments extends ConsumerStatefulWidget {
+  const _StoryComments({required this.storyId, required this.onClose});
+  final int storyId;
   final VoidCallback onClose;
   @override
-  Widget build(BuildContext context) => Container(
-    height: MediaQuery.sizeOf(context).height * .48,
-    decoration: const BoxDecoration(
-      color: AppTokens.surface,
-      borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+  ConsumerState<_StoryComments> createState() => _StoryCommentsState();
+}
+
+class _StoryCommentsState extends ConsumerState<_StoryComments> {
+  final _controller = TextEditingController();
+  StoryComment? _replyTo;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  StoryCommentsController get _comments =>
+      ref.read(storyCommentsProvider(widget.storyId).notifier);
+
+  Future<void> _send() async {
+    final text = _controller.text;
+    final error = await _comments.post(text, parentId: _replyTo?.id);
+    if (!mounted) return;
+    if (error != null) {
+      showLocalMessage(context, error);
+      return;
+    }
+    if (text.trim().isNotEmpty) {
+      _controller.clear();
+      setState(() => _replyTo = null);
+    }
+  }
+
+  Future<void> _delete(StoryComment comment) async {
+    final error = await _comments.delete(comment);
+    if (mounted && error != null) showLocalMessage(context, error);
+  }
+
+  String _ago(DateTime? at) {
+    if (at == null) return '';
+    final l10n = EnglishText.instance;
+    final diff = DateTime.now().difference(at);
+    if (diff.inMinutes < 1) return 'now';
+    if (diff.inMinutes < 60) {
+      return l10n.t('stories.comments.ago_minutes', {
+        'minutes': diff.inMinutes,
+      });
+    }
+    if (diff.inHours < 24) {
+      return l10n.t('stories.comments.ago_hours', {'hours': diff.inHours});
+    }
+    return l10n.t('stories.comments.ago_days', {'days': diff.inDays});
+  }
+
+  Widget _tile(StoryComment comment, {bool reply = false}) => ListTile(
+    contentPadding: EdgeInsetsDirectional.only(start: reply ? 36 : 0),
+    leading: CircleAvatar(
+      radius: 16,
+      child: Text(
+        comment.authorName.isEmpty ? 'L' : comment.authorName[0].toUpperCase(),
+      ),
     ),
-    padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
-    child: Column(
+    title: Text(comment.body, style: const TextStyle(fontSize: 13)),
+    subtitle: Text(
+      '${comment.authorName} · ${_ago(comment.createdAt)}',
+      style: const TextStyle(fontSize: 10, color: AppTokens.dim),
+    ),
+    trailing: Wrap(
       children: [
-        Container(
-          width: 36,
-          height: 4,
-          decoration: BoxDecoration(
-            color: AppTokens.dim,
-            borderRadius: BorderRadius.circular(9),
+        if (!reply)
+          IconButton(
+            onPressed: () => setState(() => _replyTo = comment),
+            icon: const Icon(Icons.reply, size: 18),
+            tooltip: 'Reply',
           ),
-        ),
-        const SizedBox(height: 15),
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Comments · local demo',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
-              ),
-            ),
-            IconButton(onPressed: onClose, icon: const Icon(Icons.close)),
-          ],
-        ),
-        Expanded(
-          child: ListView(
-            children: [
-              for (var index = 0; index < comments.length; index++)
-                ListTile(
-                  leading: const CircleAvatar(radius: 16, child: Text('L')),
-                  title: Text(
-                    comments[index],
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                  trailing: Wrap(
-                    spacing: 0,
-                    children: [
-                      IconButton(
-                        onPressed: () => onLike(index),
-                        icon: Icon(
-                          liked.contains(index)
-                              ? Icons.favorite
-                              : Icons.favorite_border,
-                          color: liked.contains(index)
-                              ? AppTokens.pink
-                              : AppTokens.dim,
-                          size: 18,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => onReply(index),
-                        icon: const Icon(Icons.reply, size: 18),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
+        if (comment.canDelete)
+          IconButton(
+            onPressed: () => _delete(comment),
+            icon: const Icon(Icons.delete_outline, size: 18),
+            tooltip: 'Delete comment',
           ),
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                maxLength: 240,
-                decoration: const InputDecoration(
-                  hintText: 'Add a thoughtful comment…',
-                  counterText: '',
-                ),
-              ),
-            ),
-            IconButton(
-              onPressed: onSend,
-              icon: const Icon(Icons.send_rounded, color: AppTokens.violet),
-            ),
-          ],
-        ),
       ],
     ),
   );
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(storyCommentsProvider(widget.storyId));
+    return Container(
+      height: MediaQuery.sizeOf(context).height * .48,
+      decoration: const BoxDecoration(
+        color: AppTokens.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        18,
+        16,
+        18,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppTokens.dim,
+              borderRadius: BorderRadius.circular(9),
+            ),
+          ),
+          const SizedBox(height: 15),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Comments',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 17,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: widget.onClose,
+                icon: const Icon(Icons.close),
+                tooltip: 'Close comments',
+              ),
+            ],
+          ),
+          Expanded(
+            child: state.loading
+                ? const Center(child: CircularProgressIndicator())
+                : state.error != null && state.items.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          state.error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppTokens.muted),
+                        ),
+                        TextButton(
+                          onPressed: _comments.load,
+                          child: Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  )
+                : state.items.isEmpty
+                ? Center(
+                    child: Text(
+                      'No comments yet. Be the first to say something kind.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: AppTokens.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  )
+                : ListView(
+                    children: [
+                      for (final comment in state.items) ...[
+                        _tile(comment),
+                        if (comment.replyCount > 0 &&
+                            !state.replies.containsKey(comment.id))
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start: 36,
+                            ),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton(
+                                onPressed: () =>
+                                    _comments.loadReplies(comment.id),
+                                child: Text(
+                                  EnglishText.instance.t(
+                                    'stories.comments.view_replies',
+                                    {'count': comment.replyCount},
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        for (final reply
+                            in state.replies[comment.id] ??
+                                const <StoryComment>[])
+                          _tile(reply, reply: true),
+                      ],
+                      if (state.hasMore)
+                        TextButton(
+                          onPressed: state.loadingMore
+                              ? null
+                              : _comments.loadMore,
+                          child: Text(
+                            state.loadingMore
+                                ? 'Loading…'
+                                : EnglishText.instance.t(
+                                    'stories.comments.load_more',
+                                  ),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+          if (_replyTo != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      EnglishText.instance.t('stories.comments.replying_to', {
+                        'name': _replyTo!.authorName,
+                      }),
+                      style: const TextStyle(
+                        color: AppTokens.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() => _replyTo = null),
+                    icon: const Icon(Icons.close, size: 16),
+                    tooltip: EnglishText.instance.t(
+                      'stories.comments.cancel_reply',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  maxLength: 240,
+                  decoration: InputDecoration(
+                    hintText: EnglishText.instance.t(
+                      _replyTo == null
+                          ? 'stories.comments.hint'
+                          : 'stories.comments.reply_hint',
+                    ),
+                    counterText: '',
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: state.posting ? null : _send,
+                icon: const Icon(Icons.send_rounded, color: AppTokens.violet),
+                tooltip: 'Send',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SectionIntro extends StatelessWidget {
@@ -1342,8 +1725,9 @@ class _SectionIntro extends StatelessWidget {
   );
 }
 
-class _BoyEarningsCard extends StatelessWidget {
-  const _BoyEarningsCard({required this.onTap});
+class _BoyWalletCard extends StatelessWidget {
+  const _BoyWalletCard({required this.balance, required this.onTap});
+  final int? balance;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => AppCard(
@@ -1359,12 +1743,14 @@ class _BoyEarningsCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                "Today's demo earnings",
-                style: TextStyle(fontWeight: FontWeight.w700),
+              Text(
+                'Your coin balance',
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               Text(
-                '${SampleHomeMetrics.dailyRewardCoins} non-redeemable coins · View rewards',
+                EnglishText.instance.t('home.balance.subtitle', {
+                  'balance': balance ?? '—',
+                }),
                 style: const TextStyle(color: AppTokens.muted, fontSize: 12),
               ),
             ],
@@ -1379,7 +1765,7 @@ class _BoyEarningsCard extends StatelessWidget {
 class _GirlHomeCard extends StatelessWidget {
   const _GirlHomeCard({required this.online, required this.onToggle});
   final bool online;
-  final VoidCallback onToggle;
+  final ValueChanged<bool> onToggle;
   @override
   Widget build(BuildContext context) => AppCard(
     child: Row(
@@ -1395,17 +1781,19 @@ class _GirlHomeCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                online ? 'You appear online' : 'You are offline',
+                EnglishText.instance.t(
+                  online ? 'home.presence.online' : 'home.presence.offline',
+                ),
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
-              const Text(
-                'Real incoming calls require a connected service.',
-                style: TextStyle(color: AppTokens.muted, fontSize: 11),
+              Text(
+                'Members can call you while you appear online.',
+                style: const TextStyle(color: AppTokens.muted, fontSize: 11),
               ),
             ],
           ),
         ),
-        Switch(value: online, onChanged: (_) => onToggle()),
+        Switch(value: online, onChanged: onToggle),
       ],
     ),
   );

@@ -43,6 +43,3 @@ String? validateAdultDate(DateTime? dateOfBirth, {DateTime? today}) {
   }
   return null;
 }
-
-bool isQuarterRupee(double amount) =>
-    (amount * 4 - (amount * 4).round()).abs() < 0.000001;
