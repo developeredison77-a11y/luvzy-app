@@ -189,7 +189,8 @@ void main() {
     test('ApiUpload.file streams from disk and detects the type', () async {
       final dir = Directory.systemTemp.createTempSync('luvzy_upload');
       addTearDown(() => dir.deleteSync(recursive: true));
-      final file = File('${dir.path}/pic.PNG')..writeAsBytesSync([5, 6, 7]);
+      final file = File('${dir.path}${Platform.pathSeparator}pic.PNG')
+        ..writeAsBytesSync([5, 6, 7]);
       final upload = await ApiUpload.file(field: 'media', path: file.path);
       expect(upload.filename, 'pic.PNG');
       expect(upload.contentType, 'image/png');
