@@ -227,7 +227,7 @@ const Map<String, Object> fallbackEnMessages = {
   'chat.thread.conversation': 'Conversation',
   'chat.thread.empty_message': 'Send a message to start the conversation.',
   'chat.thread.input_hint': 'Write a message…',
-  'chat.thread.limit_reached': 'Message limit reached',
+  'chat.thread.limit_reached': 'Not enough coins',
   'chat.thread.load_earlier': 'Load earlier messages',
   'chat.thread.messages_left': {'one': '{count} message left', 'other': '{count} messages left'},
   'chat.thread.send': 'Send message',

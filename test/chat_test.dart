@@ -174,7 +174,13 @@ void main() {
             ),
           );
         })
-        ..reply('PATCH', '/chat/conversations/5/read', 200, {'read_count': 1});
+        ..reply('PATCH', '/chat/conversations/5/read', 200, {'read_count': 1})
+        ..reply('GET', '/wallet', 200, {
+          'data': {
+            'balance': 100,
+            'payments': {'enabled': true},
+          },
+        });
     });
 
     Future<ChatThreadController> open(dynamic container) async {
@@ -320,6 +326,28 @@ void main() {
         expect(container.read(chatThreadProvider(5)).sendError, isNull);
       },
     );
+
+    test('a sent message reloads the wallet for a limited sender', () async {
+      transport.reply('GET', '/wallet', 200, {
+        'data': {
+          'balance': 90,
+          'payments': {'enabled': true},
+        },
+      });
+      final container = testContainer(transport);
+      addTearDown(container.dispose);
+      final controller = await open(container);
+      transport.reply('POST', '/chat/conversations/5/messages', 201, {
+        'data': _message(10, 'Hello there', mine: true),
+      });
+      final walletBefore = transport.sent('GET', '/wallet').length;
+      expect(await controller.send('Hello there'), SendOutcome.sent);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(
+        transport.sent('GET', '/wallet').length,
+        greaterThan(walletBefore),
+      );
+    });
 
     test(
       'buying an extension updates the allowance and refreshes the wallet',
@@ -520,7 +548,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 100));
         await tester.pump(const Duration(milliseconds: 100));
-        expect(find.text('Message limit reached'), findsWidgets);
+        expect(find.text('Not enough coins'), findsWidgets);
         expect(find.text('Add coins'), findsOneWidget);
         expect(find.text('Say hello'), findsOneWidget);
         await tester.tap(find.text('Add coins'));

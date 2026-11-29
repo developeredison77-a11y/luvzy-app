@@ -385,6 +385,11 @@ class ChatThreadController extends AutoDisposeFamilyNotifier<ThreadState, int> {
         version: state.version + 1,
       );
       unawaited(_refreshConversation());
+      // A boy's message may have paid for a package from his coins: reload
+      // the balance so the header and the chat banner stay correct.
+      if (state.conversation?.messaging.unlimited == false) {
+        unawaited(ref.read(walletProvider.notifier).refresh());
+      }
       return SendOutcome.sent;
     } on CustomerApiException catch (error) {
       if (_disposed) return SendOutcome.failed;

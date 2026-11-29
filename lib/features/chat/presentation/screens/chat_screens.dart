@@ -581,7 +581,7 @@ class _AllowanceBanner extends ConsumerWidget {
               const Icon(Icons.chat_bubble_outline, color: AppTokens.gold),
               const SizedBox(width: 10),
               Text(
-                'Message limit reached',
+                short ? 'Not enough coins' : 'Continue chatting',
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ],
