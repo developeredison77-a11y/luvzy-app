@@ -48,6 +48,15 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Website call buttons open the app through luvzy://open (Chrome intent:// link). Flutter must ignore the
+                 URI so the app opens on its normal screen instead of routing an unknown path. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="luvzy" android:host="open"/>
+            </intent-filter>
         </activity>
         <service
             android:name=".CallForegroundService"
