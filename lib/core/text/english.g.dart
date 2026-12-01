@@ -754,6 +754,7 @@ const Map<String, Object> fallbackEnMessages = {
   'wallet.purchase.not_confirmed': 'Your payment could not be confirmed. Please try again.',
   'wallet.purchase.pending': 'Your payment is still being confirmed. Coins are added automatically once it completes.',
   'wallet.purchase.wallet_unsupported': 'That wallet is not supported inside LUVZY. Choose card, UPI or net banking instead.',
+  'wallet.purchases_not_in_app.message': 'Coin purchases are not available in the app yet.',
   'wallet.purchases_unavailable.message': 'Coin purchases are not available right now. Please try again later.',
   'wallet.purchases_unavailable.title': 'Purchases unavailable',
   'wallet.screen.eyebrow': 'COIN WALLET',

@@ -5,6 +5,7 @@ import '../../../../core/constants/app_tokens.dart';
 import '../../../../core/text/english_text.dart';
 import '../../../../core/network/customer_api.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../data/razorpay_gateway.dart';
 import '../../data/wallet_models.dart';
 import '../state/wallet_providers.dart';
 import '../widgets/coin_purchase.dart';
@@ -20,8 +21,9 @@ class WalletScreen extends ConsumerWidget {
     final transactions = ref.watch(transactionsProvider);
     final summary = wallet.valueOrNull;
     final payments = summary?.payments;
+    final lockOn = ref.watch(razorpayCheckoutEnabledProvider);
     final paymentsUnavailable =
-        wallet.hasError || (payments != null && !payments.enabled);
+        !lockOn || wallet.hasError || (payments != null && !payments.enabled);
     return PageScroll(
       children: [
         PageHeading(
@@ -76,13 +78,15 @@ class WalletScreen extends ConsumerWidget {
             icon: Icons.refresh,
             onPressed: () => ref.invalidate(walletProvider),
           ),
-        ] else if (payments != null && !payments.enabled) ...[
+        ] else if (!lockOn || (payments != null && !payments.enabled)) ...[
           const SizedBox(height: 12),
           StateNote(
             icon: Icons.lock_outline,
             title: 'Purchases unavailable',
             message: EnglishText.instance.t(
-              'wallet.purchases_unavailable.message',
+              !lockOn || (payments?.isPlatformBlocked ?? false)
+                  ? 'wallet.purchases_not_in_app.message'
+                  : 'wallet.purchases_unavailable.message',
             ),
           ),
         ],

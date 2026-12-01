@@ -36,10 +36,16 @@ class WalletRepository {
   Future<CreatedOrder> createOrder({
     required int packageId,
     required String idempotencyKey,
+    String? externalTransactionToken,
   }) async {
     final response = await _api.post(
       '/wallet/orders',
-      body: {'package_id': packageId, 'idempotency_key': idempotencyKey},
+      body: {
+        'package_id': packageId,
+        'idempotency_key': idempotencyKey,
+        if (externalTransactionToken != null)
+          'external_transaction_token': externalTransactionToken,
+      },
     );
     final data = asMap(response['data']);
     return CreatedOrder(

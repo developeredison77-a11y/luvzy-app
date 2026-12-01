@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 
-
 sealed class RazorpayEvent {
   const RazorpayEvent();
 }
@@ -45,7 +44,34 @@ abstract class RazorpayGateway {
   void dispose();
 }
 
+/// Compile-time lock. Razorpay Checkout is compiled out of store builds unless
+/// they are built with `--dart-define=LUVZY_RAZORPAY_CHECKOUT=true`. This is
+/// the app half of the double lock; the server half is the platform flag.
+const bool kRazorpayCheckoutCompiledIn = bool.fromEnvironment(
+  'LUVZY_RAZORPAY_CHECKOUT',
+  defaultValue: false,
+);
+
+/// Whether this build may open Razorpay Checkout. Tests override it.
+final razorpayCheckoutEnabledProvider = Provider<bool>(
+  (ref) => kRazorpayCheckoutCompiledIn,
+);
+
+/// Stands in for the plugin while the lock is off: never touches Razorpay.
+class DisabledRazorpayGateway implements RazorpayGateway {
+  const DisabledRazorpayGateway();
+  @override
+  Stream<RazorpayEvent> get events => const Stream.empty();
+  @override
+  void open(Map<String, Object?> options) {}
+  @override
+  void dispose() {}
+}
+
 final razorpayGatewayProvider = Provider<RazorpayGateway>((ref) {
+  if (!ref.watch(razorpayCheckoutEnabledProvider)) {
+    return const DisabledRazorpayGateway();
+  }
   final gateway = PluginRazorpayGateway();
   ref.onDispose(gateway.dispose);
   return gateway;

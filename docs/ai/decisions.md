@@ -74,3 +74,8 @@
 - A valid phone enters the same OTP request/verify flow whether it is an existing or new number. Do not reveal account existence until OTP verification succeeds.
 - Existing account verification authenticates normally. A verified unlinked number gets a registration-only token made from ten random decimal digits plus sixteen random alphanumeric characters.
 - Persist only a keyed HMAC of the registration token; bind it to the phone fingerprint, client-specific login challenge and ten-minute expiry; cap token guesses at five; consume it atomically when creating the account. The registration UI submits that token and shows no OTP entry.
+
+## 2026-11-30 — Coin checkout double lock on Android/iOS (luvzy-app)
+
+- Razorpay Checkout in the app needs two locks: the server must report `payments.enabled` for the app platform (`X-Client-Platform` header), and the build must set `--dart-define=LUVZY_RAZORPAY_CHECKOUT=true` (default false, `kRazorpayCheckoutCompiledIn`). With the lock off the wallet shows "Coin purchases are not available in the app yet.", `buy()` never calls `POST /wallet/orders` and the plugin gateway is not created.
+- Android Razorpay stays off until Google Play user choice billing enrolment, Play Billing products and external transaction reporting are verified. Until then `UnavailableAlternativeBilling` is the default; a real `AlternativeBillingChoice` must supply the `external_transaction_token` the server requires. No Play programme approval is assumed.

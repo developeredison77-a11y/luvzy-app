@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/network/customer_api.dart';
 
@@ -35,6 +36,16 @@ void main() {
       expect(request.timeout, const Duration(seconds: 20));
     },
   );
+
+  test('requests carry X-Client-Platform: android, ios on iOS', () async {
+    transport.reply('GET', '/wallet', 200, {'data': {}});
+    await api.get('/wallet');
+    expect(transport.requests.last.headers['X-Client-Platform'], 'android');
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await api.get('/wallet');
+    expect(transport.requests.last.headers['X-Client-Platform'], 'ios');
+  });
 
   test('POST and PATCH send JSON bodies with a JSON content type', () async {
     transport

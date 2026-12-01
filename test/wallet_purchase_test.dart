@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/network/customer_api.dart';
 import 'package:luvzy_app/features/session/session_controller.dart';
+import 'package:luvzy_app/features/wallet/data/alternative_billing.dart';
 import 'package:luvzy_app/features/wallet/data/razorpay_gateway.dart';
 import 'package:luvzy_app/features/wallet/data/wallet_models.dart';
 import 'package:luvzy_app/features/wallet/presentation/state/wallet_providers.dart';
@@ -44,8 +45,59 @@ const _checkout = {
 };
 
 void main() {
+  test('the compile-time lock defaults to off', () {
+    expect(kRazorpayCheckoutCompiledIn, isFalse);
+  });
+
+  test(
+    'lock off: no order request and no Checkout though server enabled',
+    () async {
+      final transport = FakeTransport()
+        ..reply('GET', '/wallet', 200, {
+          'data': {
+            'balance': 1,
+            'payments': {'enabled': true, 'provider': 'razorpay'},
+          },
+        });
+      final razorpay = FakeRazorpay();
+      final container = ProviderContainer(
+        overrides: [
+          customerApiProvider.overrideWithValue(testApi(transport)),
+          sessionControllerProvider.overrideWith(FixedSession.new),
+          razorpayGatewayProvider.overrideWithValue(razorpay),
+          alternativeBillingProvider.overrideWithValue(
+            FakeAlternativeBilling(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(purchaseControllerProvider, (_, __) {});
+      await container.read(walletProvider.future);
+      await container.read(purchaseControllerProvider.notifier).buy(_package);
+      final state = container.read(purchaseControllerProvider);
+      expect(state.phase, PurchasePhase.unavailable);
+      expect(state.message, 'Coin purchases are not available in the app yet.');
+      expect(transport.sent('POST', '/wallet/orders'), isEmpty);
+      expect(razorpay.opened, isEmpty);
+      expect(container.read(coinCheckoutAvailableProvider), isFalse);
+    },
+  );
+
+  test('payments info parses platform and unavailable_reason', () {
+    final info = PaymentsInfo.fromJson({
+      'enabled': false,
+      'platform': 'android',
+      'unavailable_reason': 'billing_not_enrolled',
+    });
+    expect(info.platform, 'android');
+    expect(info.unavailableReason, 'billing_not_enrolled');
+    expect(info.isPlatformBlocked, isTrue);
+    expect(PaymentsInfo.fromJson({'enabled': true}).platform, isNull);
+  });
+
   late FakeTransport transport;
   late FakeRazorpay razorpay;
+  late FakeAlternativeBilling billing;
   late ProviderContainer container;
 
   setUp(() {
@@ -62,8 +114,11 @@ void main() {
       })
       ..reply('POST', '/wallet/orders/12/failure', 200, {});
     razorpay = FakeRazorpay();
+    billing = FakeAlternativeBilling();
     container = ProviderContainer(
       overrides: [
+        razorpayCheckoutEnabledProvider.overrideWithValue(true),
+        alternativeBillingProvider.overrideWithValue(billing),
         customerApiProvider.overrideWithValue(testApi(transport)),
         sessionControllerProvider.overrideWith(FixedSession.new),
         razorpayGatewayProvider.overrideWithValue(razorpay),
@@ -405,6 +460,63 @@ void main() {
     expect(purchase().phase, PurchasePhase.unavailable);
     expect(purchase().message, 'Payments are not configured.');
     expect(razorpay.opened, isEmpty);
+  });
+
+  test('403 platform_disabled is unavailable with neutral copy', () async {
+    transport.reply('POST', '/wallet/orders', 403, {
+      'message': 'Disabled for this platform.',
+      'reason': 'platform_disabled',
+    });
+    await container.read(walletProvider.future);
+    await controller().buy(_package);
+    expect(purchase().phase, PurchasePhase.unavailable);
+    expect(
+      purchase().message,
+      'Coin purchases are not available in the app yet.',
+    );
+    expect(razorpay.opened, isEmpty);
+  });
+
+  test('403 with another reason keeps the server message', () async {
+    transport.reply('POST', '/wallet/orders', 403, {'message': 'Nope.'});
+    await container.read(walletProvider.future);
+    await controller().buy(_package);
+    expect(purchase().phase, PurchasePhase.unavailable);
+    expect(purchase().message, 'Nope.');
+    expect(razorpay.opened, isEmpty);
+  });
+
+  test('android sends the alternative billing token with the order', () async {
+    await startCheckout();
+    expect(billing.asked.single.id, 1);
+    final body = transport.bodyOf(
+      transport.sent('POST', '/wallet/orders').single,
+    );
+    expect(body['external_transaction_token'], 'ext-token-1');
+    expect(purchase().phase, PurchasePhase.awaitingCheckout);
+  });
+
+  for (final result in <AlternativeBillingResult>[
+    const PlayBillingChosen(),
+    const AlternativeBillingUnavailable(),
+  ]) {
+    test(
+      '${result.runtimeType} creates no order and opens no Checkout',
+      () async {
+        billing.result = result;
+        await startCheckout();
+        expect(purchase().phase, PurchasePhase.unavailable);
+        expect(transport.sent('POST', '/wallet/orders'), isEmpty);
+        expect(razorpay.opened, isEmpty);
+      },
+    );
+  }
+
+  test('the default alternative billing is unavailable', () async {
+    final result = await const UnavailableAlternativeBilling().chooseBilling(
+      _package,
+    );
+    expect(result, isA<AlternativeBillingUnavailable>());
   });
 
   test('a second purchase cannot start while one is in progress', () async {

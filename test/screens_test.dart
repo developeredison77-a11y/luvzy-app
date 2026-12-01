@@ -9,6 +9,7 @@ import 'package:luvzy_app/features/calls/presentation/screens/calls_screen.dart'
 import 'package:luvzy_app/features/calls/presentation/state/call_controller.dart';
 import 'package:luvzy_app/features/profile/presentation/state/demo_controller.dart';
 import 'package:luvzy_app/features/session/session_controller.dart';
+import 'package:luvzy_app/features/wallet/data/alternative_billing.dart';
 import 'package:luvzy_app/features/wallet/data/razorpay_gateway.dart';
 import 'package:luvzy_app/features/wallet/presentation/screens/wallet_screens.dart';
 
@@ -104,6 +105,10 @@ void main() {
           overrides: [
             customerApiProvider.overrideWithValue(testApi(transport)),
             sessionControllerProvider.overrideWith(FixedSession.new),
+            razorpayCheckoutEnabledProvider.overrideWithValue(true),
+            alternativeBillingProvider.overrideWithValue(
+              FakeAlternativeBilling(),
+            ),
             razorpayGatewayProvider.overrideWithValue(razorpay),
           ],
           child: const MaterialApp(home: Scaffold(body: WalletScreen())),
@@ -160,6 +165,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Purchases unavailable'), findsOneWidget);
     expect(find.text('No transactions yet'), findsOneWidget);
+  });
+
+  testWidgets('wallet shows neutral copy when the lock is off', (tester) async {
+    final transport = FakeTransport()
+      ..reply('GET', '/wallet', 200, {
+        'data': {
+          'balance': 5,
+          'payments': {'enabled': true, 'provider': 'razorpay'},
+        },
+      })
+      ..reply('GET', '/wallet/packages', 200, {'data': []})
+      ..reply('GET', '/wallet/transactions', 200, {
+        'data': [],
+        'meta': {'current_page': 1, 'last_page': 1},
+      });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          customerApiProvider.overrideWithValue(testApi(transport)),
+          sessionControllerProvider.overrideWith(FixedSession.new),
+          razorpayGatewayProvider.overrideWithValue(FakeRazorpay()),
+        ],
+        child: const MaterialApp(home: Scaffold(body: WalletScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Purchases unavailable'), findsOneWidget);
+    expect(
+      find.text('Coin purchases are not available in the app yet.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

@@ -13,6 +13,11 @@ const _apiBase = String.fromEnvironment(
 
 const apiRequestTimeout = Duration(seconds: 20);
 
+/// Value of the `X-Client-Platform` header: `ios` on iOS, otherwise `android`.
+/// Uses [defaultTargetPlatform] so tests and web builds never touch dart:io.
+String clientPlatformName() =>
+    defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
+
 final apiTokenStoreProvider = Provider<ApiTokenStore>(
   (ref) => SecureApiTokenStore(),
 );
@@ -477,6 +482,7 @@ class CustomerApi {
     }
     final headers = <String, String>{
       HttpHeaders.acceptHeader: 'application/json',
+      'X-Client-Platform': clientPlatformName(),
     };
     if (body != null) {
       headers[HttpHeaders.contentTypeHeader] =
@@ -647,6 +653,17 @@ class CustomerApiException implements Exception {
 
   bool get isUnauthorized => statusCode == 401;
   bool get isUnavailable => statusCode == 503;
+
+  /// The server refused the request for this platform (for example coin
+  /// purchases that are disabled in the app). See [reason].
+  bool get isForbidden => statusCode == 403;
+
+  /// The machine-readable `reason` of a 403, such as `platform_disabled`.
+  String? get reason {
+    final value = data['reason'];
+    return value is String && value.isNotEmpty ? value : null;
+  }
+
   bool get isConflict => statusCode == 409;
   int? get requiredCoins => _asInt(data['required_coins']);
   int? get balance => _asInt(data['balance']);

@@ -7,6 +7,7 @@ import '../../../../core/text/english_text.dart';
 import '../../../../core/network/customer_api.dart';
 import '../../../../core/utils/uuid.dart';
 import '../../../session/session_controller.dart';
+import '../../data/alternative_billing.dart';
 import '../../data/razorpay_gateway.dart';
 import '../../data/wallet_models.dart';
 import '../../data/wallet_repository.dart';
@@ -53,6 +54,13 @@ class WalletNotifier extends AsyncNotifier<WalletSummary?> {
     );
   }
 }
+
+/// True when this build may sell coins at all: the compile-time lock is on and
+/// the server reports payments enabled. Both must hold.
+final coinCheckoutAvailableProvider = Provider<bool>((ref) {
+  if (!ref.watch(razorpayCheckoutEnabledProvider)) return false;
+  return ref.watch(walletProvider).valueOrNull?.payments.enabled ?? false;
+});
 
 final coinPackagesProvider = FutureProvider.autoDispose<List<CoinPackage>>(
   (ref) => ref.watch(walletRepositoryProvider).packages(),
@@ -220,11 +228,48 @@ class PurchaseController extends Notifier<PurchaseState> {
     if (state.busy) return;
     state = const PurchaseState(phase: PurchasePhase.creatingOrder);
     _packageId = package.id;
+    if (!ref.read(razorpayCheckoutEnabledProvider)) {
+      // Compile-time lock: never reach the server or Checkout.
+      _clearOrder();
+      state = PurchaseState(
+        phase: PurchasePhase.unavailable,
+        message: EnglishText.instance.t('wallet.purchases_not_in_app.message'),
+      );
+      return;
+    }
     final key = _idempotencyKeys.putIfAbsent(package.id, uuidV4);
     try {
+      String? externalToken;
+      final payments = ref.read(walletProvider).valueOrNull?.payments;
+      final platform = payments?.platform ?? clientPlatformName();
+      if (platform == 'android') {
+        // TODO(billing): Play Billing products are not set up yet, so only the
+        // alternative (external transaction token) branch can proceed.
+        final choice = await ref
+            .read(alternativeBillingProvider)
+            .chooseBilling(package);
+        if (_disposed) return;
+        switch (choice) {
+          case AlternativeBillingChosen(:final externalTransactionToken):
+            externalToken = externalTransactionToken;
+          case PlayBillingChosen() || AlternativeBillingUnavailable():
+            _clearOrder();
+            state = PurchaseState(
+              phase: PurchasePhase.unavailable,
+              message: EnglishText.instance.t(
+                'wallet.purchases_not_in_app.message',
+              ),
+            );
+            return;
+        }
+      }
       final created = await ref
           .read(walletRepositoryProvider)
-          .createOrder(packageId: package.id, idempotencyKey: key);
+          .createOrder(
+            packageId: package.id,
+            idempotencyKey: key,
+            externalTransactionToken: externalToken,
+          );
       if (_disposed) return;
       final replayed =
           created.order.status == PurchaseStatus.paid ||
@@ -254,11 +299,12 @@ class PurchaseController extends Notifier<PurchaseState> {
     } on CustomerApiException catch (error) {
       if (_disposed) return;
       _clearOrder();
+      final unavailable = error.isUnavailable || error.isForbidden;
       state = PurchaseState(
-        phase: error.isUnavailable
-            ? PurchasePhase.unavailable
-            : PurchasePhase.failed,
-        message: error.message,
+        phase: unavailable ? PurchasePhase.unavailable : PurchasePhase.failed,
+        message: error.isForbidden && isPlatformBlockedReason(error.reason)
+            ? EnglishText.instance.t('wallet.purchases_not_in_app.message')
+            : error.message,
       );
     }
   }

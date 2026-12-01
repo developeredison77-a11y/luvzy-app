@@ -62,8 +62,7 @@ Future<void> showCoinPackSheet(BuildContext context, WidgetRef ref) =>
       builder: (sheetContext) => Consumer(
         builder: (_, sheetRef, __) {
           final packages = sheetRef.watch(coinPackagesProvider);
-          final payments = sheetRef.watch(walletProvider).valueOrNull?.payments;
-          final enabled = payments?.enabled ?? false;
+          final enabled = sheetRef.watch(coinCheckoutAvailableProvider);
           return SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(20),

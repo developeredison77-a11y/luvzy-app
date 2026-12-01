@@ -4,20 +4,43 @@ import '../../../core/utils/json_read.dart';
 
 @immutable
 class PaymentsInfo {
-  const PaymentsInfo({required this.enabled, this.provider, this.mode});
+  const PaymentsInfo({
+    required this.enabled,
+    this.provider,
+    this.mode,
+    this.platform,
+    this.unavailableReason,
+  });
   factory PaymentsInfo.fromJson(Object? json) {
     final map = asMap(json);
     return PaymentsInfo(
       enabled: asBool(map['enabled']),
       provider: asStringOrNull(map['provider']),
       mode: asStringOrNull(map['mode']),
+      platform: asStringOrNull(map['platform']),
+      unavailableReason: asStringOrNull(map['unavailable_reason']),
     );
   }
   final bool enabled;
   final String? provider;
   final String? mode;
+
+  /// `website`, `android` or `ios` as the server saw the request, if sent.
+  final String? platform;
+
+  /// `disabled`, `not_configured`, `platform_disabled`,
+  /// `billing_not_enrolled` or null.
+  final String? unavailableReason;
   bool get isTestMode => mode == 'test';
+
+  /// True when the server withholds purchases for this app platform.
+  bool get isPlatformBlocked => isPlatformBlockedReason(unavailableReason);
 }
+
+/// Reasons for which the app shows the neutral "not available in the app yet"
+/// copy rather than a generic outage message.
+bool isPlatformBlockedReason(String? reason) =>
+    reason == 'platform_disabled' || reason == 'billing_not_enrolled';
 
 @immutable
 class WalletSummary {

@@ -9,7 +9,9 @@ import 'package:luvzy_app/features/calls/data/rtc_engine_gateway.dart';
 import 'package:luvzy_app/features/profile/domain/entities/demo_state.dart';
 import 'package:luvzy_app/features/profile/domain/repositories/demo_repository.dart';
 import 'package:luvzy_app/features/session/session_controller.dart';
+import 'package:luvzy_app/features/wallet/data/alternative_billing.dart';
 import 'package:luvzy_app/features/wallet/data/razorpay_gateway.dart';
+import 'package:luvzy_app/features/wallet/data/wallet_models.dart';
 
 ApiResponse jsonResponse(int status, Object? body) =>
     ApiResponse(status, jsonEncode(body));
@@ -104,6 +106,19 @@ class FixedSession extends SessionController {
     SessionStatus.authenticated,
     SessionUser(id: 1, name: 'Test', profileType: profileType),
   );
+}
+
+class FakeAlternativeBilling implements AlternativeBillingChoice {
+  FakeAlternativeBilling([
+    this.result = const AlternativeBillingChosen('ext-token-1'),
+  ]);
+  AlternativeBillingResult result;
+  final asked = <CoinPackage>[];
+  @override
+  Future<AlternativeBillingResult> chooseBilling(CoinPackage pack) async {
+    asked.add(pack);
+    return result;
+  }
 }
 
 class FakeRazorpay implements RazorpayGateway {
