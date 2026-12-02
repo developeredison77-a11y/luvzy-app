@@ -1,0 +1,243 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../../core/text/text.dart';
+import '../../../../../core/navigation/app_routes.dart';
+import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/confirm_dialog.dart';
+import '../../../domain/entities/call_outcomes.dart';
+import '../../../domain/entities/call_record.dart';
+import '../../../live_call/presentation/bloc/active_call_bloc.dart';
+import '../../../live_call/presentation/bloc/active_call_event.dart';
+import '../../../live_call/presentation/bloc/active_call_state.dart';
+import '../../../live_call/presentation/widgets/call_confirm_sheet.dart';
+import '../bloc/incoming_call_bloc.dart';
+import '../bloc/incoming_call_event.dart';
+import '../bloc/incoming_call_state.dart';
+import 'incoming_call_view.dart';
+
+/// Wraps the whole app (calls module `wrapApp`):
+/// - shows the full-screen ring over any screen and answers it;
+/// - pauses incoming polling in the background and during a call;
+/// - drives the outgoing flow's dialogs (confirmation, coin packs,
+///   permissions) and opens the live call screen the moment a call starts,
+///   so a call always has a screen to end it, whatever the launching widget
+///   does meanwhile.
+///
+/// It sits above the router's navigator; dialogs use [navigatorKey].
+class IncomingCallHost extends StatefulWidget {
+  const IncomingCallHost({
+    required this.router,
+    required this.navigatorKey,
+    required this.child,
+    super.key,
+  });
+
+  final GoRouter router;
+  final GlobalKey<NavigatorState> navigatorKey;
+  final Widget child;
+
+  @override
+  State<IncomingCallHost> createState() => _IncomingCallHostState();
+}
+
+class _IncomingCallHostState extends State<IncomingCallHost> {
+  late final AppLifecycleListener _lifecycle;
+  bool _liveOpen = false;
+
+  /// Completes when the live call screen is closed again.
+  Future<void>? _livePush;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (state) => context.read<IncomingCallBloc>().add(
+        IncomingCallForegroundChanged(state == AppLifecycleState.resumed),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// A context inside the app navigator's overlay (this host sits above
+  /// the navigator), for dialogs, sheets and toasts.
+  BuildContext? get _navigatorContext {
+    final overlay = widget.navigatorKey.currentState?.overlay;
+    if (overlay == null || !overlay.mounted) return null;
+    BuildContext? inside;
+    overlay.context.visitChildElements((child) => inside ??= child);
+    return inside;
+  }
+
+  void _openLiveCall() {
+    if (_liveOpen) return;
+    _liveOpen = true;
+    _livePush = widget.router
+        .push<void>(AppRoutes.liveCall)
+        .whenComplete(() => _liveOpen = false);
+  }
+
+  Future<void> _confirm(ActiveCallAwaitingConfirmation state) async {
+    final bloc = context.read<ActiveCallBloc>();
+    final dialogContext = _navigatorContext;
+    final start = dialogContext == null
+        ? false
+        : await showCallConfirmSheet(dialogContext, state.request);
+    if (bloc.isClosed) return;
+    bloc.add(
+      start == true
+          ? const OutgoingCallConfirmed()
+          : const OutgoingCallDismissed(),
+    );
+  }
+
+  void _onStartFailed(ActiveCallStartFailed state) {
+    final incomingId = state.incomingCallId;
+    if (incomingId != null) {
+      // Still ringing on the server (for example permission denied): it may
+      // surface again on the next poll.
+      context.read<IncomingCallBloc>().add(IncomingCallReleased(incomingId));
+    }
+    // Only once the live call screen has closed itself (it was opened for
+    // this very call): a dialog shown earlier would be popped instead.
+    final closing = _liveOpen ? _livePush : null;
+    (closing ?? Future<void>.value()).then((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _explain(state);
+      });
+    });
+  }
+
+  Future<void> _explain(ActiveCallStartFailed state) async {
+    final dialogContext = _navigatorContext;
+    if (dialogContext == null || !dialogContext.mounted) return;
+    final l10n = appText;
+    final incoming = state.incomingCallId != null;
+    switch (state.reason) {
+      case CallStartFailureReason.insufficientCoins when !incoming:
+        final needed = state.requiredCoins;
+        final balance = state.balance;
+        final buy = await showConfirmDialog(
+          dialogContext,
+          title: l10n.callsFlowNotEnoughTitle,
+          message: switch ((needed, balance)) {
+            (final coins?, final have?) => l10n.callsFlowNotEnoughBoth(
+              have,
+              coins,
+            ),
+            (final coins?, null) => l10n.callsFlowNotEnoughCoins(coins),
+            (null, final have?) => l10n.callsFlowNotEnoughBalance(have),
+            (null, null) => l10n.callsFlowNotEnoughUnknown,
+          },
+          confirm: l10n.callsFlowViewPacks,
+        );
+        if (buy == true) widget.router.go(AppRoutes.wallet);
+      case CallStartFailureReason.permissionBlocked when !incoming:
+        final bloc = context.read<ActiveCallBloc>();
+        final open = await showConfirmDialog(
+          dialogContext,
+          title: l10n.callsFlowPermissionTitle,
+          message: state.video
+              ? l10n.callsPermissionVideoBlocked
+              : l10n.callsPermissionAudioBlocked,
+          confirm: l10n.callsFlowOpenSettings,
+        );
+        if (open == true && !bloc.isClosed) {
+          bloc.add(const ActiveCallPermissionSettingsRequested());
+        }
+      case _:
+        AppToast.error(dialogContext, _failureText(l10n, state));
+    }
+  }
+
+  static String _failureText(AppText l10n, ActiveCallStartFailed state) {
+    final failure = state.failure;
+    return switch (state.reason) {
+      CallStartFailureReason.permissionDenied =>
+        state.video
+            ? l10n.callsPermissionVideoNeeded
+            : l10n.callsPermissionAudioNeeded,
+      CallStartFailureReason.permissionBlocked =>
+        state.video
+            ? l10n.callsPermissionVideoBlocked
+            : l10n.callsPermissionAudioBlocked,
+      _ when failure != null => l10n.failureMessage(failure),
+      CallStartFailureReason.unavailable => l10n.callsUnavailableMessage,
+      CallStartFailureReason.busy => l10n.callsSessionAlreadyOnCall,
+      CallStartFailureReason.insufficientCoins =>
+        l10n.callsFlowNotEnoughUnknown,
+      CallStartFailureReason.rejected ||
+      CallStartFailureReason.other => l10n.errorsUnknown,
+    };
+  }
+
+  void _accept(CallRecord call) {
+    context.read<IncomingCallBloc>().add(IncomingCallAnswered(call.id));
+    context.read<ActiveCallBloc>().add(IncomingCallAcceptRequested(call));
+  }
+
+  void _decline() =>
+      context.read<IncomingCallBloc>().add(const IncomingCallDeclined());
+
+  @override
+  Widget build(BuildContext context) => MultiBlocListener(
+    listeners: [
+      BlocListener<ActiveCallBloc, ActiveCallState>(
+        listenWhen: (previous, next) => previous.isActive != next.isActive,
+        listener: (context, state) => context.read<IncomingCallBloc>().add(
+          IncomingCallActiveCallChanged(state.isActive),
+        ),
+      ),
+      BlocListener<ActiveCallBloc, ActiveCallState>(
+        listenWhen: (previous, next) =>
+            next is ActiveCallStarting && previous is! ActiveCallStarting,
+        listener: (context, state) => _openLiveCall(),
+      ),
+      BlocListener<ActiveCallBloc, ActiveCallState>(
+        listenWhen: (previous, next) =>
+            next is ActiveCallAwaitingConfirmation &&
+            previous is! ActiveCallAwaitingConfirmation,
+        listener: (context, state) =>
+            _confirm(state as ActiveCallAwaitingConfirmation),
+      ),
+      BlocListener<ActiveCallBloc, ActiveCallState>(
+        listenWhen: (previous, next) =>
+            next is ActiveCallStartFailed && previous != next,
+        listener: (context, state) =>
+            _onStartFailed(state as ActiveCallStartFailed),
+      ),
+      BlocListener<IncomingCallBloc, IncomingCallState>(
+        listenWhen: (previous, next) =>
+            previous is IncomingCallIdle && next is IncomingCallRinging,
+        // A ring covers whatever was being typed: close the keyboard and
+        // stop keystrokes reaching the field hidden behind the ring screen.
+        listener: (context, state) =>
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => FocusManager.instance.primaryFocus?.unfocus(),
+            ),
+      ),
+    ],
+    child: BlocBuilder<IncomingCallBloc, IncomingCallState>(
+      builder: (context, state) => Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          if (state case IncomingCallRinging(:final call))
+            Positioned.fill(
+              child: IncomingCallView(
+                call: call,
+                onAccept: () => _accept(call),
+                onDecline: _decline,
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}

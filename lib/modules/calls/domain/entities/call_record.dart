@@ -1,0 +1,192 @@
+import 'package:equatable/equatable.dart';
+
+enum CallType { audio, video }
+
+enum CallStatus {
+  ringing,
+  ongoing,
+  ended,
+  rejected,
+  missed,
+  cancelled,
+  failed;
+
+  /// The status the backend sent; unknown values read as [failed].
+  static CallStatus parse(Object? value) => CallStatus.values.firstWhere(
+    (status) => status.name == value,
+    orElse: () => CallStatus.failed,
+  );
+
+  bool get isTerminal => this != ringing && this != ongoing;
+}
+
+/// The other member on a call.
+class CallPeer extends Equatable {
+  const CallPeer({
+    required this.id,
+    required this.name,
+    this.age,
+    this.photo,
+    this.role,
+  });
+
+  final int id;
+
+  /// Empty when the server sent no name; pages show a fallback then.
+  final String name;
+  final int? age;
+  final String? photo;
+  final String? role;
+
+  @override
+  List<Object?> get props => [id, name, age, photo, role];
+}
+
+/// What the server reports about the caller's coins for a running call.
+/// The client never computes charges; it only shows these values.
+class CallBilling extends Equatable {
+  const CallBilling({
+    required this.balance,
+    this.fundedUntil,
+    this.secondsRemaining,
+    this.lowBalance = false,
+  });
+
+  final int balance;
+  final DateTime? fundedUntil;
+
+  /// Seconds of paid time left (rounded up by the server).
+  final int? secondsRemaining;
+
+  /// The balance cannot pay the next minute.
+  final bool lowBalance;
+
+  @override
+  List<Object?> get props => [
+    balance,
+    fundedUntil,
+    secondsRemaining,
+    lowBalance,
+  ];
+}
+
+/// One call as the server describes it.
+class CallRecord extends Equatable {
+  const CallRecord({
+    required this.id,
+    required this.type,
+    required this.status,
+    required this.direction,
+    required this.peer,
+    required this.rateCoinsPerMinute,
+    required this.isBillable,
+    required this.billedMinutes,
+    required this.coinsCharged,
+    required this.durationSeconds,
+    this.mode,
+    this.createdAt,
+    this.ringExpiresAt,
+    this.answeredAt,
+    this.endedAt,
+    this.endReason,
+    this.billing,
+    this.earningsAmount,
+  });
+
+  final int id;
+  final CallType type;
+  final String? mode;
+  final CallStatus status;
+
+  /// `incoming` or `outgoing`, from the signed-in member's side.
+  final String direction;
+  final CallPeer peer;
+  final int rateCoinsPerMinute;
+  final bool isBillable;
+  final int billedMinutes;
+  final int coinsCharged;
+  final int durationSeconds;
+  final DateTime? createdAt;
+  final DateTime? ringExpiresAt;
+  final DateTime? answeredAt;
+  final DateTime? endedAt;
+
+  /// The server's machine-readable reason, for example `insufficient_balance`.
+  final String? endReason;
+  final CallBilling? billing;
+
+  /// Rupee amount (as formatted by the server) earned by a receiving paid host.
+  final String? earningsAmount;
+
+  bool get isIncoming => direction == 'incoming';
+  bool get isVideo => type == CallType.video;
+
+  @override
+  List<Object?> get props => [
+    id,
+    type,
+    mode,
+    status,
+    direction,
+    peer,
+    rateCoinsPerMinute,
+    isBillable,
+    billedMinutes,
+    coinsCharged,
+    durationSeconds,
+    createdAt,
+    ringExpiresAt,
+    answeredAt,
+    endedAt,
+    endReason,
+    billing,
+    earningsAmount,
+  ];
+}
+
+/// Agora channel access for one call, issued by the server.
+class RtcCredentials extends Equatable {
+  const RtcCredentials({
+    required this.appId,
+    required this.channel,
+    required this.uid,
+    required this.token,
+  });
+
+  final String appId;
+  final String channel;
+  final int uid;
+  final String token;
+
+  @override
+  List<Object?> get props => [appId, channel, uid, token];
+}
+
+/// A call the member is part of, with the credentials to join it.
+class CallSession extends Equatable {
+  const CallSession({required this.call, required this.rtc});
+
+  final CallRecord call;
+  final RtcCredentials rtc;
+
+  @override
+  List<Object?> get props => [call, rtc];
+}
+
+/// One page of the member's call history.
+class CallsPage extends Equatable {
+  const CallsPage({
+    required this.items,
+    required this.currentPage,
+    required this.lastPage,
+  });
+
+  final List<CallRecord> items;
+  final int currentPage;
+  final int lastPage;
+
+  bool get hasMore => currentPage < lastPage;
+
+  @override
+  List<Object?> get props => [items, currentPage, lastPage];
+}

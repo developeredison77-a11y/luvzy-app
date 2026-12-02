@@ -18,7 +18,7 @@ ApiResponse jsonResponse(int status, Object? body) =>
 
 typedef RouteHandler = ApiResponse Function(ApiRequest request);
 
-/// Route-table transport. Keys are `METHOD /path` (without `/api/v1`).
+/// Route-table transport. Keys are `METHOD /path` (without [apiPathPrefix]).
 class FakeTransport implements ApiTransport {
   final requests = <ApiRequest>[];
   final _routes = <String, RouteHandler>{};
@@ -29,8 +29,9 @@ class FakeTransport implements ApiTransport {
   void reply(String method, String path, int status, Object? body) =>
       on(method, path, (_) => jsonResponse(status, body));
 
-  Iterable<ApiRequest> sent(String method, String path) =>
-      requests.where((r) => r.method == method && r.uri.path == '/api/v1$path');
+  Iterable<ApiRequest> sent(String method, String path) => requests.where(
+    (r) => r.method == method && r.uri.path == '$apiPathPrefix$path',
+  );
 
   Map<String, Object?> bodyOf(ApiRequest request) =>
       Map<String, Object?>.from(jsonDecode(request.body ?? '{}') as Map);
@@ -38,7 +39,7 @@ class FakeTransport implements ApiTransport {
   @override
   Future<ApiResponse> send(ApiRequest request) async {
     requests.add(request);
-    final path = request.uri.path.replaceFirst('/api/v1', '');
+    final path = request.uri.path.replaceFirst(apiPathPrefix, '');
     final handler = _routes['${request.method} $path'];
     if (handler == null) {
       throw StateError('No fake route for ${request.method} $path');
@@ -55,13 +56,13 @@ class GatedTransport extends FakeTransport {
   /// Every request path that reached the transport, including held ones.
   final started = <String>[];
 
-  /// Holds responses for [path] (without `/api/v1`) until [release].
+  /// Holds responses for [path] (without [apiPathPrefix]) until [release].
   void hold(String path) => gates[path] = Completer<void>();
   void release(String path) => gates[path]?.complete();
 
   @override
   Future<ApiResponse> send(ApiRequest request) async {
-    final path = request.uri.path.replaceFirst('/api/v1', '');
+    final path = request.uri.path.replaceFirst(apiPathPrefix, '');
     started.add(path);
     final gate = gates[path];
     if (gate != null) await gate.future;

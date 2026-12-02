@@ -20,11 +20,19 @@ String _messageOf(Object error) => error is CustomerApiException
 enum ExploreScope {
   discover(perPage: 8),
   explore(perPage: 8),
-  favorites(perPage: 20, favoritesOnly: true);
+  favorites(perPage: 20, favoritesOnly: true),
 
-  const ExploreScope({required this.perPage, this.favoritesOnly = false});
+  /// Mutual matches: both members liked (or showed interest in) each other.
+  matches(perPage: 24, mutualOnly: true);
+
+  const ExploreScope({
+    required this.perPage,
+    this.favoritesOnly = false,
+    this.mutualOnly = false,
+  });
   final int perPage;
   final bool favoritesOnly;
+  final bool mutualOnly;
 }
 
 @immutable
@@ -125,6 +133,7 @@ class ExploreController
             filters,
             perPage: arg.perPage,
             favoritesOnly: arg.favoritesOnly,
+            mutualOnly: arg.mutualOnly,
           );
       if (generation != _generation) return;
       state = state.copyWith(
@@ -159,6 +168,7 @@ class ExploreController
             page: state.currentPage + 1,
             perPage: arg.perPage,
             favoritesOnly: arg.favoritesOnly,
+            mutualOnly: arg.mutualOnly,
           );
       if (generation != _generation) return;
       final known = {for (final item in state.items) item.id};
@@ -248,6 +258,31 @@ class InteractionsController extends Notifier<Map<int, InteractionFlags>> {
     }
   }
 
+  /// One "interested" state, as on the website: sending saves a `like` for a
+  /// girl's profile and an `interest` for a boy's; withdrawing removes both.
+  /// [liked] and [interestSent] are the member's current state. Returns the
+  /// server's message on failure, null on success.
+  Future<String?> setInterested(
+    MemberProfile person, {
+    required bool liked,
+    required bool interestSent,
+    required bool interested,
+  }) async {
+    if (interested) {
+      return set(
+        person.id,
+        person.role == 'girl' ? InteractionType.like : InteractionType.interest,
+        true,
+      );
+    }
+    if (interestSent) {
+      final error = await set(person.id, InteractionType.interest, false);
+      if (error != null) return error;
+    }
+    if (liked) return set(person.id, InteractionType.like, false);
+    return null;
+  }
+
   InteractionFlags _revert(int id, InteractionType type, InteractionFlags old) {
     final now = state[id] ?? old;
     return switch (type) {
@@ -276,6 +311,169 @@ class InteractionsController extends Notifier<Map<int, InteractionFlags>> {
         blocked: old.blocked,
       ),
     };
+  }
+}
+
+@immutable
+class LikesReceivedState {
+  const LikesReceivedState({
+    this.query = '',
+    this.items = const [],
+    this.currentPage = 0,
+    this.lastPage = 1,
+    this.total = 0,
+    this.loading = true,
+    this.loadingMore = false,
+    this.error,
+    this.moreError,
+    this.profileIncomplete = false,
+  });
+  final String query;
+  final List<ReceivedLike> items;
+  final int currentPage;
+  final int lastPage;
+  final int total;
+  final bool loading;
+  final bool loadingMore;
+
+  /// Why the list could not be loaded.
+  final String? error;
+
+  /// Why the next page could not be loaded (the list stays on screen).
+  final String? moreError;
+
+  /// The server answered 403: the member's own profile is not complete.
+  final bool profileIncomplete;
+
+  bool get hasMore => currentPage < lastPage;
+  bool get isEmpty => !loading && error == null && items.isEmpty;
+
+  LikesReceivedState copyWith({
+    String? query,
+    List<ReceivedLike>? items,
+    int? currentPage,
+    int? lastPage,
+    int? total,
+    bool? loading,
+    bool? loadingMore,
+    Object? error = _keep,
+    Object? moreError = _keep,
+    bool? profileIncomplete,
+  }) => LikesReceivedState(
+    query: query ?? this.query,
+    items: items ?? this.items,
+    currentPage: currentPage ?? this.currentPage,
+    lastPage: lastPage ?? this.lastPage,
+    total: total ?? this.total,
+    loading: loading ?? this.loading,
+    loadingMore: loadingMore ?? this.loadingMore,
+    error: identical(error, _keep) ? this.error : error as String?,
+    moreError: identical(moreError, _keep)
+        ? this.moreError
+        : moreError as String?,
+    profileIncomplete: profileIncomplete ?? this.profileIncomplete,
+  );
+}
+
+/// Members who liked the signed-in member or showed interest in them
+/// (`GET /home/likes-received`), newest first.
+final likesReceivedProvider =
+    NotifierProvider.autoDispose<LikesReceivedController, LikesReceivedState>(
+      LikesReceivedController.new,
+    );
+
+class LikesReceivedController extends AutoDisposeNotifier<LikesReceivedState> {
+  static const pageSize = 24;
+  int _generation = 0;
+  bool _disposed = false;
+
+  @override
+  LikesReceivedState build() {
+    _disposed = false;
+    ref.onDispose(() => _disposed = true);
+    _signedIn(ref);
+    unawaited(Future<void>.microtask(refresh));
+    return const LikesReceivedState();
+  }
+
+  Future<void> refresh() => setQuery(state.query);
+
+  /// Loads the first page for [query]. A failed reload of the same search
+  /// keeps the list that is on screen, as the website does.
+  Future<void> setQuery(String query) async {
+    final generation = ++_generation;
+    final sameSearch =
+        query.trim() == state.query.trim() &&
+        state.error == null &&
+        state.currentPage > 0;
+    state = state.copyWith(
+      query: query,
+      loading: true,
+      loadingMore: false,
+      error: null,
+      moreError: null,
+      profileIncomplete: false,
+    );
+    try {
+      final page = await ref
+          .read(discoveryRepositoryProvider)
+          .likesReceived(perPage: pageSize, query: query);
+      if (_disposed || generation != _generation) return;
+      state = state.copyWith(
+        items: page.items,
+        currentPage: page.currentPage,
+        lastPage: page.lastPage,
+        total: page.total,
+        loading: false,
+      );
+    } on CustomerApiException catch (error) {
+      if (_disposed || generation != _generation) return;
+      if (sameSearch && error.statusCode != 403) {
+        state = state.copyWith(loading: false, moreError: error.message);
+        return;
+      }
+      state = state.copyWith(
+        items: const [],
+        currentPage: 0,
+        lastPage: 1,
+        total: 0,
+        loading: false,
+        error: error.message,
+        profileIncomplete: error.statusCode == 403,
+      );
+    }
+  }
+
+  Future<void> loadMore() async {
+    if (state.loading || state.loadingMore || !state.hasMore) return;
+    final generation = _generation;
+    state = state.copyWith(loadingMore: true, moreError: null);
+    try {
+      final page = await ref
+          .read(discoveryRepositoryProvider)
+          .likesReceived(
+            page: state.currentPage + 1,
+            perPage: pageSize,
+            query: state.query,
+          );
+      if (_disposed || generation != _generation) return;
+      // A like that arrived meanwhile can shift pages; never list a member
+      // twice.
+      final known = {for (final item in state.items) item.profile.id};
+      state = state.copyWith(
+        items: [
+          ...state.items,
+          ...page.items.where((item) => !known.contains(item.profile.id)),
+        ],
+        currentPage: page.currentPage,
+        lastPage: page.lastPage,
+        total: page.total,
+        loadingMore: false,
+      );
+    } on CustomerApiException catch (error) {
+      if (_disposed || generation != _generation) return;
+      state = state.copyWith(loadingMore: false, moreError: error.message);
+    }
   }
 }
 

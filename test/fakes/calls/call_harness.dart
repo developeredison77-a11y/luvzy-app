@@ -1,0 +1,298 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/core/api/api_support.dart';
+import 'package:luvzy_app/core/api/session_signal.dart';
+import 'package:luvzy_app/core/config/app_env.dart';
+import 'package:luvzy_app/core/realtime/realtime_hub.dart';
+import 'package:luvzy_app/core/realtime/reverb_client.dart';
+import 'package:luvzy_app/core/text/text.dart';
+import 'package:luvzy_app/modules/calls/data/datasources/call_remote_data_source.dart';
+import 'package:luvzy_app/modules/calls/data/models/call_models.dart';
+import 'package:luvzy_app/modules/calls/data/repositories/call_repository_impl.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/call_activity.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/call_outcomes.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/accept_call.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/cancel_call.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/end_call.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/get_call.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/get_call_config.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/get_call_history.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/get_call_member_role.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/get_incoming_call.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/get_random_call_profiles.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/hide_call.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/open_call_permission_settings.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/reject_call.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/renew_call_token.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/report_call_activity.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/request_call_permissions.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/send_call_heartbeat.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/start_call.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_activity.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_changes.dart';
+import 'package:luvzy_app/modules/calls/calls/presentation/bloc/calls_bloc.dart';
+import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
+import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_event.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_event.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/widgets/call_messages.dart';
+
+import '../core/fake_http_adapter.dart';
+import '../core/fake_reverb_client.dart';
+import '../core/memory_token_store.dart';
+import 'call_fakes.dart';
+
+Map<String, Object?> callJson({
+  int id = 5,
+  String status = 'ringing',
+  String direction = 'outgoing',
+  String type = 'video',
+  String? endReason,
+  Map<String, Object?>? billing,
+  int duration = 0,
+  bool billable = true,
+}) => {
+  'id': id,
+  'type': type,
+  'mode': 'direct',
+  'status': status,
+  'direction': direction,
+  'peer': {'id': 9, 'name': 'Ananya', 'age': 24, 'photo': null, 'role': 'girl'},
+  'rate_coins_per_minute': 40,
+  'is_billable': billable,
+  'billed_minutes': 0,
+  'coins_charged': 0,
+  'created_at': '2026-11-19T10:00:00+00:00',
+  'ring_expires_at': '2026-11-19T10:00:45+00:00',
+  'answered_at': status == 'ongoing' ? '2026-11-19T10:00:05+00:00' : null,
+  'ended_at': null,
+  'duration_seconds': duration,
+  'end_reason': endReason,
+  'billing': billing,
+  'earnings': null,
+};
+
+Map<String, Object?> rtcJson([String token = 'tok1']) => {
+  'app_id': 'agora-app',
+  'channel': 'lvz_5_a1b2',
+  'uid': 12,
+  'token': token,
+  'expires_at': '2026-11-19T11:00:00+00:00',
+};
+
+Map<String, Object?> sessionBody(Map<String, Object?> call) => {
+  'data': {'call': call, 'rtc': rtcJson()},
+};
+
+Map<String, Object?> callBody(Map<String, Object?> call) => {
+  'data': {'call': call},
+};
+
+Map<String, Object?> billing(int secondsRemaining, {bool low = false}) => {
+  'balance': 500,
+  'funded_until': null,
+  'seconds_remaining': secondsRemaining,
+  'low_balance': low,
+};
+
+/// A call entity from [callJson]-style JSON.
+CallRecord callRecord(Map<String, Object?> json) => CallModels.call(json);
+
+final _en = appText;
+
+/// The English message the app shows for an ended call, or null.
+String? endMessageOf(ActiveCallState state) => state is ActiveCallEnded
+    ? _en.callEndMessage(state.reason, state.call)
+    : null;
+
+/// One step of fake time: lets requests finish (Dio completes through
+/// zero-length timers, which a bare `tester.pump()` does not run).
+const tick = Duration(milliseconds: 1);
+
+/// Coarse phase of a call state, as the old controller named it.
+enum CallPhase { idle, starting, ringing, ongoing, ending, ended }
+
+CallPhase phaseOf(ActiveCallState state) => switch (state) {
+  ActiveCallStarting() => CallPhase.starting,
+  ActiveCallRinging() => CallPhase.ringing,
+  ActiveCallOngoing() => CallPhase.ongoing,
+  ActiveCallEnding() => CallPhase.ending,
+  ActiveCallEnded() => CallPhase.ended,
+  ActiveCallIdle() ||
+  ActiveCallPreparing() ||
+  ActiveCallAwaitingConfirmation() ||
+  ActiveCallStartFailed() => CallPhase.idle,
+};
+
+/// The real calls stack (repository, use cases, blocs) over a fake API, a
+/// fake media engine and fake device services.
+class CallHarness {
+  CallHarness({
+    String role = 'boy',
+    CallPermissionResult permission = CallPermissionResult.granted,
+    GatedHttpAdapter? adapter,
+    FakeRtc? rtcEngine,
+    FakeBackgroundService? backgroundService,
+    Map<String, Object?>? config,
+  }) : api = adapter ?? GatedHttpAdapter(),
+       rtc = rtcEngine ?? FakeRtc(),
+       background = backgroundService ?? FakeBackgroundService(),
+       permissions = FakePermissions(permission) {
+    ApiSupport.configure(const AppEnv(apiBaseUrl: testApiBase));
+    api.reply(
+      'GET',
+      '/calls/config',
+      200,
+      config ??
+          {
+            'data': {
+              'enabled': true,
+              'app_id': 'agora-app',
+              'heartbeat_interval_seconds': 15,
+            },
+          },
+    );
+    hub = RealtimeHub(client: reverb, sessionSignals: _signals.stream);
+    repository = CallRepositoryImpl(
+      remote: CallRemoteDataSource(testClient(api, tokens: tokens)),
+      realtime: hub,
+    )..updateSession(role);
+    _activity = repository.watchActivity().listen(activity.add);
+    bloc = ActiveCallBloc(
+      getConfig: GetCallConfig(repository),
+      startCall: StartCall(repository),
+      acceptCall: AcceptCall(repository),
+      getCall: GetCall(repository),
+      cancelCall: CancelCall(repository),
+      endCall: EndCall(repository),
+      sendHeartbeat: SendCallHeartbeat(repository),
+      renewToken: RenewCallToken(repository),
+      watchChanges: WatchCallChanges(repository),
+      reportActivity: ReportCallActivity(repository),
+      requestPermissions: RequestCallPermissions(permissions),
+      openPermissionSettings: OpenCallPermissionSettings(permissions),
+      engineFactory: () => rtc,
+      backgroundService: background,
+    )..add(const ActiveCallStarted());
+    incoming = IncomingCallBloc(
+      getIncomingCall: GetIncomingCall(repository),
+      rejectCall: RejectCall(repository),
+      watchChanges: WatchCallChanges(repository),
+      reportActivity: ReportCallActivity(repository),
+    )..add(const IncomingCallStarted());
+  }
+
+  final GatedHttpAdapter api;
+  final FakeRtc rtc;
+  final FakeBackgroundService background;
+  final FakePermissions permissions;
+  final tokens = MemoryTokenStore('test-token');
+  final reverb = FakeReverbClient();
+  final _signals = StreamController<SessionSignal>.broadcast();
+  late final RealtimeHub hub;
+  late final CallRepositoryImpl repository;
+  late final ActiveCallBloc bloc;
+  late final IncomingCallBloc incoming;
+  final activity = <CallActivity>[];
+  late final StreamSubscription<CallActivity> _activity;
+  StreamSubscription<bool>? _coordination;
+
+  ActiveCallState get state => bloc.state;
+  CallPhase get phase => phaseOf(bloc.state);
+
+  /// The last live state (ringing/ongoing/ending).
+  ActiveCallLive get live => bloc.state as ActiveCallLive;
+
+  /// A server-side `calls` change arriving over the socket.
+  void serverChanged() => reverb.eventController.add(
+    const ReverbEvent(
+      channel: 'private-App.Models.User.1',
+      event: 'member.page.updated',
+      data: {
+        'resources': ['calls'],
+      },
+    ),
+  );
+
+  /// Forwards the call's activity to the incoming bloc, as the app's
+  /// `IncomingCallHost` does.
+  void coordinate() {
+    _coordination ??= bloc.stream
+        .map((state) => state.isActive)
+        .distinct()
+        .listen(
+          (inCall) => incoming.add(IncomingCallActiveCallChanged(inCall)),
+        );
+  }
+
+  /// Places an outgoing call and confirms it.
+  Future<void> placeCall(
+    WidgetTester tester, {
+    CallType type = CallType.video,
+    CallTarget target = const CallTarget.random(),
+  }) async {
+    bloc.add(
+      OutgoingCallRequested(StartCallRequest(type: type, target: target)),
+    );
+    await tester.pump(tick);
+    bloc.add(const OutgoingCallConfirmed());
+    await tester.pump(tick);
+  }
+
+  /// Brings the call to ongoing as the callee accepting.
+  Future<void> acceptCall(WidgetTester tester, {String type = 'video'}) async {
+    api.reply(
+      'POST',
+      '/calls/5/accept',
+      200,
+      sessionBody(
+        callJson(status: 'ongoing', direction: 'incoming', type: type),
+      ),
+    );
+    bloc.add(
+      IncomingCallAcceptRequested(
+        callRecord(callJson(direction: 'incoming', type: type)),
+      ),
+    );
+    await tester.pump(tick);
+  }
+
+  /// Closes everything inside a widget test. In the widget-test fake zone a
+  /// bloc's `close()` future does not complete, so the closes run side by
+  /// side and are not awaited; every timer is cancelled synchronously.
+  Future<void> close(WidgetTester tester) async {
+    unawaited(_coordination?.cancel());
+    unawaited(bloc.close());
+    unawaited(incoming.close());
+    unawaited(_activity.cancel());
+    unawaited(hub.dispose());
+    unawaited(repository.dispose());
+    unawaited(_signals.close());
+    await tester.pump(tick);
+  }
+
+  Future<void> dispose() async {
+    await _coordination?.cancel();
+    await bloc.close();
+    await incoming.close();
+    await _activity.cancel();
+    await hub.dispose();
+    await repository.dispose();
+    await _signals.close();
+  }
+}
+
+/// Use cases for a [CallsBloc] over [repository].
+CallsBloc callsBlocFor(CallRepositoryImpl repository) => CallsBloc(
+  getConfig: GetCallConfig(repository),
+  getRandomCallProfiles: GetRandomCallProfiles(repository),
+  getHistory: GetCallHistory(repository),
+  hideCall: HideCall(repository),
+  getMemberRole: GetCallMemberRole(repository),
+  watchChanges: WatchCallChanges(repository),
+  watchActivity: WatchCallActivity(repository),
+);

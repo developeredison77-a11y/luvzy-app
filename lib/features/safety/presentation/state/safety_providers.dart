@@ -43,8 +43,8 @@ class BlockedState {
   final bool loadingMore;
   final String? error;
 
-  /// Members whose unblock request is in flight.
-  final Set<int> unblocking;
+  /// [BlockedMember.key]s whose unblock request is in flight.
+  final Set<String> unblocking;
 
   /// Page the next "load more" request asks for. Derived from how many
   /// members are held, so that unblocking someone (which pulls later members
@@ -60,7 +60,7 @@ class BlockedState {
     bool? loading,
     bool? loadingMore,
     Object? error = _keep,
-    Set<int>? unblocking,
+    Set<String>? unblocking,
   }) => BlockedState(
     items: items ?? this.items,
     lastPage: lastPage ?? this.lastPage,
@@ -74,7 +74,8 @@ class BlockedState {
 
 const Object _keep = Object();
 
-/// Members the signed-in member blocked (`GET /safety/blocked`).
+/// Members the signed-in member blocked, on LUVZY or for messages only
+/// (`GET /safety/blocked?include=chat`).
 final blockedMembersProvider =
     NotifierProvider.autoDispose<BlockedMembersController, BlockedState>(
       BlockedMembersController.new,
@@ -128,11 +129,11 @@ class BlockedMembersController extends AutoDisposeNotifier<BlockedState> {
           .read(safetyRepositoryProvider)
           .blocked(page: state.nextPage, perPage: _pageSize);
       if (_disposed || generation != _generation) return;
-      final known = {for (final item in state.items) item.id};
+      final known = {for (final item in state.items) item.key};
       state = state.copyWith(
         items: [
           ...state.items,
-          ...page.items.where((item) => !known.contains(item.id)),
+          ...page.items.where((item) => !known.contains(item.key)),
         ],
         lastPage: page.lastPage,
         total: page.total,
@@ -144,27 +145,33 @@ class BlockedMembersController extends AutoDisposeNotifier<BlockedState> {
     }
   }
 
-  /// Unblocks [member]. Returns the server's message on failure, null on
-  /// success.
+  /// Unblocks [member] in the scope it is listed with. Returns the server's
+  /// message on failure, null on success.
   Future<String?> unblock(BlockedMember member) async {
-    if (state.unblocking.contains(member.id)) return null;
-    state = state.copyWith(unblocking: {...state.unblocking, member.id});
+    final key = member.key;
+    if (state.unblocking.contains(key)) return null;
+    state = state.copyWith(unblocking: {...state.unblocking, key});
     try {
-      await ref.read(safetyRepositoryProvider).unblock(member.id);
+      await ref
+          .read(safetyRepositoryProvider)
+          .unblock(member.id, scope: member.scope);
     } catch (error) {
       if (_disposed) return null;
-      state = state.copyWith(
-        unblocking: {...state.unblocking}..remove(member.id),
-      );
+      state = state.copyWith(unblocking: {...state.unblocking}..remove(key));
       return safetyErrorMessage(error);
     }
     if (_disposed) return null;
-    final remaining = state.items.where((item) => item.id != member.id);
+    final remaining = state.items.where((item) => item.key != key);
     state = state.copyWith(
       items: remaining.toList(growable: false),
       total: state.total > 0 ? state.total - 1 : 0,
-      unblocking: {...state.unblocking}..remove(member.id),
+      unblocking: {...state.unblocking}..remove(key),
     );
+    if (member.isChatOnly) {
+      // Discovery never hid this member; nothing else to reload.
+      if (state.items.isEmpty && state.hasMore) unawaited(refresh());
+      return null;
+    }
     // The member may be discoverable again. Only lists that are alive need a
     // reload; the others load fresh when they are next opened.
     for (final scope in ExploreScope.values) {

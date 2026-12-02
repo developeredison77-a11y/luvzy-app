@@ -76,6 +76,9 @@ class ChatAllowance {
     required this.walletBalance,
     this.remaining,
     this.extension,
+    this.canSend = true,
+    this.blocked,
+    this.blockScope,
   });
   factory ChatAllowance.fromJson(Object? json) {
     final map = asMap(json);
@@ -89,6 +92,14 @@ class ChatAllowance {
       extension: extension is Map
           ? ChatExtensionOffer.fromJson(Map<String, Object?>.from(extension))
           : null,
+      // Absent on an older API, which has no messages blocks.
+      canSend: map['can_send'] == null || asBool(map['can_send']),
+      blocked: switch (map['blocked']) {
+        'by_me' => ChatBlockedBy.me,
+        'by_them' => ChatBlockedBy.them,
+        _ => null,
+      },
+      blockScope: asStringOrNull(map['block_scope']),
     );
   }
   static const open = ChatAllowance(
@@ -104,11 +115,35 @@ class ChatAllowance {
   final int walletBalance;
   final ChatExtensionOffer? extension;
 
+  /// False while a messages block exists in either direction.
+  final bool canSend;
+
+  /// Who stopped messages in this conversation, if anyone.
+  final ChatBlockedBy? blocked;
+
+  /// `chat` when the viewer blocked messages from this member.
+  final String? blockScope;
+
   bool get lowOnMessages =>
       !unlimited &&
       !limitReached &&
       remaining != null &&
       remaining! <= warningThreshold;
+}
+
+/// Which side blocked messages in a conversation.
+enum ChatBlockedBy { me, them }
+
+/// The answer to blocking or unblocking from a conversation.
+@immutable
+class ChatBlockResult {
+  const ChatBlockResult({this.conversation, this.blockedEverywhere = false});
+
+  /// The updated conversation (a messages-only block or unblock).
+  final ChatConversation? conversation;
+
+  /// The members are blocked on LUVZY: the conversation is gone for both.
+  final bool blockedEverywhere;
 }
 
 @immutable

@@ -1,0 +1,44 @@
+import '../entities/active_profile.dart';
+import '../entities/explore.dart';
+import '../entities/interaction.dart';
+import '../entities/member_profile.dart';
+import '../entities/received_like.dart';
+
+/// Discovery, explore, likes, matches and member profiles. Every method
+/// throws a `Failure` when it fails.
+abstract interface class DiscoveryRepository {
+  /// `GET /home/explore` for [scope] with [filters].
+  Future<MembersPage> explore({
+    required ExploreScope scope,
+    required ExploreFilters filters,
+    required int page,
+  });
+
+  /// `GET /home/likes-received`: members who liked the viewer or showed
+  /// interest in them, newest first.
+  Future<ReceivedLikesPage> likesReceived({
+    required int page,
+    required int perPage,
+    String query = '',
+  });
+
+  /// `GET /home/active-profiles`.
+  Future<ActiveProfiles> activeProfiles();
+
+  /// `GET /home/profiles/{id}`.
+  Future<MemberDetail> memberDetail(int id);
+
+  /// `PUT /home/interactions/{id}`. Returns the state the server applied.
+  Future<bool> setInteraction(int id, InteractionType type, bool active);
+
+  /// `PUT /home/active-profiles/{key}/interest`.
+  Future<bool> setActiveProfileInterest(String key, bool active);
+
+  /// `PUT /home/active-profiles/{key}/like`.
+  Future<bool> setActiveProfileLike(String key, bool active);
+
+  /// Fires when a member list may have changed (realtime `home`, `explore`,
+  /// `profiles`, `favorites`, `likes`, `presence`, or the live connection
+  /// came back).
+  Stream<void> watchChanges();
+}

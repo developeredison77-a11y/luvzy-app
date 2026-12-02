@@ -74,7 +74,7 @@ FakeTransport _homeTransport({
   List<Map<String, Object?>>? feed,
   List<Map<String, Object?>> mine = const [],
 }) => FakeTransport()
-  ..reply('GET', '/app/auth/me', 200, {
+  ..reply('GET', '/auth/me', 200, {
     'user': {
       'id': 1,
       'name': 'Test User',
@@ -152,7 +152,7 @@ void main() {
         );
         final request = transport.requests.single;
         expect(request.method, 'POST');
-        expect(request.uri.path, '/api/v1/home/stories');
+        expect(request.uri.path, '/api/mobile/v1/home/stories');
         expect(request.body, isNull);
         expect(request.fields, {'caption': 'Sunset'});
         final upload = request.uploads!.single;

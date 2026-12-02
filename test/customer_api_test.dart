@@ -28,7 +28,7 @@ void main() {
       expect(request.method, 'GET');
       expect(
         request.uri.toString(),
-        'https://api.test/api/v1/wallet/transactions?page=2&per_page=20',
+        'https://api.test/api/mobile/v1/wallet/transactions?page=2&per_page=20',
       );
       expect(request.headers['authorization'], 'Bearer abc123');
       expect(request.headers['accept'], 'application/json');
@@ -134,9 +134,7 @@ void main() {
   test(
     '401 on an authenticated request clears the token and notifies',
     () async {
-      transport.reply('GET', '/app/auth/me', 401, {
-        'message': 'Unauthenticated.',
-      });
+      transport.reply('GET', '/auth/me', 401, {'message': 'Unauthenticated.'});
       final notified = expectLater(api.unauthorized, emits(anything));
       await expectLater(
         api.me(),
@@ -200,7 +198,7 @@ void main() {
 
   test('OTP login stores the token; registration_required does not', () async {
     tokens.token = null;
-    transport.reply('POST', '/app/auth/otp/verify', 200, {
+    transport.reply('POST', '/auth/otp/verify', 200, {
       'token': 'new-token',
       'user': {'id': 3, 'name': 'Ravi', 'profile_type': 'boy'},
     });
@@ -217,7 +215,7 @@ void main() {
     );
 
     tokens.token = null;
-    transport.reply('POST', '/app/auth/otp/verify', 202, {
+    transport.reply('POST', '/auth/otp/verify', 202, {
       'registration_required': true,
       'registration_token': '1234567890abcdefABCDEF1234',
     });

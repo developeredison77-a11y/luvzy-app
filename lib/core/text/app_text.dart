@@ -1,0 +1,2514 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+// ignore_for_file: type=lint
+
+/// Readable English copy and its typed formatting methods.
+class AppText {
+  const AppText();
+
+  String get localeName => 'en';
+
+  String get authEyebrowConnectionStartsHere => 'Your connection starts here';
+
+  String get authFieldEmail => 'Email address';
+
+  String get authFieldEmailRequired => 'Please enter your email address.';
+
+  String get authFieldMobile => 'Mobile number';
+
+  String get authFieldMobilePlaceholder => '10-digit mobile number';
+
+  String get authFieldPassword => 'Current account password';
+
+  String get authFieldPasswordRequired => 'Please enter your password.';
+
+  String get authIntroTitleLink => 'Link your mobile number';
+
+  String get authIntroTitleVerify => 'Verify your mobile number';
+
+  String get authLinkBack => 'Back to phone sign in';
+
+  String get authLoginCreateAccountLink => 'New to LUVZY? Create an account';
+
+  String get authLoginEyebrowDefault => 'Welcome back';
+
+  String get authLoginEyebrowOtp => 'Secure sign-in';
+
+  String get authLoginEyebrowRegistration => 'Secure registration';
+
+  String get authLoginLinkExisting => 'First time? Link an existing account';
+
+  String get authLoginSecureMessage =>
+      'Sign in with a verified mobile number and one-time code.';
+
+  String get authLoginSecureTitle => 'Secure account access';
+
+  String get authLoginSubtitleDefault =>
+      'Sign in securely with your mobile number.';
+
+  String get authLoginSubtitleLink =>
+      'Verify your existing account once to use mobile sign-in.';
+
+  String authLoginSubtitleOtp(Object phone) {
+    return 'Enter the 6-digit code for $phone.';
+  }
+
+  String get authLoginSubtitleRegistration =>
+      'Verify your number first. If it is new to LUVZY, you will continue to profile setup.';
+
+  String get authLoginTitleOtp => 'Enter verification code';
+
+  String get authLoginVerifyAndLink => 'Verify and link number';
+
+  String get authOtpChangeNumber => 'Change number';
+
+  String authOtpDigitLabel(int position) {
+    return 'Digit $position of 6';
+  }
+
+  String get authOtpIncomplete => 'Enter all 6 digits of the code.';
+
+  String get authPendingAutoCheck => 'We check again every 15 seconds.';
+
+  String get authPendingCheckNow => 'Check now';
+
+  String get authPendingChecking => 'Checking…';
+
+  String get authPendingDeleteMessage =>
+      'Close your account and remove your profile.';
+
+  String get authPendingDeleteTitle => 'Delete account';
+
+  String get authPendingEyebrow => 'Profile review';
+
+  String get authPendingGuidelinesMessage =>
+      'How we keep LUVZY respectful and safe.';
+
+  String get authPendingGuidelinesTitle => 'Community Guidelines';
+
+  String get authPendingHelpMessage =>
+      'Answers about calls, coins, earnings and more.';
+
+  String authPendingIntro(String name) {
+    return 'Hi $name, thanks for joining LUVZY. Our team is checking your profile to keep LUVZY safe and genuine.';
+  }
+
+  String authPendingLastChecked(String time) {
+    return 'Last checked at $time';
+  }
+
+  String get authPendingStatus => 'Waiting for verification';
+
+  String get authPendingSupportMessage =>
+      'Questions about your verification? Message our team.';
+
+  String get authPendingSupportTitle => 'Contact support';
+
+  String get authPendingTermsAction => 'Review the Host Terms';
+
+  String get authPendingTermsMessage =>
+      'Read and accept the Host Terms, then our team reviews your profile.';
+
+  String get authPendingTermsTitle => 'Accept the Host Terms';
+
+  String get authPendingTitle => 'Your profile is being verified';
+
+  String get authPendingWhileYouWait => 'While you wait';
+
+  String get authSetupDobChoose => 'Choose date';
+
+  String get authSetupDobLabel => 'Date of birth';
+
+  String get authSetupEyebrow => 'Your profile';
+
+  String get authSetupInterestArt => 'Art';
+
+  String get authSetupInterestBooks => 'Books';
+
+  String get authSetupInterestCoffee => 'Coffee';
+
+  String get authSetupInterestFitness => 'Fitness';
+
+  String get authSetupInterestFood => 'Food';
+
+  String get authSetupInterestMusic => 'Music';
+
+  String get authSetupInterestTravel => 'Travel';
+
+  String get authSetupInterests => 'Choose your interests';
+
+  String get authSetupIntroHint => 'What makes you, you?';
+
+  String get authSetupIntroLabel => 'A short introduction';
+
+  String get authSetupSkip => 'Skip for now';
+
+  String get authSetupStart => 'Start discovering';
+
+  String get authSetupSubtitle =>
+      'Add a little about yourself, then start discovering.';
+
+  String get authSetupTitle => 'Make it yours.';
+
+  String get authSignOutButton => 'Sign out';
+
+  String get authSigningOut => 'Signing out…';
+
+  String get authSubmitSendCode => 'Send verification code';
+
+  String get authSubmitVerifySignIn => 'Verify and sign in';
+
+  String get authSwitchHaveAccount => 'Already have an account?';
+
+  String get authWelcomeFooter =>
+      'For adults 18+ · A private, respectful space to connect';
+
+  String get authWelcomeGetStarted => 'Get started';
+
+  String get authWelcomeSubtitle =>
+      'Meet people who share your vibe. Make the first hello feel effortless.';
+
+  String get authWelcomeTagline => 'Meet · Match · Connect';
+
+  String get authWelcomeTitle => 'Find your kind of spark.';
+
+  String callsCoinsCharged(Object coins) {
+    return '-$coins coins';
+  }
+
+  String callsCoinsEarned(Object amount) {
+    return '+₹$amount';
+  }
+
+  String get callsCoinsFree => 'Free';
+
+  String get callsConfirmBillingFree => 'This call is free.';
+
+  String callsConfirmBillingName(Object name) {
+    return 'Calls are charged per started minute at $name\'s rate.';
+  }
+
+  String callsConfirmBillingNameBalance(Object balance, Object name) {
+    return 'Calls are charged per started minute at $name\'s rate · Available: $balance coins.';
+  }
+
+  String get callsConfirmBillingRandom =>
+      'You will be matched with an available host. Calls are charged per started minute at the host\'s rate.';
+
+  String callsConfirmBillingRandomBalance(Object balance) {
+    return 'You will be matched with an available host. Calls are charged per started minute at the host\'s rate · Available: $balance coins.';
+  }
+
+  String callsConfirmBillingRate(Object rate) {
+    return 'First minute: $rate coins. Later minutes are charged at the start of each minute.';
+  }
+
+  String callsConfirmBillingRateBalance(Object balance, Object rate) {
+    return 'First minute: $rate coins · Available: $balance coins. Later minutes are charged at the start of each minute.';
+  }
+
+  String callsConfirmBodyAudio(Object person) {
+    return '$person will be called live. Your microphone starts when the call connects.';
+  }
+
+  String get callsConfirmBodyRandom =>
+      'You will be connected live with someone who is online now.';
+
+  String callsConfirmBodyVideo(Object person) {
+    return '$person will be called live. Your microphone and camera start when the call connects.';
+  }
+
+  String get callsConfirmEyebrowAudio => 'AUDIO CALL';
+
+  String get callsConfirmEyebrowVideo => 'VIDEO CALL';
+
+  String get callsConfirmStart => 'Start call';
+
+  String callsConfirmTitleNamed(Object name) {
+    return 'Call $name?';
+  }
+
+  String get callsConfirmTitleRandom => 'Start a random call?';
+
+  String get callsEndBalanceRanOut =>
+      'Call ended because your coin balance ran out.';
+
+  String get callsEndConnectionLost =>
+      'Call ended because the connection was lost.';
+
+  String callsEndDeclined(Object name) {
+    return '$name declined the call.';
+  }
+
+  String get callsEndEndedByBalance => 'The call ended.';
+
+  String get callsEndFailed => 'The call could not be connected.';
+
+  String get callsEndGeneric => 'Call ended.';
+
+  String get callsEndNotConnected => 'This call could not be connected.';
+
+  String get callsErrorConnectFailed =>
+      'The call could not connect. Check your connection and try again.';
+
+  String get callsErrorSessionExpired => 'Your session expired.';
+
+  String get callsFilterAll => 'All';
+
+  String get callsFilterIncoming => 'Incoming';
+
+  String get callsFilterMissed => 'Missed';
+
+  String get callsFilterOutgoing => 'Outgoing';
+
+  String callsFlowNotEnoughBalance(Object balance) {
+    return 'You need more coins for the first minute and have $balance. Buy a coin pack?';
+  }
+
+  String callsFlowNotEnoughBoth(Object balance, Object coins) {
+    return 'You need $coins coins for the first minute and have $balance. Buy a coin pack?';
+  }
+
+  String callsFlowNotEnoughCoins(Object coins) {
+    return 'You need $coins coins for the first minute. Buy a coin pack?';
+  }
+
+  String get callsFlowNotEnoughTitle => 'Not enough coins';
+
+  String get callsFlowNotEnoughUnknown =>
+      'You need more coins for the first minute. Buy a coin pack?';
+
+  String get callsFlowOpenSettings => 'Open settings';
+
+  String get callsFlowPermissionTitle => 'Permission needed';
+
+  String get callsFlowViewPacks => 'View coin packs';
+
+  String callsHistoryLine(Object kind, Object summary) {
+    return '$kind · $summary';
+  }
+
+  String get callsIncomingAcceptSemantic => 'Accept call';
+
+  String callsIncomingBodyAudio(Object name) {
+    return '$name is calling you on LUVZY. Your microphone starts when you accept.';
+  }
+
+  String callsIncomingBodyVideo(Object name) {
+    return '$name is calling you on LUVZY. Your microphone and camera start when you accept.';
+  }
+
+  String get callsIncomingDeclineSemantic => 'Decline call';
+
+  String get callsIncomingEyebrowAudio => 'INCOMING AUDIO CALL';
+
+  String get callsIncomingEyebrowVideo => 'INCOMING VIDEO CALL';
+
+  String get callsKindIncoming => 'incoming';
+
+  String get callsKindMissed => 'missed';
+
+  String get callsKindOutgoing => 'outgoing';
+
+  String callsListActiveCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count active',
+    );
+    return '$_temp0';
+  }
+
+  String get callsListActivityHeading => 'Call activity';
+
+  String get callsListAudioCall => 'Audio call';
+
+  String get callsListAvailableTitle => 'Available now';
+
+  String get callsListEmptyMessage =>
+      'Members who are available for calls appear here. Check back soon.';
+
+  String get callsListEyebrow => 'VIDEO LOUNGE';
+
+  String get callsListFind => 'Find';
+
+  String get callsListFreeOnline => 'Free · online';
+
+  String get callsListHistoryEmptyMessage =>
+      'Calls you make or receive will be listed here.';
+
+  String get callsListHistoryEmptyTitle => 'No calls to show';
+
+  String get callsListHistoryUnavailable => 'Call activity unavailable';
+
+  String get callsListLiveMessage =>
+      'Calls use your microphone, plus the camera for video. Coins are charged for each started minute once a call is answered.';
+
+  String get callsListLiveTitle => 'Live calls';
+
+  String get callsListNobodyOnline => 'No one is online right now';
+
+  String get callsListProfilesUnavailable => 'Members unavailable';
+
+  String get callsListRandomEyebrow => 'MEET SOMEONE NEW';
+
+  String get callsListRandomSubtitle => 'Surprise connection · live video call';
+
+  String get callsListRandomTitle => 'Random video calls';
+
+  String callsListRateOnline(Object rate) {
+    return '$rate coins/min · online';
+  }
+
+  String get callsListReceiveMessage =>
+      'Members call you directly. Stay online and keep the app open to receive incoming calls.';
+
+  String get callsListReceiveTitle => 'Receive calls';
+
+  String get callsListRemoveFailed =>
+      'This call could not be removed. Please try again.';
+
+  String get callsListSubtitle => 'Your live calls and recent call activity.';
+
+  String get callsListVideoCall => 'Video call';
+
+  String get callsLiveAddCoins => 'Add coins';
+
+  String callsLiveAge(Object age) {
+    return 'Age $age';
+  }
+
+  String get callsLiveAudioInProgress => 'Audio call in progress';
+
+  String get callsLiveCameraOffSemantic => 'Turn camera off';
+
+  String get callsLiveCameraOnSemantic => 'Turn camera on';
+
+  String get callsLiveChipConnecting => 'CONNECTING';
+
+  String get callsLiveChipEnding => 'ENDING';
+
+  String get callsLiveChipLive => 'LIVE';
+
+  String get callsLiveChipReconnecting => 'RECONNECTING';
+
+  String get callsLiveChipRinging => 'RINGING';
+
+  String callsLiveCoinLineBalance(Object balance, Object rate) {
+    return '$balance coins left · $rate/min';
+  }
+
+  String callsLiveCoinLineEarned(Object amount) {
+    return 'Earned ₹$amount so far';
+  }
+
+  String get callsLiveCoinLineFree => 'Free call';
+
+  String get callsLiveCoinLineInProgress => 'Call in progress';
+
+  String callsLiveConnectingTo(Object name) {
+    return 'Connecting to $name';
+  }
+
+  String get callsLiveDuration => 'Call duration';
+
+  String get callsLiveFlip => 'Flip';
+
+  String get callsLiveFlipSemantic => 'Switch camera';
+
+  String get callsLiveFooterConnectingAudio =>
+      'Getting your microphone ready for the call.';
+
+  String get callsLiveFooterConnectingVideo =>
+      'Getting your microphone and camera ready for the call.';
+
+  String callsLiveFooterLiveAudio(Object name) {
+    return 'Your microphone is shared with $name while this call is live.';
+  }
+
+  String callsLiveFooterLiveVideo(Object name) {
+    return 'Your microphone and camera are shared with $name while this call is live.';
+  }
+
+  String get callsLiveFooterRinging =>
+      'The other person hears you once they answer.';
+
+  String get callsLiveFooterRingingPaid =>
+      'Coins are charged only after the call is answered.';
+
+  String callsLiveJoining(Object name) {
+    return 'Joining the call with $name';
+  }
+
+  String callsLiveLowSeconds(Object seconds) {
+    return 'Your next minute cannot be paid. The call ends in ${seconds}s unless you add coins.';
+  }
+
+  String get callsLiveLowUnknown =>
+      'Your balance may not cover the next minute. Add coins to keep talking.';
+
+  String get callsLiveMic => 'Mic';
+
+  String get callsLiveMicMuted => 'Muted';
+
+  String get callsLiveMuteSemantic => 'Mute microphone';
+
+  String get callsLiveOtherPerson => 'the other person';
+
+  String get callsLivePreviewSemantic =>
+      'Your camera preview. Drag to move it.';
+
+  String callsLiveRatePerMinute(Object rate) {
+    return '$rate coins/min';
+  }
+
+  String get callsLiveRestoring => 'Trying to restore the connection';
+
+  String callsLiveTitleAudio(Object name) {
+    return '$name · Audio call';
+  }
+
+  String callsLiveTitleVideo(Object name) {
+    return '$name · Video call';
+  }
+
+  String get callsLiveUnmuteSemantic => 'Unmute microphone';
+
+  String get callsLiveWaitingAnswer => 'Waiting for them to answer';
+
+  String get callsLiveWaitingVideo => 'Waiting for video…';
+
+  String get callsMemberFallback => 'LUVZY member';
+
+  String get callsPermissionAudioBlocked =>
+      'Microphone access is turned off. Enable it in Settings to make calls.';
+
+  String get callsPermissionAudioNeeded =>
+      'Microphone access is needed for calls.';
+
+  String get callsPermissionVideoBlocked =>
+      'Microphone and camera access are turned off. Enable them in Settings to make video calls.';
+
+  String get callsPermissionVideoNeeded =>
+      'Microphone and camera access are needed for video calls.';
+
+  String get callsScreenAccept => 'Accept';
+
+  String get callsScreenCamera => 'Camera';
+
+  String get callsScreenCameraOff => 'Camera off';
+
+  String get callsScreenCameraOn => 'Camera on';
+
+  String get callsScreenDecline => 'Decline';
+
+  String get callsScreenEndCall => 'End call';
+
+  String callsScreenHeadingCalling(Object name) {
+    return 'Calling $name…';
+  }
+
+  String callsScreenIncomingAudio(Object name) {
+    return 'Incoming audio call from $name';
+  }
+
+  String callsScreenIncomingVideo(Object name) {
+    return 'Incoming video call from $name';
+  }
+
+  String get callsScreenLowBalance => 'Low balance';
+
+  String get callsScreenSpeaker => 'Speaker';
+
+  String get callsScreenSpeakerOff => 'Speaker off';
+
+  String get callsScreenSpeakerOn => 'Speaker on';
+
+  String get callsScreenStatusConnecting => 'Connecting…';
+
+  String get callsScreenStatusReconnecting => 'Reconnecting…';
+
+  String get callsSessionAlreadyOnCall => 'You are already on a call.';
+
+  String get callsSessionCancelledMine => 'The call was cancelled.';
+
+  String get callsSessionEndedByPeerLeft => 'The other person left the call.';
+
+  String callsSessionNoAnswerMessage(Object name) {
+    return '$name did not answer.';
+  }
+
+  String get callsSummaryCancelled => 'Cancelled';
+
+  String get callsSummaryDeclined => 'Declined';
+
+  String get callsSummaryInProgress => 'In progress';
+
+  String callsSummaryMinutes(Object minutes) {
+    return '$minutes min';
+  }
+
+  String get callsSummaryNoAnswer => 'No answer';
+
+  String get callsSummaryNotConnected => 'Not connected';
+
+  String callsSummarySeconds(Object seconds) {
+    return '${seconds}s';
+  }
+
+  String get callsUnavailableMessage =>
+      'Calling is not available right now. Please try again later.';
+
+  String get callsUnavailableTitle => 'Calls unavailable';
+
+  String chatAllowancePackage(Object coins, Object messages) {
+    return '$coins coins per $messages messages';
+  }
+
+  String get chatBannerAddCoins => 'Add coins';
+
+  String get chatBannerBuying => 'Buying…';
+
+  String get chatBannerContinue => 'Continue chatting';
+
+  String chatBannerGetMessages(Object messages) {
+    return 'Get $messages messages';
+  }
+
+  String chatBannerLimitMessage(Object name) {
+    return 'You have used every message available with $name.';
+  }
+
+  String get chatBannerLimitTitle => 'Message limit reached';
+
+  String chatBannerLowMessage(int count, Object name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Only $count messages left with $name.',
+      one: 'Only $count message left with $name.',
+    );
+    return '$_temp0';
+  }
+
+  String get chatBannerLowTitle => 'Running low on messages';
+
+  String chatBannerOfferMessage(
+    Object balance,
+    Object coins,
+    Object messages,
+    Object name,
+  ) {
+    return 'Get $messages more messages with $name for $coins coins. You have $balance coins.';
+  }
+
+  String chatBannerShortMessage(
+    Object balance,
+    Object coins,
+    Object messages,
+    Object name,
+  ) {
+    return '$messages more messages cost $coins coins and you have $balance. Add coins to keep chatting with $name.';
+  }
+
+  String get chatBlockBlocking => 'Blocking…';
+
+  String get chatBlockConfirmDefault => 'Block';
+
+  String get chatBlockConfirmEverywhere => 'Block on LUVZY';
+
+  String get chatBlockConfirmMessages => 'Block messages';
+
+  String chatBlockDoneEverywhere(Object name) {
+    return '$name is blocked on LUVZY. They can\'t see your profile or contact you. Unblock anytime in the Safety center.';
+  }
+
+  String chatBlockDoneMessages(Object name) {
+    return 'You blocked messages from $name. They can\'t message you, and you can\'t message them.';
+  }
+
+  String chatBlockEverywhereBody(Object name) {
+    return '$name can\'t see your profile, stories or activity, and can\'t message, call or find you on LUVZY. You won\'t see theirs either.';
+  }
+
+  String get chatBlockEverywhereTitle => 'Block on LUVZY';
+
+  String chatBlockMessagesBody(Object name) {
+    return '$name can\'t send you messages and you can\'t message them. You can still see each other\'s profiles.';
+  }
+
+  String get chatBlockMessagesTitle => 'Block messages only';
+
+  String get chatBlockOptionsLabel => 'How far to block';
+
+  String chatBlockTitle(Object name) {
+    return 'Block $name';
+  }
+
+  String chatBlockedByMe(Object name) {
+    return 'You blocked messages from $name.';
+  }
+
+  String get chatBlockedByThem => 'You can\'t send messages in this chat.';
+
+  String get chatBlockedUnblock => 'Unblock';
+
+  String get chatBlockedUnblocking => 'Unblocking…';
+
+  String get chatEmptySayHello => 'Say hello';
+
+  String chatExtensionAdded(Object messages) {
+    return '$messages messages added.';
+  }
+
+  String chatExtensionBalanceAfter(Object coins) {
+    return 'You will have $coins coins left.';
+  }
+
+  String get chatExtensionConfirm => 'Buy messages';
+
+  String chatExtensionMessage(Object coins, Object messages, Object name) {
+    return 'Spend $coins coins for $messages more messages with $name?';
+  }
+
+  String get chatExtensionTitle => 'Get more messages?';
+
+  String get chatListEmptyMessage =>
+      'Open a profile and tap Message to start a conversation.';
+
+  String get chatListEmptyTitle => 'No conversations yet';
+
+  String get chatListFilterAll => 'All';
+
+  String get chatListFilterUnread => 'Unread';
+
+  String chatListFilterUnreadCount(int count) {
+    return 'Unread ($count)';
+  }
+
+  String chatListLatestMine(Object message) {
+    return 'You: $message';
+  }
+
+  String get chatListNoUnread => 'You have no unread messages.';
+
+  String get chatListSearchEmptyMessage => 'Try another name.';
+
+  String get chatListSearchEmptyTitle => 'No conversations found';
+
+  String get chatListSearchHint => 'Search conversations';
+
+  String get chatListUnavailableTitle => 'Messages unavailable';
+
+  String chatListUnread(Object count) {
+    return '$count unread';
+  }
+
+  String get chatScreenEyebrow => 'YOUR CONVERSATIONS';
+
+  String get chatScreenSubtitle => 'Talk through things that matter.';
+
+  String get chatScreenTitle => 'Messages';
+
+  String get chatThreadAllConversations => 'All conversations';
+
+  String get chatThreadAudioCall => 'Audio call';
+
+  String get chatThreadConversation => 'Conversation';
+
+  String get chatThreadEmptyMessage =>
+      'Send a message to start the conversation.';
+
+  String get chatThreadInputHint => 'Write a message…';
+
+  String get chatThreadLimitReached => 'Not enough coins';
+
+  String get chatThreadLimitUnavailable => 'Messaging unavailable';
+
+  String get chatThreadLoadEarlier => 'Load earlier messages';
+
+  String chatThreadMenuBlock(Object name) {
+    return 'Block $name';
+  }
+
+  String get chatThreadMenuReport => 'Report';
+
+  String get chatThreadMenuTooltip => 'More options';
+
+  String get chatThreadMenuUnblock => 'Unblock messages';
+
+  String chatThreadMessagesLeft(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count messages left',
+      one: '$count message left',
+    );
+    return '$_temp0';
+  }
+
+  String get chatThreadSafetyNote =>
+      'For your safety, don\'t share phone numbers, email addresses, social handles or links.';
+
+  String get chatThreadSend => 'Send message';
+
+  String chatThreadTimeStatus(Object status, Object time) {
+    return '$time · $status';
+  }
+
+  String get chatThreadUnavailableTitle => 'Conversation unavailable';
+
+  String get chatThreadVideoCall => 'Video call';
+
+  String get chatThreadViewProfile => 'View profile';
+
+  String get chatTickDelivered => 'Delivered';
+
+  String get chatTickRead => 'Read';
+
+  String get chatTickSent => 'Sent';
+
+  String chatUnblockDone(Object name) {
+    return 'You unblocked messages from $name. You can message each other again.';
+  }
+
+  String get commonActionBack => 'Back';
+
+  String get commonActionCancel => 'Cancel';
+
+  String get commonActionClose => 'Close';
+
+  String get commonActionRetry => 'Retry';
+
+  String commonAvatarPhotoOf(Object name) {
+    return 'Photo of $name';
+  }
+
+  String get commonContinue => 'Continue';
+
+  String commonDocumentSection(Object number) {
+    return 'Section $number';
+  }
+
+  String get commonLoadMore => 'Load more';
+
+  String get commonLoading => 'Loading…';
+
+  String get commonMonthShortApr => 'Apr';
+
+  String get commonMonthShortAug => 'Aug';
+
+  String get commonMonthShortDec => 'Dec';
+
+  String get commonMonthShortFeb => 'Feb';
+
+  String get commonMonthShortJan => 'Jan';
+
+  String get commonMonthShortJul => 'Jul';
+
+  String get commonMonthShortJun => 'Jun';
+
+  String get commonMonthShortMar => 'Mar';
+
+  String get commonMonthShortMay => 'May';
+
+  String get commonMonthShortNov => 'Nov';
+
+  String get commonMonthShortOct => 'Oct';
+
+  String get commonMonthShortSep => 'Sep';
+
+  String get commonNavCalls => 'Calls';
+
+  String get commonNavChats => 'Chats';
+
+  String get commonNavDiscover => 'Discover';
+
+  String get commonNavEarnings => 'Earnings';
+
+  String get commonNavExplorePeople => 'Explore people';
+
+  String get commonNavHelpFaq => 'Help & FAQ';
+
+  String get commonNavHome => 'Home';
+
+  String get commonNavMatches => 'Matches';
+
+  String get commonNavMyProfile => 'My profile';
+
+  String get commonNavNotifications => 'Notifications';
+
+  String get commonNavNotificationsHidden =>
+      'Notification badge hidden in this demo';
+
+  String get commonNavPreferences => 'Preferences';
+
+  String get commonNavSafetyCenter => 'Safety center';
+
+  String get commonNavSettings => 'Settings';
+
+  String get commonPleaseWait => 'Please wait…';
+
+  String get commonPresenceOffline => 'Offline';
+
+  String get commonPresenceOnline => 'Online';
+
+  String get commonSaving => 'Saving…';
+
+  String get commonSignIn => 'Sign in';
+
+  String get commonTimeAm => 'AM';
+
+  String get commonTimePm => 'PM';
+
+  String get discoveryActionCall => 'Call';
+
+  String get discoveryActionInterest => 'Interest';
+
+  String get discoveryActionLike => 'Like';
+
+  String get discoveryActionPass => 'Pass';
+
+  String get discoveryActionUndo => 'Undo';
+
+  String get discoveryActiveEmptyMessage =>
+      'Members appear here when they come online. Check back soon.';
+
+  String get discoveryActiveEmptyTitle => 'No one is online right now';
+
+  String discoveryActiveHeading(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count members online now',
+      one: '1 member online now',
+    );
+    return '$_temp0';
+  }
+
+  String get discoveryActiveUnavailable => 'Members unavailable';
+
+  String get discoveryDiscoverCaughtUpMessage =>
+      'Explore profiles or check back later for new people to meet.';
+
+  String get discoveryDiscoverCaughtUpTitle => 'You are all caught up';
+
+  String get discoveryDiscoverDoneEyebrow => 'MEET YOUR VIBE';
+
+  String get discoveryDiscoverDoneSubtitle =>
+      'You have viewed every available profile.';
+
+  String get discoveryDiscoverDoneTitle => 'Discover people';
+
+  String get discoveryDiscoverExploreAll => 'Explore all profiles';
+
+  String get discoveryDiscoverExploreProfiles => 'Explore profiles';
+
+  String get discoveryDiscoverEyebrow => 'DISCOVER';
+
+  String get discoveryDiscoverProfilesUnavailable => 'Profiles unavailable';
+
+  String get discoveryDiscoverSafetyMessage =>
+      'Likes and interests are sent to the member. You can block a profile from its page at any time.';
+
+  String get discoveryDiscoverSafetyTitle => 'Be kind and stay safe';
+
+  String get discoveryDiscoverSubtitle =>
+      'Swipe through people you can connect with.';
+
+  String get discoveryDiscoverTitle => 'Find your spark';
+
+  String get discoveryExploreCity => 'City';
+
+  String get discoveryExploreEmptyMessage =>
+      'Try another search or clear a filter.';
+
+  String get discoveryExploreEmptyTitle => 'No profiles found';
+
+  String get discoveryExploreEyebrow => 'MEET YOUR VIBE';
+
+  String get discoveryExploreFilterAll => 'All';
+
+  String get discoveryExploreInterest => 'Interest';
+
+  String get discoveryExploreOnlineEmptyMessage =>
+      'Members appear here as soon as they come online. Check back soon, or explore every profile.';
+
+  String get discoveryExploreOnlineEmptyTitle => 'Nobody is online right now';
+
+  String get discoveryExploreOnlineNow => 'Online now';
+
+  String get discoveryExploreOnlineTooltip =>
+      'Show only members who are online now';
+
+  String discoveryExploreOpenProfile(Object name) {
+    return 'Open $name';
+  }
+
+  String get discoveryExploreSearchHint => 'Search by name, city or interest';
+
+  String get discoveryExploreSubtitle =>
+      'Search profiles and discover shared interests.';
+
+  String discoveryExploreTotalBoys(Object total) {
+    return 'Active boys · $total';
+  }
+
+  String discoveryExploreTotalProfiles(Object total) {
+    return 'Available profiles · $total';
+  }
+
+  String get discoveryLikesEmptyMessage =>
+      'When someone likes you or shows interest in you, they will appear here. A complete profile with a clear photo helps.';
+
+  String get discoveryLikesEmptyTitle => 'No likes yet';
+
+  String get discoveryLikesEyebrow => 'WHO LIKES YOU';
+
+  String get discoveryLikesReasonInterested => 'Interested in you';
+
+  String get discoveryLikesReasonLiked => 'Liked you';
+
+  String get discoveryLikesReasonLikedInterested => 'Liked you · Interested';
+
+  String get discoveryLikesReasonMutualInterest => 'Mutual interest';
+
+  String get discoveryLikesReasonMutualLike => 'Mutual like';
+
+  String discoveryLikesRowLabel(String title, String reason, String when) {
+    return 'View $title. $reason$when';
+  }
+
+  String get discoveryLikesRowLiked => 'Liked';
+
+  String discoveryLikesSearchEmptyMessage(String query) {
+    return 'Nobody who liked you matches “$query”.';
+  }
+
+  String get discoveryLikesSearchEmptyTitle => 'No one found';
+
+  String get discoveryLikesSearchHint => 'Search by name or city…';
+
+  String get discoveryLikesSubtitle =>
+      'People who liked you or showed interest in you, newest first. Open a profile to like them back, chat or call.';
+
+  String get discoveryLikesTitle => 'Liked you';
+
+  String get discoveryLikesUnavailable => 'Likes unavailable';
+
+  String get discoveryListClearSearch => 'Clear search';
+
+  String discoveryListShowing(int shown, int total) {
+    return 'Showing $shown of $total';
+  }
+
+  String get discoveryListTryAgain => 'Try again';
+
+  String get discoveryMatchesEmptyMessage =>
+      'When someone you like likes you back, they appear here. Like someone who already liked you to match straight away.';
+
+  String get discoveryMatchesEmptyTitle => 'No matches yet';
+
+  String get discoveryMatchesEyebrow => 'YOUR CONNECTIONS';
+
+  String get discoveryMatchesLikedEmptyMessage =>
+      'Explore profiles and like someone to see them here.';
+
+  String get discoveryMatchesLikedEmptyTitle => 'You haven’t liked anyone yet';
+
+  String get discoveryMatchesLikedSubtitle =>
+      'Everyone you liked or showed interest in.';
+
+  String discoveryMatchesSearchEmptyMessage(String query) {
+    return 'Nothing matches “$query”. Try another name, city or interest.';
+  }
+
+  String get discoveryMatchesSearchEmptyTitle => 'No matches found';
+
+  String get discoveryMatchesSearchHint => 'Search your matches…';
+
+  String get discoveryMatchesSeeLikedYou => 'See who liked you';
+
+  String get discoveryMatchesSubtitle =>
+      'People who like you back. The interest is mutual, so say hello.';
+
+  String get discoveryMatchesTabLiked => 'You liked';
+
+  String get discoveryMatchesTagMatch => 'Match';
+
+  String get discoveryMatchesUnavailable => 'Profiles could not be loaded';
+
+  String discoveryMatchesWithdraw(String name) {
+    return 'Withdraw interest in $name';
+  }
+
+  String get discoveryMemberFallbackName => 'LUVZY member';
+
+  String get discoveryProfileAudioCall => 'Audio call';
+
+  String get discoveryProfileBack => 'Back to explore';
+
+  String get discoveryProfileBlockSubtitle =>
+      'You will no longer see each other';
+
+  String discoveryProfileBlockTitle(Object name) {
+    return 'Block $name';
+  }
+
+  String get discoveryProfileFollow => 'Follow';
+
+  String get discoveryProfileFollowing => 'Following';
+
+  String get discoveryProfileIncompleteEdit => 'Edit profile';
+
+  String get discoveryProfileIncompleteMessage =>
+      'Add your date of birth and city to discover people, chat and see stories.';
+
+  String get discoveryProfileIncompleteTitle => 'Complete your profile';
+
+  String get discoveryProfileLike => 'Like';
+
+  String get discoveryProfileLiked => 'Liked';
+
+  String get discoveryProfileMember => 'LUVZY MEMBER';
+
+  String get discoveryProfileMessage => 'Message';
+
+  String get discoveryProfileNoBio =>
+      'This member has not added an introduction yet.';
+
+  String get discoveryProfileReportOrBlock => 'Report or block this profile';
+
+  String get discoveryProfileReportSubtitle =>
+      'Tell the LUVZY team about a problem';
+
+  String get discoveryProfileReportTitle => 'Report this profile';
+
+  String get discoveryProfileSendInterest => 'Send interest';
+
+  String get discoveryProfileUnavailable => 'Profile unavailable';
+
+  String get discoveryProfileUndoInterest => 'Undo interest';
+
+  String get discoveryProfileVerified => 'VERIFIED PROFILE';
+
+  String get discoveryProfileVideoIntro => 'Video intro';
+
+  String discoveryToastAlreadyLiked(Object name) {
+    return '$name is already in your Likes.';
+  }
+
+  String discoveryToastFollowed(Object name) {
+    return 'You follow $name.';
+  }
+
+  String discoveryToastInterestSent(Object name) {
+    return 'Interest sent to $name.';
+  }
+
+  String get discoveryToastInterestWithdrawn => 'Interest withdrawn.';
+
+  String get discoveryToastLiked => 'Saved to Likes.';
+
+  String discoveryToastNotTakingCalls(Object name) {
+    return '$name is not taking calls right now.';
+  }
+
+  String discoveryToastSavedToLikes(Object name) {
+    return '$name saved to Likes.';
+  }
+
+  String discoveryToastSkipped(Object name) {
+    return 'Skipped $name.';
+  }
+
+  String discoveryToastUnfollowed(Object name) {
+    return 'You unfollowed $name.';
+  }
+
+  String get discoveryToastUnliked => 'Removed from Likes.';
+
+  String get earningsActivityEmptyMessage =>
+      'Earnings from calls and chats will appear here.';
+
+  String get earningsActivityEmptyTitle => 'No earnings yet';
+
+  String get earningsActivityHeading => 'Recent activity';
+
+  String get earningsActivityTypeAdjustment => 'Adjustment';
+
+  String get earningsActivityTypeAudio => 'Audio call';
+
+  String get earningsActivityTypeCall => 'Call';
+
+  String get earningsActivityTypeChat => 'Chat package';
+
+  String get earningsActivityTypeVideo => 'Video call';
+
+  String get earningsBalanceLabel => 'WITHDRAWABLE BALANCE';
+
+  String get earningsBalanceRequestWithdrawal => 'Request withdrawal';
+
+  String earningsBalanceTotals(Object lifetime, Object withdrawn) {
+    return 'Lifetime $lifetime · Withdrawn $withdrawn';
+  }
+
+  String get earningsBalancesInfoMessage =>
+      'Calling coins are purchased and cannot be withdrawn. Earnings are credited in rupees from your calls and chats and paid to your verified bank account.';
+
+  String get earningsBalancesInfoTitle => 'Separate balances';
+
+  String get earningsChartEmpty => 'No earnings in this period.';
+
+  String earningsChartTitle(Object total) {
+    return 'Last 7 days · $total';
+  }
+
+  String get earningsHostsOnlyMessage =>
+      'Earnings and withdrawals are available to paid host accounts. Coin purchases and call charges are listed in your wallet.';
+
+  String get earningsHostsOnlyTitle => 'Earnings are for hosts';
+
+  String get earningsPayoutAdd => 'Add payout account';
+
+  String get earningsPayoutEmptyMessage =>
+      'Add your bank details to withdraw your earnings.';
+
+  String get earningsPayoutEmptyTitle => 'No payout account yet';
+
+  String get earningsPayoutHeading => 'Payout account';
+
+  String get earningsPayoutPending => 'Pending verification';
+
+  String get earningsPayoutRejected => 'Rejected';
+
+  String get earningsPayoutSaved =>
+      'Payout account saved. It will be verified before payouts.';
+
+  String get earningsPayoutSheetBank => 'Bank name';
+
+  String get earningsPayoutSheetEyebrow => 'PAYOUT ACCOUNT';
+
+  String get earningsPayoutSheetHolder => 'Account holder name';
+
+  String get earningsPayoutSheetIfsc => 'IFSC code';
+
+  String get earningsPayoutSheetNote =>
+      'Only the last 4 digits are shown after saving. Changing details requires verification again before payouts.';
+
+  String get earningsPayoutSheetNumber => 'Account number';
+
+  String get earningsPayoutSheetSaving => 'Saving…';
+
+  String get earningsPayoutSheetSubmit => 'Save payout account';
+
+  String get earningsPayoutSheetTitle => 'Bank details';
+
+  String get earningsPayoutUpdate => 'Update payout details';
+
+  String get earningsPayoutVerified => 'Verified';
+
+  String get earningsScreenEyebrow => 'YOUR REWARDS';
+
+  String get earningsScreenSubtitle => 'Your earnings from calls and chats.';
+
+  String get earningsSummaryHeading => 'Earnings summary';
+
+  String get earningsSummaryThisMonth => 'This month';
+
+  String get earningsSummaryThisWeek => 'This week';
+
+  String get earningsSummaryToday => 'Today';
+
+  String get earningsUnavailableMessage =>
+      'Your earnings could not be loaded. Check your connection and retry.';
+
+  String get earningsUnavailableTitle => 'Earnings unavailable';
+
+  String get earningsWithdrawSheetAmountInvalid =>
+      'Enter an amount in rupees, for example 500 or 500.50.';
+
+  String earningsWithdrawSheetAmountLabel(Object maximum, Object minimum) {
+    return 'Amount in ₹ · minimum $minimum · max $maximum';
+  }
+
+  String earningsWithdrawSheetAvailable(Object available, Object minimum) {
+    return 'Available: $available. Minimum $minimum.';
+  }
+
+  String get earningsWithdrawSheetEyebrow => 'WITHDRAWAL';
+
+  String earningsWithdrawSheetPaidTo(Object account) {
+    return 'Paid to $account';
+  }
+
+  String get earningsWithdrawSheetSubmit => 'Submit withdrawal request';
+
+  String get earningsWithdrawSheetSubmitting => 'Submitting…';
+
+  String get earningsWithdrawSheetTitle => 'Request a withdrawal';
+
+  String get earningsWithdrawalsHeading => 'Withdrawal requests';
+
+  String get earningsWithdrawalsRequested =>
+      'Withdrawal requested. We will review it soon.';
+
+  String get earningsWithdrawalsStatusApproved => 'Approved';
+
+  String get earningsWithdrawalsStatusCancelled => 'Cancelled';
+
+  String get earningsWithdrawalsStatusCompleted => 'Completed';
+
+  String get earningsWithdrawalsStatusFailed => 'Failed';
+
+  String get earningsWithdrawalsStatusPending => 'Pending';
+
+  String get earningsWithdrawalsStatusProcessing => 'Processing';
+
+  String get earningsWithdrawalsStatusRejected => 'Rejected';
+
+  String get errorsBadResponse =>
+      'The LUVZY service returned an unreadable response.';
+
+  String get errorsConflict => 'That is not available right now.';
+
+  String get errorsForbidden => 'You are not allowed to do that.';
+
+  String get errorsGenericTryAgain => 'Something went wrong. Please try again.';
+
+  String get errorsInsecureConnection =>
+      'A secure (HTTPS) connection to LUVZY is required.';
+
+  String get errorsNetwork =>
+      'Could not reach LUVZY. Check your connection and try again.';
+
+  String get errorsNotFound => 'That could not be found.';
+
+  String get errorsRateLimited =>
+      'Too many attempts. Please wait a moment and try again.';
+
+  String get errorsServer =>
+      'The LUVZY service ran into a problem. Please try again.';
+
+  String get errorsSessionExpired => 'Your session has expired. Sign in again.';
+
+  String get errorsSignInRequired => 'Sign in to continue.';
+
+  String get errorsTimeout =>
+      'LUVZY is taking too long to respond. Check your connection and try again.';
+
+  String get errorsTls =>
+      'A secure connection to LUVZY could not be established.';
+
+  String get errorsUnavailable => 'This feature is temporarily unavailable.';
+
+  String get errorsUnknown =>
+      'The LUVZY service could not complete this request.';
+
+  String get errorsValidation => 'Some details need to be corrected.';
+
+  String get helpContactMessage =>
+      'Didn\'t find your answer? Send our team a message.';
+
+  String get helpContactTitle => 'Still need a hand?';
+
+  String get helpFaqUnavailable => 'Help & FAQ unavailable';
+
+  String get helpLinkPrivacy => 'Read the Privacy Policy';
+
+  String get helpLinkTerms => 'View the Terms of Service';
+
+  String get helpNoResultsMessage =>
+      'Try other words or another topic, or contact us below.';
+
+  String get helpNoResultsTitle => 'No matching questions';
+
+  String get helpScreenEyebrow => 'Need a hand?';
+
+  String get helpScreenSafetyMessage =>
+      'Report or block a member from their profile, manage blocked profiles in the Safety center, and delete your account from My profile.';
+
+  String get helpScreenSafetyTitle => 'Safety and your account';
+
+  String get helpScreenSubtitle => 'Answers to common questions.';
+
+  String get helpSearchLabel => 'Search questions';
+
+  String get helpTopicAll => 'All topics';
+
+  String get homeAccountBoy => 'Boy';
+
+  String get homeAccountGirl => 'Girl';
+
+  String get homeAccountLabel => 'YOUR ACCOUNT';
+
+  String get homeActiveConnect => 'Connect';
+
+  String get homeActiveEmptyMessage =>
+      'Members who are active appear here. Check back soon.';
+
+  String get homeActiveEmptyTitle => 'No one is online right now';
+
+  String get homeActiveFreeOnline => 'Free · online';
+
+  String get homeActiveLoadError =>
+      'Members who are online could not be loaded.';
+
+  String homeActiveOnlineCount(Object count) {
+    return '$count online';
+  }
+
+  String get homeActiveOnlineNow => 'Online now';
+
+  String get homeActiveProfileIncomplete =>
+      'Complete your profile to see who is online.';
+
+  String homeActiveRatePerMinute(Object rate) {
+    return '$rate coins/min';
+  }
+
+  String get homeActiveSubtitleBoy =>
+      'Discover people and start a video introduction.';
+
+  String get homeActiveSubtitleGirl =>
+      'Meet boys who are active and send your interest.';
+
+  String get homeActiveTitleBoy => 'Active users';
+
+  String get homeActiveTitleGirl => 'Active boys';
+
+  String get homeActiveUnavailableTitle => 'Members unavailable';
+
+  String get homeActivityMessage =>
+      'Profiles, calls, chats, stories and earnings are live. Goals, levels and photo posts are not available yet.';
+
+  String get homeActivityTitle => 'Your account activity';
+
+  String homeBalanceSubtitle(Object balance) {
+    return '$balance coins · Buy more';
+  }
+
+  String get homeBalanceTitle => 'Your coin balance';
+
+  String get homeGoalMessage => 'Daily goals are not available yet.';
+
+  String get homeGoalTitle => 'Daily goal';
+
+  String get homeHeaderEyebrow => 'YOUR SPACE · LUVZY';
+
+  String get homeHeaderTitleBoy => 'Call & connect';
+
+  String get homeHeaderTitleGirl => 'Find your connection';
+
+  String get homeLevelMessage => 'Levels are not available yet.';
+
+  String get homeLevelTitle => 'Your level';
+
+  String get homeLiveSubtitle => 'Preview a live room · simulated';
+
+  String get homeLiveTitle => 'Go live';
+
+  String get homePostsMessage => 'Photo posts are not available yet.';
+
+  String get homePostsTitle => 'Your posts';
+
+  String get homePresenceHint =>
+      'Members can call you while you appear online.';
+
+  String get homePresenceOffline => 'You are offline';
+
+  String get homePresenceOnline => 'You appear online';
+
+  String get homeProfileBoy => 'boy profile';
+
+  String homeProfileCityBoy(Object city) {
+    return '$city · boy profile';
+  }
+
+  String homeProfileCityGirl(Object city) {
+    return '$city · girl profile';
+  }
+
+  String get homeProfileGirl => 'girl profile';
+
+  String get homeQuickBuyCoins => 'Buy coins';
+
+  String get homeRandomCallEyebrow => 'MEET SOMEONE NEW';
+
+  String get homeRandomCallSubtitle => 'Matched live with someone online';
+
+  String get homeRandomCallTitle => 'Ready for a random call?';
+
+  String get homeRandomCallTooltip => 'Open random call options';
+
+  String get homeToastOffline => 'You appear offline.';
+
+  String get homeToastOnline => 'You appear online.';
+
+  String get legalEyebrow => 'Legal';
+
+  String get legalGuidelinesSubtitle => 'How we keep LUVZY respectful.';
+
+  String get legalGuidelinesTitle => 'Community Guidelines';
+
+  String get legalHostTermsAccept => 'Accept and continue';
+
+  String get legalHostTermsAccepted =>
+      'Thank you. Your acceptance has been recorded.';
+
+  String get legalHostTermsAccepting => 'Submitting…';
+
+  String get legalHostTermsConsent =>
+      'I have read and accept the Host Terms & Conditions.';
+
+  String get legalHostTermsEarnings => 'View or withdraw your earnings';
+
+  String get legalHostTermsEyebrow => 'Host Terms';
+
+  String get legalHostTermsOutdated =>
+      'The Host Terms were just updated. Please review them again.';
+
+  String get legalHostTermsReadFull => 'Read the full Terms of Service';
+
+  String get legalHostTermsSubtitle =>
+      'Read the Host Terms & Conditions below and accept them to continue.';
+
+  String get legalHostTermsTitle => 'Our Host Terms have been updated';
+
+  String get legalHostTermsTitleNew => 'Accept the Host Terms';
+
+  String legalHostTermsVersion(String version) {
+    return 'Version $version';
+  }
+
+  String get legalLoadErrorTitle => 'Couldn\'t load this page';
+
+  String get legalPrivacySubtitle => 'How LUVZY handles personal information.';
+
+  String get legalPrivacyTitle => 'Privacy Policy';
+
+  String get legalStaleMessage => 'We couldn\'t check for the latest version.';
+
+  String get legalStaleTitle => 'Showing the copy last loaded';
+
+  String get legalTermsSubtitle => 'The agreement for using LUVZY.';
+
+  String get legalTermsTitle => 'Terms of Service';
+
+  String legalUpdated(String date) {
+    return 'Last updated: $date';
+  }
+
+  String get notificationsCategoryAll => 'All';
+
+  String get notificationsCategoryCalls => 'Calls';
+
+  String get notificationsCategoryChats => 'Chats';
+
+  String get notificationsCategoryMatches => 'Matches';
+
+  String get notificationsCategorySystem => 'System';
+
+  String get notificationsInboxEmptyMessage =>
+      'New in-app notifications will appear here.';
+
+  String get notificationsInboxEmptyTitle => 'Your inbox is empty';
+
+  String get notificationsInboxUnavailableTitle => 'Inbox unavailable';
+
+  String get notificationsRetryLoadingMore => 'Retry loading more';
+
+  String notificationsRetryPage(int page) {
+    return 'Retry page $page';
+  }
+
+  String get notificationsScreenEyebrow => 'IN THE LOOP';
+
+  String get notificationsScreenMarkAllRead => 'Mark all read';
+
+  String get notificationsScreenSubtitle =>
+      'Updates sent to your LUVZY in-app inbox.';
+
+  String get notificationsToastAllRead => 'All notifications marked as read.';
+
+  String get notificationsUnreadLabel => 'Unread';
+
+  String get profileDobLabel => 'Date of birth';
+
+  String get profileDobLabelRequired => 'Date of birth *';
+
+  String get profileEditCityInvalid => 'Enter a valid city name.';
+
+  String get profileEditCityLabel => 'City *';
+
+  String get profileEditEyebrow => 'Personal details';
+
+  String get profileEditInterests => 'Interests';
+
+  String get profileEditIntroLabel => 'Short introduction';
+
+  String get profileEditNameHelp => 'Your name cannot be changed here.';
+
+  String get profileEditNameLabel => 'Name';
+
+  String get profileEditOccupationLabel => 'Occupation';
+
+  String get profileEditPhotoAdd => 'Add a clear photo of yourself.';
+
+  String get profileEditPhotoApproved => 'Approved.';
+
+  String get profileEditPhotoChange => 'Change';
+
+  String get profileEditPhotoPending =>
+      'Under review. It will appear once approved.';
+
+  String get profileEditPhotoRejected =>
+      'Not approved. Please choose another photo.';
+
+  String profileEditPhotoRejectedReason(Object reason) {
+    return 'Not approved: $reason';
+  }
+
+  String get profileEditPhotoTitle => 'Profile photo';
+
+  String get profileEditSave => 'Save changes';
+
+  String get profileEditSubtitle => 'Tell people a little about yourself.';
+
+  String get profileEditTitle => 'Edit profile';
+
+  String get profileEditUpdated => 'Profile updated.';
+
+  String get profileEditUploading => 'Uploading…';
+
+  String get profileMyProfileAboutEyebrow => 'A little about you';
+
+  String get profileMyProfileAccountMessage =>
+      'Your profile is stored on your LUVZY account. New profile photos are reviewed before other members can see them.';
+
+  String get profileMyProfileAccountTitle => 'Your account';
+
+  String get profileMyProfileAccountTypeBoy => 'Boy account';
+
+  String get profileMyProfileAccountTypeGirl => 'Girl account';
+
+  String profileMyProfileAge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count years',
+      one: '$count year',
+    );
+    return '$_temp0';
+  }
+
+  String get profileMyProfileBioEmpty => 'Tell people what makes you, you.';
+
+  String get profileMyProfileEditTooltip => 'Edit profile';
+
+  String get profileMyProfileEyebrow => 'Your own space';
+
+  String get profileMyProfileHelpSubtitle => 'Answers to common questions';
+
+  String get profileMyProfileLikedYouTitle => 'Liked you';
+
+  String get profileMyProfileLikesSubtitle =>
+      'People who liked you or showed interest';
+
+  String get profileMyProfileMatchesSubtitle =>
+      'Mutual connections and people you liked';
+
+  String get profileMyProfilePhotoPending => 'Photo under review';
+
+  String get profileMyProfilePresenceHelp =>
+      'Members can call you only while you are online.';
+
+  String get profileMyProfileSafetySubtitle =>
+      'Privacy, reporting and blocking';
+
+  String get profileMyProfileSettingsSubtitle => 'Preferences and availability';
+
+  String get profileMyProfileSignOutMessage =>
+      'Sign in again with your mobile number and a verification code.';
+
+  String get profileMyProfileSignOutTitle => 'Sign out of LUVZY?';
+
+  String get profileMyProfileSubtitle => 'How other members see you.';
+
+  String get profileMyProfileUnavailable => 'Profile unavailable';
+
+  String get profilePhotoSubmitted =>
+      'Photo submitted. It will appear once it has been reviewed.';
+
+  String get profilePhotoTooLarge => 'Choose a photo under 5 MB.';
+
+  String get profilePhotoUpdated => 'Profile photo updated.';
+
+  String get registrationFormAdultConsent =>
+      'I confirm I am 18 or older and accept the Terms and Privacy Policy.';
+
+  String get registrationFormBoy => 'Boy';
+
+  String get registrationFormCity => 'City';
+
+  String get registrationFormCityRequired => 'Please enter your city.';
+
+  String get registrationFormCreating => 'Creating account…';
+
+  String get registrationFormFullName => 'Full name';
+
+  String get registrationFormGirl => 'Girl';
+
+  String get registrationFormNotificationsApp => 'Enable in-app notifications.';
+
+  String registrationFormPhoneVerified(Object phone) {
+    return 'Mobile number verified: +91 $phone';
+  }
+
+  String get registrationFormProfileType => 'Profile type';
+
+  String get registrationFormReadPrivacy => 'Read the Privacy Policy';
+
+  String get registrationFormReadTerms => 'Read the Terms';
+
+  String get registrationFormSecureMessage =>
+      'Your verified mobile number is protected by a short-lived, one-time registration token.';
+
+  String get registrationFormSecureTitle => 'Secure account creation';
+
+  String get registrationFormSubmit => 'Create account';
+
+  String get registrationFormSubtitle =>
+      'Your mobile number is verified. Finish your profile to continue.';
+
+  String get safetyBlockConfirm => 'Block';
+
+  String safetyBlockDone(Object name) {
+    return '$name was blocked.';
+  }
+
+  String safetyBlockDoneChat(Object name) {
+    return 'Messages from $name are blocked.';
+  }
+
+  String get safetyBlockMessage =>
+      'They will not be able to find you or message you. You can unblock them later in the Safety center.';
+
+  String get safetyBlockScopeAll => 'Block on LUVZY';
+
+  String get safetyBlockScopeChat => 'Block messages only';
+
+  String safetyBlockTitle(Object name) {
+    return 'Block $name?';
+  }
+
+  String get safetyBlockedEmptyMessage =>
+      'Profiles you block are hidden from your discovery.';
+
+  String get safetyBlockedEmptyTitle => 'No blocked profiles';
+
+  String get safetyBlockedFooter =>
+      'Unblocking lets the member find or message you again.';
+
+  String safetyBlockedRow(Object title) {
+    return '$title · blocked';
+  }
+
+  String get safetyBlockedScopeAll => 'Blocked on LUVZY';
+
+  String get safetyBlockedScopeChat => 'Messages only';
+
+  String get safetyBlockedSubtitle =>
+      'Members you blocked on LUVZY or for messages.';
+
+  String get safetyBlockedTitle => 'Blocked profiles';
+
+  String get safetyBlockedUnavailable => 'Blocked profiles unavailable';
+
+  String get safetyBlockedUnblock => 'Unblock';
+
+  String safetyBlockedUnblocked(Object name) {
+    return '$name unblocked.';
+  }
+
+  String get safetyBlockedUnblocking => 'Unblocking…';
+
+  String get safetyCenterConsentBody =>
+      'Your microphone and camera start only after you place or accept a call, and you can end any call at any time.';
+
+  String get safetyCenterConsentTitle => 'Consent before calling';
+
+  String get safetyCenterDeleteSubtitle => 'Close your LUVZY account.';
+
+  String get safetyCenterEyebrow => 'Your safety';
+
+  String get safetyCenterHelpSubtitle =>
+      'Answers about safety, blocking and reporting.';
+
+  String get safetyCenterPaceBody =>
+      'Keep conversations respectful and share only what feels comfortable.';
+
+  String get safetyCenterPaceTitle => 'Take your time';
+
+  String get safetyCenterReportBody =>
+      'Open a member\'s profile and choose Report or block at any time. Blocked members are hidden from you and cannot see you.';
+
+  String get safetyCenterReportTitle => 'Report or block anyone';
+
+  String get safetyCenterReportsMessage =>
+      'Reports are sent to the LUVZY team for review. You can report the same member again once an earlier report has been resolved.';
+
+  String get safetyCenterReportsTitle => 'Reports are reviewed';
+
+  String get safetyCenterSubtitle =>
+      'Private, respectful connections start with control.';
+
+  String get safetyDeleteAccountAction => 'Delete account';
+
+  String get safetyDeleteAccountBody =>
+      'Your account will be closed and you will be signed out. Some records, such as your wallet history, are kept. You cannot close it while a call is in progress or a withdrawal is pending.';
+
+  String get safetyDeleteAccountClosed => 'Your account has been closed.';
+
+  String get safetyDeleteAccountConfirmHelp =>
+      'Capital letters, exactly as shown.';
+
+  String safetyDeleteAccountConfirmLabel(Object word) {
+    return 'Type $word to confirm';
+  }
+
+  String get safetyDeleteAccountDeleting => 'Deleting…';
+
+  String get safetyDeleteAccountNote =>
+      'You can\'t close your account during a call or while a withdrawal is pending. Unspent coins are not refunded.';
+
+  String get safetyDeleteAccountReasonHint => 'Why are you leaving?';
+
+  String get safetyDeleteAccountReasonLabel => 'Reason (optional)';
+
+  String get safetyDeleteAccountTitle => 'Delete your account?';
+
+  String safetyReportAlsoBlock(Object name) {
+    return 'Also block $name';
+  }
+
+  String get safetyReportCategoryHarassment => 'Harassment';
+
+  String get safetyReportCategoryImpersonation => 'Impersonation';
+
+  String get safetyReportCategoryInappropriateContent =>
+      'Inappropriate content';
+
+  String get safetyReportCategoryOther => 'Something else';
+
+  String get safetyReportCategorySpam => 'Spam';
+
+  String get safetyReportDetailsHint => 'Tell us what happened';
+
+  String get safetyReportDetailsLabel => 'Details (optional)';
+
+  String get safetyReportDuplicate =>
+      'You already reported this profile. Our team is reviewing it.';
+
+  String safetyReportDuplicateBlocked(Object name) {
+    return 'You already reported this profile. Our team is reviewing it. $name was blocked.';
+  }
+
+  String get safetyReportSend => 'Send report';
+
+  String get safetyReportSent =>
+      'Report sent. Thank you for helping keep LUVZY safe.';
+
+  String safetyReportSentBlocked(Object name) {
+    return 'Report sent. Thank you for helping keep LUVZY safe. $name was blocked.';
+  }
+
+  String get safetyReportSubtitle => 'What is the problem?';
+
+  String get safetyReportTitle => 'Report this profile';
+
+  String get settingsDeleteAccountReasonLabel => 'Reason (optional)';
+
+  String get settingsScreenDiscoverableDescription =>
+      'Toggle the local visibility label below. This does not publish a profile.';
+
+  String get settingsScreenDiscoverableTitle => 'Profile visibility preview';
+
+  String get settingsScreenLocalNote =>
+      'Your notification preference is saved to your account. Other profile, discovery, and community settings remain local previews.';
+
+  String get settingsScreenNotificationsDescription =>
+      'Choose whether you receive in-app inbox messages.';
+
+  String get settingsScreenOnlineDescription => 'Show your profile as active.';
+
+  String get settingsScreenOnlineTitle => 'Online availability';
+
+  String get settingsScreenQuietDescription =>
+      'Hide optional sample notification badges.';
+
+  String get settingsScreenQuietTitle => 'Quiet mode';
+
+  String get settingsScreenSubtitle => 'Control your profile and privacy.';
+
+  String get settingsScreenVisibilityHidden => 'Visibility preview: hidden';
+
+  String get settingsScreenVisibilityListed => 'Visibility preview: listed';
+
+  String get storiesAddCaptionHint => 'Add a caption (optional)';
+
+  String get storiesAddCaptionTitle => 'Share your story';
+
+  String get storiesAddChoosePhoto => 'Choose a photo';
+
+  String get storiesAddChooseVideo => 'Choose a video';
+
+  String get storiesAddLive => 'Your story is live.';
+
+  String get storiesAddPhotoTooLarge => 'Choose a photo under 1.5 MB.';
+
+  String get storiesAddShare => 'Share story';
+
+  String get storiesAddSubmitted => 'Story submitted for review.';
+
+  String get storiesAddUnavailable => 'Stories are not available right now.';
+
+  String get storiesAddVideoTooLarge => 'Choose a video under 35 MB.';
+
+  String storiesCommentsAgoDays(Object days) {
+    return '${days}d';
+  }
+
+  String storiesCommentsAgoHours(Object hours) {
+    return '${hours}h';
+  }
+
+  String storiesCommentsAgoMinutes(Object minutes) {
+    return '${minutes}m';
+  }
+
+  String get storiesCommentsAgoNow => 'now';
+
+  String get storiesCommentsCancelReply => 'Cancel reply';
+
+  String get storiesCommentsClose => 'Close comments';
+
+  String get storiesCommentsDelete => 'Delete comment';
+
+  String get storiesCommentsEmpty =>
+      'No comments yet. Be the first to say something kind.';
+
+  String get storiesCommentsHint => 'Add a thoughtful comment…';
+
+  String get storiesCommentsLoadMore => 'Load more comments';
+
+  String get storiesCommentsReply => 'Reply';
+
+  String get storiesCommentsReplyHint => 'Write a reply…';
+
+  String storiesCommentsReplyingTo(Object name) {
+    return 'Replying to $name';
+  }
+
+  String get storiesCommentsSend => 'Send';
+
+  String get storiesCommentsTitle => 'Comments';
+
+  String storiesCommentsViewReplies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'View $count replies',
+      one: 'View $count reply',
+    );
+    return '$_temp0';
+  }
+
+  String get storiesDeleteConfirm => 'Delete story';
+
+  String get storiesDeleteDone => 'Your story was deleted.';
+
+  String get storiesDeleteMessage =>
+      'It will be removed for everyone. This cannot be undone.';
+
+  String get storiesDeleteTitle => 'Delete this story?';
+
+  String get storiesFallbackMemberName => 'LUVZY member';
+
+  String get storiesOwnAddAnother => 'Add another story';
+
+  String get storiesOwnView => 'View your story';
+
+  String get storiesReportFakeOrMisleading => 'Fake or misleading';
+
+  String get storiesReportHarassment => 'Harassment';
+
+  String get storiesReportInappropriateMedia => 'Inappropriate photo or video';
+
+  String get storiesReportNudity => 'Nudity';
+
+  String get storiesReportOther => 'Something else';
+
+  String get storiesReportSpam => 'Spam';
+
+  String get storiesReportTitle => 'Report this story';
+
+  String get storiesSectionEmpty => 'No stories from your community yet.';
+
+  String get storiesSectionLoadError => 'Stories could not be loaded.';
+
+  String get storiesSectionProfileIncomplete =>
+      'Complete your profile (date of birth and city) to see and share stories.';
+
+  String get storiesSectionReviewNote =>
+      'Stories you share may be reviewed before they appear.';
+
+  String get storiesSectionSubtitle => 'Moments from your community.';
+
+  String get storiesSectionTitle => 'Stories';
+
+  String get storiesSectionUnavailableTitle => 'Stories unavailable';
+
+  String get storiesTileAdd => 'Add story';
+
+  String get storiesTileYours => 'Your story';
+
+  String storiesViewerAuthorLine(Object ago, Object name) {
+    return '$name · $ago';
+  }
+
+  String get storiesViewerClose => 'Close';
+
+  String get storiesViewerCommentsTooltip => 'Comments';
+
+  String storiesViewerDaysAgo(Object days) {
+    return '${days}d ago';
+  }
+
+  String storiesViewerHoursAgo(Object hours) {
+    return '${hours}h ago';
+  }
+
+  String get storiesViewerJustNow => 'Just now';
+
+  String get storiesViewerMediaError => 'This story could not be loaded.';
+
+  String storiesViewerMinutesAgo(Object minutes) {
+    return '${minutes}m ago';
+  }
+
+  String get storiesViewerOwnLabel => 'YOUR STORY';
+
+  String storiesViewerOwnLine(Object status) {
+    return 'Your story · $status';
+  }
+
+  String get storiesViewerPause => 'Pause';
+
+  String storiesViewerReactTooltip(Object emoji) {
+    return 'React $emoji';
+  }
+
+  String get storiesViewerReactionRemoved => 'Reaction removed.';
+
+  String get storiesViewerReactionSent => 'Reaction sent.';
+
+  String get storiesViewerReportTooltip => 'Report story';
+
+  String get storiesViewerResume => 'Resume';
+
+  String get storiesViewerShareCopied => 'Story description copied.';
+
+  String storiesViewerShareText(Object name) {
+    return '$name shared a moment on LUVZY';
+  }
+
+  String get storiesViewerShareTooltip => 'Copy share text';
+
+  String storiesViewerStats(Object comments, Object reactions, Object views) {
+    return '$views views · $reactions reactions · $comments comments';
+  }
+
+  String get storiesViewerStatusExpired => 'Expired';
+
+  String get storiesViewerStatusLive => 'Live';
+
+  String storiesViewerStatusLiveAgo(Object ago) {
+    return 'Live · $ago';
+  }
+
+  String get storiesViewerStatusPending => 'Awaiting review';
+
+  String get storiesViewerStatusRejected => 'Not approved';
+
+  String get storiesViewerToday => 'Today';
+
+  String get storiesViewerVideoError => 'This video could not be played.';
+
+  String get supportBackToRequests => 'Back to requests';
+
+  String get supportContactUsSubtitle =>
+      'Get help with your account, coins, earnings, host plan, safety or technical issues.';
+
+  String get supportContactUsTitle => 'Contact us';
+
+  String get supportEyebrow => 'Support & help';
+
+  String supportFilterAll(int count) {
+    return 'All ($count)';
+  }
+
+  String supportFilterOpen(int count) {
+    return 'Open ($count)';
+  }
+
+  String supportFilterResolved(int count) {
+    return 'Resolved ($count)';
+  }
+
+  String get supportMessageHint => 'Tell us what happened';
+
+  String get supportMessageLabel => 'Message';
+
+  String supportMessageMax(int max) {
+    return 'Keep the message to $max characters or fewer.';
+  }
+
+  String supportMessageMin(int min) {
+    return 'Use at least $min characters for the message.';
+  }
+
+  String get supportMessageRequired => 'Enter your message.';
+
+  String get supportNewRequest => 'New request';
+
+  String get supportNewRequestSubtitle =>
+      'Pick a topic and tell us what happened.';
+
+  String get supportReplyEmpty => 'Type a message first.';
+
+  String get supportReplyHint => 'Write a reply';
+
+  String get supportReplySend => 'Send reply';
+
+  String get supportRequestSent =>
+      'Thanks! Your request was sent. Our team will reply here.';
+
+  String get supportRequestsEmptyMessage =>
+      'Write to us and our team will reply here.';
+
+  String get supportRequestsEmptyTitle => 'No requests yet';
+
+  String get supportRequestsNoneInFilter => 'Nothing here';
+
+  String get supportRequestsNoneInFilterMessage =>
+      'No requests match this filter.';
+
+  String get supportRequestsUnavailable => 'Requests unavailable';
+
+  String get supportResponseTime => 'We usually reply within 24 hours.';
+
+  String get supportSendRequest => 'Send request';
+
+  String get supportSenderYou => 'You';
+
+  String get supportSending => 'Sending…';
+
+  String get supportStatusInProgress => 'In progress';
+
+  String get supportStatusOpen => 'Open';
+
+  String get supportStatusResolved => 'Resolved';
+
+  String get supportSubjectHint => 'A short summary';
+
+  String get supportSubjectLabel => 'Subject';
+
+  String supportSubjectMax(int max) {
+    return 'Keep the subject to $max characters or fewer.';
+  }
+
+  String supportSubjectMin(int min) {
+    return 'Use at least $min characters for the subject.';
+  }
+
+  String get supportSubjectRequired => 'Enter a subject.';
+
+  String get supportThreadNotFound => 'This request was not found.';
+
+  String get supportThreadNotFoundMessage =>
+      'Open it from your list of requests.';
+
+  String get supportThreadResolvedNote =>
+      'This request is resolved. Writing again reopens it.';
+
+  String get supportThreadTitle => 'Your request';
+
+  String get supportThreadUnavailable => 'Request unavailable';
+
+  String get supportTopicAccount => 'Account';
+
+  String get supportTopicCoins => 'Coins';
+
+  String get supportTopicEarnings => 'Earnings';
+
+  String get supportTopicHostPlan => 'Host plan';
+
+  String get supportTopicLabel => 'Topic';
+
+  String get supportTopicSafety => 'Safety';
+
+  String get supportTopicTechnical => 'Technical issue';
+
+  String supportUnreadReplies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unread replies',
+      one: '1 unread reply',
+    );
+    return '$_temp0';
+  }
+
+  String get validationDobMinAge =>
+      'You must be at least 18 years old to join.';
+
+  String get validationDobRequired => 'Please select your date of birth.';
+
+  String get validationDobYear =>
+      'Please check the year in your date of birth.';
+
+  String get validationMobileLength =>
+      'Enter exactly 10 digits for your mobile number.';
+
+  String get validationMobilePrefix =>
+      'Mobile number should start with 6, 7, 8 or 9.';
+
+  String get validationMobileRequired => 'Please enter your mobile number.';
+
+  String get validationNameCharacters =>
+      'Use letters and spaces only (hyphens and apostrophes are allowed).';
+
+  String get validationNameMin => 'Name must contain at least 2 characters.';
+
+  String get validationNameRequired => 'Please enter your full name.';
+
+  String get walletBalanceLabel => 'AVAILABLE CALLING BALANCE';
+
+  String get walletBalanceNote =>
+      'Purchased coins are for calls only. They cannot be withdrawn.';
+
+  String get walletCheckoutSecureMessage =>
+      'Payments are processed securely by Razorpay. Your card or UPI details never reach LUVZY.';
+
+  String get walletCheckoutSecureTitle => 'Secure checkout';
+
+  String get walletCheckoutTestMessage =>
+      'Payments use Razorpay test mode. No real money is charged.';
+
+  String get walletCheckoutTestTitle => 'Razorpay test mode';
+
+  String get walletCoinsInfoMessage =>
+      'Coins are added after Razorpay confirms your payment. Every purchase and call charge is listed in your transaction history.';
+
+  String get walletCoinsInfoTitle => 'Your coins';
+
+  String get walletConfirmPackConfirm => 'Continue to payment';
+
+  String walletConfirmPackMessage(Object coins, Object price) {
+    return 'Buy $coins coins for $price? You will pay securely with Razorpay.';
+  }
+
+  String walletConfirmPackMessageTest(Object coins, Object price) {
+    return 'Buy $coins coins for $price? You will pay securely with Razorpay. Razorpay test mode is on, so no real money is charged.';
+  }
+
+  String get walletConfirmPackTitle => 'Confirm coin pack';
+
+  String get walletConfirmingMessage =>
+      'Please keep this screen open while Razorpay and LUVZY confirm the payment.';
+
+  String get walletConfirmingTitle => 'Confirming your payment';
+
+  String walletHistoryBalanceAfter(Object balance) {
+    return 'Balance $balance coins';
+  }
+
+  String get walletHistoryEmptyMessage =>
+      'Coin purchases and call charges will appear here.';
+
+  String get walletHistoryEmptyTitle => 'No transactions yet';
+
+  String get walletHistoryHeading => 'Transaction history';
+
+  String get walletHistoryUnavailableTitle => 'History unavailable';
+
+  String walletPackCallingCoins(Object coins) {
+    return '$coins calling coins';
+  }
+
+  String walletPackCoinsWithBonus(Object bonus, Object coins) {
+    return '$coins + $bonus bonus coins';
+  }
+
+  String get walletPackGetCoins => 'Get coins';
+
+  String walletPackTotalCoins(Object coins) {
+    return '$coins coins';
+  }
+
+  String get walletPacksEmptyMessage =>
+      'Coin packs will appear here when they are available.';
+
+  String get walletPacksEmptyTitle => 'No coin packs yet';
+
+  String get walletPacksHeading => 'Choose a coin pack';
+
+  String get walletPacksLoadError => 'Coin packs could not be loaded.';
+
+  String get walletPacksUnavailableTitle => 'Coin packs unavailable';
+
+  String get walletPurchaseCancelled =>
+      'Payment cancelled. You have not been charged.';
+
+  String get walletPurchaseCheckoutFailed =>
+      'Payment checkout could not be opened.';
+
+  String walletPurchaseCoinsAdded(Object coins) {
+    return '$coins coins added to your wallet.';
+  }
+
+  String get walletPurchaseConfirming => 'Confirming your payment…';
+
+  String get walletPurchaseFailed =>
+      'The payment did not go through. Please try again.';
+
+  String get walletPurchaseNotCompleted => 'The payment was not completed.';
+
+  String get walletPurchaseNotConfirmed =>
+      'Your payment could not be confirmed. Please try again.';
+
+  String get walletPurchasePending =>
+      'Your payment is still being confirmed. Coins are added automatically once it completes.';
+
+  String get walletPurchaseWalletUnsupported =>
+      'That wallet is not supported inside LUVZY. Choose card, UPI or net banking instead.';
+
+  String get walletPurchasesNotInAppMessage =>
+      'Coin purchases are not available in the app yet.';
+
+  String get walletPurchasesUnavailableMessage =>
+      'Coin purchases are not available right now. Please try again later.';
+
+  String get walletPurchasesUnavailableTitle => 'Purchases unavailable';
+
+  String get walletScreenEyebrow => 'COIN WALLET';
+
+  String get walletScreenSubtitle =>
+      'Top up your calling balance. Payments are handled by Razorpay.';
+
+  String get walletScreenTitle => 'Buy calling coins';
+
+  String walletSheetPack(Object coins, Object price) {
+    return '+$coins coins · $price';
+  }
+
+  String get walletSheetSecureNote =>
+      'Payments are processed securely by Razorpay.';
+
+  String get walletSheetTitle => 'Add coins';
+
+  String get walletSheetUnavailableNote =>
+      'Coin purchases are not available right now.';
+
+  String get walletUnavailableMessage =>
+      'Your wallet could not be loaded. Check your connection and retry.';
+
+  String get walletUnavailableTitle => 'Wallet unavailable';
+
+  // English copy for wallet orders, host plans and Spotlight.
+  String get hostPlansBadgeDefault => 'Default';
+  String get hostPlansBadgePlan => 'Plan';
+  String hostPlansCanChange(int count) =>
+      'You can change your plan now. After a change, the next one is possible after $count ${count == 1 ? "day" : "days"}.';
+  String hostPlansCardAria(Object name) => '$name plan';
+  String hostPlansCardAriaCurrent(Object name) =>
+      '$name plan, your current plan';
+  String get hostPlansChangeFailed =>
+      'Your plan could not be changed. Please try again.';
+  String hostPlansChoose(Object name) => 'Choose $name';
+  String hostPlansConfirmSwitch(Object name) => 'Switch to $name';
+  String hostPlansConfirmText(
+    Object chatCoins,
+    Object chatMessages,
+    Object audioCoins,
+    Object videoCoins,
+    Object date,
+  ) =>
+      'Members will pay $chatCoins coins per $chatMessages messages, $audioCoins coins per audio minute and $videoCoins coins per video minute. After switching, your next plan change is possible on $date.';
+  String hostPlansConfirmTitle(Object name) => 'Switch to $name?';
+  String get hostPlansContactCurrentFallback => 'my current plan';
+  String get hostPlansContactMessage =>
+      'I would like to request a change to my host plan.';
+  String hostPlansContactMessageChange(Object current, Object requested) =>
+      'I would like to change my host plan from $current to $requested.';
+  String hostPlansContactMessageChangeDate(
+    Object current,
+    Object requested,
+    Object date,
+  ) =>
+      'I would like to change my host plan from $current to $requested. My next change date is $date.';
+  String hostPlansContactMessageDate(Object date) =>
+      'I would like to request a change to my host plan. My next change date is $date.';
+  String get hostPlansContactSubject => 'Host plan change request';
+  String get hostPlansContactUs => 'Contact us';
+  String get hostPlansCurrentPlan => 'Current plan';
+  String get hostPlansDefaultTag => 'default';
+  String get hostPlansEyebrow => 'YOUR EARNINGS';
+  String get hostPlansInactiveText =>
+      'Your account is not set up to earn from chats and calls yet. The LUVZY team turns this on; please contact us if you think this is a mistake.';
+  String get hostPlansInactiveTitle => 'Earning is not active on your account';
+  String get hostPlansInfo =>
+      'Members pay in coins at your plan\'s rates. Your share is added to Earnings as ₹ after every chat pack and call minute; withdraw it from the Earnings page.';
+  String get hostPlansInfoTitle => 'How earnings work';
+  String hostPlansLockedNote(Object date) =>
+      'Your next plan change is possible on $date. Need it sooner? Contact us.';
+  String get hostPlansNoPlan => 'No plan';
+  String get hostPlansNoneAvailable => 'No host plans are available right now.';
+  String hostPlansNoticeSwitched(Object name) =>
+      'You are now on the $name plan.';
+  String hostPlansNoticeSwitchedWithDate(Object name, Object date) =>
+      'You are now on the $name plan. You can change your plan again on $date.';
+  String get hostPlansRateAudio => 'Audio call';
+  String get hostPlansRateChat => 'Chat';
+  String hostPlansRateChatValue(Object coins, Object messages) =>
+      '$coins coins / $messages messages';
+  String hostPlansRateCoinsPerMin(Object coins) => '$coins coins / min';
+  String get hostPlansRateVideo => 'Video call';
+  String hostPlansRateYouEarn(Object amount) => 'You earn $amount';
+  String hostPlansRateYouEarnPerMin(Object amount) => 'You earn $amount / min';
+  String get hostPlansSeeEarnings => 'See your earnings';
+  String hostPlansSubtitlePercent(Object percent) =>
+      'Choose what members pay to chat and call with you. You earn $percent of every chat pack and call minute.';
+  String get hostPlansSubtitleShare =>
+      'Choose what members pay to chat and call with you. You earn your share of every chat pack and call minute.';
+  String hostPlansSwitchOn(Object date) => 'You can switch on $date.';
+  String get hostPlansTitle => 'Host Plans';
+  String get hostPlansUnavailableTitle => 'Host plans unavailable';
+  String get hostPlansWaitText =>
+      'Plans can be changed once per waiting period. If you need to change your plan sooner, send us a request and the LUVZY team will look at it.';
+  String hostPlansWaitTitle(Object date) => 'You can switch plans on $date';
+  String get hostPlansYourPlan => 'Your plan';
+  String get spotlightActivate => 'Activate Spotlight';
+  String get spotlightActivating => 'Activating…';
+  String get spotlightBackHome => 'Back to Home';
+  String get spotlightBenefitBadge => 'Featured profile badge';
+  String get spotlightBenefitCoins => 'Pay with Luvzy Coins';
+  String get spotlightBenefitDates => 'Choose your promotion dates';
+  String get spotlightBenefitPlacement => 'Exclusive featured placement';
+  String get spotlightBenefitVisibility => 'Increased profile visibility';
+  String get spotlightBookEyebrow => 'BOOK YOUR DATES';
+  String spotlightBookRange(int minimum, int maximum) =>
+      'Book $minimum to $maximum days. Pick separate dates or consecutive days.';
+  String get spotlightBookTitle => 'Choose your Spotlight days';
+  String get spotlightBooked => 'Booked';
+  String get spotlightBookingsDisabled =>
+      'New Spotlight bookings are temporarily disabled.';
+  String get spotlightCalculating => 'Calculating your price…';
+  String get spotlightCalendarHint =>
+      'Select separate dates or consecutive days. Boys’ and girls’ availability is reserved independently.';
+  String get spotlightClearAll => 'Clear all';
+  String spotlightCoinsAmount(Object coins) => '$coins coins';
+  String spotlightConfirmText(int count) =>
+      'You are about to feature your profile for $count ${count == 1 ? "day" : "days"}.';
+  String get spotlightConfirmTitle => 'Activate Spotlight?';
+  String spotlightDatesSelected(int count) =>
+      '$count ${count == 1 ? "date" : "dates"} selected';
+  String get spotlightDayAvailable => 'Available';
+  String get spotlightDayBlocked => 'Blocked';
+  String get spotlightDayBooked => 'Booked';
+  String get spotlightDayPast => 'Past';
+  String get spotlightDaySelected => 'Selected';
+  String get spotlightDayUnavailable => 'Unavailable';
+  String spotlightDiscountAmount(Object coins) => '−$coins coins';
+  String spotlightDurationDays(int count) =>
+      '$count ${count == 1 ? "day" : "days"}';
+  String get spotlightEyebrow => 'LUVZY SPOTLIGHT';
+  String get spotlightGetCoins => 'Get coins';
+  String get spotlightGirlInfo =>
+      'Featured Spotlight for girls is chosen by the LUVZY team. Keep your profile complete and active to be picked.';
+  String get spotlightHidden =>
+      'Spotlight bookings are currently hidden. Your existing bookings remain available below.';
+  String spotlightHistoryCharge(Object coins, Object status) =>
+      '$coins coins · $status';
+  String get spotlightHistoryEmpty => 'You have no Spotlight bookings yet.';
+  String get spotlightHistoryEyebrow => 'YOUR BOOKINGS';
+  String get spotlightHistoryFree => 'Chosen by LUVZY · Free';
+  String get spotlightHistoryTitle => 'Spotlight history';
+  String spotlightInsufficientDetail(
+    Object required,
+    Object current,
+    Object missing,
+  ) => 'Required $required · Current $current · Missing $missing';
+  String spotlightInsufficientRequired(Object required, Object balance) =>
+      'Required $required · Current $balance';
+  String get spotlightInsufficientTitle =>
+      'Not enough coins to activate your Spotlight.';
+  String get spotlightJumpToDate => 'Jump to a date';
+  String spotlightLimitNote(int count) =>
+      'You can select up to $count days. Remove a date to pick another.';
+  String get spotlightLineBalance => 'Coin balance';
+  String get spotlightLineDailyRate => 'Daily rate';
+  String get spotlightLineDiscount => 'Package discount';
+  String get spotlightLineDuration => 'Duration';
+  String get spotlightLinePackage => 'Package';
+  String get spotlightLineRemaining => 'Remaining after purchase';
+  String get spotlightLineTotal => 'Total';
+  String get spotlightLoading => 'Loading your profile and available dates…';
+  String get spotlightNextWeek => 'Next';
+  String get spotlightNotEnoughCoins => 'Not enough coins';
+  String get spotlightPackageCustom => 'Custom';
+  String get spotlightPackageOneDay => '1 day';
+  String get spotlightPackageSevenDays => '7 days';
+  String get spotlightPackageThreeDays => '3 days';
+  String get spotlightPaymentPaid => 'Paid';
+  String get spotlightPaymentRefunded => 'Refunded';
+  String get spotlightPreviousWeek => 'Previous';
+  String get spotlightPricingTitle => 'Pricing';
+  String spotlightRatePerDay(Object rate) => '$rate coins/day';
+  String spotlightRemoveDate(Object date) => 'Remove $date';
+  String spotlightSelectAtLeast(int count) =>
+      'Select at least $count ${count == 1 ? "day" : "days"}';
+  String get spotlightStateActive => 'Active today';
+  String get spotlightStateCancelled => 'Cancelled';
+  String get spotlightStateCompleted => 'Completed';
+  String get spotlightStateScheduled => 'Scheduled';
+  String get spotlightSummaryEmpty =>
+      'Select one or more available dates to see your total.';
+  String get spotlightSummaryEyebrow => 'BOOKING SUMMARY';
+  String get spotlightSummaryTitle => 'Your Spotlight';
+  String get spotlightTagline =>
+      'Stand out. Get noticed. Make more connections.';
+  String get spotlightTitle => 'Featured Spotlight';
+  String get spotlightToday => 'Today';
+  String get spotlightTopUpUnavailable =>
+      'Coin top-up is not available in this account yet.';
+  String get spotlightUnavailableTitle => 'Featured Spotlight unavailable';
+  String get storiesStatusHidden => 'Hidden';
+  String get storiesStatusRemoved => 'Removed';
+  String get walletOrderStatusCreated => 'Awaiting payment';
+  String get walletOrderStatusExpired => 'Expired';
+  String get walletOrderStatusFailed => 'Failed';
+  String get walletOrderStatusOther => 'Unknown';
+  String get walletOrderStatusPaid => 'Paid';
+  String get walletOrderStatusPartiallyRefunded => 'Partially refunded';
+  String get walletOrderStatusProcessing => 'Processing';
+  String get walletOrderStatusRefunded => 'Refunded';
+  String walletOrderSummary(Object coins, Object amount) =>
+      '$coins coins · $amount';
+  String get walletOrdersEmptyMessage => 'You have no coin orders yet.';
+  String get walletOrdersEmptyTitle => 'No coin orders';
+  String get walletOrdersHeading => 'Coin order history';
+  String get walletOrdersUnavailableTitle => 'Coin orders unavailable';
+}

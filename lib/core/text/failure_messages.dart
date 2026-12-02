@@ -1,0 +1,32 @@
+import 'app_text.dart';
+import '../api/api_exception.dart';
+import '../errors/failure.dart';
+
+extension FailureMessages on AppText {
+  /// Text for [failure]: the server's own message exactly as received when
+  /// it sent one, otherwise a localized message for its kind.
+  String failureMessage(Failure failure) {
+    final server = failure.serverMessage?.trim();
+    if (server != null && server.isNotEmpty) return server;
+    return switch (failure.kind) {
+      FailureKind.network => errorsNetwork,
+      FailureKind.timeout => errorsTimeout,
+      FailureKind.tls => errorsTls,
+      FailureKind.insecureConnection => errorsInsecureConnection,
+      FailureKind.unauthenticated =>
+        failure.code == ApiException.tokenMissingCode
+            ? errorsSignInRequired
+            : errorsSessionExpired,
+      FailureKind.forbidden => errorsForbidden,
+      FailureKind.notFound => errorsNotFound,
+      FailureKind.conflict => errorsConflict,
+      FailureKind.validation => errorsValidation,
+      FailureKind.rateLimited => errorsRateLimited,
+      FailureKind.unavailable => errorsUnavailable,
+      FailureKind.server => errorsServer,
+      FailureKind.badResponse => errorsBadResponse,
+      FailureKind.storage => errorsGenericTryAgain,
+      FailureKind.unknown => errorsUnknown,
+    };
+  }
+}

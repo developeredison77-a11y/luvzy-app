@@ -89,6 +89,32 @@ class ChatRepository {
     return asInt(response['read_count']);
   }
 
+  /// `POST /chat/conversations/{id}/block`: `chat` blocks messages only,
+  /// `all` blocks the member on LUVZY.
+  Future<ChatBlockResult> block(int conversationId, String scope) async =>
+      _blockResult(
+        await _api.post(
+          '/chat/conversations/$conversationId/block',
+          body: {'scope': scope},
+        ),
+      );
+
+  /// `DELETE /chat/conversations/{id}/block`: removes my messages block. The
+  /// answer is `blocked: all` when a block on LUVZY remains.
+  Future<ChatBlockResult> unblock(int conversationId) async => _blockResult(
+    await _api.delete('/chat/conversations/$conversationId/block'),
+  );
+
+  ChatBlockResult _blockResult(Map<String, Object?> response) {
+    if (response['blocked'] == 'all') {
+      return const ChatBlockResult(blockedEverywhere: true);
+    }
+    final data = response['data'];
+    return ChatBlockResult(
+      conversation: data is Map ? _conversation(data) : null,
+    );
+  }
+
   Future<ChatConversation> purchaseExtension(
     int conversationId, {
     required String idempotencyKey,

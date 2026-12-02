@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/utils/json_read.dart';
 import '../../../core/utils/validators.dart';
 
-/// The signed-in member's own profile. `GET /app/auth/me` supplies the account
+/// The signed-in member's own profile. `GET /auth/me` supplies the account
 /// fields and `GET /home` the introduction, occupation and interests.
 @immutable
 class MyProfile {

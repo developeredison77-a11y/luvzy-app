@@ -1,0 +1,83 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/composition/app_module.dart';
+import '../../core/navigation/app_routes.dart';
+import '../../injection_container.dart';
+import 'data/datasources/profile_remote_data_source.dart';
+import 'data/repositories/profile_repository_impl.dart';
+import 'domain/repositories/profile_repository.dart';
+import 'domain/usecases/get_my_profile.dart';
+import 'domain/usecases/get_profile_photo_status.dart';
+import 'domain/usecases/set_presence.dart';
+import 'domain/usecases/update_my_profile.dart';
+import 'domain/usecases/upload_profile_photo.dart';
+import 'domain/usecases/watch_profile_changes.dart';
+import 'edit_profile/presentation/bloc/edit_profile_bloc.dart';
+import 'edit_profile/presentation/bloc/edit_profile_event.dart';
+import 'edit_profile/presentation/pages/edit_profile_page.dart';
+import 'my_profile/presentation/bloc/my_profile_bloc.dart';
+import 'my_profile/presentation/bloc/my_profile_event.dart';
+import 'my_profile/presentation/pages/my_profile_page.dart';
+
+/// Profile module: the member's own profile page and the edit page (photo
+/// upload with review state).
+///
+/// Exports for other modules: the use cases [GetMyProfile], [UpdateMyProfile]
+/// (the setup page in auth may use it), [SetPresence] (settings, shell),
+/// [GetProfilePhotoStatus], [UploadProfilePhoto] and [WatchProfileChanges].
+class ProfileModule extends AppModule {
+  const ProfileModule();
+
+  @override
+  void register(GetIt sl) {
+    sl
+      ..registerLazySingleton(() => ProfileRemoteDataSource(sl()))
+      ..registerLazySingleton<ProfileRepository>(
+        () => ProfileRepositoryImpl(sl(), sl()),
+      )
+      ..registerLazySingleton(() => GetMyProfile(sl(), sl()))
+      ..registerLazySingleton(() => UpdateMyProfile(sl(), sl()))
+      ..registerLazySingleton(() => SetPresence(sl()))
+      ..registerLazySingleton(() => GetProfilePhotoStatus(sl()))
+      ..registerLazySingleton(() => UploadProfilePhoto(sl()))
+      ..registerLazySingleton(() => WatchProfileChanges(sl()))
+      ..registerFactory(
+        () => MyProfileBloc(
+          getMyProfile: sl(),
+          getPhotoStatus: sl(),
+          setPresence: sl(),
+          signOut: sl(),
+          watchChanges: sl(),
+          watchCallActivity: sl(),
+        ),
+      )
+      ..registerFactory(
+        () => EditProfileBloc(
+          getMyProfile: sl(),
+          getPhotoStatus: sl(),
+          updateMyProfile: sl(),
+          uploadPhoto: sl(),
+        ),
+      );
+  }
+
+  @override
+  List<RouteBase> shellRoutes() => [
+    GoRoute(
+      path: AppRoutes.myProfile,
+      builder: (context, state) => BlocProvider(
+        create: (_) => sl<MyProfileBloc>()..add(const MyProfileStarted()),
+        child: const MyProfilePage(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.editProfile,
+      builder: (context, state) => BlocProvider(
+        create: (_) => sl<EditProfileBloc>()..add(const EditProfileStarted()),
+        child: const EditProfilePage(),
+      ),
+    ),
+  ];
+}

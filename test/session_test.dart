@@ -47,9 +47,9 @@ void main() {
     expect(container.read(demoControllerProvider).signedIn, isFalse);
   });
 
-  test('a stored token is validated with GET /app/auth/me', () async {
+  test('a stored token is validated with GET /auth/me', () async {
     tokens.token = 'good';
-    transport.reply('GET', '/app/auth/me', 200, {
+    transport.reply('GET', '/auth/me', 200, {
       'user': {
         'id': 7,
         'name': 'Ananya',
@@ -65,7 +65,7 @@ void main() {
     expect(demo.role, DemoRole.girl);
     expect(demo.name, 'Ananya');
     expect(
-      transport.sent('GET', '/app/auth/me').single.headers['authorization'],
+      transport.sent('GET', '/auth/me').single.headers['authorization'],
       'Bearer good',
     );
   });
@@ -74,9 +74,7 @@ void main() {
     'a rejected token (401) is cleared and the member is signed out',
     () async {
       tokens.token = 'stale';
-      transport.reply('GET', '/app/auth/me', 401, {
-        'message': 'Unauthenticated.',
-      });
+      transport.reply('GET', '/auth/me', 401, {'message': 'Unauthenticated.'});
       await session().bootstrap();
       expect(state().status, SessionStatus.unauthenticated);
       expect(tokens.token, isNull);
@@ -86,11 +84,7 @@ void main() {
 
   test('an unreachable server keeps the token and continues offline', () async {
     tokens.token = 'good';
-    transport.on(
-      'GET',
-      '/app/auth/me',
-      (_) => throw const SocketException('x'),
-    );
+    transport.on('GET', '/auth/me', (_) => throw const SocketException('x'));
     await session().bootstrap();
     expect(state().status, SessionStatus.authenticated);
     expect(state().user, isNull);
@@ -100,7 +94,7 @@ void main() {
   test('a later 401 from any call signs the member out', () async {
     tokens.token = 'good';
     transport
-      ..reply('GET', '/app/auth/me', 200, {
+      ..reply('GET', '/auth/me', 200, {
         'user': {'id': 1, 'name': 'Ravi', 'profile_type': 'boy'},
       })
       ..reply('GET', '/wallet', 401, {'message': 'Unauthenticated.'});

@@ -1,0 +1,294 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../../core/text/text.dart';
+import '../../../../../core/navigation/app_routes.dart';
+import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/text_styles.dart';
+import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/confirm_dialog.dart';
+import '../../../../../shared/widgets/empty_state.dart';
+import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/skeletons.dart';
+import '../../../domain/entities/coin_package.dart';
+import '../../../domain/entities/wallet_summary.dart';
+import '../../../purchase/presentation/bloc/purchase_bloc.dart';
+import '../../../purchase/presentation/bloc/purchase_event.dart';
+import '../../../purchase/presentation/bloc/purchase_state.dart';
+import '../../../purchase/presentation/widgets/purchase_notice.dart';
+import '../bloc/wallet_bloc.dart';
+import '../bloc/wallet_event.dart';
+import '../bloc/wallet_state.dart';
+import '../format/coin_formats.dart';
+import '../widgets/balance_card.dart';
+import '../widgets/coin_pack_card.dart';
+import '../widgets/history_section.dart';
+import '../widgets/order_tile.dart';
+import '../widgets/transaction_tile.dart';
+
+/// The coin wallet: balance, coin packs (server-driven), coin ledger and
+/// coin purchase history. Website: `CoinPackagesPage` in `App.tsx`.
+///
+/// Buying stays off in the app: [checkoutEnabled] is the `.env` lock
+/// (`LUVZY_RAZORPAY_CHECKOUT`, default off) and the server may withhold
+/// purchases for this platform too.
+class WalletPage extends StatelessWidget {
+  const WalletPage({required this.checkoutEnabled, super.key});
+
+  final bool checkoutEnabled;
+
+  Future<void> _buy(
+    BuildContext context,
+    CoinPackage package,
+    WalletSummary? summary,
+  ) async {
+    final l10n = appText;
+    final purchase = context.read<PurchaseBloc>();
+    final yes = await showConfirmDialog(
+      context,
+      title: l10n.walletConfirmPackTitle,
+      message:
+          (summary?.payments.isTestMode ?? false
+          ? l10n.walletConfirmPackMessageTest
+          : l10n.walletConfirmPackMessage)(
+            formatCoins(l10n.localeName, package.totalCoins),
+            formatMoneyMinor(
+              l10n.localeName,
+              package.priceMinor,
+              package.currency,
+            ),
+          ),
+      confirm: l10n.walletConfirmPackConfirm,
+    );
+    if (yes == true) {
+      purchase.add(
+        PurchaseRequested(package, platform: summary?.payments.platform),
+      );
+    }
+  }
+
+  void _onPurchaseState(BuildContext context, PurchaseState state) {
+    final notice = purchaseNotice(appText, state);
+    if (notice == null) return;
+    AppToast.show(context, notice.text, type: notice.type);
+    final wallet = context.read<WalletBloc>();
+    switch (state) {
+      case PurchaseSucceeded(:final balance):
+        if (balance != null) wallet.add(WalletBalanceApplied(balance));
+        wallet.add(WalletRefreshRequested(includeSummary: balance == null));
+      case PurchasePending():
+        wallet.add(const WalletRefreshRequested());
+      default:
+        break;
+    }
+    context.read<PurchaseBloc>().add(const PurchaseAcknowledged());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appText;
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: l10n.commonActionBack,
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go(AppRoutes.home),
+        ),
+        title: Text(l10n.walletScreenTitle),
+      ),
+      body: SafeArea(
+        top: false,
+        child: BlocListener<PurchaseBloc, PurchaseState>(
+          listener: _onPurchaseState,
+          child: BlocBuilder<WalletBloc, WalletState>(
+            builder: (context, state) => _body(context, state),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, WalletState state) {
+    final l10n = appText;
+    final wallet = context.read<WalletBloc>();
+    if (state is! WalletReady) {
+      return const PageScroll(children: [SkeletonList(count: 3)]);
+    }
+    final summary = switch (state.summary) {
+      SectionLoaded<WalletSummary>(:final data) => data,
+      _ => null,
+    };
+    return PageScroll(
+      onRefresh: () {
+        final done = Completer<void>();
+        wallet.add(WalletRefreshRequested(includePackages: true, done: done));
+        return done.future;
+      },
+      children: [
+        PageHeading(
+          eyebrow: l10n.walletScreenEyebrow,
+          title: l10n.walletScreenTitle,
+          subtitle: l10n.walletScreenSubtitle,
+        ),
+        BalanceCard(balance: summary?.balance),
+        ..._availability(context, state, summary),
+        const SizedBox(height: 20),
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.walletPacksHeading,
+            style: Styles.quicksand18Bold.copyWith(
+              color: AppColors.of(context).textPrimary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        ..._packs(context, state, summary),
+        const SizedBox(height: 15),
+        _checkoutNote(context, summary),
+        const SizedBox(height: 18),
+        HistorySection(
+          heading: l10n.walletHistoryHeading,
+          history: state.transactions,
+          itemBuilder: (context, item) => TransactionTile(entry: item),
+          emptyIcon: Icons.receipt_long_outlined,
+          emptyTitle: l10n.walletHistoryEmptyTitle,
+          emptyMessage: l10n.walletHistoryEmptyMessage,
+          unavailableTitle: l10n.walletHistoryUnavailableTitle,
+          onRetry: () => wallet.add(const WalletTransactionsRetried()),
+          onLoadMore: () => wallet.add(const WalletMoreTransactionsRequested()),
+        ),
+        const SizedBox(height: 18),
+        HistorySection(
+          heading: l10n.walletOrdersHeading,
+          history: state.orders,
+          itemBuilder: (context, item) => OrderTile(order: item),
+          emptyIcon: Icons.payments_outlined,
+          emptyTitle: l10n.walletOrdersEmptyTitle,
+          emptyMessage: l10n.walletOrdersEmptyMessage,
+          unavailableTitle: l10n.walletOrdersUnavailableTitle,
+          onRetry: () => wallet.add(const WalletOrdersRetried()),
+          onLoadMore: () => wallet.add(const WalletMoreOrdersRequested()),
+        ),
+        const SizedBox(height: 15),
+        StateNote(
+          icon: Icons.shield_outlined,
+          title: l10n.walletCoinsInfoTitle,
+          message: l10n.walletCoinsInfoMessage,
+        ),
+      ],
+    );
+  }
+
+  /// The balance failed, or purchases are unavailable.
+  List<Widget> _availability(
+    BuildContext context,
+    WalletReady state,
+    WalletSummary? summary,
+  ) {
+    final l10n = appText;
+    final loaded = state.summary;
+    if (loaded is SectionFailed<WalletSummary>) {
+      return [
+        const SizedBox(height: 12),
+        ErrorNote(
+          title: l10n.walletUnavailableTitle,
+          message: l10n.failureMessage(loaded.failure),
+          onRetry: () =>
+              context.read<WalletBloc>().add(const WalletSummaryRetried()),
+        ),
+      ];
+    }
+    if (summary == null) return const [];
+    if (!checkoutEnabled || !summary.payments.enabled) {
+      return [
+        const SizedBox(height: 12),
+        StateNote(
+          icon: Icons.lock_outline,
+          title: l10n.walletPurchasesUnavailableTitle,
+          message: !checkoutEnabled || summary.payments.isPlatformBlocked
+              ? l10n.walletPurchasesNotInAppMessage
+              : l10n.walletPurchasesUnavailableMessage,
+        ),
+      ];
+    }
+    return const [];
+  }
+
+  List<Widget> _packs(
+    BuildContext context,
+    WalletReady state,
+    WalletSummary? summary,
+  ) {
+    final l10n = appText;
+    final wallet = context.read<WalletBloc>();
+    final purchase = context.watch<PurchaseBloc>().state;
+    final busy = purchase is PurchaseInProgress;
+    final unavailable =
+        !checkoutEnabled || summary == null || !summary.payments.enabled;
+    switch (state.packages) {
+      case SectionLoading():
+        return const [SkeletonList(count: 2, itemHeight: 140)];
+      case SectionFailed(:final failure):
+        return [
+          ErrorNote(
+            title: l10n.walletPacksUnavailableTitle,
+            message: l10n.failureMessage(failure),
+            onRetry: () => wallet.add(const WalletPackagesRetried()),
+          ),
+        ];
+      case SectionLoaded(:final data):
+        if (data.isEmpty) {
+          return [
+            EmptyState(
+              icon: Icons.monetization_on_outlined,
+              title: l10n.walletPacksEmptyTitle,
+              message: l10n.walletPacksEmptyMessage,
+            ),
+          ];
+        }
+        return [
+          for (final package in data)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: CoinPackCard(
+                package: package,
+                onBuy: busy || unavailable
+                    ? null
+                    : () => _buy(context, package, summary),
+              ),
+            ),
+        ];
+    }
+  }
+
+  Widget _checkoutNote(BuildContext context, WalletSummary? summary) {
+    final l10n = appText;
+    final purchase = context.watch<PurchaseBloc>().state;
+    if (purchase is PurchaseInProgress) {
+      return Semantics(
+        liveRegion: true,
+        child: StateNote(
+          icon: Icons.hourglass_top,
+          title: l10n.walletConfirmingTitle,
+          message: l10n.walletConfirmingMessage,
+        ),
+      );
+    }
+    final test = summary?.payments.isTestMode ?? false;
+    return StateNote(
+      icon: Icons.info_outline,
+      title: test
+          ? l10n.walletCheckoutTestTitle
+          : l10n.walletCheckoutSecureTitle,
+      message: test
+          ? l10n.walletCheckoutTestMessage
+          : l10n.walletCheckoutSecureMessage,
+    );
+  }
+}

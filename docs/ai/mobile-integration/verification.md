@@ -1,0 +1,86 @@
+# Verification log — mobile integration
+
+## 2026-12-02 transfer verification
+
+| Check | Result |
+|---|---|
+| Pinned Flutter 3.32.8 `flutter analyze --no-pub lib/modules/stories lib/modules/wallet lib/modules/earnings lib/modules/host_plans lib/modules/spotlight lib/core/text/app_text.dart` | PASS, no issues, after the Stories preliminary page edits and W2c wallet race fix. Static analysis only. |
+| Pinned Flutter 3.32.8 `flutter test --no-pub test/modules/wallet test/modules/earnings test/modules/host_plans test/modules/spotlight test/modules/stories --reporter expanded` | PASS 18/18 after W2b preliminary pages and W2c final test additions. Log `/tmp/luvzy-handoff-w2-test.log` (local, not committed). This does not cover Stories pages, live wallet APIs or devices. |
+| Pinned Flutter 3.32.8 `flutter test --no-pub test/modules/profile test/modules/discovery test/modules/chat --reporter compact` | PASS 45/45; focused W2a modules only. |
+| Backend `php artisan test tests/Feature/WebsiteHomeApiTest.php --compact` | PASS 17/17, 193 assertions; website and mobile alias following state. In-memory SQLite, not production MySQL. |
+| Combined Flutter Wave 2 focused suites | 63/63 across the two lead runs; distinct scopes, not full app suite. |
+| Device/live API/Agora/production readiness | NOT TESTED/BLOCKED: no attached Android device or isolated Agora staging project; no live backend integration in this transfer. |
+
+## 2026-12-02 continuation
+
+| Check | Result |
+|---|---|
+| Backend profile follow-state fix, `php artisan test tests/Feature/WebsiteHomeApiTest.php --compact` | PASS: 17 tests, 193 assertions, in-memory SQLite. Includes viewer-scoped `following` false for reverse follow and true for owned follow on both website and mobile API aliases; existing unauthorized/eligibility checks remain covered. |
+| `vendor/bin/pint --test app/Http/Controllers/Api/Website/Home/HomeController.php tests/Feature/WebsiteHomeApiTest.php` | PASS. |
+| Android device discovery | `adb devices -l` previously empty; device runtime remains BLOCKED, not inferred from source or widget tests. |
+| Lead rerun `flutter test --no-pub test/modules/profile test/modules/discovery test/modules/chat --reporter compact` (pinned 3.32.8) | PASS: 45/45. Focused module/repository/Bloc tests only; not live backend, browser, or device verification. Existing `assets/video/` warning persists. |
+| Lead rerun `flutter analyze --no-pub lib/modules/profile lib/modules/discovery lib/modules/chat` | PASS: no issues. |
+
+## 2026-12-02 Codex Wave 2 recovery
+
+| Check | Result |
+|---|---|
+| Git status/branches/worktrees in backend, website and app | App `feature/mobile-bloc-migration` at `544fe07`, 73 dirty entries, none staged; backend `main` at `e828a74`, 14 dirty entries, none staged; website `main` at `6def081`, clean. One worktree per repo. Source edits preserved. |
+| W2a `~/development/flutter-3.32.8/flutter/bin/flutter analyze lib/modules/profile lib/modules/discovery lib/modules/chat` | PASS, no issues (read-only specialist run). This is static analysis only. |
+| W2c `~/development/flutter-3.32.8/flutter/bin/flutter analyze lib/modules/wallet lib/modules/earnings lib/modules/host_plans lib/modules/spotlight` | FAIL, 158 analyzer issues. Decisive examples: undefined `GetEarningsOverview` in `earnings_bloc.dart:25`; missing generated English `hostPlansTitle` and wallet order status getters. No source fix yet. |
+| W2a/W2b/W2c runtime and migrated tests | NOT TESTED. Profile has three module test files; Discovery, Chat, Stories and W2c module tests are absent. Stories module remains a no-route stub. No Android device/browser/API verification. |
+| `~/development/flutter-3.32.8/flutter/bin/flutter test test/modules/profile` | FAIL: 24 passed, 4 failed. Output included request-count mismatches at `my_profile_bloc_test.dart:144` and `:166` (sign-out expected one request, observed zero); the full test output was truncated and needs a captured focused rerun before correction. Legacy `assets/video/` pubspec warning appeared. This does not undo the scoped analyzer PASS. |
+| `~/development/flutter-3.32.8/flutter/bin/flutter test test/modules/profile --reporter expanded` | FAIL: 25 passed, 3 failed. Captured `/tmp/luvzy-w2a-profile-test.log`: presence revert at `my_profile_bloc_test.dart:90`, realtime reload at `:119`, incoming-ring reload request count at `:144`. The first run failed four cases including sign-out; varying failures require root-cause investigation rather than treating the suite as verified. |
+| `adb devices -l` | BLOCKED: no attached Android device or emulator. |
+| Profile focused isolated reproduction (`flutter test --no-pub test/modules/profile/my_profile_bloc_test.dart --plain-name 'presence toggles optimistically and reverts when refused' --reporter expanded`) | FAIL: 0 passed/1 failed. `presenceBusy` was still true at assertion `my_profile_bloc_test.dart:90`; read-only debugger traced the test to a fixed 30 ms wait before asynchronous Dio/Bloc completion. No product defect confirmed. |
+| `~/development/flutter-3.32.8/flutter/bin/flutter analyze --no-pub lib/modules/stories` | FAIL: 3 issues. Missing `storiesStatusRemoved`/`storiesStatusHidden` accessors in `story_labels.dart:31-32`; unsupported `errorFallback` named parameter in `story_media_view.dart:41`. Captured `/tmp/luvzy-w2b-stories-analyze.log`. |
+| W2c analyzer diagnostic rerun (`flutter analyze --no-pub lib/modules/wallet lib/modules/earnings lib/modules/host_plans lib/modules/spotlight`) | FAIL: 158 issues (157 errors). Errors by module: Spotlight 90, Host Plans 52, Wallet 13, Earnings 2. All 155 non-Earnings errors reference missing generated `AppLocalizations` members; Earnings has two undefined `GetEarningsOverview` class references. Captured `/tmp/luvzy-w2c-analyze.log`. No code changed. |
+| Localization-source backup before removal | PASS: private 0600 archive `~/.luvzy/backups/mobile-english-cutover-20261202T023649Z/localization-source.tgz`, 175 entries, SHA-256 `f0989d64d58a9e21c984224984e0da6bb58749dae571607d15c4606706a20910`. Tar list has no `.env`, signing key or credential file. |
+| Backend mobile API regression, `php artisan test tests/Feature/MobileApi tests/Unit/ApiRoutesTest.php --compact` | PASS: 21 tests / 761 assertions on in-memory SQLite (`phpunit.xml` sets `DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`). Covers shared route parity, auth/verification gates, privacy, rate limits, object-level call authorization, OpenAPI drift and logout toast. Backend mobile API files remain uncommitted and preserved. |
+| English-only cutover, independent lead `flutter test --no-pub test/core/localization test/modules/profile --reporter expanded` | PASS: 34/34. English copy tests cover typed interpolation and seven plural methods at 0/1/2; Profile tests include observable presence/realtime/call/logout completion. Captured `/tmp/luvzy-cutover-lead-tests.log`. |
+| English-only cutover, lead `git diff --check` and `bash tool/check_rules.sh lib/modules lib/shared lib/app.dart` | PASS. Rules reject Riverpod/provider/http, direct Dio, SnackBar, fake/demo code in lib and hardcoded UI text. Targeted runtime search found no `AppLocalizations`, `AppLanguage`, `context.l10n`, language storage key or `/settings/language` in migrated `lib`. App-wide analyzer remains blocked by W2 gaps. |
+| Recovery source archive before W2 edits | PASS: private 0600 `~/.luvzy/backups/mobile-w2-recovery-20261202T030238Z/source.tgz`, SHA-256 `f45c1c9dfcdcfb52c248a0c70df32648f64b8828aab8aef8842f2519da0bbfb6`. Named source/tests/tools/fonts only; tar list excludes `.env` and signing files. |
+
+All backend tests: phpunit in-memory SQLite (`phpunit.xml`), no `bootstrap/cache/config.php`. No configured DB touched.
+
+## 2026-12-01 Batch 0 — mobile API surface
+| Check | Result |
+|---|---|
+| `route:list --path=api --json -v` before vs after (121 website routes: method, uri, name, action, middleware) | 0 differences |
+| Mobile routes with identical (action, middleware) website twin | 109 / 109 |
+| `php artisan test tests/Feature/MobileApi tests/Unit/ApiRoutesTest.php` | 19 passed, 533 assertions |
+| Pint `--test` on changed backend files | clean (after Pint on BroadcastMemberPageUpdates) |
+| Full backend `php artisan test --compact` | 1470 passed, 60 skipped (MySQL-only), 0 failed, 25280 assertions, 323.7s — includes unrelated in-flight financial work |
+| OpenAPI spec | 94 paths / 109 operations, unique operationIds, parses with symfony/yaml; drift test passes. External OpenAPI linter not run (unrequested npx download declined) |
+| Flutter 3.32.8 `dart format` | clean |
+| `flutter analyze` | 1 pre-existing warning: `assets/video/` declared in pubspec but folder removed in commit 7a13b75 |
+| `flutter test` | 277 passed |
+
+Not verified: device/emulator run, live backend traffic from the app.
+
+## 2026-12-01 Batch 0 independent review
+- reviewer (opus, read-only): PASS, no Critical/High/Medium. Lows fixed: mobile logout toast parity (ApiActionToast maps `api/v1/app/auth/logout` too), dead `ApiRoutes::isMobile` removed, object-level authz test now uses a real call between two other members (intruder gets 404 on show/end/token, status unchanged), OpenAPI drift test now also checks `x-route-name` and public/secured per operation. Media URL contract documented in the spec (opaque, may point at shared `/api/v1` media routes).
+- security (opus, read-only): PASS, no Critical/High/Medium. Router probes: traversal/case/encoding variants 404 or fall to encoding-proof name checks; limiter keys path-independent; CORS `api/*`, Sanctum stateful behaviour identical; webhooks absent from mobile; docs not web-served. Low (pre-existing, also /api/v1): `host/earnings%2Foverview` skipped explicit no-store → fixed with `ApiRoutes::isHostFinancial` (route-name first, decoded-path fallback) in middleware and exception responder; regression test covers both surfaces.
+- After fixes: `tests/Feature/MobileApi` + `tests/Unit/ApiRoutesTest.php` 21 passed / 761 assertions; with HostEarningsApiTest 31 passed; Pint clean.
+- Open (reviewer risk note, pre-existing): with `route:cache`, unnamed routes get `generated::` names, which affects default toast titles on both surfaces. Verify once in a disposable checkout before production.
+
+## 2026-12-01 F0 foundation (lead re-run)
+| Check | Result |
+|---|---|
+| `flutter analyze` | 1 issue: known `assets/video/` warning |
+| `dart run tool/l10n/check_arb.dart` | OK — 776 keys × 6 languages |
+| `bash tool/check_rules.sh` on new dirs | all rules pass |
+| `flutter test` | 366 passed, 3 failed (old Riverpod tests left half-edited by stopped Batch A: screens registration, discovery likes favorites_only, safety blocked paging) |
+| Token key / storage options | `luvzy_customer_api_token`, default `FlutterSecureStorage()` — unchanged |
+| `flutter build apk --debug` | built (agent-reported; not re-run by lead) |
+
+## 2026-12-02 Wave 1 (lead re-run after W1a/W1b/W1c)
+| Check | Result |
+|---|---|
+| `dart format --set-exit-if-changed` (lib/modules, lib/shared, core api/realtime, test/modules, fakes, core) | 299 files, 0 changed |
+| `flutter analyze` | 1 issue: known `assets/video/` warning |
+| merge_arb + gen-l10n + check_arb | OK — 897 keys × 6 languages |
+| `tool/check_rules.sh` on new dirs | all rules pass |
+| Stray probe/debug test files | none |
+| `flutter test` (full) | 679 passed, 3 failed (known old: screens_test registration, discovery_test likes favorites_only, safety_test blocked paging) |
+Not verified: device/emulator behaviour of auth gate, calls, realtime.

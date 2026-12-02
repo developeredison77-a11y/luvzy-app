@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/app_routes.dart';
 import '../../../../core/constants/app_tokens.dart';
+import '../../../../core/text/date_text.dart';
 import '../../../../core/text/english_text.dart';
 import '../../../../core/navigation/app_navigation.dart';
 import '../../../../core/widgets/app_widgets.dart';
@@ -455,7 +456,21 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 15),
+        const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilterChip(
+            avatar: const Icon(Icons.bolt, size: 16),
+            label: const Text('Online now'),
+            tooltip: 'Show only members who are online now',
+            selected: explore.filters.onlineOnly,
+            materialTapTargetSize: MaterialTapTargetSize.padded,
+            onSelected: (value) => _controller.setFilters(
+              explore.filters.copyWith(onlineOnly: value),
+            ),
+          ),
+        ),
+        const SizedBox(height: 7),
         if (explore.loading && people.isEmpty)
           const LoadingSkeleton(height: 240, radius: 20)
         else if (explore.profileIncomplete)
@@ -467,6 +482,15 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
             ),
             message: explore.error!,
             onRetry: _controller.refresh,
+          )
+        else if (people.isEmpty &&
+            explore.filters.onlineOnly &&
+            explore.filters.query.trim().isEmpty)
+          StateNote(
+            icon: Icons.bolt,
+            title: 'Nobody is online right now',
+            message:
+                'Members appear here as soon as they come online. Check back soon, or explore every profile.',
           )
         else if (people.isEmpty)
           StateNote(
@@ -1096,95 +1120,495 @@ class ProfileDetailScreen extends ConsumerWidget {
   }
 }
 
-class LikesScreen extends ConsumerWidget {
+/// "Liked you": members who liked the signed-in member or showed interest in
+/// them, newest first (the website's /likes). Tapping a card opens the
+/// profile, where the member can like them back, chat or call.
+class LikesScreen extends ConsumerStatefulWidget {
   const LikesScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final likes = ref.watch(exploreControllerProvider(ExploreScope.favorites));
-    final controller = ref.read(
-      exploreControllerProvider(ExploreScope.favorites).notifier,
-    );
+  ConsumerState<LikesScreen> createState() => _LikesScreenState();
+}
+
+class _LikesScreenState extends ConsumerState<LikesScreen> {
+  final _search = TextEditingController();
+  Timer? _debounce;
+
+  LikesReceivedController get _controller =>
+      ref.read(likesReceivedProvider.notifier);
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _onSearch(String value) {
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) _controller.setQuery(value);
+    });
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _search.clear();
+    setState(() {});
+    _controller.setQuery('');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final likes = ref.watch(likesReceivedProvider);
+    final query = likes.query.trim();
     return PageScroll(
+      onRefresh: _controller.refresh,
       children: [
         PageHeading(
-          eyebrow: 'PEOPLE YOU LIKED',
-          title: 'Your likes',
-          subtitle: 'Profiles saved during your discovery.',
+          eyebrow: 'WHO LIKES YOU',
+          title: 'Liked you',
+          subtitle:
+              'People who liked you or showed interest in you, newest first. Open a profile to like them back, chat or call.',
         ),
-        StateNote(
-          icon: Icons.favorite_border,
-          title: 'Saved for later',
-          message: 'Profiles you like or send interest to are kept here.',
+        TextField(
+          controller: _search,
+          onChanged: _onSearch,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            hintText: 'Search by name or city...',
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear search',
+                    icon: const Icon(Icons.close),
+                    onPressed: _clearSearch,
+                  ),
+          ),
         ),
-        const SizedBox(height: 15),
+        const SizedBox(height: 12),
         if (likes.loading && likes.items.isEmpty)
-          const LoadingSkeleton(height: 72, radius: 22)
+          const _ListSkeleton()
         else if (likes.profileIncomplete)
           const _CompleteProfileNote()
-        else if (likes.error != null && likes.items.isEmpty)
+        else if (likes.error != null)
           _ErrorNote(
-            title: 'Likes unavailable',
+            title: 'Likes could not be loaded',
             message: likes.error!,
-            onRetry: controller.refresh,
+            onRetry: _controller.refresh,
           )
-        else if (likes.items.isEmpty)
+        else if (likes.isEmpty && query.isNotEmpty) ...[
           StateNote(
-            icon: Icons.people_outline,
-            title: 'No likes yet',
-            message: 'Explore profiles and tap Like to save them here.',
+            icon: Icons.search_off,
+            title: 'No one found',
+            message: 'Nobody who liked you matches “$query”.',
           ),
+          const SizedBox(height: 10),
+          OutlineButton(
+            label: 'Clear search',
+            icon: Icons.close,
+            onPressed: _clearSearch,
+          ),
+        ] else if (likes.isEmpty) ...[
+          StateNote(
+            icon: Icons.favorite_border,
+            title: 'No likes yet',
+            message:
+                'When someone likes you or shows interest in you, they’ll appear here. A complete profile with a clear photo helps.',
+          ),
+          const SizedBox(height: 10),
+          OutlineButton(
+            label: 'Explore people',
+            icon: Icons.explore_outlined,
+            onPressed: () => context.go(AppRoutes.explore),
+          ),
+        ],
         ...likes.items.map(
-          (person) => Padding(
+          (like) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: _PersonRow(
-              person: person,
-              trailing: 'Liked',
-              onTap: () =>
-                  context.push(AppNavigation.profile(person.id), extra: person),
+            child: _LikedYouRow(
+              like: like,
+              onTap: () => context.push(
+                AppNavigation.profile(like.profile.id),
+                extra: like.profile,
+              ),
             ),
           ),
         ),
-        if (likes.hasMore)
-          OutlineButton(
-            label: likes.loadingMore ? 'Loading…' : 'Load more',
-            onPressed: likes.loadingMore ? null : controller.loadMore,
+        if (likes.items.isNotEmpty)
+          _MoreFooter(
+            shown: likes.items.length,
+            total: likes.total,
+            noun: 'people',
+            hasMore: likes.hasMore,
+            loadingMore: likes.loadingMore,
+            error: likes.moreError,
+            onLoadMore: _controller.loadMore,
           ),
       ],
     );
   }
 }
 
-/// Mutual matches have no backend API yet, so this screen only explains that
-/// and points to the screens that do work.
-class MatchesScreen extends StatelessWidget {
+class _LikedYouRow extends StatelessWidget {
+  const _LikedYouRow({required this.like, required this.onTap});
+  final ReceivedLike like;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final person = like.profile;
+    final when = timeAgo(like.receivedAt);
+    final place = person.city.isEmpty ? 'India' : person.city;
+    final reason = like.reason;
+    return Semantics(
+      button: true,
+      label:
+          'View ${person.title}. ${reason.replaceFirst(RegExp(r'^[♥✦]\s*'), '')}${when.isEmpty ? '' : ', $when'}',
+      excludeSemantics: true,
+      child: AppCard(
+        onTap: onTap,
+        child: Row(
+          children: [
+            PeerAvatar(name: person.name, photoUrl: person.photo, size: 49),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    person.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    when.isEmpty ? place : '$place · $when',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppTokens.muted,
+                      fontSize: 11,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    reason,
+                    style: TextStyle(
+                      color: like.likedBack ? AppTokens.pink : AppTokens.violet,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: AppTokens.dim),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+enum _MatchesTab { mutual, liked }
+
+/// Matches (the website's /matches): "Matches" lists members who like the
+/// signed-in member back (`mutual_only`), "You liked" everyone they liked or
+/// showed interest in (`favorites_only`).
+class MatchesScreen extends ConsumerStatefulWidget {
   const MatchesScreen({super.key});
   @override
-  Widget build(BuildContext context) => PageScroll(
+  ConsumerState<MatchesScreen> createState() => _MatchesScreenState();
+}
+
+class _MatchesScreenState extends ConsumerState<MatchesScreen> {
+  final _search = TextEditingController();
+  Timer? _debounce;
+  _MatchesTab _tab = _MatchesTab.mutual;
+  final Set<int> _pending = {};
+
+  ExploreScope get _scope => _tab == _MatchesTab.mutual
+      ? ExploreScope.matches
+      : ExploreScope.favorites;
+
+  ExploreController get _controller =>
+      ref.read(exploreControllerProvider(_scope).notifier);
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _applySearch() {
+    final filters = ref.read(exploreControllerProvider(_scope)).filters;
+    if (filters.query != _search.text) {
+      _controller.setFilters(filters.copyWith(query: _search.text));
+    }
+  }
+
+  void _onSearch(String value) {
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) _applySearch();
+    });
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _search.clear();
+    setState(() {});
+    _applySearch();
+  }
+
+  void _selectTab(_MatchesTab tab) {
+    if (tab == _tab) return;
+    _debounce?.cancel();
+    setState(() => _tab = tab);
+    // Each tab keeps its own list; bring its search in line with the field.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _applySearch();
+    });
+  }
+
+  Future<void> _toggleInterest(MemberProfile person) async {
+    if (_pending.contains(person.id)) return;
+    final flags = ref.read(interactionsProvider)[person.id];
+    final liked = flags?.liked ?? person.liked ?? true;
+    final interestSent = flags?.interested ?? person.interestSent ?? false;
+    final interested = liked || interestSent;
+    setState(() => _pending.add(person.id));
+    final error = await ref
+        .read(interactionsProvider.notifier)
+        .setInterested(
+          person,
+          liked: liked,
+          interestSent: interestSent,
+          interested: !interested,
+        );
+    if (!mounted) return;
+    setState(() => _pending.remove(person.id));
+    if (error != null) {
+      showLocalMessage(context, error);
+      return;
+    }
+    // Matches lists only people you like: once withdrawn, the member leaves.
+    if (interested) _controller.remove(person.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = ref.watch(exploreControllerProvider(_scope));
+    final people = list.items;
+    final mutual = _tab == _MatchesTab.mutual;
+    final query = list.filters.query.trim();
+    return PageScroll(
+      onRefresh: _controller.refresh,
+      children: [
+        PageHeading(
+          eyebrow: 'YOUR CONNECTIONS',
+          title: 'Matches',
+          subtitle: mutual
+              ? 'People who like you back. The interest is mutual, so say hello.'
+              : 'Everyone you liked or showed interest in.',
+        ),
+        SegmentedButton<_MatchesTab>(
+          segments: const [
+            ButtonSegment(
+              value: _MatchesTab.mutual,
+              icon: Icon(Icons.handshake_outlined),
+              label: Text('Matches'),
+            ),
+            ButtonSegment(
+              value: _MatchesTab.liked,
+              icon: Icon(Icons.favorite_border),
+              label: Text('You liked'),
+            ),
+          ],
+          selected: {_tab},
+          showSelectedIcon: false,
+          onSelectionChanged: (value) => _selectTab(value.first),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton.icon(
+            onPressed: () => context.go(AppRoutes.likes),
+            icon: const Icon(Icons.arrow_forward, size: 16),
+            label: const Text('See who liked you'),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          ),
+        ),
+        TextField(
+          controller: _search,
+          onChanged: _onSearch,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            hintText: 'Search your matches...',
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear search',
+                    icon: const Icon(Icons.close),
+                    onPressed: _clearSearch,
+                  ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (list.loading && people.isEmpty)
+          const _ListSkeleton()
+        else if (list.profileIncomplete)
+          const _CompleteProfileNote()
+        else if (list.error != null && people.isEmpty)
+          _ErrorNote(
+            title: 'Profiles could not be loaded',
+            message: list.error!,
+            onRetry: _controller.refresh,
+          )
+        else if (people.isEmpty && query.isNotEmpty) ...[
+          StateNote(
+            icon: Icons.search_off,
+            title: 'No matches found',
+            message:
+                'Nothing matches “$query”. Try another name, city or interest, or clear a filter.',
+          ),
+          const SizedBox(height: 10),
+          OutlineButton(
+            label: 'Clear search',
+            icon: Icons.close,
+            onPressed: _clearSearch,
+          ),
+        ] else if (people.isEmpty) ...[
+          StateNote(
+            icon: mutual ? Icons.handshake_outlined : Icons.favorite_border,
+            title: mutual ? 'No matches yet' : 'You haven’t liked anyone yet',
+            message: mutual
+                ? 'When someone you like likes you back, they appear here. Like someone who already liked you to match straight away.'
+                : 'Explore profiles and like someone to see them here.',
+          ),
+          const SizedBox(height: 10),
+          if (mutual)
+            OutlineButton(
+              label: 'See who liked you',
+              icon: Icons.favorite_border,
+              onPressed: () => context.go(AppRoutes.likes),
+            )
+          else
+            OutlineButton(
+              label: 'Explore profiles',
+              icon: Icons.explore_outlined,
+              onPressed: () => context.go(AppRoutes.explore),
+            ),
+        ],
+        ...people.map((person) {
+          final flags = ref.watch(interactionsProvider)[person.id];
+          final interested =
+              (flags?.liked ?? person.liked ?? true) ||
+              (flags?.interested ?? person.interestSent ?? false);
+          final pending = _pending.contains(person.id);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _PersonRow(
+              person: person,
+              trailing: mutual ? 'Match' : 'Liked',
+              onTap: () =>
+                  context.push(AppNavigation.profile(person.id), extra: person),
+              action: IconButton(
+                onPressed: pending ? null : () => _toggleInterest(person),
+                tooltip: interested
+                    ? 'Withdraw interest in ${person.name}'
+                    : 'Show interest in ${person.name}',
+                isSelected: interested,
+                icon: Icon(
+                  interested ? Icons.favorite : Icons.favorite_border,
+                  color: AppTokens.pink,
+                ),
+              ),
+            ),
+          );
+        }),
+        if (people.isNotEmpty)
+          _MoreFooter(
+            shown: people.length,
+            total: list.total,
+            noun: 'matches',
+            hasMore: list.hasMore,
+            loadingMore: list.loadingMore,
+            error: list.error,
+            onLoadMore: _controller.loadMore,
+          ),
+      ],
+    );
+  }
+}
+
+/// "Showing 24 of 60 …", Load more, and a retry when the next page failed.
+class _MoreFooter extends StatelessWidget {
+  const _MoreFooter({
+    required this.shown,
+    required this.total,
+    required this.noun,
+    required this.hasMore,
+    required this.loadingMore,
+    required this.error,
+    required this.onLoadMore,
+  });
+  final int shown;
+  final int total;
+  final String noun;
+  final bool hasMore;
+  final bool loadingMore;
+  final String? error;
+  final VoidCallback onLoadMore;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      PageHeading(
-        eyebrow: 'MEANINGFUL CONNECTIONS',
-        title: 'Your matches',
-        subtitle: 'Mutual matches are not available yet.',
-      ),
-      StateNote(
-        icon: Icons.chat_outlined,
-        title: 'Say hello when it feels right',
-        message:
-            'Start a conversation from any profile. Your chats are in Messages.',
-      ),
-      const SizedBox(height: 14),
-      StateNote(
-        icon: Icons.favorite_border,
-        title: 'No matches yet',
-        message: 'Matches will be listed here once they are available.',
-      ),
-      const SizedBox(height: 14),
-      OutlineButton(
-        label: 'Open messages',
-        icon: Icons.chat_bubble_outline,
-        onPressed: () => context.go(AppRoutes.chats),
-      ),
+      if (error != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            error!,
+            style: const TextStyle(color: AppTokens.danger, fontSize: 12),
+          ),
+        ),
+      if (hasMore) ...[
+        Text(
+          'Showing $shown of $total $noun',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppTokens.muted, fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        OutlineButton(
+          label: loadingMore
+              ? 'Loading…'
+              : error != null
+              ? 'Try again'
+              : 'Load more',
+          onPressed: loadingMore ? null : onLoadMore,
+        ),
+      ],
     ],
+  );
+}
+
+class _ListSkeleton extends StatelessWidget {
+  const _ListSkeleton();
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading',
+    child: const Column(
+      children: [
+        LoadingSkeleton(height: 72, radius: 22),
+        SizedBox(height: 10),
+        LoadingSkeleton(height: 72, radius: 22),
+        SizedBox(height: 10),
+        LoadingSkeleton(height: 72, radius: 22),
+      ],
+    ),
   );
 }
 
@@ -1193,10 +1617,12 @@ class _PersonRow extends StatelessWidget {
     required this.person,
     required this.trailing,
     required this.onTap,
+    this.action,
   });
   final MemberProfile person;
   final String trailing;
   final VoidCallback onTap;
+  final Widget? action;
   @override
   Widget build(BuildContext context) => AppCard(
     onTap: onTap,
@@ -1228,6 +1654,7 @@ class _PersonRow extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
+        if (action != null) action!,
         const SizedBox(width: 4),
         const Icon(Icons.chevron_right, color: AppTokens.dim),
       ],

@@ -24,6 +24,8 @@ class MemberProfile {
     this.actions,
     this.videoRate,
     this.audioRate,
+    this.liked,
+    this.interestSent,
   });
 
   factory MemberProfile.fromJson(
@@ -49,6 +51,10 @@ class MemberProfile {
       actions: actions is List ? actions.map((e) => '$e').toList() : null,
       videoRate: asIntOrNull(map['video_coins_per_minute']),
       audioRate: asIntOrNull(map['audio_coins_per_minute']),
+      liked: map.containsKey('liked') ? asBool(map['liked']) : null,
+      interestSent: map.containsKey('interest_sent')
+          ? asBool(map['interest_sent'])
+          : null,
     );
   }
 
@@ -71,6 +77,11 @@ class MemberProfile {
   /// Coins per minute; 0 means the member takes calls for free.
   final int? videoRate;
   final int? audioRate;
+
+  /// The viewer's own like / interest for this member, when the list said
+  /// (explore results do; older APIs and the detail endpoint may not).
+  final bool? liked;
+  final bool? interestSent;
 
   bool get actionsKnown => actions != null;
   bool get canVideo => actions == null || actions!.contains('video');
@@ -97,6 +108,8 @@ class MemberProfile {
           actions: actions ?? other.actions,
           videoRate: videoRate ?? other.videoRate,
           audioRate: audioRate ?? other.audioRate,
+          liked: liked ?? other.liked,
+          interestSent: interestSent ?? other.interestSent,
         );
 
   /// "Name, 26" or just "Name" when the age is unknown.
@@ -111,6 +124,7 @@ class ExploreFilters {
     this.interest = 'All',
     this.ageRange = 'any',
     this.actions = const [],
+    this.onlineOnly = false,
   });
   final String query;
   final String city;
@@ -118,18 +132,24 @@ class ExploreFilters {
   final String ageRange;
   final List<String> actions;
 
+  /// Only members who are online now (the website's "Online now" list,
+  /// `online_only=1`).
+  final bool onlineOnly;
+
   ExploreFilters copyWith({
     String? query,
     String? city,
     String? interest,
     String? ageRange,
     List<String>? actions,
+    bool? onlineOnly,
   }) => ExploreFilters(
     query: query ?? this.query,
     city: city ?? this.city,
     interest: interest ?? this.interest,
     ageRange: ageRange ?? this.ageRange,
     actions: actions ?? this.actions,
+    onlineOnly: onlineOnly ?? this.onlineOnly,
   );
 
   Map<String, Object?> toQuery() => {
@@ -138,6 +158,7 @@ class ExploreFilters {
     if (interest != 'All') 'interest': interest,
     if (ageRange != 'any') 'age_range': ageRange,
     if (actions.isNotEmpty) 'actions[]': actions,
+    if (onlineOnly) 'online_only': 1,
   };
 }
 
@@ -158,6 +179,64 @@ class ExplorePage {
   final List<String> cities;
   final List<String> interests;
   bool get hasMore => currentPage < lastPage;
+}
+
+/// A member who liked the signed-in member or showed interest in them
+/// (`GET /home/likes-received`).
+@immutable
+class ReceivedLike {
+  const ReceivedLike({
+    required this.profile,
+    required this.likedYou,
+    required this.interestedInYou,
+    required this.likedBack,
+    this.receivedAt,
+  });
+
+  factory ReceivedLike.fromJson(
+    Object? json, {
+    String Function(String)? resolveUrl,
+  }) {
+    final map = asMap(json);
+    return ReceivedLike(
+      profile: MemberProfile.fromJson(map, resolveUrl: resolveUrl),
+      likedYou: asBool(map['liked_you']),
+      interestedInYou: asBool(map['interested_in_you']),
+      likedBack: asBool(map['liked_back']),
+      receivedAt: asDate(map['received_at'])?.toLocal(),
+    );
+  }
+
+  final MemberProfile profile;
+  final bool likedYou;
+  final bool interestedInYou;
+
+  /// The signed-in member liked them or showed interest in them too.
+  final bool likedBack;
+
+  /// When they last liked or showed interest.
+  final DateTime? receivedAt;
+
+  /// Why this member is listed, as the website words it.
+  String get reason {
+    if (likedBack) return likedYou ? '♥ Mutual like' : '✦ Mutual interest';
+    if (likedYou && interestedInYou) return '♥ Liked you · Interested';
+    return likedYou ? '♥ Liked you' : '✦ Interested in you';
+  }
+}
+
+@immutable
+class ReceivedLikesPage {
+  const ReceivedLikesPage({
+    required this.items,
+    required this.currentPage,
+    required this.lastPage,
+    required this.total,
+  });
+  final List<ReceivedLike> items;
+  final int currentPage;
+  final int lastPage;
+  final int total;
 }
 
 @immutable

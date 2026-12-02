@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/customer_api.dart';
 import '../../../../core/utils/uuid.dart';
+import '../../../discovery/presentation/state/discovery_providers.dart';
+import '../../../safety/presentation/state/safety_providers.dart';
 import '../../../session/session_controller.dart';
 import '../../../wallet/presentation/state/wallet_providers.dart';
 import '../../data/chat_models.dart';
@@ -144,6 +146,7 @@ class ThreadState {
     this.loadingOlder = false,
     this.sending = false,
     this.buying = false,
+    this.unblocking = false,
     this.error,
     this.sendError,
     this.walletShortfall = false,
@@ -159,6 +162,9 @@ class ThreadState {
   final bool loadingOlder;
   final bool sending;
   final bool buying;
+
+  /// A messages unblock is in flight.
+  final bool unblocking;
 
   /// Why the thread could not be loaded.
   final String? error;
@@ -184,6 +190,7 @@ class ThreadState {
     bool? loadingOlder,
     bool? sending,
     bool? buying,
+    bool? unblocking,
     Object? error = _keep,
     Object? sendError = _keep,
     bool? walletShortfall,
@@ -201,6 +208,7 @@ class ThreadState {
     loadingOlder: loadingOlder ?? this.loadingOlder,
     sending: sending ?? this.sending,
     buying: buying ?? this.buying,
+    unblocking: unblocking ?? this.unblocking,
     error: identical(error, _keep) ? this.error : error as String?,
     sendError: identical(sendError, _keep)
         ? this.sendError
@@ -453,7 +461,81 @@ class ChatThreadController extends AutoDisposeFamilyNotifier<ThreadState, int> {
       return false;
     }
   }
+
+  /// Blocks the other member: [scope] `chat` stops messages only, `all`
+  /// blocks them on LUVZY (the conversation is then gone for both).
+  Future<ChatBlockOutcome> block(String scope) async {
+    try {
+      final result = await _repo.block(arg, scope);
+      return _applyBlockResult(result);
+    } catch (error) {
+      return (
+        blockedEverywhere: false,
+        error: _messageOrFallback(
+          error,
+          'This member could not be blocked. Try again.',
+        ),
+      );
+    }
+  }
+
+  /// Removes the viewer's messages block.
+  Future<ChatBlockOutcome> unblockMessages() async {
+    if (state.unblocking) return (blockedEverywhere: false, error: null);
+    state = state.copyWith(unblocking: true, sendError: null);
+    try {
+      final result = await _repo.unblock(arg);
+      if (!_disposed) state = state.copyWith(unblocking: false);
+      return _applyBlockResult(result);
+    } catch (error) {
+      final message = _messageOrFallback(
+        error,
+        'Messages could not be unblocked. Try again.',
+      );
+      if (!_disposed) {
+        state = state.copyWith(unblocking: false, sendError: message);
+      }
+      return (blockedEverywhere: false, error: message);
+    }
+  }
+
+  Future<ChatBlockOutcome> _applyBlockResult(ChatBlockResult result) async {
+    final blocked = blockedMembersProvider;
+    if (ref.exists(blocked)) ref.invalidate(blocked);
+    final list = conversationsProvider;
+    if (ref.exists(list)) ref.invalidate(list);
+    if (result.blockedEverywhere) {
+      // Hidden from discovery both ways now.
+      for (final scope in ExploreScope.values) {
+        final explore = exploreControllerProvider(scope);
+        if (ref.exists(explore)) ref.invalidate(explore);
+      }
+      if (ref.exists(activeProfilesProvider)) {
+        ref.invalidate(activeProfilesProvider);
+      }
+      setActive(false);
+      return (blockedEverywhere: true, error: null);
+    }
+    final conversation = result.conversation;
+    if (_disposed) return (blockedEverywhere: false, error: null);
+    if (conversation != null) {
+      state = state.copyWith(conversation: conversation, sendError: null);
+    } else {
+      await _refreshConversation();
+    }
+    return (blockedEverywhere: false, error: null);
+  }
+
+  String _messageOrFallback(Object error, String fallback) =>
+      error is CustomerApiException && error.message.isNotEmpty
+      ? (error.statusCode == 429
+            ? 'Too many attempts. Please wait a moment and try again.'
+            : error.message)
+      : fallback;
 }
+
+/// The result of blocking or unblocking from a conversation.
+typedef ChatBlockOutcome = ({bool blockedEverywhere, String? error});
 
 /// Opens (or creates) the conversation with [participantId]. Returns the
 /// conversation id, or throws [CustomerApiException] with the server message.

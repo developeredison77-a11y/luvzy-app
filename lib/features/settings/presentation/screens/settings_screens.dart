@@ -8,12 +8,14 @@ import '../../../../core/text/english_text.dart';
 import '../../../../core/network/customer_api.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../calls/presentation/widgets/peer_avatar.dart';
+import '../../../legal/data/legal_models.dart';
+import '../../../legal/presentation/screens/legal_screens.dart';
+import '../../../legal/presentation/state/legal_providers.dart';
 import '../../../profile/presentation/state/demo_controller.dart';
 import '../../../profile/presentation/state/profile_providers.dart';
 import '../../../safety/data/safety_models.dart';
 import '../../../safety/presentation/state/safety_providers.dart';
 import '../../../session/session_controller.dart';
-import '../../data/datasources/local_settings_data_source.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -120,6 +122,8 @@ class SettingsScreen extends ConsumerWidget {
               'Your notification preference is saved to your account. Other profile, discovery, and community settings remain local previews.',
         ),
         const SizedBox(height: 14),
+        const _SettingsLinks(),
+        const SizedBox(height: 14),
         OutlineButton(
           label: 'Sign out',
           icon: Icons.logout,
@@ -135,6 +139,68 @@ class SettingsScreen extends ConsumerWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+/// Help, support and the documents that apply to the member.
+class _SettingsLinks extends StatelessWidget {
+  const _SettingsLinks();
+
+  @override
+  Widget build(BuildContext context) {
+    final links = [
+      (
+        Icons.help_outline,
+        'Help center',
+        'FAQs, guides and support.',
+        () => context.go(AppRoutes.help),
+      ),
+      (
+        Icons.headset_mic_outlined,
+        'Contact us',
+        'Send a message to the LUVZY team.',
+        () => context.go(AppRoutes.contactUs),
+      ),
+      (
+        Icons.menu_book_outlined,
+        'Community guidelines',
+        'How we keep LUVZY respectful.',
+        () => openLegalDocument(context, LegalDocument.guidelines),
+      ),
+      (
+        Icons.description_outlined,
+        'Terms of service',
+        'The agreement for using LUVZY.',
+        () => openLegalDocument(context, LegalDocument.terms),
+      ),
+      (
+        Icons.privacy_tip_outlined,
+        'Privacy policy',
+        'Read how LUVZY handles personal information.',
+        () => openLegalDocument(context, LegalDocument.privacy),
+      ),
+    ];
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (final link in links)
+            ListTile(
+              leading: Icon(link.$1, color: AppTokens.violet),
+              title: Text(
+                link.$2,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                link.$3,
+                style: const TextStyle(fontSize: 11, color: AppTokens.muted),
+              ),
+              trailing: const Icon(Icons.chevron_right, color: AppTokens.dim),
+              onTap: link.$4,
+            ),
+        ],
+      ),
     );
   }
 }
@@ -234,7 +300,7 @@ class SafetyScreen extends ConsumerWidget {
         for (final member in blocked.items)
           _BlockedRow(
             member: member,
-            busy: blocked.unblocking.contains(member.id),
+            busy: blocked.unblocking.contains(member.key),
             onUnblock: () async {
               final error = await ref
                   .read(blockedMembersProvider.notifier)
@@ -243,9 +309,11 @@ class SafetyScreen extends ConsumerWidget {
               showLocalMessage(
                 context,
                 error ??
-                    EnglishText.instance.t('safety.blocked.unblocked', {
-                      'name': member.name,
-                    }),
+                    (member.isChatOnly
+                        ? 'You unblocked messages from ${member.name}. You can message each other again.'
+                        : EnglishText.instance.t('safety.blocked.unblocked', {
+                            'name': member.name,
+                          })),
               );
             },
           ),
@@ -295,15 +363,32 @@ class _BlockedRow extends StatelessWidget {
           PeerAvatar(name: member.name, photoUrl: member.photo, size: 40),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              EnglishText.instance.t('safety.blocked.row', {
-                'title': member.title,
-              }),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  EnglishText.instance.t('safety.blocked.row', {
+                    'title': member.title,
+                  }),
+                ),
+                Text(
+                  member.isChatOnly ? 'Messages only' : 'Blocked on LUVZY',
+                  style: const TextStyle(color: AppTokens.muted, fontSize: 11),
+                ),
+              ],
             ),
           ),
-          TextButton(
-            onPressed: busy ? null : onUnblock,
-            child: Text(busy ? 'Unblocking…' : 'Unblock'),
+          Semantics(
+            label: member.isChatOnly
+                ? 'Unblock messages from ${member.name}'
+                : 'Unblock ${member.name}',
+            excludeSemantics: true,
+            button: true,
+            child: TextButton(
+              onPressed: busy ? null : onUnblock,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text(busy ? 'Unblocking…' : 'Unblock'),
+            ),
           ),
         ],
       ),
@@ -311,56 +396,192 @@ class _BlockedRow extends StatelessWidget {
   );
 }
 
-class HelpScreen extends StatefulWidget {
+/// Help & FAQ, loaded from `GET /documents/faq`: search, topics and
+/// expandable answers, with links to the Terms, the Privacy Policy and
+/// Contact us.
+class HelpScreen extends ConsumerStatefulWidget {
   const HelpScreen({super.key});
   @override
-  State<HelpScreen> createState() => _HelpScreenState();
+  ConsumerState<HelpScreen> createState() => _HelpScreenState();
 }
 
-class _HelpScreenState extends State<HelpScreen> {
-  int _open = -1;
+class _HelpScreenState extends ConsumerState<HelpScreen> {
+  final _search = TextEditingController();
+  String _category = 'all';
+  final Set<String> _open = {};
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    ref.invalidate(faqProvider);
+    try {
+      await ref.read(faqProvider.future);
+    } catch (_) {
+      // The questions already shown stay on screen.
+    }
+  }
+
+  void _showAll() {
+    _search.clear();
+    setState(() => _category = 'all');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = EnglishText.instance;
+    final faq = ref.watch(faqProvider);
+    final content = faq.valueOrNull;
+    final query = _search.text;
+    final faqs = (content?.faqs ?? const <FaqItem>[])
+        .where(
+          (item) =>
+              (_category == 'all' || item.category == _category) &&
+              item.matches(query),
+        )
+        .toList();
     return PageScroll(
+      onRefresh: _refresh,
       children: [
         PageHeading(
           eyebrow: 'Need a hand?',
           title: 'Help & FAQ',
-          subtitle: 'Answers to common questions.',
+          subtitle: 'Answers, without the guesswork.',
         ),
-        ...demoFaq.asMap().entries.map(
-          (entry) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: AppCard(
-              padding: EdgeInsets.zero,
-              child: ExpansionTile(
-                key: ValueKey(entry.key),
-                initiallyExpanded: _open == entry.key,
-                onExpansionChanged: (value) =>
-                    setState(() => _open = value ? entry.key : -1),
-                title: Text(
-                  l10n.t(entry.value.$1),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                  ),
-                ),
-                iconColor: AppTokens.violet,
-                collapsedIconColor: AppTokens.dim,
-                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                children: [
-                  Text(
-                    l10n.t(entry.value.$2),
-                    style: const TextStyle(
-                      color: AppTokens.muted,
-                      fontSize: 12,
+        if (content == null && faq.hasError)
+          DocumentErrorNote(
+            message: legalErrorMessage(faq.error),
+            onRetry: () => ref.invalidate(faqProvider),
+          )
+        else if (content == null)
+          const DocumentSkeleton()
+        else ...[
+          if (faq.hasError && !faq.isLoading) ...[
+            DocumentErrorNote(
+              message:
+                  "We couldn't check for the latest version, so this is the copy last loaded.",
+              onRetry: _refresh,
+            ),
+            const SizedBox(height: 12),
+          ],
+          TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: 'Search topics, questions, or keywords…',
+              suffixIcon: query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(_search.clear),
                     ),
-                  ),
-                ],
-              ),
             ),
           ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final category in [
+                  const FaqCategory(id: 'all', label: 'All questions'),
+                  ...content.categories,
+                ])
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: ChoiceChip(
+                      label: Text(category.label),
+                      tooltip: category.description.isEmpty
+                          ? null
+                          : category.description,
+                      selected: _category == category.id,
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      onSelected: (_) =>
+                          setState(() => _category = category.id),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (faqs.isEmpty) ...[
+            StateNote(
+              icon: Icons.search_off,
+              title: "We couldn't find a match",
+              message: 'Try a shorter search or browse all of our help topics.',
+            ),
+            const SizedBox(height: 8),
+            OutlineButton(
+              label: 'View all questions',
+              icon: Icons.list,
+              onPressed: _showAll,
+            ),
+          ],
+          for (final item in faqs)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: AppCard(
+                padding: EdgeInsets.zero,
+                child: ExpansionTile(
+                  key: PageStorageKey('faq-${item.id}'),
+                  initiallyExpanded: _open.contains(item.id),
+                  onExpansionChanged: (value) => setState(
+                    () => value ? _open.add(item.id) : _open.remove(item.id),
+                  ),
+                  title: Text(
+                    item.question,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  iconColor: AppTokens.violet,
+                  collapsedIconColor: AppTokens.dim,
+                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  children: [
+                    Text(
+                      item.answer,
+                      style: const TextStyle(
+                        color: AppTokens.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    if (item.links.isNotEmpty)
+                      Wrap(
+                        spacing: 4,
+                        children: [
+                          for (final link in item.links)
+                            TextButton(
+                              onPressed: () => openLegalDocument(context, link),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                              ),
+                              child: Text(link.title),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+        const SizedBox(height: 8),
+        StateNote(
+          icon: Icons.headset_mic_outlined,
+          title: 'Still need a hand?',
+          message:
+              "Didn't find your answer? Send our team a message and we'll reply in your account.",
+        ),
+        const SizedBox(height: 8),
+        OutlineButton(
+          label: 'Contact us',
+          icon: Icons.mail_outline,
+          onPressed: () => context.go(AppRoutes.contactUs),
         ),
         const SizedBox(height: 8),
         StateNote(

@@ -39,7 +39,7 @@ Map<String, Object?> _home({bool online = true}) => {
 };
 
 FakeTransport _profileTransport({String? dob = '1998-04-02'}) => FakeTransport()
-  ..reply('GET', '/app/auth/me', 200, _account(dob: dob))
+  ..reply('GET', '/auth/me', 200, _account(dob: dob))
   ..reply('GET', '/home', 200, _home())
   ..reply('GET', '/home/profile/photo/status', 200, {
     'status': 'pending',
@@ -52,7 +52,7 @@ FakeTransport _profileTransport({String? dob = '1998-04-02'}) => FakeTransport()
 void main() {
   group('ProfileRepository', () {
     test(
-      'merges /app/auth/me with the /home profile and re-roots the photo',
+      'merges /auth/me with the /home profile and re-roots the photo',
       () async {
         final profile = await ProfileRepository(
           testApi(_profileTransport()),
@@ -179,8 +179,8 @@ void main() {
             interests: ['Music'],
           );
       expect(transport.sent('PATCH', '/home/profile'), hasLength(1));
-      // /app/auth/me was read again after saving.
-      expect(transport.sent('GET', '/app/auth/me'), hasLength(2));
+      // /auth/me was read again after saving.
+      expect(transport.sent('GET', '/auth/me'), hasLength(2));
       expect(container.read(demoControllerProvider).city, 'Pune');
     });
 
@@ -317,7 +317,7 @@ void main() {
 
     testWidgets('my profile shows an error state with retry', (tester) async {
       final transport = FakeTransport()
-        ..reply('GET', '/app/auth/me', 500, {'message': 'Boom.'})
+        ..reply('GET', '/auth/me', 500, {'message': 'Boom.'})
         ..reply('GET', '/home/profile/photo/status', 500, {'message': 'Boom.'});
       await pumpScreen(tester, const MyProfileScreen(), transport);
       expect(find.text('Profile unavailable'), findsOneWidget);
@@ -413,7 +413,7 @@ void main() {
       tester,
     ) async {
       final transport = FakeTransport()
-        ..reply('GET', '/app/auth/me', 500, {'message': 'Boom.'})
+        ..reply('GET', '/auth/me', 500, {'message': 'Boom.'})
         ..reply('GET', '/home/profile/photo/status', 500, {'message': 'Boom.'});
       await pumpScreen(tester, const EditProfileScreen(), transport);
       expect(find.text('Profile unavailable'), findsOneWidget);

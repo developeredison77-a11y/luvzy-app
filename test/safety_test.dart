@@ -390,7 +390,7 @@ void main() {
       'a 401 "not active" signs out locally and keeps the message',
       () async {
         transport
-          ..reply('GET', '/app/auth/me', 200, {
+          ..reply('GET', '/auth/me', 200, {
             'user': {'id': 1, 'name': 'Ravi', 'profile_type': 'boy'},
           })
           ..reply('GET', '/wallet', 401, {
@@ -410,7 +410,7 @@ void main() {
     );
 
     test('startup with a closed account shows the same message', () async {
-      transport.reply('GET', '/app/auth/me', 401, {
+      transport.reply('GET', '/auth/me', 401, {
         'message': 'Your account is not active.',
       });
       await container.read(sessionControllerProvider.notifier).bootstrap();
@@ -420,9 +420,7 @@ void main() {
     });
 
     test('a plain expired token signs out without a notice', () async {
-      transport.reply('GET', '/app/auth/me', 401, {
-        'message': 'Unauthenticated.',
-      });
+      transport.reply('GET', '/auth/me', 401, {'message': 'Unauthenticated.'});
       await container.read(sessionControllerProvider.notifier).bootstrap();
       await Future<void>.delayed(Duration.zero);
       expect(state().status, SessionStatus.unauthenticated);
@@ -430,7 +428,7 @@ void main() {
     });
 
     test('the notice is cleared once shown and by the next sign-in', () async {
-      transport.reply('GET', '/app/auth/me', 401, {
+      transport.reply('GET', '/auth/me', 401, {
         'message': 'Your account is not active.',
       });
       final session = container.read(sessionControllerProvider.notifier);
@@ -693,7 +691,7 @@ void main() {
 
     group('delete account', () {
       FakeTransport profileTransport() => FakeTransport()
-        ..reply('GET', '/app/auth/me', 200, {
+        ..reply('GET', '/auth/me', 200, {
           'user': {
             'id': 1,
             'name': 'Asha Rao',

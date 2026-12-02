@@ -1,0 +1,46 @@
+import '../../../../core/api/api_support.dart';
+import '../../../../core/api/dio_api_client.dart';
+
+/// `/calls` and `/home/random-call-profiles` on the mobile API. Answers are
+/// returned as decoded JSON; [DioApiClient] throws `ApiException`.
+class CallRemoteDataSource {
+  const CallRemoteDataSource(this._api);
+
+  final DioApiClient _api;
+
+  Future<Map<String, Object?>> config() => _api.get(ApiSupport.callConfig);
+
+  Future<Map<String, Object?>> create(Map<String, Object?> body) =>
+      _api.post(ApiSupport.calls, body: body);
+
+  Future<Map<String, Object?>> incoming() => _api.get(ApiSupport.incomingCalls);
+
+  Future<Map<String, Object?>> get(int id) => _api.get(ApiSupport.call(id));
+
+  Future<Map<String, Object?>> accept(int id) =>
+      _api.post(ApiSupport.callAccept(id));
+
+  Future<Map<String, Object?>> reject(int id) =>
+      _api.post(ApiSupport.callReject(id));
+
+  Future<Map<String, Object?>> cancel(int id) =>
+      _api.post(ApiSupport.callCancel(id));
+
+  Future<Map<String, Object?>> heartbeat(int id) =>
+      _api.post(ApiSupport.callHeartbeat(id));
+
+  Future<Map<String, Object?>> end(int id, String reason) =>
+      _api.post(ApiSupport.callEnd(id), body: {'reason': reason});
+
+  Future<Map<String, Object?>> token(int id) =>
+      _api.post(ApiSupport.callToken(id));
+
+  Future<Map<String, Object?>> history(int page) =>
+      _api.get(ApiSupport.calls, query: {'page': page});
+
+  Future<Map<String, Object?>> hide(int id) => _api.delete(ApiSupport.call(id));
+
+  /// [mode] is `video` or `audio`.
+  Future<Map<String, Object?>> randomCallProfiles(String mode) =>
+      _api.get(ApiSupport.randomCallProfiles, query: {'mode': mode});
+}

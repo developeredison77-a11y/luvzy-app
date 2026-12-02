@@ -1,0 +1,79 @@
+import 'package:equatable/equatable.dart';
+
+class StoryComment extends Equatable {
+  const StoryComment({
+    required this.id,
+    required this.body,
+    required this.authorId,
+    required this.authorName,
+    required this.canDelete,
+    this.parentId,
+    this.createdAt,
+    this.replyCount = 0,
+  });
+
+  final int id;
+  final int? parentId;
+  final String body;
+  final DateTime? createdAt;
+
+  /// The signed-in member wrote it.
+  final bool canDelete;
+  final int replyCount;
+  final int authorId;
+  final String authorName;
+
+  /// The same comment after a reply was added.
+  StoryComment withReplyAdded() => StoryComment(
+    id: id,
+    parentId: parentId,
+    body: body,
+    createdAt: createdAt,
+    canDelete: canDelete,
+    replyCount: replyCount + 1,
+    authorId: authorId,
+    authorName: authorName,
+  );
+
+  /// The same comment after a reply was removed.
+  StoryComment withReplyRemoved() => StoryComment(
+    id: id,
+    parentId: parentId,
+    body: body,
+    createdAt: createdAt,
+    canDelete: canDelete,
+    replyCount: replyCount > 0 ? replyCount - 1 : 0,
+    authorId: authorId,
+    authorName: authorName,
+  );
+
+  @override
+  List<Object?> get props => [
+    id,
+    parentId,
+    body,
+    createdAt,
+    canDelete,
+    replyCount,
+    authorId,
+    authorName,
+  ];
+}
+
+/// One page of comments or replies.
+class CommentsPage extends Equatable {
+  const CommentsPage({
+    required this.items,
+    required this.currentPage,
+    required this.lastPage,
+  });
+
+  final List<StoryComment> items;
+  final int currentPage;
+  final int lastPage;
+
+  bool get hasMore => currentPage < lastPage;
+
+  @override
+  List<Object?> get props => [items, currentPage, lastPage];
+}

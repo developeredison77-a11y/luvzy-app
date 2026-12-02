@@ -23,4 +23,12 @@ abstract final class AppRoutes {
   static const settings = '/settings';
   static const safety = '/safety';
   static const help = '/help';
+  static const contactUs = '/contact-us';
+  static const newSupportRequest = '/contact-us/new';
+  static const supportRequest = '/contact-us/:reference';
+
+  /// Public documents (the website's paths); readable before signing in.
+  static const terms = '/terms';
+  static const privacy = '/privacy-policy';
+  static const guidelines = '/community-guidelines';
 }

@@ -1,0 +1,91 @@
+/// Every route path in the app, defined once. Modules build their routes
+/// from these constants and navigate with them (`context.go(AppRoutes.x)`),
+/// never with string literals.
+abstract final class AppRoutes {
+  // ---- Path parameters ----
+  static const idParam = 'id';
+  static const referenceParam = 'reference';
+
+  // ---- Start ----
+  /// Shown while the stored session is being checked.
+  static const boot = '/boot';
+
+  // ---- Auth ----
+  static const welcome = '/welcome';
+  static const login = '/login';
+  static const otp = '/login/otp';
+  static const phoneLink = '/login/link';
+  static const phoneLinkOtp = '/login/link/otp';
+  static const register = '/register';
+  static const setup = '/setup';
+  static const verificationPending = '/verification-pending';
+
+  // ---- Legal (public; the website's paths) ----
+  static const terms = '/terms';
+  static const privacy = '/privacy-policy';
+  static const guidelines = '/community-guidelines';
+  static const hostTerms = '/host-terms';
+
+  // ---- Home and discovery ----
+  static const home = '/home';
+  static const discover = '/discover';
+  static const explore = '/explore';
+  static const memberProfile = '/profile/:$idParam';
+  static String memberProfileFor(Object id) => '/profile/$id';
+  static const likes = '/likes';
+  static const matches = '/matches';
+
+  // ---- Own profile ----
+  static const myProfile = '/my-profile';
+  static const editProfile = '/my-profile/edit';
+
+  // ---- Chat ----
+  static const chats = '/chats';
+  static const thread = '/chats/:$idParam';
+  static String threadFor(Object conversationId) => '/chats/$conversationId';
+
+  // ---- Calls ----
+  static const calls = '/calls';
+  static const liveCall = '/call/live';
+
+  // ---- Stories ----
+  /// Literal story paths must be registered before [storyViewer].
+  static const createStory = '/stories/new';
+  static const myStories = '/stories/mine';
+  static const storyViewer = '/stories/:$idParam';
+  static String storyViewerFor(Object id) => '/stories/$id';
+  static const storyComments = '/stories/:$idParam/comments';
+  static String storyCommentsFor(Object storyId) =>
+      '/stories/$storyId/comments';
+
+  // ---- Wallet ----
+  static const wallet = '/wallet';
+  static const walletPurchase = '/wallet/purchase';
+
+  // ---- Host ----
+  static const earnings = '/earnings';
+  static const withdraw = '/earnings/withdraw';
+  static const payoutAccount = '/earnings/payout-account';
+  static const hostPlans = '/host-plans';
+  static const spotlight = '/spotlight';
+
+  // ---- Notifications ----
+  static const notifications = '/notifications';
+
+  // ---- Safety ----
+  static const safety = '/safety';
+  static const blocked = '/safety/blocked';
+  static const deleteAccount = '/safety/delete-account';
+
+  // ---- Support ----
+  static const help = '/help';
+  static const supportRequests = '/contact-us';
+
+  /// Must be registered before [supportThread].
+  static const newSupportRequest = '/contact-us/new';
+  static const supportThread = '/contact-us/:$referenceParam';
+  static String supportThreadFor(String reference) => '/contact-us/$reference';
+
+  // ---- Settings ----
+  static const settings = '/settings';
+}

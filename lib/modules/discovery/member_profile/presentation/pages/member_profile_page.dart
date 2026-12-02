@@ -1,0 +1,330 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../../core/text/text.dart';
+import '../../../../../core/navigation/app_routes.dart';
+import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/palette.dart';
+import '../../../../../shared/style/text_styles.dart';
+import '../../../../../shared/widgets/app_card.dart';
+import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/member_avatar.dart';
+import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../calls/domain/entities/call_record.dart';
+import '../../../../safety/block/presentation/widgets/block_member_sheet.dart';
+import '../../../../safety/domain/entities/blocked_member.dart';
+import '../../../../safety/report/presentation/widgets/report_member_sheet.dart';
+import '../../../../safety/safety_module.dart';
+import '../../../domain/entities/interaction.dart';
+import '../../../domain/entities/member_profile.dart';
+import '../../../presentation/widgets/member_actions.dart';
+import '../../../presentation/widgets/member_title.dart';
+import '../bloc/member_profile_bloc.dart';
+import '../bloc/member_profile_event.dart';
+import '../bloc/member_profile_state.dart';
+
+/// Opens the report sheet for a member (the safety module's sheet).
+typedef ReportSheet =
+    Future<ReportOutcome?> Function(BuildContext context, ReportTarget target);
+
+/// Opens the block sheet for a member (the safety module's sheet).
+typedef BlockSheet =
+    Future<BlockScope?> Function(BuildContext context, BlockTarget target);
+
+/// A member's profile: photo, about, interests; like or interest, follow,
+/// message, call, report and block.
+class MemberProfilePage extends StatelessWidget {
+  const MemberProfilePage({
+    this.reportSheet = SafetySheets.report,
+    this.blockSheet = SafetySheets.block,
+    super.key,
+  });
+
+  final ReportSheet reportSheet;
+  final BlockSheet blockSheet;
+
+  /// Back to where the member came from; [blocked] tells the list to drop
+  /// the member.
+  void _leave(BuildContext context, {bool blocked = false}) {
+    if (context.canPop()) {
+      context.pop(blocked);
+    } else {
+      context.go(AppRoutes.explore);
+    }
+  }
+
+  void _onState(BuildContext context, MemberProfileState state) {
+    final l10n = appText;
+    switch (state) {
+      case MemberProfileNotice(:final kind, :final member):
+        AppToast.show(context, switch (kind) {
+          MemberProfileNoticeKind.liked => l10n.discoveryToastLiked,
+          MemberProfileNoticeKind.unliked => l10n.discoveryToastUnliked,
+          MemberProfileNoticeKind.interestSent =>
+            l10n.discoveryToastInterestSent(member.name),
+          MemberProfileNoticeKind.interestWithdrawn =>
+            l10n.discoveryToastInterestWithdrawn,
+          MemberProfileNoticeKind.followed => l10n.discoveryToastFollowed(
+            member.name,
+          ),
+          MemberProfileNoticeKind.unfollowed => l10n.discoveryToastUnfollowed(
+            member.name,
+          ),
+        });
+      case MemberProfileActionFailed(:final failure):
+        AppToast.error(context, l10n.failureMessage(failure));
+      default:
+        break;
+    }
+  }
+
+  Future<void> _reportOrBlock(
+    BuildContext context,
+    MemberProfile member,
+  ) async {
+    final l10n = appText;
+    final action = await showModalBottomSheet<_SafetyAction>(
+      context: context,
+      backgroundColor: AppColors.of(context).surfaceRaised,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.report_outlined, color: Palette.gold),
+              title: Text(l10n.discoveryProfileReportTitle),
+              subtitle: Text(l10n.discoveryProfileReportSubtitle),
+              onTap: () => Navigator.pop(context, _SafetyAction.report),
+            ),
+            ListTile(
+              leading: const Icon(Icons.block, color: Palette.danger),
+              title: Text(l10n.discoveryProfileBlockTitle(member.name)),
+              subtitle: Text(l10n.discoveryProfileBlockSubtitle),
+              onTap: () => Navigator.pop(context, _SafetyAction.block),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (action == null || !context.mounted) return;
+    switch (action) {
+      case _SafetyAction.report:
+        final outcome = await reportSheet(
+          context,
+          ReportTarget(userId: member.id, name: member.name),
+        );
+        if (outcome?.blocked == true && context.mounted) {
+          _leave(context, blocked: true);
+        }
+      case _SafetyAction.block:
+        final scope = await blockSheet(
+          context,
+          BlockTarget(userId: member.id, name: member.name),
+        );
+        if (scope != null && context.mounted) _leave(context, blocked: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appText;
+    final back = Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TextButton.icon(
+        onPressed: () => _leave(context),
+        icon: const Icon(Icons.arrow_back),
+        label: Text(l10n.discoveryProfileBack),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          foregroundColor: AppColors.of(context).textMuted,
+        ),
+      ),
+    );
+    return BlocConsumer<MemberProfileBloc, MemberProfileState>(
+      listenWhen: (previous, current) =>
+          current is MemberProfileNotice ||
+          current is MemberProfileActionFailed,
+      listener: _onState,
+      builder: (context, state) => PageScroll(
+        onRefresh: () {
+          final done = Completer<void>();
+          context.read<MemberProfileBloc>().add(
+            MemberProfileRefreshRequested(done: done),
+          );
+          return done.future;
+        },
+        children: [
+          back,
+          ...switch (state) {
+            MemberProfileInitial() || MemberProfileLoading() => const [
+              LoadingSkeleton(height: 260, radius: 23),
+            ],
+            MemberProfileFailure(:final failure) => [
+              ErrorNote(
+                title: l10n.discoveryProfileUnavailable,
+                message: l10n.failureMessage(failure),
+                onRetry: () => context.read<MemberProfileBloc>().add(
+                  const MemberProfileRetried(),
+                ),
+              ),
+            ],
+            MemberProfileLoaded() => _profile(context, state),
+          },
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _profile(BuildContext context, MemberProfileLoaded state) {
+    final l10n = appText;
+    final colors = AppColors.of(context);
+    final member = state.member;
+    final bloc = context.read<MemberProfileBloc>();
+    final girl = state.viewerIsGirl;
+    final title = memberTitle(l10n, member.name, member.age);
+    return [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(23),
+        child: AspectRatio(
+          aspectRatio: 1.18,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              MemberPhoto(name: member.name, photoUrl: member.photoUrl),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Color(0xDD090B18)],
+                  ),
+                ),
+              ),
+              PositionedDirectional(
+                start: 18,
+                end: 18,
+                bottom: 18,
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Styles.quicksand24.copyWith(
+                    color: Palette.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 15),
+      Eyebrow(
+        member.verified
+            ? l10n.discoveryProfileVerified
+            : l10n.discoveryProfileMember,
+      ),
+      if (member.work.isNotEmpty)
+        Text(
+          member.work,
+          style: Styles.quicksand14.copyWith(color: colors.textMuted),
+        ),
+      if (member.city.isNotEmpty)
+        Text(
+          member.city,
+          style: Styles.quicksand14.copyWith(color: colors.textMuted),
+        ),
+      const SizedBox(height: 14),
+      AppCard(
+        child: Text(
+          member.bio.isEmpty ? l10n.discoveryProfileNoBio : member.bio,
+          style: member.bio.isEmpty
+              ? Styles.quicksand14.copyWith(color: colors.textMuted)
+              : Styles.quicksand14,
+        ),
+      ),
+      if (member.interests.isNotEmpty) ...[
+        const SizedBox(height: 13),
+        Wrap(
+          spacing: 7,
+          runSpacing: 6,
+          children: [
+            for (final value in member.interests)
+              Chip(
+                label: Text(value),
+                side: BorderSide(color: colors.divider),
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: 17),
+      Wrap(
+        spacing: 9,
+        runSpacing: 9,
+        children: [
+          if (girl)
+            GradientButton(
+              compact: true,
+              label: state.interested
+                  ? l10n.discoveryProfileUndoInterest
+                  : l10n.discoveryProfileSendInterest,
+              icon: state.interested ? Icons.close : Icons.favorite_border,
+              busy: state.pending.contains(InteractionType.interest),
+              onPressed: () => bloc.add(const MemberProfileInterestToggled()),
+            )
+          else
+            GradientButton(
+              compact: true,
+              label: state.liked
+                  ? l10n.discoveryProfileLiked
+                  : l10n.discoveryProfileLike,
+              icon: state.liked ? Icons.favorite : Icons.favorite_border,
+              busy: state.pending.contains(InteractionType.like),
+              onPressed: () => bloc.add(const MemberProfileLikeToggled()),
+            ),
+          if (!girl && member.canVideo)
+            AppOutlineButton(
+              label: l10n.discoveryProfileVideoIntro,
+              icon: Icons.videocam_outlined,
+              onPressed: () => callMember(context, member, CallType.video),
+            ),
+          if (!girl && member.canAudio)
+            AppOutlineButton(
+              label: l10n.discoveryProfileAudioCall,
+              icon: Icons.call_outlined,
+              onPressed: () => callMember(context, member, CallType.audio),
+            ),
+          if (member.canChat)
+            AppOutlineButton(
+              label: l10n.discoveryProfileMessage,
+              icon: Icons.chat_bubble_outline,
+              onPressed: () => openChatWith(context, member),
+            ),
+          AppOutlineButton(
+            label: state.following
+                ? l10n.discoveryProfileFollowing
+                : l10n.discoveryProfileFollow,
+            icon: state.following ? Icons.check : Icons.person_add_alt,
+            onPressed: state.pending.contains(InteractionType.follow)
+                ? null
+                : () => bloc.add(const MemberProfileFollowToggled()),
+          ),
+        ],
+      ),
+      const SizedBox(height: 15),
+      AppOutlineButton(
+        label: l10n.discoveryProfileReportOrBlock,
+        icon: Icons.shield_outlined,
+        onPressed: () => _reportOrBlock(context, member),
+      ),
+    ];
+  }
+}
+
+enum _SafetyAction { report, block }

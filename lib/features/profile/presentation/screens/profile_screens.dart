@@ -201,14 +201,14 @@ class MyProfileScreen extends ConsumerWidget {
         const SizedBox(height: 15),
         _ProfileLink(
           icon: Icons.favorite_border,
-          title: 'Your likes',
-          subtitle: 'Profiles you saved',
+          title: 'Liked you',
+          subtitle: 'People who liked you or showed interest',
           onTap: () => context.go(AppRoutes.likes),
         ),
         _ProfileLink(
           icon: Icons.favorite,
-          title: 'Your matches',
-          subtitle: 'Mutual connections',
+          title: 'Matches',
+          subtitle: 'Mutual connections and people you liked',
           onTap: () => context.go(AppRoutes.matches),
         ),
         _ProfileLink(

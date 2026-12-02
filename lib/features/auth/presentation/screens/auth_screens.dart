@@ -10,6 +10,8 @@ import '../../../../core/text/english_text.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../core/network/customer_api.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../legal/data/legal_models.dart';
+import '../../../legal/presentation/screens/legal_screens.dart';
 import '../../../profile/presentation/screens/profile_screens.dart';
 import '../../../profile/presentation/state/demo_controller.dart';
 import '../../../profile/presentation/state/profile_providers.dart';
@@ -1040,8 +1042,31 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
                     title: Text(
-                      'I am 18+ and accept the demo terms.',
+                      'I confirm I am 18 or older and accept the Terms and Privacy Policy.',
                       style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 40),
+                    child: Wrap(
+                      children: [
+                        TextButton(
+                          onPressed: () =>
+                              openLegalDocument(context, LegalDocument.terms),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          child: const Text('Read the Terms'),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              openLegalDocument(context, LegalDocument.privacy),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          child: const Text('Read the Privacy Policy'),
+                        ),
+                      ],
                     ),
                   ),
                   if (_fieldError('adult_consent') != null)

@@ -230,7 +230,7 @@ void main() {
     tester,
   ) async {
     final transport = FakeTransport()
-      ..reply('POST', '/app/auth/register', 201, {
+      ..reply('POST', '/auth/register', 201, {
         'token': 'tok',
         'user': {
           'id': 3,
@@ -285,7 +285,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final body = transport.bodyOf(
-      transport.sent('POST', '/app/auth/register').single,
+      transport.sent('POST', '/auth/register').single,
     );
     expect(body['city'], 'Kochi');
     expect(body.containsKey('city_id'), isFalse);

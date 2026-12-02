@@ -1,0 +1,669 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../../../../core/text/text.dart';
+import '../../../../../shared/style/palette.dart';
+import '../../../../../shared/style/text_styles.dart';
+import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/member_avatar.dart';
+import 'call_visuals.dart';
+
+const _textShadow = [Shadow(blurRadius: 8, color: Color(0x73000000))];
+
+/// Muted white text over the call backdrop.
+TextStyle callSecondaryText(double size) => Styles.quicksandDynamic(
+  size: size,
+  color: Palette.white.withValues(alpha: 0.7),
+);
+
+/// Peer avatar, name, status chip and the running time.
+class CallTopBar extends StatelessWidget {
+  const CallTopBar({
+    required this.compact,
+    required this.name,
+    required this.photoUrl,
+    required this.video,
+    required this.subtitle,
+    required this.chip,
+    required this.chipColor,
+    super.key,
+  });
+
+  final bool compact;
+  final String name;
+  final String? photoUrl;
+  final bool video;
+  final String subtitle;
+  final String chip;
+  final Color chipColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appText;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, compact ? 4 : 8, 16, compact ? 2 : 6),
+      child: Row(
+        children: [
+          MemberAvatar(
+            name: name,
+            photoUrl: photoUrl,
+            size: compact ? 36 : 42,
+            border: true,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  video
+                      ? l10n.callsLiveTitleVideo(name)
+                      : l10n.callsLiveTitleAudio(name),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Styles.quicksandDynamic(
+                    size: 16,
+                    weight: FontWeight.w800,
+                  ).copyWith(shadows: _textShadow),
+                ),
+                if (subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: callSecondaryText(12).copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          _StatusChip(label: chip, color: chipColor),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: Palette.black.withValues(alpha: 0.35),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: color.withValues(alpha: 0.7)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: Styles.quicksandDynamic(
+            size: 11,
+            weight: FontWeight.w800,
+            letterSpacing: 0.8,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Coin balance (caller), earnings (host) or "Free call", with the add-coins
+/// action for a paying caller.
+class CoinPill extends StatelessWidget {
+  const CoinPill({
+    required this.text,
+    required this.low,
+    required this.compact,
+    this.onAddCoins,
+    super.key,
+  });
+
+  final bool compact;
+  final String text;
+  final bool low;
+  final VoidCallback? onAddCoins;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = low ? Palette.gold : Palette.white.withValues(alpha: 0.2);
+    final onAddCoins = this.onAddCoins;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          key: const ValueKey('coin-pill'),
+          constraints: BoxConstraints(minHeight: compact ? 36 : 40),
+          padding: EdgeInsetsDirectional.only(
+            start: 12,
+            end: onAddCoins == null ? 14 : 2,
+          ),
+          decoration: BoxDecoration(
+            color: Palette.black.withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.monetization_on_outlined,
+                color: Palette.gold,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Styles.quicksandDynamic(
+                    size: 12,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (onAddCoins != null)
+                IconButton(
+                  onPressed: onAddCoins,
+                  icon: const Icon(Icons.add_circle_outline),
+                  tooltip: appText.callsLiveAddCoins,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Large avatar with ripple, headline and subline; on audio calls also the
+/// live clock and a sound wave.
+class CallCenter extends StatelessWidget {
+  const CallCenter({
+    required this.name,
+    required this.photoUrl,
+    required this.headline,
+    required this.subline,
+    required this.pulse,
+    required this.audioClock,
+    required this.compact,
+    super.key,
+  });
+
+  final String name;
+  final String? photoUrl;
+  final String headline;
+  final String subline;
+  final bool pulse;
+  final String? audioClock;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final avatar = math.max(
+        64.0,
+        math.min(
+          compact ? 110.0 : 190.0,
+          math.min(box.maxWidth * 0.42, box.maxHeight * 0.34),
+        ),
+      );
+      final clock = audioClock;
+      return Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: math.max(200.0, box.maxWidth - 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PulseAvatar(
+                  name: name,
+                  photoUrl: photoUrl,
+                  size: avatar,
+                  animate: pulse,
+                  avatarKey: const ValueKey('call-center-avatar'),
+                ),
+                const SizedBox(height: 8),
+                // Only the status text is a live region. The per-second clock
+                // below must not be, or screen readers would read it out
+                // every second.
+                Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        headline,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Styles.quicksandDynamic(
+                          size: 26,
+                          weight: FontWeight.w800,
+                        ).copyWith(shadows: _textShadow),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        subline,
+                        textAlign: TextAlign.center,
+                        style: callSecondaryText(14),
+                      ),
+                    ],
+                  ),
+                ),
+                if (clock != null) ...[
+                  const SizedBox(height: 14),
+                  Semantics(
+                    key: const ValueKey('audio-clock-semantics'),
+                    container: true,
+                    label: appText.callsLiveDuration,
+                    value: clock,
+                    excludeSemantics: true,
+                    child: Text(
+                      clock,
+                      style:
+                          Styles.quicksandDynamic(
+                            size: 40,
+                            weight: FontWeight.w300,
+                            letterSpacing: 2,
+                          ).copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const SoundWave(),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// "Low balance" with the server's countdown, floating above the controls.
+class LowBalanceBanner extends StatelessWidget {
+  const LowBalanceBanner({
+    required this.compact,
+    required this.maxWidth,
+    required this.secondsRemaining,
+    super.key,
+  });
+
+  final bool compact;
+  final double maxWidth;
+  final int? secondsRemaining;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appText;
+    final seconds = secondsRemaining;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, compact ? 4 : 10),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          // Leave the preview's side corner slots free.
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: StateNote(
+            icon: Icons.warning_amber_rounded,
+            color: Palette.gold,
+            title: l10n.callsScreenLowBalance,
+            message: seconds != null
+                ? l10n.callsLiveLowSeconds(seconds)
+                : l10n.callsLiveLowUnknown,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Mute, speaker, camera, flip and the prominent End call button.
+class CallControls extends StatelessWidget {
+  const CallControls({
+    required this.video,
+    required this.muted,
+    required this.speakerOn,
+    required this.cameraOff,
+    required this.compact,
+    required this.tight,
+    required this.onMute,
+    required this.onSpeaker,
+    required this.onCamera,
+    required this.onFlip,
+    required this.onEnd,
+    super.key,
+  });
+
+  final bool video;
+  final bool muted;
+  final bool speakerOn;
+  final bool cameraOff;
+  final bool compact;
+  final bool tight;
+  final VoidCallback onMute;
+  final VoidCallback onSpeaker;
+  final VoidCallback onCamera;
+  final VoidCallback onFlip;
+  final VoidCallback onEnd;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final l10n = appText;
+      final dense = compact || tight;
+      final small = compact ? 44.0 : (dense ? 48.0 : 56.0);
+      final count = video ? 4 : 2;
+      final inner = box.maxWidth - 32;
+      // Every secondary button gets an equal slot so the row never wraps on
+      // a narrow phone; captions shrink to fit their slot.
+      final slot = math
+          .max(
+            56.0,
+            math.min(
+              88.0,
+              (inner - 12 * (count - 1) - (compact ? 90 : 0)) / (count),
+            ),
+          )
+          .toDouble();
+      final secondary = <Widget>[
+        CallRoundButton(
+          icon: muted ? Icons.mic_off : Icons.mic_none,
+          label: muted ? l10n.callsLiveMicMuted : l10n.callsLiveMic,
+          semanticLabel: muted
+              ? l10n.callsLiveUnmuteSemantic
+              : l10n.callsLiveMuteSemantic,
+          active: muted,
+          size: small,
+          width: slot,
+          onTap: onMute,
+        ),
+        CallRoundButton(
+          icon: speakerOn
+              ? Icons.volume_up_outlined
+              : Icons.volume_down_outlined,
+          label: speakerOn
+              ? l10n.callsScreenSpeaker
+              : l10n.callsScreenSpeakerOff,
+          semanticLabel: speakerOn
+              ? l10n.callsScreenSpeakerOn
+              : l10n.callsScreenSpeakerOff,
+          active: speakerOn,
+          size: small,
+          width: slot,
+          onTap: onSpeaker,
+        ),
+        if (video) ...[
+          CallRoundButton(
+            icon: cameraOff
+                ? Icons.videocam_off_outlined
+                : Icons.videocam_outlined,
+            label: cameraOff
+                ? l10n.callsScreenCameraOff
+                : l10n.callsScreenCamera,
+            semanticLabel: cameraOff
+                ? l10n.callsLiveCameraOnSemantic
+                : l10n.callsLiveCameraOffSemantic,
+            active: cameraOff,
+            size: small,
+            width: slot,
+            onTap: onCamera,
+          ),
+          CallRoundButton(
+            icon: Icons.cameraswitch_outlined,
+            label: l10n.callsLiveFlip,
+            semanticLabel: l10n.callsLiveFlipSemantic,
+            size: small,
+            width: slot,
+            onTap: onFlip,
+          ),
+        ],
+      ];
+      final end = Tooltip(
+        message: l10n.callsScreenEndCall,
+        excludeFromSemantics: true,
+        child: CallRoundButton(
+          icon: Icons.call_end,
+          label: l10n.callsScreenEndCall,
+          background: callEndRed,
+          size: compact
+              ? 54
+              : tight
+              ? 64
+              : 72,
+          onTap: onEnd,
+        ),
+      );
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          compact ? 2 : (dense ? 6 : 12),
+          16,
+          compact ? 6 : (dense ? 10 : 20),
+        ),
+        child: compact
+            ? Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 6,
+                children: [...secondary, end],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: secondary,
+                  ),
+                  SizedBox(height: dense ? 10 : 14),
+                  end,
+                ],
+              ),
+      );
+    },
+  );
+}
+
+/// Stand-in for the local camera while it is off or not ready.
+class PreviewPlaceholder extends StatelessWidget {
+  const PreviewPlaceholder({required this.cameraOff, super.key});
+
+  final bool cameraOff;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Palette.surface3, Palette.surface],
+      ),
+    ),
+    child: Center(
+      child: Icon(
+        cameraOff ? Icons.videocam_off_outlined : Icons.person_outline,
+        size: 34,
+        color: Palette.muted,
+      ),
+    ),
+  );
+}
+
+enum _Corner { topLeft, topRight, bottomLeft, bottomRight }
+
+/// Floating local preview. Dragged freely (kept on screen) and, on release,
+/// glides to the nearest corner.
+class DraggablePreview extends StatefulWidget {
+  const DraggablePreview({
+    required this.area,
+    required this.insets,
+    required this.size,
+    required this.topReserve,
+    required this.bottomReserve,
+    required this.child,
+    super.key,
+  });
+
+  final Size area;
+  final EdgeInsets insets;
+  final Size size;
+
+  /// Space kept free at the top and bottom of the corner slots (top bar and
+  /// controls); a drag may still cross it.
+  final double topReserve;
+  final double bottomReserve;
+  final Widget child;
+
+  @override
+  State<DraggablePreview> createState() => _DraggablePreviewState();
+}
+
+class _DraggablePreviewState extends State<DraggablePreview> {
+  static const _margin = 12.0;
+  _Corner _corner = _Corner.topRight;
+
+  /// Top-left while the finger is down; null when resting in a corner.
+  Offset? _drag;
+
+  /// Glide only to a corner chosen by a release; layout changes (a measured
+  /// section, rotation) move the preview at once.
+  bool _glide = false;
+
+  @override
+  void didUpdateWidget(DraggablePreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.area != widget.area ||
+        oldWidget.insets != widget.insets ||
+        oldWidget.size != widget.size ||
+        oldWidget.topReserve != widget.topReserve ||
+        oldWidget.bottomReserve != widget.bottomReserve) {
+      _glide = false;
+    }
+  }
+
+  Rect get _bounds {
+    final a = widget.area;
+    final i = widget.insets;
+    final s = widget.size;
+    final left = i.left + _margin;
+    final top = i.top + _margin;
+    return Rect.fromLTRB(
+      left,
+      top,
+      math.max(left, a.width - i.right - _margin - s.width),
+      math.max(top, a.height - i.bottom - _margin - s.height),
+    );
+  }
+
+  Offset _clamp(Offset o) {
+    final b = _bounds;
+    return Offset(o.dx.clamp(b.left, b.right), o.dy.clamp(b.top, b.bottom));
+  }
+
+  Offset _cornerOffset(_Corner corner) {
+    final b = _bounds;
+    final a = widget.area;
+    final i = widget.insets;
+    final s = widget.size;
+    final topY = i.top + widget.topReserve;
+    final bottomY = a.height - i.bottom - widget.bottomReserve - s.height;
+    final left = corner == _Corner.topLeft || corner == _Corner.bottomLeft;
+    final top = corner == _Corner.topLeft || corner == _Corner.topRight;
+    return _clamp(
+      Offset(left ? b.left : b.right, top ? topY : math.max(topY, bottomY)),
+    );
+  }
+
+  void _snap() {
+    final current = _drag;
+    if (current == null) return;
+    final center =
+        current + Offset(widget.size.width / 2, widget.size.height / 2);
+    final left = center.dx < widget.area.width / 2;
+    final top = center.dy < widget.area.height / 2;
+    setState(() {
+      _drag = null;
+      _glide = true;
+      _corner = top
+          ? (left ? _Corner.topLeft : _Corner.topRight)
+          : (left ? _Corner.bottomLeft : _Corner.bottomRight);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final drag = _drag;
+    final position = drag != null ? _clamp(drag) : _cornerOffset(_corner);
+    final animate =
+        _glide && drag == null && !MediaQuery.disableAnimationsOf(context);
+    return AnimatedPositioned(
+      duration: animate ? const Duration(milliseconds: 240) : Duration.zero,
+      curve: Curves.easeOutCubic,
+      left: position.dx,
+      top: position.dy,
+      width: widget.size.width,
+      height: widget.size.height,
+      child: Semantics(
+        label: appText.callsLivePreviewSemantic,
+        child: GestureDetector(
+          key: const ValueKey('local-preview'),
+          onPanStart: (_) =>
+              setState(() => _drag = _drag ?? _cornerOffset(_corner)),
+          onPanUpdate: (details) => setState(
+            () => _drag = _clamp(
+              (_drag ?? _cornerOffset(_corner)) + details.delta,
+            ),
+          ),
+          onPanEnd: (_) => _snap(),
+          onPanCancel: _snap,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: Palette.white.withValues(alpha: 0.35),
+                width: 1.5,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x88000000),
+                  blurRadius: 18,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16.5),
+              child: widget.child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,181 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../../../core/errors/failure.dart';
+import '../../../../auth/domain/usecases/sign_out.dart';
+import '../../../../calls/domain/entities/call_activity.dart';
+import '../../../../calls/domain/usecases/watch_call_activity.dart';
+import '../../../domain/entities/profile_photo.dart';
+import '../../../domain/usecases/get_my_profile.dart';
+import '../../../domain/usecases/get_profile_photo_status.dart';
+import '../../../domain/usecases/set_presence.dart';
+import '../../../domain/usecases/watch_profile_changes.dart';
+import 'my_profile_event.dart';
+import 'my_profile_state.dart';
+
+/// The member's own profile page: profile, photo review state, presence and
+/// sign out. Reloads on realtime `profile`/`presence` changes and when a
+/// host's incoming ring ended or listening resumed (the server may have set
+/// her offline).
+class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
+  MyProfileBloc({
+    required GetMyProfile getMyProfile,
+    required GetProfilePhotoStatus getPhotoStatus,
+    required SetPresence setPresence,
+    required SignOut signOut,
+    required WatchProfileChanges watchChanges,
+    required WatchCallActivity watchCallActivity,
+  }) : _getMyProfile = getMyProfile,
+       _getPhotoStatus = getPhotoStatus,
+       _setPresence = setPresence,
+       _signOut = signOut,
+       _watchChanges = watchChanges,
+       _watchCallActivity = watchCallActivity,
+       super(const MyProfileInitial()) {
+    on<MyProfileStarted>(_onStarted);
+    on<MyProfileRetried>((event, emit) => _load(emit, showLoading: true));
+    on<MyProfileRefreshRequested>(_onRefresh);
+    on<MyProfilePresenceChanged>(_onPresence);
+    on<MyProfileSignOutRequested>(_onSignOut);
+  }
+
+  final GetMyProfile _getMyProfile;
+  final GetProfilePhotoStatus _getPhotoStatus;
+  final SetPresence _setPresence;
+  final SignOut _signOut;
+  final WatchProfileChanges _watchChanges;
+  final WatchCallActivity _watchCallActivity;
+
+  StreamSubscription<void>? _changes;
+  StreamSubscription<CallActivity>? _callActivity;
+  int _generation = 0;
+
+  Future<void> _onStarted(
+    MyProfileStarted event,
+    Emitter<MyProfileState> emit,
+  ) async {
+    await _changes?.cancel();
+    await _callActivity?.cancel();
+    _changes = _watchChanges().listen(
+      (_) => add(const MyProfileRefreshRequested()),
+    );
+    _callActivity = _watchCallActivity().listen((activity) {
+      if (activity is IncomingRingEnded ||
+          activity is IncomingListeningResumed) {
+        add(const MyProfileRefreshRequested());
+      }
+    });
+    await _load(emit, showLoading: true);
+  }
+
+  Future<void> _onRefresh(
+    MyProfileRefreshRequested event,
+    Emitter<MyProfileState> emit,
+  ) async {
+    try {
+      await _load(emit, showLoading: state is! MyProfileLoaded);
+    } finally {
+      final done = event.done;
+      if (done != null && !done.isCompleted) done.complete();
+    }
+  }
+
+  Future<void> _load(
+    Emitter<MyProfileState> emit, {
+    required bool showLoading,
+  }) async {
+    final generation = ++_generation;
+    if (showLoading) emit(const MyProfileLoading());
+    try {
+      final profile = await _getMyProfile();
+      var review = PhotoReview.none;
+      try {
+        review = (await _getPhotoStatus()).review;
+      } on Failure {
+        // The review state is a detail; the profile still shows.
+        final current = state;
+        if (current is MyProfileLoaded) review = current.photoReview;
+      }
+      if (generation != _generation) return;
+      emit(
+        MyProfileLoaded(
+          profile: profile,
+          photoReview: review,
+          online: profile.online,
+        ),
+      );
+    } on Failure catch (failure) {
+      if (generation != _generation) return;
+      // A failed background refresh keeps the profile on screen.
+      if (state is! MyProfileLoaded) emit(MyProfileFailure(failure));
+    }
+  }
+
+  Future<void> _onPresence(
+    MyProfilePresenceChanged event,
+    Emitter<MyProfileState> emit,
+  ) async {
+    final start = state;
+    if (start is! MyProfileLoaded || start.presenceBusy) return;
+    emit(
+      MyProfileLoaded(
+        profile: start.profile,
+        photoReview: start.photoReview,
+        online: event.online,
+        presenceBusy: true,
+      ),
+    );
+    try {
+      final applied = await _setPresence(event.online);
+      final current = state;
+      if (current is! MyProfileLoaded) return;
+      emit(
+        MyProfileLoaded(
+          profile: current.profile,
+          photoReview: current.photoReview,
+          online: applied,
+        ),
+      );
+    } on Failure catch (failure) {
+      final current = state;
+      if (current is! MyProfileLoaded) return;
+      emit(
+        MyProfilePresenceFailed(
+          failure: failure,
+          profile: current.profile,
+          photoReview: current.photoReview,
+          online: start.online,
+        ),
+      );
+    }
+  }
+
+  Future<void> _onSignOut(
+    MyProfileSignOutRequested event,
+    Emitter<MyProfileState> emit,
+  ) async {
+    final start = state;
+    if (start is! MyProfileLoaded || start.signingOut) return;
+    emit(
+      MyProfileLoaded(
+        profile: start.profile,
+        photoReview: start.photoReview,
+        online: start.online,
+        signingOut: true,
+      ),
+    );
+    try {
+      await _signOut();
+    } on Failure {
+      // The token is forgotten either way; the auth gate leaves the page.
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    await _changes?.cancel();
+    await _callActivity?.cancel();
+    return super.close();
+  }
+}

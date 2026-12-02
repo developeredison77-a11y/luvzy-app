@@ -7,9 +7,13 @@ import '../../features/calls/presentation/screens/calls_screen.dart';
 import '../../features/chat/presentation/screens/chat_screens.dart';
 import '../../features/discovery/data/discovery_models.dart';
 import '../../features/discovery/presentation/screens/discovery_screens.dart';
+import '../../features/legal/data/legal_models.dart';
+import '../../features/legal/presentation/screens/legal_screens.dart';
 import '../../features/profile/presentation/screens/profile_screens.dart';
 import '../../features/settings/presentation/screens/settings_screens.dart';
 import '../../features/stories/presentation/screens/home_screen.dart';
+import '../../features/support/data/support_models.dart';
+import '../../features/support/presentation/screens/support_screens.dart';
 import '../../features/wallet/presentation/screens/earnings_screen.dart';
 import '../../features/wallet/presentation/screens/wallet_screens.dart';
 import '../../features/session/session_controller.dart';
@@ -23,6 +27,9 @@ const _publicRoutes = {
   AppRoutes.welcome,
   AppRoutes.login,
   AppRoutes.register,
+  AppRoutes.terms,
+  AppRoutes.privacy,
+  AppRoutes.guidelines,
 };
 
 /// Pure routing rule so it can be unit tested: where should [location] go for
@@ -92,6 +99,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.setup,
         builder: (context, state) => const SetupScreen(),
+      ),
+      // Outside the shell: readable signed out (registration links them).
+      GoRoute(
+        path: AppRoutes.terms,
+        builder: (context, state) =>
+            const LegalDocumentScreen(document: LegalDocument.terms),
+      ),
+      GoRoute(
+        path: AppRoutes.privacy,
+        builder: (context, state) =>
+            const LegalDocumentScreen(document: LegalDocument.privacy),
+      ),
+      GoRoute(
+        path: AppRoutes.guidelines,
+        builder: (context, state) =>
+            const LegalDocumentScreen(document: LegalDocument.guidelines),
       ),
       ShellRoute(
         builder: (context, state, child) => AppShell(child: child),
@@ -183,6 +206,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.help,
             builder: (context, state) => const HelpScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.contactUs,
+            builder: (context, state) => const SupportRequestsScreen(),
+          ),
+          // Before `:reference`, which would otherwise match "new".
+          GoRoute(
+            path: AppRoutes.newSupportRequest,
+            builder: (context, state) => const NewSupportRequestScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.supportRequest,
+            builder: (context, state) => SupportThreadScreen(
+              reference: state.pathParameters['reference'] ?? '',
+              seed: state.extra is SupportThread
+                  ? state.extra as SupportThread
+                  : null,
+            ),
           ),
         ],
       ),

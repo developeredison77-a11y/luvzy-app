@@ -1,0 +1,198 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../../core/errors/failure.dart';
+import '../../../../../core/text/text.dart';
+import '../../../../../core/navigation/app_routes.dart';
+import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/palette.dart';
+import '../../../../../shared/style/text_styles.dart';
+import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/skeletons.dart';
+import '../../../earnings/presentation/format/rupee_format.dart';
+import '../bloc/withdraw_bloc.dart';
+import '../bloc/withdraw_event.dart';
+import '../bloc/withdraw_state.dart';
+
+/// Requests a withdrawal of the host's earnings. Open to a host who has not
+/// accepted the current Host Terms yet.
+class WithdrawPage extends StatefulWidget {
+  const WithdrawPage({super.key});
+
+  @override
+  State<WithdrawPage> createState() => _WithdrawPageState();
+}
+
+class _WithdrawPageState extends State<WithdrawPage> {
+  final _amount = TextEditingController();
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    FocusScope.of(context).unfocus();
+    context.read<WithdrawBloc>().add(WithdrawSubmitted(_amount.text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appText;
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: l10n.commonActionBack,
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go(AppRoutes.earnings),
+        ),
+        title: Text(l10n.earningsWithdrawSheetTitle),
+      ),
+      body: SafeArea(
+        top: false,
+        child: BlocConsumer<WithdrawBloc, WithdrawState>(
+          listenWhen: (previous, current) =>
+              current is WithdrawSucceeded || current is WithdrawFailed,
+          listener: (context, state) {
+            final l10n = appText;
+            switch (state) {
+              case WithdrawSucceeded():
+                AppToast.success(context, l10n.earningsWithdrawalsRequested);
+                if (context.canPop()) {
+                  context.pop(true);
+                } else {
+                  context.go(AppRoutes.earnings);
+                }
+              case WithdrawFailed(:final failure):
+                if (_fieldError(failure) == null) {
+                  AppToast.error(context, l10n.failureMessage(failure));
+                }
+              default:
+                break;
+            }
+          },
+          builder: (context, state) => PageScroll(
+            children: [
+              PageHeading(
+                eyebrow: l10n.earningsWithdrawSheetEyebrow,
+                title: l10n.earningsWithdrawSheetTitle,
+              ),
+              ..._body(context, state),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _body(BuildContext context, WithdrawState state) {
+    final l10n = appText;
+    final colors = AppColors.of(context);
+    final locale = l10n.localeName;
+    switch (state) {
+      case WithdrawInitial() || WithdrawLoading():
+        return const [SkeletonList(count: 2, itemHeight: 90)];
+      case WithdrawLoadFailed(:final failure):
+        return [
+          ErrorNote(
+            title: l10n.earningsUnavailableTitle,
+            message: l10n.failureMessage(failure),
+            onRetry: () =>
+                context.read<WithdrawBloc>().add(const WithdrawRetried()),
+          ),
+        ];
+      case WithdrawSucceeded():
+        return const [SkeletonList(count: 1, itemHeight: 90)];
+      case final WithdrawForm form:
+        final busy = form is WithdrawSubmitting;
+        final eligibility = form.eligibility;
+        final payout = form.payout;
+        final error = switch (form) {
+          WithdrawReady(:final amountIssue) =>
+            amountIssue == null
+                ? null
+                : l10n.earningsWithdrawSheetAmountInvalid,
+          WithdrawFailed(:final failure) => _fieldError(failure),
+          _ => null,
+        };
+        return [
+          Text(
+            l10n.earningsWithdrawSheetAvailable(
+              formatRupees(locale, eligibility.withdrawable),
+              formatRupees(locale, eligibility.minimum),
+            ),
+            style: Styles.quicksand13.copyWith(color: colors.textMuted),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _amount,
+            enabled: !busy && form.canSubmit,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+            ],
+            decoration: InputDecoration(
+              labelText: l10n.earningsWithdrawSheetAmountLabel(
+                formatRupees(locale, eligibility.minimum),
+                formatRupees(locale, eligibility.maximum),
+              ),
+              errorText: error,
+              errorMaxLines: 3,
+            ),
+          ),
+          if (payout != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              l10n.earningsWithdrawSheetPaidTo(
+                '${payout.bankName} ${payout.maskedNumber}',
+              ),
+              style: Styles.quicksand13.copyWith(color: colors.textMuted),
+            ),
+          ],
+          if (!eligibility.eligible && eligibility.blockingReasons.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                eligibility.blockingReasons.join(' · '),
+                style: Styles.quicksand12.copyWith(color: Palette.gold),
+              ),
+            ),
+          if (payout == null) ...[
+            const SizedBox(height: 10),
+            StateNote(
+              icon: Icons.account_balance_outlined,
+              title: l10n.earningsPayoutEmptyTitle,
+              message: l10n.earningsPayoutEmptyMessage,
+            ),
+            const SizedBox(height: 8),
+            AppOutlineButton(
+              label: l10n.earningsPayoutAdd,
+              icon: Icons.add,
+              onPressed: () => context.push(AppRoutes.payoutAccount),
+            ),
+          ],
+          const SizedBox(height: 16),
+          GradientButton(
+            label: busy
+                ? l10n.earningsWithdrawSheetSubmitting
+                : l10n.earningsWithdrawSheetSubmit,
+            busy: busy,
+            onPressed: form.canSubmit ? _submit : null,
+          ),
+        ];
+    }
+  }
+
+  /// The server's message for the amount, account or withdrawal field.
+  static String? _fieldError(Failure failure) =>
+      failure.fieldError('amount') ??
+      failure.fieldError('withdrawal') ??
+      failure.fieldError('payout_account_id');
+}

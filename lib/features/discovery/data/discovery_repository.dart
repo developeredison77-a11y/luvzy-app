@@ -21,6 +21,7 @@ class DiscoveryRepository {
     int page = 1,
     int perPage = 8,
     bool favoritesOnly = false,
+    bool mutualOnly = false,
   }) async {
     final response = await _api.get(
       '/home/explore',
@@ -28,7 +29,12 @@ class DiscoveryRepository {
         ...filters.toQuery(),
         'page': page,
         'per_page': perPage,
-        if (favoritesOnly) 'favorites_only': 1,
+        // Matches (both liked each other) win over "You liked", as on the
+        // website, where the list is one scope or the other.
+        if (mutualOnly)
+          'mutual_only': 1
+        else if (favoritesOnly)
+          'favorites_only': 1,
       },
     );
     final meta = asMap(response['meta']);
@@ -42,6 +48,33 @@ class DiscoveryRepository {
       total: asInt(meta['total']),
       cities: asList(available['cities']).map((e) => '$e').toList(),
       interests: asList(available['interests']).map((e) => '$e').toList(),
+    );
+  }
+
+  /// `GET /home/likes-received`: members who liked the signed-in member or
+  /// showed interest in them, newest first.
+  Future<ReceivedLikesPage> likesReceived({
+    int page = 1,
+    int perPage = 24,
+    String query = '',
+  }) async {
+    final response = await _api.get(
+      '/home/likes-received',
+      query: {
+        'page': page,
+        'per_page': perPage,
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+      },
+    );
+    final meta = asMap(response['meta']);
+    return ReceivedLikesPage(
+      items: asList(response['data'])
+          .map((e) => ReceivedLike.fromJson(e, resolveUrl: _api.resolveUrl))
+          .where((like) => like.profile.id > 0)
+          .toList(growable: false),
+      currentPage: asInt(meta['current_page'], 1),
+      lastPage: asInt(meta['last_page'], 1),
+      total: asInt(meta['total']),
     );
   }
 

@@ -1,0 +1,68 @@
+import 'dart:async';
+
+import 'package:equatable/equatable.dart';
+
+sealed class WalletEvent extends Equatable {
+  const WalletEvent();
+
+  @override
+  List<Object?> get props => [];
+}
+
+/// The page opened: load everything and follow live updates.
+final class WalletStarted extends WalletEvent {
+  const WalletStarted();
+}
+
+/// Retry the balance after it failed to load.
+final class WalletSummaryRetried extends WalletEvent {
+  const WalletSummaryRetried();
+}
+
+final class WalletPackagesRetried extends WalletEvent {
+  const WalletPackagesRetried();
+}
+
+final class WalletTransactionsRetried extends WalletEvent {
+  const WalletTransactionsRetried();
+}
+
+final class WalletOrdersRetried extends WalletEvent {
+  const WalletOrdersRetried();
+}
+
+/// Pull to refresh, a realtime change, a finished call or a finished
+/// purchase: reloads while the page stays on screen. [includeSummary] is
+/// false when the balance is already known (the server sent it).
+final class WalletRefreshRequested extends WalletEvent {
+  const WalletRefreshRequested({
+    this.includeSummary = true,
+    this.includePackages = false,
+    this.done,
+  });
+
+  final bool includeSummary;
+  final bool includePackages;
+  final Completer<void>? done;
+
+  @override
+  List<Object?> get props => [includeSummary, includePackages];
+}
+
+/// The server reported the balance in another answer (a purchase, a call).
+final class WalletBalanceApplied extends WalletEvent {
+  const WalletBalanceApplied(this.balance);
+
+  final int balance;
+
+  @override
+  List<Object?> get props => [balance];
+}
+
+final class WalletMoreTransactionsRequested extends WalletEvent {
+  const WalletMoreTransactionsRequested();
+}
+
+final class WalletMoreOrdersRequested extends WalletEvent {
+  const WalletMoreOrdersRequested();
+}

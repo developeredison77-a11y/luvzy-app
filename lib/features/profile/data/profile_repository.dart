@@ -12,7 +12,7 @@ class ProfileRepository {
   const ProfileRepository(this._api);
   final CustomerApi _api;
 
-  /// Account fields from `/app/auth/me`, merged with the introduction,
+  /// Account fields from `/auth/me`, merged with the introduction,
   /// occupation and interests that only `/home` reports. If `/home` is
   /// unavailable the account fields alone are returned.
   Future<MyProfile> load() async {

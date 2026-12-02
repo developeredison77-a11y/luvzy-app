@@ -1,0 +1,194 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/composition/app_module.dart';
+import '../../core/composition/session_hooks.dart';
+import '../../core/navigation/app_navigator.dart';
+import '../../core/navigation/app_routes.dart';
+import '../../injection_container.dart';
+import 'calls/presentation/bloc/calls_bloc.dart';
+import 'calls/presentation/bloc/calls_event.dart';
+import 'calls/presentation/pages/calls_page.dart';
+import 'data/datasources/call_remote_data_source.dart';
+import 'data/repositories/call_repository_impl.dart';
+import 'data/services/agora_rtc_engine_gateway.dart';
+import 'data/services/method_channel_call_background_service.dart';
+import 'data/services/plugin_call_permissions.dart';
+import 'domain/repositories/call_repository.dart';
+import 'domain/services/call_device_services.dart';
+import 'domain/services/rtc_engine.dart';
+import 'domain/usecases/accept_call.dart';
+import 'domain/usecases/cancel_call.dart';
+import 'domain/usecases/end_call.dart';
+import 'domain/usecases/get_call.dart';
+import 'domain/usecases/get_call_config.dart';
+import 'domain/usecases/get_call_history.dart';
+import 'domain/usecases/get_call_member_role.dart';
+import 'domain/usecases/get_incoming_call.dart';
+import 'domain/usecases/get_random_call_profiles.dart';
+import 'domain/usecases/hide_call.dart';
+import 'domain/usecases/open_call_permission_settings.dart';
+import 'domain/usecases/reject_call.dart';
+import 'domain/usecases/renew_call_token.dart';
+import 'domain/usecases/report_call_activity.dart';
+import 'domain/usecases/request_call_permissions.dart';
+import 'domain/usecases/send_call_heartbeat.dart';
+import 'domain/usecases/start_call.dart';
+import 'domain/usecases/watch_call_activity.dart';
+import 'domain/usecases/watch_call_changes.dart';
+import 'incoming/presentation/bloc/incoming_call_bloc.dart';
+import 'incoming/presentation/bloc/incoming_call_event.dart';
+import 'incoming/presentation/widgets/incoming_call_host.dart';
+import 'live_call/presentation/bloc/active_call_bloc.dart';
+import 'live_call/presentation/bloc/active_call_event.dart';
+import 'live_call/presentation/pages/live_call_page.dart';
+
+/// Calls module: the Calls page (log, hosts online), the live call screen,
+/// the incoming ring over every screen, and the app-scoped call itself
+/// (`ActiveCallBloc`, Agora, the Android foreground service on channel
+/// `luvzy/call_service`).
+///
+/// For other modules: `startCall(context, StartCallRequest…)` in
+/// `live_call/presentation/start_call.dart` places a call; the use cases
+/// `StartCall`, `GetRandomCallProfiles` and `WatchCallActivity` are
+/// registered here.
+class CallsModule extends AppModule {
+  const CallsModule();
+
+  @override
+  void register(GetIt sl) {
+    sl
+      // Data and device services.
+      ..registerLazySingleton(() => CallRemoteDataSource(sl()))
+      ..registerLazySingleton<CallRepository>(
+        () => CallRepositoryImpl(remote: sl(), realtime: sl()),
+        dispose: (repository) async {
+          if (repository is CallRepositoryImpl) await repository.dispose();
+        },
+      )
+      ..registerLazySingleton<CallPermissions>(PluginCallPermissions.new)
+      ..registerLazySingleton<CallBackgroundService>(
+        MethodChannelCallBackgroundService.new,
+      )
+      ..registerLazySingleton<RtcEngineGatewayFactory>(
+        () => AgoraRtcEngineGateway.new,
+      )
+      // Use cases.
+      ..registerLazySingleton(() => GetCallConfig(sl()))
+      ..registerLazySingleton(() => StartCall(sl()))
+      ..registerLazySingleton(() => AcceptCall(sl()))
+      ..registerLazySingleton(() => RejectCall(sl()))
+      ..registerLazySingleton(() => CancelCall(sl()))
+      ..registerLazySingleton(() => EndCall(sl()))
+      ..registerLazySingleton(() => GetCall(sl()))
+      ..registerLazySingleton(() => SendCallHeartbeat(sl()))
+      ..registerLazySingleton(() => RenewCallToken(sl()))
+      ..registerLazySingleton(() => GetIncomingCall(sl()))
+      ..registerLazySingleton(() => GetCallHistory(sl()))
+      ..registerLazySingleton(() => HideCall(sl()))
+      ..registerLazySingleton(() => GetRandomCallProfiles(sl()))
+      ..registerLazySingleton(() => WatchCallChanges(sl()))
+      ..registerLazySingleton(() => WatchCallActivity(sl()))
+      ..registerLazySingleton(() => ReportCallActivity(sl()))
+      ..registerLazySingleton(() => GetCallMemberRole(sl()))
+      ..registerLazySingleton(() => RequestCallPermissions(sl()))
+      ..registerLazySingleton(() => OpenCallPermissionSettings(sl()))
+      // App-scoped: one call and one incoming ring for the whole app.
+      ..registerLazySingleton(
+        () => ActiveCallBloc(
+          getConfig: sl(),
+          startCall: sl(),
+          acceptCall: sl(),
+          getCall: sl(),
+          cancelCall: sl(),
+          endCall: sl(),
+          sendHeartbeat: sl(),
+          renewToken: sl(),
+          watchChanges: sl(),
+          reportActivity: sl(),
+          requestPermissions: sl(),
+          openPermissionSettings: sl(),
+          engineFactory: sl(),
+          backgroundService: sl(),
+        ),
+        dispose: (bloc) => bloc.close(),
+      )
+      ..registerLazySingleton(
+        () => IncomingCallBloc(
+          getIncomingCall: sl(),
+          rejectCall: sl(),
+          watchChanges: sl(),
+          reportActivity: sl(),
+        ),
+        dispose: (bloc) => bloc.close(),
+      )
+      // Screen blocs.
+      ..registerFactory(
+        () => CallsBloc(
+          getConfig: sl(),
+          getRandomCallProfiles: sl(),
+          getHistory: sl(),
+          hideCall: sl(),
+          getMemberRole: sl(),
+          watchChanges: sl(),
+          watchActivity: sl(),
+        ),
+      );
+  }
+
+  @override
+  List<RouteBase> routes() => [
+    GoRoute(
+      path: AppRoutes.liveCall,
+      builder: (context, state) => const LiveCallPage(),
+    ),
+  ];
+
+  @override
+  List<RouteBase> shellRoutes() => [
+    GoRoute(
+      path: AppRoutes.calls,
+      builder: (context, state) => BlocProvider(
+        create: (_) => sl<CallsBloc>()..add(const CallsStarted()),
+        child: const CallsPage(),
+      ),
+    ),
+  ];
+
+  @override
+  List<BlocProvider> rootProviders() => [
+    BlocProvider<ActiveCallBloc>.value(
+      value: sl<ActiveCallBloc>()..add(const ActiveCallStarted()),
+    ),
+    BlocProvider<IncomingCallBloc>.value(
+      value: sl<IncomingCallBloc>()..add(const IncomingCallStarted()),
+    ),
+  ];
+
+  @override
+  Widget wrapApp(Widget child, AppNavigator navigator) => IncomingCallHost(
+    router: navigator.router,
+    navigatorKey: navigator.navigatorKey,
+    child: child,
+  );
+
+  /// Calls go boy to girl: only a fully active girl account listens for
+  /// incoming calls (every 3 s while in the foreground and not on a call).
+  @override
+  Future<void> onSessionStarted(SessionContext session) async {
+    sl<CallRepository>().updateSession(session.role);
+    sl<IncomingCallBloc>().add(
+      IncomingCallSessionStarted(
+        canReceive: session.role == 'girl' && session.isActive,
+      ),
+    );
+  }
+
+  @override
+  Future<void> onSessionEnded() async {
+    sl<CallRepository>().updateSession(null);
+    sl<IncomingCallBloc>().add(const IncomingCallSessionEnded());
+  }
+}

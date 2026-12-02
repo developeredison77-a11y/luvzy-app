@@ -1,0 +1,132 @@
+import 'package:equatable/equatable.dart';
+
+import '../../../domain/entities/call_record.dart';
+import '../../../domain/entities/call_target.dart';
+import '../../../domain/services/rtc_engine.dart';
+
+sealed class ActiveCallEvent extends Equatable {
+  const ActiveCallEvent();
+
+  @override
+  List<Object?> get props => [];
+}
+
+/// The app started: listen for server-side call changes.
+final class ActiveCallStarted extends ActiveCallEvent {
+  const ActiveCallStarted();
+}
+
+/// The member wants to call someone. The bloc checks that calling is on
+/// (and, when the caller knows both, that the balance covers the first
+/// minute), then asks for confirmation.
+final class OutgoingCallRequested extends ActiveCallEvent {
+  const OutgoingCallRequested(this.request);
+
+  final StartCallRequest request;
+
+  @override
+  List<Object?> get props => [request];
+}
+
+/// The member confirmed the call offered by [OutgoingCallRequested].
+final class OutgoingCallConfirmed extends ActiveCallEvent {
+  const OutgoingCallConfirmed();
+}
+
+/// The member closed the confirmation without calling.
+final class OutgoingCallDismissed extends ActiveCallEvent {
+  const OutgoingCallDismissed();
+}
+
+/// The callee accepts a ringing incoming [call].
+final class IncomingCallAcceptRequested extends ActiveCallEvent {
+  const IncomingCallAcceptRequested(this.call);
+
+  final CallRecord call;
+
+  @override
+  List<Object?> get props => [call];
+}
+
+/// Local hang-up (End call button, system back).
+final class ActiveCallHangUpRequested extends ActiveCallEvent {
+  const ActiveCallHangUpRequested();
+}
+
+final class ActiveCallMuteToggled extends ActiveCallEvent {
+  const ActiveCallMuteToggled();
+}
+
+final class ActiveCallSpeakerToggled extends ActiveCallEvent {
+  const ActiveCallSpeakerToggled();
+}
+
+final class ActiveCallCameraToggled extends ActiveCallEvent {
+  const ActiveCallCameraToggled();
+}
+
+final class ActiveCallCameraSwitched extends ActiveCallEvent {
+  const ActiveCallCameraSwitched();
+}
+
+/// The live call screen has left; the next call starts clean.
+final class ActiveCallReset extends ActiveCallEvent {
+  const ActiveCallReset();
+}
+
+/// Open the system settings after microphone/camera access was turned off.
+final class ActiveCallPermissionSettingsRequested extends ActiveCallEvent {
+  const ActiveCallPermissionSettingsRequested();
+}
+
+// ---- Raised by the bloc itself (timers, engine, realtime) ----
+
+final class ActiveCallRingPollDue extends ActiveCallEvent {
+  const ActiveCallRingPollDue();
+}
+
+final class ActiveCallTicked extends ActiveCallEvent {
+  const ActiveCallTicked();
+}
+
+final class ActiveCallHeartbeatDue extends ActiveCallEvent {
+  const ActiveCallHeartbeatDue();
+}
+
+/// The paid time of low-balance call [callId] has run out.
+final class ActiveCallExhaustionDue extends ActiveCallEvent {
+  const ActiveCallExhaustionDue(this.callId);
+
+  final int callId;
+
+  @override
+  List<Object?> get props => [callId];
+}
+
+final class ActiveCallPeerGraceExpired extends ActiveCallEvent {
+  const ActiveCallPeerGraceExpired();
+}
+
+/// Retry number [attempt] of a failed token renewal.
+final class ActiveCallTokenRenewalDue extends ActiveCallEvent {
+  const ActiveCallTokenRenewalDue(this.attempt);
+
+  final int attempt;
+
+  @override
+  List<Object?> get props => [attempt];
+}
+
+final class ActiveCallRtcEventReceived extends ActiveCallEvent {
+  const ActiveCallRtcEventReceived(this.event);
+
+  final RtcEvent event;
+
+  @override
+  List<Object?> get props => [event];
+}
+
+/// The server says calls changed (realtime `calls`).
+final class ActiveCallServerChanged extends ActiveCallEvent {
+  const ActiveCallServerChanged();
+}

@@ -1,0 +1,27 @@
+import '../entities/my_profile.dart';
+import '../entities/profile_photo.dart';
+import '../entities/profile_update.dart';
+
+/// The member's own profile, presence and photo. Every method throws a
+/// `Failure` when it fails.
+abstract interface class ProfileRepository {
+  /// `GET /home`: introduction, occupation, interests and presence.
+  Future<ProfileDetails> details();
+
+  /// `PATCH /home/profile`.
+  Future<void> update(ProfileUpdate update);
+
+  /// `PATCH /home/presence`. Returns the presence the server applied.
+  Future<bool> setPresence(bool online);
+
+  /// `GET /home/profile/photo/status`.
+  Future<ProfilePhotoStatus> photoStatus();
+
+  /// `POST /home/profile/photo` (multipart). Answers approved (200) or
+  /// pending review (202).
+  Future<PhotoReview> uploadPhoto(ProfilePhotoFile file);
+
+  /// Fires when the profile or presence may have changed (realtime
+  /// `profile` / `presence`, or the live connection came back).
+  Stream<void> watchChanges();
+}

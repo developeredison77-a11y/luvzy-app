@@ -11,6 +11,12 @@ const _apiBase = String.fromEnvironment(
   defaultValue: 'http://10.0.2.2:8002',
 );
 
+/// Versioned mobile API surface on the Laravel backend (`routes/api/mobile.php`).
+/// Same member routes and rules as the website's `/api/v1`; sign-in is
+/// `/auth/*`. Server-generated media URLs may still point at `/api/v1/...`;
+/// [CustomerApi.resolveUrl] re-roots any `/api/` URL on the configured host.
+const apiPathPrefix = '/api/mobile/v1';
+
 const apiRequestTimeout = Duration(seconds: 20);
 
 /// Value of the `X-Client-Platform` header: `ios` on iOS, otherwise `android`.
@@ -334,8 +340,11 @@ class CustomerApi {
     bool withAuth = true,
   }) => _request('PUT', path, body: body ?? const {}, withAuth: withAuth);
 
-  Future<Map<String, Object?>> delete(String path, {bool withAuth = true}) =>
-      _request('DELETE', path, withAuth: withAuth);
+  Future<Map<String, Object?>> delete(
+    String path, {
+    Map<String, Object?>? query,
+    bool withAuth = true,
+  }) => _request('DELETE', path, query: query, withAuth: withAuth);
 
   /// `multipart/form-data` upload ([fields] are the text parts).
   Future<Map<String, Object?>> postMultipart(
@@ -352,13 +361,13 @@ class CustomerApi {
   );
 
   Future<Map<String, Object?>> requestLoginOtp({required String phone}) async =>
-      post('/app/auth/otp/request', body: {'phone': phone}, withAuth: false);
+      post('/auth/otp/request', body: {'phone': phone}, withAuth: false);
 
   Future<Map<String, Object?>> loginWithOtp({
     required String phone,
     required String challengeId,
     required String otp,
-  }) => _authenticate('/app/auth/otp/verify', {
+  }) => _authenticate('/auth/otp/verify', {
     'phone': phone,
     'challenge_id': challengeId,
     'otp': otp,
@@ -369,7 +378,7 @@ class CustomerApi {
     required String password,
     required String phone,
   }) async => post(
-    '/app/auth/phone/link/request',
+    '/auth/phone/link/request',
     body: {'email': email, 'password': password, 'phone': phone},
     withAuth: false,
   );
@@ -378,18 +387,18 @@ class CustomerApi {
     required String phone,
     required String challengeId,
     required String otp,
-  }) => _authenticate('/app/auth/phone/link/verify', {
+  }) => _authenticate('/auth/phone/link/verify', {
     'phone': phone,
     'challenge_id': challengeId,
     'otp': otp,
   });
 
   Future<Map<String, Object?>> register(Map<String, Object?> data) =>
-      _authenticate('/app/auth/register', data);
+      _authenticate('/auth/register', data);
 
-  /// Current account for the stored token (`GET /app/auth/me`).
+  /// Current account for the stored token (`GET /auth/me`).
   Future<Map<String, Object?>> me() async {
-    final response = await get('/app/auth/me');
+    final response = await get('/auth/me');
     final user = response['user'];
     if (user is! Map) {
       throw const CustomerApiException(
@@ -434,7 +443,7 @@ class CustomerApi {
 
   Future<void> logout() async {
     try {
-      await post('/app/auth/logout');
+      await post('/auth/logout');
     } finally {
       await _tokenStore.delete();
     }
@@ -498,7 +507,7 @@ class CustomerApi {
       }
       headers[HttpHeaders.authorizationHeader] = 'Bearer $token';
     }
-    var uri = Uri.parse('$_baseUrl/api/v1$path');
+    var uri = Uri.parse('$_baseUrl$apiPathPrefix$path');
     if (query != null && query.isNotEmpty) {
       uri = uri.replace(
         queryParameters: {

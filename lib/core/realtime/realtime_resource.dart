@@ -1,0 +1,36 @@
+/// Parts of the member's pages the backend says changed
+/// (`member.page.updated` → `resources`). Each repository watches the ones
+/// its screens show.
+enum RealtimeResource {
+  account('account'),
+  profile('profile'),
+  home('home'),
+  explore('explore'),
+  profiles('profiles'),
+  favorites('favorites'),
+  likes('likes'),
+  presence('presence'),
+  chat('chat'),
+  calls('calls'),
+  wallet('wallet'),
+  earnings('earnings'),
+  notifications('notifications'),
+  stories('stories'),
+  spotlight('spotlight'),
+  safety('safety'),
+  support('support');
+
+  const RealtimeResource(this.wireName);
+
+  /// The name the backend sends.
+  final String wireName;
+
+  /// The resource for [name], or null for names this app version does not
+  /// know (ignored).
+  static RealtimeResource? fromWire(Object? name) {
+    for (final resource in values) {
+      if (resource.wireName == name) return resource;
+    }
+    return null;
+  }
+}

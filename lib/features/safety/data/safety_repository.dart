@@ -14,11 +14,13 @@ class SafetyRepository {
   const SafetyRepository(this._api);
   final CustomerApi _api;
 
-  /// `GET /safety/blocked`, newest block first.
+  /// `GET /safety/blocked?include=chat`, newest block first. Messages-only
+  /// blocks are included (a member who is also fully blocked is listed once,
+  /// as a full block).
   Future<BlockedPage> blocked({int page = 1, int perPage = 20}) async {
     final response = await _api.get(
       '/safety/blocked',
-      query: {'page': page, 'per_page': perPage},
+      query: {'include': 'chat', 'page': page, 'per_page': perPage},
     );
     final meta = asMap(response['meta']);
     return BlockedPage(
@@ -32,9 +34,13 @@ class SafetyRepository {
     );
   }
 
-  /// `DELETE /safety/blocked/{id}` (idempotent).
-  Future<void> unblock(int id) async {
-    await _api.delete('/safety/blocked/$id');
+  /// `DELETE /safety/blocked/{id}` (idempotent). `?scope=chat` removes only
+  /// a messages block; without it the block on LUVZY is removed.
+  Future<void> unblock(int id, {BlockScope scope = BlockScope.all}) async {
+    await _api.delete(
+      '/safety/blocked/$id',
+      query: scope == BlockScope.chat ? const {'scope': 'chat'} : null,
+    );
   }
 
   /// `POST /safety/reports`. A repeat of an open report is answered with 200

@@ -1,0 +1,193 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/composition/app_module.dart';
+import '../../core/navigation/app_navigator.dart';
+import '../../core/navigation/app_routes.dart';
+import '../../injection_container.dart';
+import '../safety/domain/repositories/safety_repository.dart';
+import 'data/datasources/auth_remote_data_source.dart';
+import 'data/repositories/auth_repository_impl.dart';
+import 'domain/repositories/auth_repository.dart';
+import 'domain/usecases/end_session.dart';
+import 'domain/usecases/get_current_account.dart';
+import 'domain/usecases/refresh_session.dart';
+import 'domain/usecases/register_account.dart';
+import 'domain/usecases/request_otp.dart';
+import 'domain/usecases/restore_session.dart';
+import 'domain/usecases/sign_out.dart';
+import 'domain/usecases/verify_otp.dart';
+import 'domain/usecases/watch_session.dart';
+import 'gate/gate_redirect.dart';
+import 'gate/presentation/bloc/auth_gate_bloc.dart';
+import 'gate/presentation/bloc/auth_gate_event.dart';
+import 'gate/presentation/widgets/auth_gate_listener.dart';
+import 'login/presentation/bloc/login_bloc.dart';
+import 'login/presentation/pages/login_page.dart';
+import 'otp/presentation/bloc/otp_bloc.dart';
+import 'otp/presentation/pages/otp_page.dart';
+import 'register/presentation/bloc/register_bloc.dart';
+import 'register/presentation/pages/register_page.dart';
+import 'setup/presentation/bloc/setup_bloc.dart';
+import 'setup/presentation/pages/setup_page.dart';
+import 'verification_pending/presentation/bloc/verification_pending_bloc.dart';
+import 'verification_pending/presentation/bloc/verification_pending_event.dart';
+import 'verification_pending/presentation/pages/verification_pending_page.dart';
+import 'welcome/presentation/pages/welcome_page.dart';
+
+/// Sign-in (welcome, mobile OTP, phone link, registration, first-profile
+/// setup), the verification waiting page and the app-scoped auth gate.
+///
+/// Other modules use [SignOut], [GetCurrentAccount], [RefreshSession] and
+/// [EndSession] from `domain/usecases/`.
+class AuthModule extends AppModule {
+  const AuthModule();
+
+  @override
+  void register(GetIt sl) {
+    sl
+      ..registerLazySingleton(() => AuthRemoteDataSource(sl()))
+      ..registerLazySingleton<AuthRepository>(
+        () => AuthRepositoryImpl(remote: sl(), realtime: sl()),
+        dispose: (repository) =>
+            repository is AuthRepositoryImpl ? repository.dispose() : null,
+      )
+      ..registerLazySingleton(() => RestoreSession(sl()))
+      ..registerLazySingleton(() => GetCurrentAccount(sl()))
+      ..registerLazySingleton(() => RefreshSession(sl()))
+      ..registerLazySingleton(() => SignOut(sl()))
+      ..registerLazySingleton(() => EndSession(sl()))
+      // Safety calls it after the account was deleted (its token is
+      // already cleared): signed out with the server's message.
+      ..registerLazySingleton<AccountClosedHandler>(() => sl<EndSession>())
+      ..registerLazySingleton(() => WatchSessionChanges(sl()))
+      ..registerLazySingleton(() => WatchAccountChanges(sl()))
+      ..registerLazySingleton(() => RequestLoginOtp(sl()))
+      ..registerLazySingleton(() => RequestPhoneLinkOtp(sl()))
+      ..registerLazySingleton(() => VerifyLoginOtp(sl()))
+      ..registerLazySingleton(() => VerifyPhoneLinkOtp(sl()))
+      ..registerLazySingleton(() => RegisterAccount(sl()))
+      ..registerLazySingleton(() => CompleteProfileSetup(sl()))
+      // App-scoped: one gate for the whole app.
+      ..registerLazySingleton(
+        () => AuthGateBloc(
+          restoreSession: sl(),
+          refreshSession: sl(),
+          watchSessionChanges: sl(),
+          watchAccountChanges: sl(),
+          hooks: sl(),
+        ),
+        dispose: (bloc) => bloc.close(),
+      )
+      ..registerFactory(
+        () => LoginBloc(requestLoginOtp: sl(), requestPhoneLinkOtp: sl()),
+      )
+      ..registerFactoryParam<OtpBloc, OtpArgs, void>(
+        (args, _) => OtpBloc(
+          verifyLoginOtp: sl(),
+          verifyPhoneLinkOtp: sl(),
+          phone: args.phone,
+          challengeId: args.challengeId,
+          link: args.link,
+        ),
+      )
+      ..registerFactoryParam<RegisterBloc, RegisterArgs, void>(
+        (args, _) => RegisterBloc(
+          registerAccount: sl(),
+          phone: args.phone,
+          challengeId: args.challengeId,
+          registrationToken: args.registrationToken,
+        ),
+      )
+      ..registerFactory(() => SetupBloc(completeProfileSetup: sl()))
+      ..registerFactory(
+        () => VerificationPendingBloc(refreshSession: sl(), signOut: sl()),
+      );
+  }
+
+  @override
+  List<RouteBase> routes() => [
+    GoRoute(
+      path: AppRoutes.welcome,
+      builder: (context, state) => const WelcomePage(),
+    ),
+    GoRoute(
+      path: AppRoutes.login,
+      builder: (context, state) => BlocProvider(
+        create: (_) => sl<LoginBloc>(),
+        child: LoginPage(
+          registration:
+              state.uri.queryParameters[LoginPage.intentParam] ==
+              LoginPage.registerIntent,
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.phoneLink,
+      builder: (context, state) => BlocProvider(
+        create: (_) => sl<LoginBloc>(),
+        child: const LoginPage(link: true),
+      ),
+    ),
+    for (final path in const [AppRoutes.otp, AppRoutes.phoneLinkOtp])
+      GoRoute(
+        path: path,
+        // Opened without a code request (for example restored after the
+        // app was killed): start again.
+        redirect: (context, state) =>
+            state.extra is OtpArgs ? null : AppRoutes.login,
+        builder: (context, state) {
+          final args = state.extra! as OtpArgs;
+          return BlocProvider(
+            create: (_) => sl<OtpBloc>(param1: args),
+            child: OtpPage(args: args),
+          );
+        },
+      ),
+    GoRoute(
+      path: AppRoutes.register,
+      redirect: (context, state) =>
+          state.extra is RegisterArgs ? null : LoginPage.registerLocation,
+      builder: (context, state) {
+        final args = state.extra! as RegisterArgs;
+        return BlocProvider(
+          create: (_) => sl<RegisterBloc>(param1: args),
+          child: RegisterPage(phone: args.phone),
+        );
+      },
+    ),
+    GoRoute(
+      path: AppRoutes.setup,
+      builder: (context, state) => BlocProvider(
+        create: (_) => sl<SetupBloc>(),
+        child: const SetupPage(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.verificationPending,
+      builder: (context, state) => BlocProvider(
+        create: (_) =>
+            sl<VerificationPendingBloc>()
+              ..add(const VerificationPendingStarted()),
+        child: const VerificationPendingPage(),
+      ),
+    ),
+  ];
+
+  @override
+  List<BlocProvider> rootProviders() => [
+    BlocProvider<AuthGateBloc>.value(
+      value: sl<AuthGateBloc>()..add(const AuthGateStarted()),
+    ),
+  ];
+
+  @override
+  Widget wrapApp(Widget child, AppNavigator navigator) =>
+      AuthGateListener(navigator: navigator, child: child);
+
+  @override
+  String? redirect(BuildContext context, GoRouterState state) =>
+      gateRedirect(sl<AuthGateBloc>().state, state.uri.path);
+}

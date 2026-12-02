@@ -38,20 +38,20 @@ void main() {
       'notifications_enabled': false,
     };
     final transport = _JourneyTransport()
-      ..reply('POST', '/app/auth/otp/request', 200, {
+      ..reply('POST', '/auth/otp/request', 200, {
         'challenge_id': 'challenge-1',
         'message': 'Enter the code we sent you.',
       })
-      ..reply('POST', '/app/auth/otp/verify', 200, {
+      ..reply('POST', '/auth/otp/verify', 200, {
         'registration_required': true,
         'challenge_id': 'challenge-1',
         'registration_token': registrationToken,
       })
-      ..reply('POST', '/app/auth/register', 200, {
+      ..reply('POST', '/auth/register', 200, {
         'token': 'member-token',
         'user': account,
       })
-      ..reply('GET', '/app/auth/me', 200, {'user': account})
+      ..reply('GET', '/auth/me', 200, {'user': account})
       ..reply('GET', '/home', 200, {
         'profile': {'id': 9, 'name': 'Taylor Sample'},
       })
@@ -117,7 +117,7 @@ void main() {
     await tester.tap(find.text('Create account').last);
     await tester.pumpAndSettle();
 
-    final register = transport.sent('POST', '/app/auth/register').single;
+    final register = transport.sent('POST', '/auth/register').single;
     expect(transport.bodyOf(register)['registration_token'], registrationToken);
     expect(transport.bodyOf(register)['adult_consent'], true);
 

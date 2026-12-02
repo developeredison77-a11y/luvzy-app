@@ -29,6 +29,7 @@ class BlockedMember {
     this.age,
     this.photo,
     this.blockedAt,
+    this.scope = BlockScope.all,
   });
 
   factory BlockedMember.fromJson(
@@ -43,6 +44,8 @@ class BlockedMember {
       age: asIntOrNull(map['age']),
       photo: photo == null || resolveUrl == null ? photo : resolveUrl(photo),
       blockedAt: asDate(map['blocked_at']),
+      // Absent on an older API, which only lists full blocks.
+      scope: map['scope'] == 'chat' ? BlockScope.chat : BlockScope.all,
     );
   }
 
@@ -51,9 +54,20 @@ class BlockedMember {
   final int? age;
   final String? photo;
   final DateTime? blockedAt;
+  final BlockScope scope;
+
+  /// Messages only: the members can still see each other's profiles.
+  bool get isChatOnly => scope == BlockScope.chat;
+
+  /// A member can be listed once per scope.
+  String get key => '$id:${scope.name}';
 
   String get title => age == null ? name : '$name, $age';
 }
+
+/// How far a block goes: `chat` stops messages only, `all` blocks the member
+/// on LUVZY.
+enum BlockScope { chat, all }
 
 @immutable
 class BlockedPage {

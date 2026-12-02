@@ -13,6 +13,7 @@ import '../../../calls/presentation/widgets/peer_avatar.dart';
 import '../../../wallet/presentation/state/wallet_providers.dart';
 import '../../data/chat_models.dart';
 import '../state/chat_providers.dart';
+import '../widgets/chat_block_dialog.dart';
 
 class ChatsScreen extends ConsumerStatefulWidget {
   const ChatsScreen({super.key});
@@ -246,6 +247,53 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen>
     }
   }
 
+  Future<void> _block(ChatConversation conversation) async {
+    final name = conversation.participant.name;
+    var everywhere = false;
+    final scope = await showChatBlockDialog(
+      context,
+      name: name,
+      onConfirm: (scope) async {
+        final outcome = await _controller.block(scope);
+        everywhere = outcome.blockedEverywhere;
+        return outcome.error;
+      },
+    );
+    if (scope == null || !mounted) return;
+    if (everywhere || scope == 'all') {
+      _leaveBlocked(name);
+      return;
+    }
+    _input.clear();
+    showLocalMessage(
+      context,
+      "You blocked messages from $name. They can't message you, and you can't message them.",
+    );
+  }
+
+  Future<void> _unblockMessages(ChatConversation conversation) async {
+    final name = conversation.participant.name;
+    final outcome = await _controller.unblockMessages();
+    if (!mounted || outcome.error != null) return;
+    if (outcome.blockedEverywhere) {
+      _leaveBlocked(name);
+      return;
+    }
+    showLocalMessage(
+      context,
+      'You unblocked messages from $name. You can message each other again.',
+    );
+  }
+
+  /// Blocked on LUVZY: the conversation is gone for both members.
+  void _leaveBlocked(String name) {
+    showLocalMessage(
+      context,
+      "$name is blocked on LUVZY. They can't see your profile or contact you. Unblock anytime in the Safety center.",
+    );
+    context.go(AppRoutes.chats);
+  }
+
   void _scrollToBottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (_scroll.hasClients) {
       _scroll.animateTo(
@@ -274,6 +322,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen>
     final readThrough = conversation?.readThroughId ?? 0;
     final locked = !allowance.unlimited && allowance.limitReached;
     final remaining = allowance.remaining;
+    final blockedBy = allowance.blocked;
     return Column(
       children: [
         Padding(
@@ -328,6 +377,38 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen>
                   icon: const Icon(Icons.favorite_border),
                   tooltip: 'View profile',
                 ),
+              if (conversation != null)
+                PopupMenuButton<String>(
+                  tooltip: 'More options',
+                  icon: const Icon(Icons.more_vert),
+                  color: AppTokens.surface2,
+                  onSelected: (value) => value == 'unblock'
+                      ? _unblockMessages(conversation)
+                      : _block(conversation),
+                  itemBuilder: (context) => [
+                    if (allowance.blocked == ChatBlockedBy.me)
+                      const PopupMenuItem(
+                        value: 'unblock',
+                        child: ListTile(
+                          leading: Icon(Icons.block, color: AppTokens.danger),
+                          title: Text('Unblock messages'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      )
+                    else
+                      PopupMenuItem(
+                        value: 'block',
+                        child: ListTile(
+                          leading: const Icon(
+                            Icons.block,
+                            color: AppTokens.danger,
+                          ),
+                          title: Text('Block ${conversation.participant.name}'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                  ],
+                ),
             ],
           ),
         ),
@@ -335,7 +416,9 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen>
           padding: EdgeInsets.symmetric(horizontal: 18),
           child: Divider(color: AppTokens.line, height: 1),
         ),
-        if (conversation != null && (locked || allowance.lowOnMessages))
+        if (conversation != null &&
+            blockedBy == null &&
+            (locked || allowance.lowOnMessages))
           Padding(
             padding: const EdgeInsets.fromLTRB(17, 10, 17, 0),
             child: _AllowanceBanner(
@@ -368,49 +451,61 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen>
                     ),
                   ),
                 ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _input,
-                      enabled: !locked && conversation != null,
-                      minLines: 1,
-                      maxLines: 4,
-                      maxLength: 2000,
-                      textInputAction: TextInputAction.send,
-                      onChanged: (_) => _controller.clearSendError(),
-                      onSubmitted: (_) => _send(),
-                      decoration: InputDecoration(
-                        hintText: locked
-                            ? EnglishText.instance.t(
-                                'chat.thread.limit_reached',
-                              )
-                            : 'Write a message…',
-                        counterText: '',
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 15,
-                          vertical: 13,
+              if (conversation != null && blockedBy != null)
+                _BlockedBar(
+                  message: blockedBy == ChatBlockedBy.me
+                      ? 'You blocked messages from ${conversation.participant.name}.'
+                      : "You can't send messages in this chat.",
+                  unblocking: thread.unblocking,
+                  onUnblock: blockedBy == ChatBlockedBy.me
+                      ? () => _unblockMessages(conversation)
+                      : null,
+                )
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _input,
+                        enabled: !locked && conversation != null,
+                        minLines: 1,
+                        maxLines: 4,
+                        maxLength: 2000,
+                        textInputAction: TextInputAction.send,
+                        onChanged: (_) => _controller.clearSendError(),
+                        onSubmitted: (_) => _send(),
+                        decoration: InputDecoration(
+                          hintText: locked
+                              ? EnglishText.instance.t(
+                                  'chat.thread.limit_reached',
+                                )
+                              : 'Write a message…',
+                          counterText: '',
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 15,
+                            vertical: 13,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: thread.sending || locked || conversation == null
-                        ? null
-                        : _send,
-                    icon: thread.sending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send_rounded),
-                    tooltip: 'Send message',
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      onPressed:
+                          thread.sending || locked || conversation == null
+                          ? null
+                          : _send,
+                      icon: thread.sending
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.send_rounded),
+                      tooltip: 'Send message',
+                    ),
+                  ],
+                ),
             ],
           ),
         ),
@@ -526,6 +621,46 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen>
       },
     );
   }
+}
+
+/// Shown instead of the composer while messages are blocked.
+class _BlockedBar extends StatelessWidget {
+  const _BlockedBar({
+    required this.message,
+    required this.unblocking,
+    this.onUnblock,
+  });
+  final String message;
+  final bool unblocking;
+
+  /// Null when the other member blocked messages (only they can undo it).
+  final VoidCallback? onUnblock;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: AppCard(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      child: Row(
+        children: [
+          const Icon(Icons.block, color: AppTokens.muted, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(message, style: const TextStyle(fontSize: 13)),
+            ),
+          ),
+          if (onUnblock != null)
+            TextButton(
+              onPressed: unblocking ? null : onUnblock,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text(unblocking ? 'Unblocking…' : 'Unblock'),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Low-message warning, and the purchase prompt once the limit is reached.

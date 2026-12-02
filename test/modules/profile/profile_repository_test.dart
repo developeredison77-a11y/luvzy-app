@@ -1,0 +1,205 @@
+// Ports of the ProfileRepository tests of test/profile_test.dart (5
+// scenarios) onto the profile module's use cases and repository.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/core/errors/failure.dart';
+import 'package:luvzy_app/modules/profile/domain/entities/profile_photo.dart';
+import 'package:luvzy_app/modules/profile/domain/entities/profile_update.dart';
+
+import '../../fakes/profile/profile_kit.dart';
+import '../../fakes/support/module_test_kit.dart';
+
+void main() {
+  late ModuleTestKit kit;
+  late ProfileKit profile;
+  late Directory temp;
+
+  setUp(() {
+    kit = ModuleTestKit();
+    profile = ProfileKit(kit);
+    temp = Directory.systemTemp.createTempSync('luvzy_profile_test');
+  });
+
+  tearDown(() async {
+    await profile.dispose();
+    await kit.dispose();
+    temp.deleteSync(recursive: true);
+  });
+
+  ProfilePhotoFile photo(String name, {List<int> bytes = const [1, 2, 3]}) {
+    final file = File('${temp.path}/$name')..writeAsBytesSync(bytes);
+    return ProfilePhotoFile(
+      path: file.path,
+      filename: name,
+      length: bytes.length,
+    );
+  }
+
+  group('GetMyProfile', () {
+    test(
+      'merges /auth/me with the /home profile and re-roots the photo',
+      () async {
+        profileRoutes(kit);
+        final me = await profile.getMyProfile();
+        expect(me.name, 'Asha Rao');
+        expect(me.role, 'girl');
+        expect(me.isGirl, isTrue);
+        expect(me.city, 'Mumbai');
+        expect(me.bio, 'Coffee and mountains.');
+        expect(me.occupation, 'Architect');
+        expect(me.interests, ['Music', 'Hiking']);
+        expect(me.dateOfBirth, DateTime(1998, 4, 2));
+        expect(me.age, isNotNull);
+        expect(me.isComplete, isTrue);
+        expect(me.online, isTrue);
+        expect(
+          me.photoUrl,
+          startsWith('https://api.test/api/v1/home/profiles/1/photo'),
+        );
+      },
+    );
+
+    test(
+      'falls back to the account fields when /home is unavailable',
+      () async {
+        profileRoutes(kit, dob: null);
+        kit.adapter.reply('GET', '/home', 500, {'message': 'Boom.'});
+        final me = await profile.getMyProfile();
+        expect(me.bio, isEmpty);
+        expect(me.dateOfBirth, isNull);
+        expect(me.isComplete, isFalse);
+      },
+    );
+
+    test('reports the presence /home says', () async {
+      profileRoutes(kit);
+      kit.adapter.reply('GET', '/home', 200, homeJson(online: false));
+      expect((await profile.getMyProfile()).online, isFalse);
+    });
+
+    test('a failing account read fails the whole load', () async {
+      profileRoutes(kit);
+      kit.adapter.reply('GET', '/auth/me', 500, {'message': 'Boom.'});
+      await expectLater(
+        profile.getMyProfile(),
+        throwsA(
+          isA<Failure>().having((f) => f.serverMessage, 'message', 'Boom.'),
+        ),
+      );
+    });
+  });
+
+  group('ProfileRepository', () {
+    test('update sends exactly the fields the backend accepts', () async {
+      kit.adapter.reply('PATCH', '/home/profile', 200, {
+        'message': 'Profile updated.',
+      });
+      await profile.repository.update(
+        ProfileUpdate(
+          dateOfBirth: DateTime(1998, 4, 2),
+          city: '  Pune ',
+          bio: '   ',
+          occupation: ' Designer ',
+          interests: const ['Music', 'Art'],
+        ),
+      );
+      final request = kit.adapter.requests.single;
+      expect(request.method, 'PATCH');
+      expect(request.json, {
+        'date_of_birth': '1998-04-02',
+        'city': 'Pune',
+        'bio': null,
+        'occupation': 'Designer',
+        'interests': ['Music', 'Art'],
+      });
+    });
+
+    test('presence and photo status use their endpoints', () async {
+      profileRoutes(kit);
+      kit.adapter.reply('PATCH', '/home/presence', 200, {'online': false});
+      expect(await profile.repository.setPresence(false), isFalse);
+      expect(kit.adapter.sent('PATCH', '/home/presence').single.json, {
+        'online': false,
+      });
+      final status = await profile.repository.photoStatus();
+      expect(status.review, PhotoReview.pending);
+      expect(status.photoUrl, isNotNull);
+    });
+
+    test('a rejected photo carries the reviewer reason', () async {
+      kit.adapter.reply('GET', '/home/profile/photo/status', 200, {
+        ...photoStatusJson(status: 'rejected'),
+        'reason': 'Face not visible.',
+      });
+      final status = await profile.repository.photoStatus();
+      expect(status.review, PhotoReview.rejected);
+      expect(status.reason, 'Face not visible.');
+    });
+
+    test(
+      'photo upload is multipart under profile_image and maps 202 to pending',
+      () async {
+        kit.adapter.reply('POST', '/home/profile/photo', 202, {
+          'status': 'pending',
+          'message': 'Your photo is waiting for review.',
+        });
+        final review = await profile.repository.uploadPhoto(photo('me.jpg'));
+        expect(review, PhotoReview.pending);
+        final request = kit.adapter.requests.single;
+        expect(request.form!.files.single.key, 'profile_image');
+        expect(
+          request.form!.files.single.value.contentType.toString(),
+          'image/jpeg',
+        );
+        expect(request.body, isNull);
+
+        kit.adapter.reply('POST', '/home/profile/photo', 200, {
+          'status': 'approved',
+          'message': 'Updated.',
+        });
+        expect(
+          await profile.repository.uploadPhoto(photo('me.png')),
+          PhotoReview.approved,
+        );
+      },
+    );
+
+    test(
+      'a photo that vanished from disk fails as a storage failure',
+      () async {
+        final gone = ProfilePhotoFile(
+          path: '${temp.path}/missing.jpg',
+          filename: 'missing.jpg',
+          length: 3,
+        );
+        await expectLater(
+          profile.repository.uploadPhoto(gone),
+          throwsA(
+            isA<Failure>().having((f) => f.kind, 'kind', FailureKind.storage),
+          ),
+        );
+        expect(kit.adapter.requests, isEmpty);
+      },
+    );
+
+    test('photos over 5 MB are too large', () {
+      expect(
+        const ProfilePhotoFile(
+          path: 'a',
+          filename: 'a',
+          length: 5 * 1024 * 1024,
+        ).tooLarge,
+        isFalse,
+      );
+      expect(
+        const ProfilePhotoFile(
+          path: 'a',
+          filename: 'a',
+          length: 5 * 1024 * 1024 + 1,
+        ).tooLarge,
+        isTrue,
+      );
+    });
+  });
+}

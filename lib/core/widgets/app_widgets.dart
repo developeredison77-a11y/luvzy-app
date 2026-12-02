@@ -7,16 +7,22 @@ class PageScroll extends StatelessWidget {
   const PageScroll({
     required this.children,
     this.padding = const EdgeInsets.fromLTRB(20, 14, 20, 28),
+    this.onRefresh,
     super.key,
   });
   final List<Widget> children;
   final EdgeInsetsGeometry padding;
 
+  /// When set, the page supports pull-to-refresh.
+  final Future<void> Function()? onRefresh;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final max = constraints.maxWidth > 760 ? 720.0 : double.infinity;
-      return SingleChildScrollView(
+      final refresh = onRefresh;
+      final scroll = SingleChildScrollView(
+        physics: refresh == null ? null : const AlwaysScrollableScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: padding,
         child: Align(
@@ -29,6 +35,12 @@ class PageScroll extends StatelessWidget {
             ),
           ),
         ),
+      );
+      if (refresh == null) return scroll;
+      return RefreshIndicator(
+        color: AppTokens.violet,
+        onRefresh: refresh,
+        child: scroll,
       );
     },
   );
