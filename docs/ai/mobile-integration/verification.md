@@ -1,5 +1,14 @@
 # Verification log — mobile integration
 
+## 2026-12-02 LAN phone-test build
+
+| Check | Result |
+|---|---|
+| LAN backend for real phones | Synthetic scratch SQLite DB only (never `luvzy_db`; backup taken first). API `http://192.168.1.103:8030`, Reverb `ws://192.168.1.103:8082`, queue worker, launched by a session-scratch script with a guard that refuses any other DB. `APP_URL=http://luvzy-phone.test` because the backend allows the demo OTP only on dev hosts; the app re-roots `/api/` URLs onto its own host. The earlier zrok public tunnel and webhook gateway from the Razorpay round were stopped. |
+| LAN smoke test (curl from this PC to the Wi-Fi IP) | Boy `+918000000006` and girl `+917000000003`: demo OTP request 202, verify returns a token, `auth/me`, `home`, `home/stories`, `wallet`, `chat/unread-count` 200, logout 200. |
+| `flutter build apk --debug --split-per-abi` with the LAN `.env` | PASS: arm64-v8a 170,951,708 bytes, armeabi-v7a 132,428,132 bytes (plus x86 and x86_64); bundled `.env` points at the LAN API and Reverb; checkout lock false. Debug manifest allows cleartext. |
+| Install and run on a real phone | Pending the owner's devices. |
+
 ## 2026-12-02 Android debug build (Windows)
 
 | Check | Result |
