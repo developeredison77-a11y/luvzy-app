@@ -2,6 +2,8 @@
 
 ## T3 Claude transfer — 2026-12-02 (Codex lead)
 
+Pushed checkpoints: backend `main` `156796a2270f8f815b61b7b4a70cdefe85cc4e91`; app `feature/mobile-bloc-migration` `c63593462931e695526559cf9f18a56b29d67b42`. Website `main` remained unchanged. The root meta repository contains substantial pre-existing unrelated dirty code; only this task's documentation is eligible for a root commit. See `t3-claude-transfer-prompt.md` for the ready-to-paste continuation brief.
+
 Owner requested a pushed, recoverable handoff to another system. The current authoritative work is English-only Flutter Bloc migration with a dedicated `/api/mobile/v1` alias; the old six-language plan is superseded by decision D7. Read `current-task.md` and `verification.md` first, then `issues.md`, `feature-checklist.md`, `decisions.md`, `implementation-plan.md` and `wave-brief.md`. Git commits/branches after push are reported in the final handoff response; check actual HEAD before editing.
 
 Completed focused work: W1 accepted; W2a Profile/Discovery/Chat focused tests 45/45 and analyzer PASS; backend profile follow-state response and tests 17/17 (193 assertions); W2c plus W2b repository tests 18/18 and combined scoped analyzer PASS. W2c and W2b are **PARTIAL**, not accepted. Stories preliminary pages require visual parity, Home feed and lifecycle work. W2c wallet stale-refresh fix requires independent financial/UI review. Wave 3, cutover Z, full suite, Android/device, live API, Agora and final judge remain open. No production readiness claim.
