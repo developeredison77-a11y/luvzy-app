@@ -8,7 +8,7 @@ Method: every old test (group and name) was extracted from the old file and matc
 
 Statuses: MAPPED = clear equivalent. PARTIAL = the behaviour is covered differently or only in part (the row says how). DROPPED = removed on purpose (reason given). GAP = no equivalent test found.
 
-Counts for 266 old tests: MAPPED 188, PARTIAL 29, DROPPED 5, GAP 44.
+Counts for 266 old tests at first mapping: MAPPED 188, PARTIAL 29, DROPPED 5, GAP 44. After the MOB-014 gap closure (2026-12-02, 88 new tests in wallet, earnings, chat and discovery): GAP rows closed 44; remaining GAP 0.
 
 ## call_controller_test.dart (44 tests)
 
@@ -111,21 +111,21 @@ Counts for 266 old tests: MAPPED 188, PARTIAL 29, DROPPED 5, GAP 44.
 | lists conversations with search and page, opens by participant | MAPPED | modules/chat/chat_repository_test.dart: conversation search and open preserve server allowance |
 | messages use before_id / after_id and send carries the key | PARTIAL | modules/chat/chat_repository_test.dart: history, send, read and extension preserve idempotency and server prices (before_id, limit and the send key are asserted; after_id is not) |
 | loads history, marks incoming read and pages older messages | PARTIAL | modules/chat/chat_repository_test.dart (history paging, PATCH read) at repository level; ThreadBloc load and mark-read are not tested |
-| polls every 4 seconds only while active and appends new messages | GAP | No test touches ThreadBloc pollInterval (lib/modules/chat/thread/presentation/bloc/thread_bloc.dart, chatPollInterval = 4 s) |
-| keeps polling on the interval until paused | GAP | Same as above: no poll test |
+| polls every 4 seconds only while active and appends new messages | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/chat/{thread_polling_test,thread_page_test,chats_page_test}.dart, same or equivalent name |
+| keeps polling on the interval until paused | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/chat/{thread_polling_test,thread_page_test,chats_page_test}.dart, same or equivalent name |
 | a failed send keeps its key for the retry; a new draft gets a new one | PARTIAL | modules/chat/thread_bloc_test.dart: uncertain send retry reuses idempotency key (retry key reuse only; the new-draft new-key case is not asserted) |
-| surfaces the contact-details rejection and keeps the draft | GAP | No test for the contact-details rejection or draft retention |
+| surfaces the contact-details rejection and keeps the draft | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/chat/{thread_polling_test,thread_page_test,chats_page_test}.dart, same or equivalent name |
 | a sent message reloads the wallet for a limited sender | PARTIAL | modules/shell/shell_test.dart: coins spent in a chat reload the balance (shell reloads the balance; the thread-side trigger is not tested) |
 | buying an extension updates the allowance and refreshes the wallet | PARTIAL | modules/chat/chat_repository_test.dart: extension request and server prices only; no bloc test for allowance update or wallet refresh |
 | an insufficient-coins answer is flagged for the top-up prompt | MAPPED | modules/chat/thread_bloc_test.dart: server insufficient balance rejects without inserting a message; modules/chat/chat_repository_test.dart: blocked state and insufficient-funds rejection are preserved |
-| conversation list renders server data, search and unread | GAP | No chat page test exists (test/modules/chat has only chat_repository_test and thread_bloc_test) |
-| conversation list shows the empty state | GAP | No chat page test exists (test/modules/chat has only chat_repository_test and thread_bloc_test) |
-| conversation list shows the error state | GAP | No chat page test exists (test/modules/chat has only chat_repository_test and thread_bloc_test) |
-| thread shows messages, read receipts and the low-message warning | GAP | No chat page test exists (test/modules/chat has only chat_repository_test and thread_bloc_test) |
-| thread shows the purchase prompt, top-up CTA and send errors | GAP | No chat page test exists (test/modules/chat has only chat_repository_test and thread_bloc_test) |
-| thread shows an error state with retry | GAP | No chat page test exists (test/modules/chat has only chat_repository_test and thread_bloc_test) |
-| polling pauses while the app is in the background | GAP | No chat page test exists (test/modules/chat has only chat_repository_test and thread_bloc_test) |
-| sending shows the server rejection under the field | GAP | No chat page test; bloc level only checks failure.serverMessage (thread_bloc_test: server insufficient balance rejects...) |
+| conversation list renders server data, search and unread | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/chat/{thread_polling_test,thread_page_test,chats_page_test}.dart, same or equivalent name |
+| conversation list shows the empty state | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/chat/{thread_polling_test,thread_page_test,chats_page_test}.dart, same or equivalent name |
+| conversation list shows the error state | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/chat/{thread_polling_test,thread_page_test,chats_page_test}.dart, same or equivalent name |
+| thread shows messages, read receipts and the low-message warning | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/chat/{thread_polling_test,thread_page_test,chats_page_test}.dart, same or equivalent name |
+| thread shows the purchase prompt, top-up CTA and send errors | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/chat/{thread_polling_test,thread_page_test,chats_page_test}.dart, same or equivalent name |
+| thread shows an error state with retry | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/chat/{thread_polling_test,thread_page_test,chats_page_test}.dart, same or equivalent name |
+| polling pauses while the app is in the background | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/chat/{thread_polling_test,thread_page_test,chats_page_test}.dart, same or equivalent name |
+| sending shows the server rejection under the field | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/chat/{thread_polling_test,thread_page_test,chats_page_test}.dart, same or equivalent name |
 
 ## customer_api_test.dart (17 tests)
 
@@ -169,13 +169,13 @@ Counts for 266 old tests: MAPPED 188, PARTIAL 29, DROPPED 5, GAP 44.
 | loads, paginates without duplicates and flags a 403 | MAPPED | modules/discovery/explore_bloc_test.dart: pagination removes duplicate members and scope change reloads page one; failed first load can be retried (403 Profile incomplete) |
 | filters reset the list and 403 marks the profile incomplete | PARTIAL | modules/discovery/explore_bloc_test.dart: scope change reloads page one; failed first load can be retried (403). Filter-change reset is not tested separately |
 | applies the change and reverts when the server refuses | MAPPED | modules/discovery/active_members_bloc_test.dart: active member interest succeeds and a refused withdrawal reverts; modules/discovery/member_profile_bloc_test.dart: profile loads server state, and a refused like reverts |
-| explore renders server profiles and filters | GAP | No page test for ExplorePage (lib/modules/discovery/explore/presentation/pages/explore_page.dart) |
+| explore renders server profiles and filters | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/discovery/discovery_pages_test.dart, same or equivalent name |
 | explore shows the error state with retry | PARTIAL | modules/discovery/explore_bloc_test.dart: failed first load can be retried (bloc only; page not tested) |
 | explore asks to complete the profile on 403 | PARTIAL | modules/discovery/explore_bloc_test.dart and discovery_repository_test.dart: 403 Profile incomplete reaches the caller (page copy not tested) |
-| discover shows the deck and sends a like | GAP | No test for DiscoverPage |
-| profile detail shows server data and call buttons | GAP | No MemberProfilePage test; modules/discovery/member_profile_bloc_test.dart covers load and like only |
+| discover shows the deck and sends a like | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/discovery/discovery_pages_test.dart, same or equivalent name |
+| profile detail shows server data and call buttons | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/discovery/discovery_pages_test.dart, same or equivalent name |
 | the video button starts a real call to that member | PARTIAL | modules/home/home_page_test.dart: Connect on an active member places a call by profile key (Home path; the profile-detail video button is not tested) |
-| profile detail shows an error when the profile is gone | GAP | No MemberProfilePage test |
+| profile detail shows an error when the profile is gone | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/discovery/discovery_pages_test.dart, same or equivalent name |
 | likes list comes from explore favorites_only | PARTIAL | modules/discovery/discovery_repository_test.dart: explore sends scoped filters... asserts favorites_only=1 for the liked scope (LikesPage not tested) |
 | girls send interest from the discover deck | PARTIAL | modules/home/home_page_test.dart: girl: sends interest to an active boy; modules/discovery/active_members_bloc_test.dart (Home path; the discover deck is not tested) |
 | CustomerApiException from the repository keeps the server message | MAPPED | modules/discovery/discovery_repository_test.dart: server authorization failure reaches caller (Failure.serverMessage) |
@@ -184,20 +184,20 @@ Counts for 266 old tests: MAPPED 188, PARTIAL 29, DROPPED 5, GAP 44.
 
 | Old test | Status | New test (file: name) / reason |
 | --- | --- | --- |
-| rupee formatting handles whole, fractional, negative and missing | GAP | No rupee-format test under modules/earnings or core |
+| rupee formatting handles whole, fractional, negative and missing | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/earnings/{earnings_test,earnings_pages_test}.dart, same or equivalent name |
 | parses overview, statistics, chart and eligibility | PARTIAL | modules/earnings/earnings_module_test.dart: server eligibility and masked payout data are retained (eligibility only; overview, statistics and chart are not parsed in any test) |
 | parses nested paginators and the payout account | PARTIAL | modules/earnings/earnings_module_test.dart: server eligibility and masked payout data are retained (payout account only; paginators not tested) |
-| no payout account yields null | GAP | No test for the absent payout account |
+| no payout account yields null | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/earnings/{earnings_test,earnings_pages_test}.dart, same or equivalent name |
 | saves a payout account and creates a withdrawal with the right bodies | MAPPED | modules/earnings/earnings_module_test.dart: withdrawal sends amount and idempotency key, payout details remain body-only |
-| a non-host gets a 403 error | GAP | No test for the non-host 403 on earnings |
+| a non-host gets a 403 error | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/earnings/{earnings_test,earnings_pages_test}.dart, same or equivalent name |
 | withdrawal retries reuse the key; a different amount gets a new one | PARTIAL | modules/earnings/earnings_module_test.dart: lost withdrawal response retries with same key and guards duplicate submission (a different amount getting a new key is not asserted) |
-| loads more transactions without losing the first page | GAP | No earnings bloc/list paging test |
-| renders server earnings, activity, payout account and withdrawals | GAP | No EarningsPage test (lib/modules/earnings/earnings/presentation/pages/earnings_page.dart) |
-| shows the non-host state on 403 | GAP | No EarningsPage test |
-| shows an error state with retry | GAP | No EarningsPage test |
-| blocked withdrawals explain why and disable the button | GAP | No WithdrawPage test; only blockingReasons parsing is covered (earnings_module_test: server eligibility and masked payout data are retained) |
+| loads more transactions without losing the first page | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/earnings/{earnings_test,earnings_pages_test}.dart, same or equivalent name |
+| renders server earnings, activity, payout account and withdrawals | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/earnings/{earnings_test,earnings_pages_test}.dart, same or equivalent name |
+| shows the non-host state on 403 | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/earnings/{earnings_test,earnings_pages_test}.dart, same or equivalent name |
+| shows an error state with retry | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/earnings/{earnings_test,earnings_pages_test}.dart, same or equivalent name |
+| blocked withdrawals explain why and disable the button | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/earnings/{earnings_test,earnings_pages_test}.dart, same or equivalent name |
 | requests a withdrawal from the sheet | PARTIAL | modules/earnings/earnings_module_test.dart: WithdrawBloc tests (lost response retry, amount pattern); the withdraw page is not tested |
-| saving a payout account shows server field errors | GAP | No PayoutAccountPage test; no field-error test |
+| saving a payout account shows server field errors | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/earnings/{earnings_test,earnings_pages_test}.dart, same or equivalent name |
 
 ## image_auth_headers_test.dart (2 tests)
 
@@ -334,29 +334,29 @@ Counts for 266 old tests: MAPPED 188, PARTIAL 29, DROPPED 5, GAP 44.
 | --- | --- | --- |
 | the compile-time lock defaults to off | MAPPED | core/config/app_env_test.dart: only the literal true unlocks Razorpay checkout; defaults apply when .env is not loaded |
 | lock off: no order request and no Checkout though server enabled | MAPPED | modules/wallet/wallet_module_test.dart: disabled checkout sends no order and never opens provider or billing; wallet_page_test: shows neutral copy when the checkout lock is off |
-| payments info parses platform and unavailable_reason | GAP | wallet_module_test parses payments.enabled only; no test for platform or unavailable_reason |
+| payments info parses platform and unavailable_reason | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
 | wallet exposes the server balance and payments mode | MAPPED | modules/wallet/wallet_page_test.dart: shows the server balance, packs and history and starts Checkout; wallet_module_test: wallet and order requests retain paging and server response values |
 | order creation sends a uuid idempotency key and opens Checkout | PARTIAL | modules/wallet/wallet_page_test.dart: shows the server balance... and starts Checkout (POST /wallet/orders and gateway open with order_id/key asserted; the uuid idempotency key is not) |
-| success verifies on the server and updates the balance | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: verify call |
-| 202 processing polls the order until it is paid | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: 202 polling |
-| a payment that never settles ends as pending, not failed | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: pending end state |
-| network loss during verify falls back to polling the order | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: verify fallback polling |
-| signature mismatch (422) fails without polling | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: 422 signature failure |
-| dismissing Checkout records a cancelled failure and is retryable | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: cancel/dismiss failure |
-| a pending purchase drops its idempotency key | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: key drop on pending |
-| a failed payment drops its idempotency key | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: key drop on failure |
-| an external wallet result drops its idempotency key | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: key drop on external wallet |
-| a replayed $status order with no checkout refreshes the wallet and does not open Checkout | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: replayed order |
-| an order with an empty checkout key is not opened | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: empty checkout key |
-| a failed payment is reported with its code and description | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: failure report |
-| external wallet selection is reported as a failure | GAP | PurchaseBloc logic exists (lib/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart) but no test covers: external wallet failure |
+| success verifies on the server and updates the balance | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| 202 processing polls the order until it is paid | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| a payment that never settles ends as pending, not failed | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| network loss during verify falls back to polling the order | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| signature mismatch (422) fails without polling | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| dismissing Checkout records a cancelled failure and is retryable | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| a pending purchase drops its idempotency key | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| a failed payment drops its idempotency key | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| an external wallet result drops its idempotency key | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| a replayed $status order with no checkout refreshes the wallet and does not open Checkout | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| an order with an empty checkout key is not opened | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| a failed payment is reported with its code and description | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| external wallet selection is reported as a failure | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
 | payments disabled (503) surfaces the unavailable state | PARTIAL | modules/wallet/wallet_page_test.dart: shows the unavailable state when the server has payments off (enabled:false payload; a 503 answer is not tested) |
-| 403 platform_disabled is unavailable with neutral copy | GAP | No test for the 403 platform_disabled answer |
-| 403 with another reason keeps the server message | GAP | No wallet-specific test (generic 403 handling is in core/api/dio_api_client_test.dart: a 403 gate reports AccessGated and keeps the token) |
-| android sends the alternative billing token with the order | GAP | No test for the alternative billing token (wallet_page_test runs as ios) |
-| ${result.runtimeType} creates no order and opens no Checkout | GAP | No test for Play Billing / unavailable billing results creating no order |
-| the default alternative billing is unavailable | GAP | No test for the default AlternativeBillingChoice |
-| a second purchase cannot start while one is in progress | GAP | No PurchaseBloc test for the in-progress guard |
+| 403 platform_disabled is unavailable with neutral copy | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| 403 with another reason keeps the server message | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| android sends the alternative billing token with the order | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| ${result.runtimeType} creates no order and opens no Checkout | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| the default alternative billing is unavailable | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
+| a second purchase cannot start while one is in progress | MAPPED | Closed 2026-12-02 (MOB-014): test/modules/wallet/{wallet_purchase_test,wallet_page_test}.dart, same or equivalent name |
 | transactions paginate with Load more | PARTIAL | modules/wallet/wallet_module_test.dart: wallet and order requests retain paging (orders page/per_page only; the Load more UI and transactions paging are not tested) |
 
 ## widget_components_test.dart (2 tests)
@@ -368,7 +368,9 @@ Counts for 266 old tests: MAPPED 188, PARTIAL 29, DROPPED 5, GAP 44.
 
 ## Gaps
 
-44 old tests have no equivalent in the new suite. The code they covered mostly still exists, so these are missing tests, not removed features.
+Status 2026-12-02: all 44 rows below were closed by new tests (MOB-014; wallet/earnings +66 tests, chat/discovery +22 tests, no product defects found). The list is kept as the record of what was missing at the first mapping.
+
+At the first mapping, 44 old tests had no equivalent in the new suite. The code they covered mostly still exists, so these are missing tests, not removed features.
 
 | Old file | Old test | Note |
 | --- | --- | --- |

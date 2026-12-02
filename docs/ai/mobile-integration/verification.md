@@ -1,5 +1,15 @@
 # Verification log — mobile integration
 
+## 2026-12-02 MOB-014 test-gap closure
+
+| Check | Result |
+|---|---|
+| Wallet/earnings tester: format, analyze, `flutter test --no-pub test/modules/wallet test/modules/earnings` x3 | 0 changed; no issues; 76/76 each run (66 new: purchase verify, 202 polling with the 2 s interval, pending after 10 polls, verify network loss, 422 signature mismatch, cancel, idempotency-key drops, replayed orders, empty checkout key, 403 platform_disabled and other reasons, alternative billing token and refusals, double-start guard; earnings formatting, 403 non-host, paging, pages, blocked withdrawals, payout field errors). Checkout enabled only through test-local constructors. |
+| Chat/discovery tester: format, analyze, `flutter test --no-pub test/modules/chat test/modules/discovery` x3 | 0 changed; no issues; 39/39 each run (22 new: 4 s polling only while active, pause/resume catch-up, contact-details rejection keeps the draft, chat list render/search/unread/empty/error, thread receipts/low-message warning/purchase prompt/top-up/error retry, explore filters, discover like, member profile detail and 404). |
+| Lead: `dart format --set-exit-if-changed lib test integration_test`; `flutter analyze --no-pub`; full `flutter test --no-pub` | 664 files 0 changed; No issues found; 713/713 PASS. |
+| Product defects found by the new tests | None. Intended behaviour changes asserted: chart day label `Nov 14`, compact axis `1.5K`, IFSC uppercasing in the use case, chat thread reports coin spend as activity instead of reloading the wallet itself. |
+| Not covered | Real Razorpay Checkout / Play Billing, profile-page call buttons through `ActiveCallBloc`, mark-read after a polled message, extension purchase success at bloc level. |
+
 ## 2026-12-02 Cutover Z fixes (lead, after judge NEEDS-FIX)
 
 | Check | Result |
