@@ -260,10 +260,19 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Sunset');
       await tester.tap(find.text(_en.storiesAddShare));
       await tester.pump();
-      // The file is read from disk on the real clock.
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 300)),
-      );
+      // The file is read from disk on the real clock (when the multipart
+      // body is built and again when it is sent): alternate real time and
+      // frames until the upload has finished, bounded.
+      for (
+        var i = 0;
+        i < 100 && find.text(_en.storiesAddLive).evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
       await tester.pumpAndSettle();
       expect(find.text(_en.storiesAddLive), findsOneWidget);
       expect(find.text('home'), findsOneWidget);

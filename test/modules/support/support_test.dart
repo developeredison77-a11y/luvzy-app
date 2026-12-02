@@ -500,15 +500,24 @@ void main() {
       addTearDown(bloc.close);
       bloc.add(const SupportThreadStarted(testReference));
       await bloc.stream.firstWhere((s) => s is SupportThreadLoaded);
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-      final polled = kit.adapter.sent(
-        'GET',
-        '/support/requests/$testReference',
-      );
-      expect(polled.length, greaterThan(2));
+      int polled() =>
+          kit.adapter.sent('GET', '/support/requests/$testReference').length;
+      // Wait for the polls themselves, not a fixed time: a loaded machine
+      // fires a 10 ms timer late.
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (polled() <= 2 && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(polled(), greaterThan(2));
       kit.socket.running = true;
-      await Future<void>.delayed(const Duration(milliseconds: 15));
-      final before = kit.adapter.requests.length;
+      // Let a poll already on its way finish before counting.
+      var before = kit.adapter.requests.length;
+      for (var quiet = 0; quiet < 3;) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        final now = kit.adapter.requests.length;
+        quiet = now == before ? quiet + 1 : 0;
+        before = now;
+      }
       await Future<void>.delayed(const Duration(milliseconds: 60));
       expect(kit.adapter.requests.length, before);
     });

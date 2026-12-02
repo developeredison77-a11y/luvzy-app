@@ -26,7 +26,7 @@ void main() {
   });
 
   group('OTP sign-in', () {
-    // Port of customer_api_test "OTP login stores the token;
+    // Port of the old API client test "OTP login stores the token;
     // registration_required does not".
     test(
       'OTP login stores the token; registration_required does not',

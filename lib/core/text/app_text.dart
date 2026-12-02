@@ -366,9 +366,6 @@ class AppText {
 
   String get callsListReceiveTitle => 'Receive calls';
 
-  String get callsListRemoveFailed =>
-      'This call could not be removed. Please try again.';
-
   String get callsListSubtitle => 'Your live calls and recent call activity.';
 
   String get callsListVideoCall => 'Video call';
@@ -498,8 +495,6 @@ class AppText {
   String get callsScreenCamera => 'Camera';
 
   String get callsScreenCameraOff => 'Camera off';
-
-  String get callsScreenCameraOn => 'Camera on';
 
   String get callsScreenDecline => 'Decline';
 
@@ -795,30 +790,6 @@ class AppText {
 
   String get commonLoading => 'Loading…';
 
-  String get commonMonthShortApr => 'Apr';
-
-  String get commonMonthShortAug => 'Aug';
-
-  String get commonMonthShortDec => 'Dec';
-
-  String get commonMonthShortFeb => 'Feb';
-
-  String get commonMonthShortJan => 'Jan';
-
-  String get commonMonthShortJul => 'Jul';
-
-  String get commonMonthShortJun => 'Jun';
-
-  String get commonMonthShortMar => 'Mar';
-
-  String get commonMonthShortMay => 'May';
-
-  String get commonMonthShortNov => 'Nov';
-
-  String get commonMonthShortOct => 'Oct';
-
-  String get commonMonthShortSep => 'Sep';
-
   String get commonNavCalls => 'Calls';
 
   String get commonNavChats => 'Chats';
@@ -839,9 +810,6 @@ class AppText {
 
   String get commonNavNotifications => 'Notifications';
 
-  String get commonNavNotificationsHidden =>
-      'Notification badge hidden in this demo';
-
   String get commonNavPreferences => 'Preferences';
 
   String get commonNavSafetyCenter => 'Safety center';
@@ -857,10 +825,6 @@ class AppText {
   String get commonSaving => 'Saving…';
 
   String get commonSignIn => 'Sign in';
-
-  String get commonTimeAm => 'AM';
-
-  String get commonTimePm => 'PM';
 
   String get discoveryActionCall => 'Call';
 
@@ -1221,9 +1185,6 @@ class AppText {
 
   String get earningsSummaryToday => 'Today';
 
-  String get earningsUnavailableMessage =>
-      'Your earnings could not be loaded. Check your connection and retry.';
-
   String get earningsUnavailableTitle => 'Earnings unavailable';
 
   String get earningsWithdrawSheetAmountInvalid =>
@@ -1404,8 +1365,6 @@ class AppText {
   String get homeLevelMessage => 'Levels are not available yet.';
 
   String get homeLevelTitle => 'Your level';
-
-  String get homeLiveSubtitle => 'Preview a live room · simulated';
 
   String get homeLiveTitle => 'Go live';
 
@@ -1828,21 +1787,11 @@ class AppText {
 
   String get safetyReportTitle => 'Report this profile';
 
-  String get settingsDeleteAccountReasonLabel => 'Reason (optional)';
-
   String get settingsLinkContactSubtitle => 'Send a message to the LUVZY team.';
 
   String get settingsLinkHelpSubtitle => 'FAQs, guides and support.';
 
   String get settingsLinkHelpTitle => 'Help center';
-
-  String get settingsScreenDiscoverableDescription =>
-      'Toggle the local visibility label below. This does not publish a profile.';
-
-  String get settingsScreenDiscoverableTitle => 'Profile visibility preview';
-
-  String get settingsScreenLocalNote =>
-      'Your notification preference is saved to your account. Other profile, discovery, and community settings remain local previews.';
 
   String get settingsScreenNotificationsDescription =>
       'Choose whether you receive in-app inbox messages.';
@@ -1851,18 +1800,9 @@ class AppText {
 
   String get settingsScreenOnlineTitle => 'Online availability';
 
-  String get settingsScreenQuietDescription =>
-      'Hide optional sample notification badges.';
-
-  String get settingsScreenQuietTitle => 'Quiet mode';
-
   String get settingsScreenSubtitle => 'Control your profile and privacy.';
 
   String get settingsScreenUnavailable => 'Settings unavailable';
-
-  String get settingsScreenVisibilityHidden => 'Visibility preview: hidden';
-
-  String get settingsScreenVisibilityListed => 'Visibility preview: listed';
 
   String get storiesAddCaptionHint => 'Add a caption (optional)';
 
@@ -1899,8 +1839,6 @@ class AppText {
   String get storiesCommentsAgoNow => 'now';
 
   String get storiesCommentsCancelReply => 'Cancel reply';
-
-  String get storiesCommentsClose => 'Close comments';
 
   String get storiesCommentsDelete => 'Delete comment';
 
@@ -1942,8 +1880,6 @@ class AppText {
 
   String get storiesDeleteTitle => 'Delete this story?';
 
-  String get storiesFallbackMemberName => 'LUVZY member';
-
   String get storiesOwnAddAnother => 'Add another story';
 
   String get storiesOwnView => 'View your story';
@@ -1967,8 +1903,6 @@ class AppText {
   String get storiesReportTitle => 'Report this story';
 
   String get storiesSectionEmpty => 'No stories from your community yet.';
-
-  String get storiesSectionLoadError => 'Stories could not be loaded.';
 
   String get storiesSectionProfileIncomplete =>
       'Complete your profile (date of birth and city) to see and share stories.';
@@ -2055,8 +1989,6 @@ class AppText {
   String get storiesViewerStatusRejected => 'Not approved';
 
   String get storiesViewerToday => 'Today';
-
-  String get storiesViewerVideoError => 'This video could not be played.';
 
   String get supportBackToRequests => 'Back to requests';
 
@@ -2277,8 +2209,6 @@ class AppText {
 
   String get walletPacksHeading => 'Choose a coin pack';
 
-  String get walletPacksLoadError => 'Coin packs could not be loaded.';
-
   String get walletPacksUnavailableTitle => 'Coin packs unavailable';
 
   String get walletPurchaseCancelled =>
@@ -2290,8 +2220,6 @@ class AppText {
   String walletPurchaseCoinsAdded(Object coins) {
     return '$coins coins added to your wallet.';
   }
-
-  String get walletPurchaseConfirming => 'Confirming your payment…';
 
   String get walletPurchaseFailed =>
       'The payment did not go through. Please try again.';
@@ -2321,21 +2249,6 @@ class AppText {
       'Top up your calling balance. Payments are handled by Razorpay.';
 
   String get walletScreenTitle => 'Buy calling coins';
-
-  String walletSheetPack(Object coins, Object price) {
-    return '+$coins coins · $price';
-  }
-
-  String get walletSheetSecureNote =>
-      'Payments are processed securely by Razorpay.';
-
-  String get walletSheetTitle => 'Add coins';
-
-  String get walletSheetUnavailableNote =>
-      'Coin purchases are not available right now.';
-
-  String get walletUnavailableMessage =>
-      'Your wallet could not be loaded. Check your connection and retry.';
 
   String get walletUnavailableTitle => 'Wallet unavailable';
 

@@ -88,6 +88,11 @@ class FakeHttpAdapter implements HttpClientAdapter {
         bytes.addAll(chunk);
       }
       body = utf8.decode(bytes);
+    } else if (requestStream != null) {
+      // Multipart bodies are recorded as FormData, but the file streams must
+      // still be read: an unread stream keeps the upload file open, and on
+      // Windows the test's temp directory then cannot be deleted.
+      await requestStream.drain<void>();
     }
     final request = RecordedRequest(
       method: options.method,
