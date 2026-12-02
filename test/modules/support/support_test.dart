@@ -512,12 +512,15 @@ void main() {
       kit.socket.running = true;
       // Let a poll already on its way finish before counting.
       var before = kit.adapter.requests.length;
-      for (var quiet = 0; quiet < 3;) {
+      var quiet = 0;
+      final quietDeadline = DateTime.now().add(const Duration(seconds: 5));
+      while (quiet < 3 && DateTime.now().isBefore(quietDeadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
         final now = kit.adapter.requests.length;
         quiet = now == before ? quiet + 1 : 0;
         before = now;
       }
+      expect(quiet, 3, reason: 'polling kept going while live updates ran');
       await Future<void>.delayed(const Duration(milliseconds: 60));
       expect(kit.adapter.requests.length, before);
     });

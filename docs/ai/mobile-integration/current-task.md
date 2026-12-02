@@ -1,5 +1,12 @@
 # Current task — Luvzy mobile production integration (started 2026-12-01)
 
+## 2026-12-02 Test-gap closure and re-judge (Claude lead, T3)
+
+- Judge NEEDS-FIX on Z was resolved: `FakeHttpAdapter` now drains multipart request streams (the unread upload file stayed locked on Windows, failing 2 of 3 full runs with errno 32); the create-story upload test advances the fake clock; the support polling test waits on observed state with deadlines; docs corrected; `test-map.md` maps all 266 deleted old tests.
+- MOB-014 closed: 88 new tests ported the 44 missing scenarios (wallet purchase 20, earnings 9, chat 11, discovery 4); no product defects found. App `main` commits 55a6512 and 6e9e1f9.
+- Re-judge PASS: analyze clean, format clean, full suite 713/713 in 3 consecutive runs, no `lib/` change in the test-only commits, checkout enabled only in test-local constructors.
+- Still open (blocked here): Android build after the plugin-set change, device runs (journeys, video stories, lifecycle, calls, realtime), live API/Reverb/Agora, cross-model second opinion (MOB-011), owner items MOB-009/MOB-010 and EXT-1..4. Overall verdict NOT READY.
+
 ## 2026-12-02 Cutover Z (Claude implementer, T3)
 
 - Deleted the old Riverpod implementation: `lib/features/**` and `lib/app/**` (68 files), 13 old core files (customer_api, app_widgets, app_tokens, demo_config, local_data_policy, app_navigation, app_failure, core/utils/validators, english_text, english.g, message_format, plural_rules, date_text), 18 old root tests and `test/support/{fakes,harness}.dart`. `test/fakes/support/` kept. Every remaining `lib/core` file is referenced by new code.
