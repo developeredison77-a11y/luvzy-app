@@ -1,0 +1,305 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../../../core/errors/failure.dart';
+import '../../../../auth/domain/usecases/get_current_account.dart';
+import '../../../../auth/domain/usecases/sign_out.dart';
+import '../../../../auth/domain/usecases/watch_session.dart';
+import '../../../../notifications/domain/usecases/set_notifications_enabled.dart';
+import '../../../../profile/domain/usecases/get_my_profile.dart';
+import '../../../../profile/domain/usecases/set_presence.dart';
+import '../../../../profile/domain/usecases/watch_presence.dart';
+import '../../../../profile/domain/usecases/watch_profile_changes.dart';
+import 'settings_event.dart';
+import 'settings_state.dart';
+
+/// Account settings: the notifications switch, presence (girls only) and
+/// sign out. Both switches change at once and go back if the server
+/// refuses; the server's answer is what stays.
+class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
+  SettingsBloc({
+    required GetCurrentAccount getCurrentAccount,
+    required GetMyProfile getMyProfile,
+    required SetNotificationsEnabled setNotificationsEnabled,
+    required SetPresence setPresence,
+    required SignOut signOut,
+    required WatchAccountChanges watchAccountChanges,
+    required WatchProfileChanges watchProfileChanges,
+    required WatchPresence watchPresence,
+  }) : _getCurrentAccount = getCurrentAccount,
+       _getMyProfile = getMyProfile,
+       _setNotificationsEnabled = setNotificationsEnabled,
+       _setPresence = setPresence,
+       _signOut = signOut,
+       _watchAccountChanges = watchAccountChanges,
+       _watchProfileChanges = watchProfileChanges,
+       _watchPresence = watchPresence,
+       super(const SettingsInitial()) {
+    on<SettingsStarted>(_onStarted);
+    on<SettingsRetried>((event, emit) => _load(emit, showLoading: true));
+    on<SettingsRefreshRequested>(_onRefresh);
+    on<SettingsNotificationsToggled>(_onNotifications);
+    on<SettingsPresenceToggled>(_onPresence);
+    on<SettingsPresenceApplied>(_onPresenceApplied);
+    on<SettingsSignOutRequested>(_onSignOut);
+  }
+
+  final GetCurrentAccount _getCurrentAccount;
+  final GetMyProfile _getMyProfile;
+  final SetNotificationsEnabled _setNotificationsEnabled;
+  final SetPresence _setPresence;
+  final SignOut _signOut;
+  final WatchAccountChanges _watchAccountChanges;
+  final WatchProfileChanges _watchProfileChanges;
+  final WatchPresence _watchPresence;
+
+  final _subscriptions = <StreamSubscription<Object?>>[];
+  int _generation = 0;
+
+  Future<void> _onStarted(
+    SettingsStarted event,
+    Emitter<SettingsState> emit,
+  ) async {
+    await _cancelSubscriptions();
+    _subscriptions.addAll([
+      _watchAccountChanges().listen(
+        (_) => add(const SettingsRefreshRequested()),
+      ),
+      _watchProfileChanges().listen(
+        (_) => add(const SettingsRefreshRequested()),
+      ),
+      _watchPresence().listen((online) => add(SettingsPresenceApplied(online))),
+    ]);
+    await _load(emit, showLoading: true);
+  }
+
+  Future<void> _onRefresh(
+    SettingsRefreshRequested event,
+    Emitter<SettingsState> emit,
+  ) async {
+    try {
+      await _load(emit, showLoading: state is! SettingsLoaded);
+    } finally {
+      final done = event.done;
+      if (done != null && !done.isCompleted) done.complete();
+    }
+  }
+
+  Future<void> _cancelSubscriptions() async {
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    _subscriptions.clear();
+  }
+
+  Future<void> _load(
+    Emitter<SettingsState> emit, {
+    required bool showLoading,
+  }) async {
+    final generation = ++_generation;
+    if (showLoading) emit(const SettingsLoading());
+    try {
+      final account = await _getCurrentAccount(refresh: true);
+      var online = true;
+      if (account.isGirl) {
+        // The account is fresh; only her presence needs the home details.
+        online = (await _getMyProfile(refresh: false)).online;
+      }
+      if (generation != _generation) return;
+      final current = state;
+      // A switch with a request in flight keeps the value the member chose.
+      final keep = current is SettingsLoaded ? current : null;
+      emit(
+        SettingsLoaded(
+          isGirl: account.isGirl,
+          notificationsEnabled: keep != null && keep.notificationsBusy
+              ? keep.notificationsEnabled
+              : account.notificationsEnabled,
+          online: keep != null && keep.presenceBusy ? keep.online : online,
+          notificationsBusy: keep?.notificationsBusy ?? false,
+          presenceBusy: keep?.presenceBusy ?? false,
+          signingOut: keep?.signingOut ?? false,
+        ),
+      );
+    } on Failure catch (failure) {
+      if (generation != _generation) return;
+      // A failed background reload keeps the page on screen.
+      if (state is! SettingsLoaded) emit(SettingsFailure(failure));
+    }
+  }
+
+  Future<void> _onNotifications(
+    SettingsNotificationsToggled event,
+    Emitter<SettingsState> emit,
+  ) async {
+    final start = state;
+    if (start is! SettingsLoaded ||
+        start.notificationsBusy ||
+        start.signingOut) {
+      return;
+    }
+    emit(
+      SettingsLoaded(
+        isGirl: start.isGirl,
+        notificationsEnabled: event.enabled,
+        online: start.online,
+        notificationsBusy: true,
+        presenceBusy: start.presenceBusy,
+      ),
+    );
+    try {
+      final saved = await _setNotificationsEnabled(event.enabled);
+      final current = state;
+      if (current is! SettingsLoaded) return;
+      emit(
+        SettingsSaved(
+          from: SettingsLoaded(
+            isGirl: current.isGirl,
+            notificationsEnabled: saved,
+            online: current.online,
+            presenceBusy: current.presenceBusy,
+            signingOut: current.signingOut,
+          ),
+          item: SettingsItem.notifications,
+        ),
+      );
+    } on Failure catch (failure) {
+      final current = state;
+      if (current is! SettingsLoaded) return;
+      emit(
+        SettingsActionFailed(
+          from: SettingsLoaded(
+            isGirl: current.isGirl,
+            notificationsEnabled: start.notificationsEnabled,
+            online: current.online,
+            presenceBusy: current.presenceBusy,
+            signingOut: current.signingOut,
+          ),
+          action: SettingsItem.notifications,
+          failure: failure,
+        ),
+      );
+    }
+  }
+
+  Future<void> _onPresence(
+    SettingsPresenceToggled event,
+    Emitter<SettingsState> emit,
+  ) async {
+    final start = state;
+    if (start is! SettingsLoaded ||
+        !start.isGirl ||
+        start.presenceBusy ||
+        start.signingOut) {
+      return;
+    }
+    emit(
+      SettingsLoaded(
+        isGirl: start.isGirl,
+        notificationsEnabled: start.notificationsEnabled,
+        online: event.online,
+        notificationsBusy: start.notificationsBusy,
+        presenceBusy: true,
+      ),
+    );
+    try {
+      final applied = await _setPresence(event.online);
+      final current = state;
+      if (current is! SettingsLoaded) return;
+      emit(
+        SettingsSaved(
+          from: SettingsLoaded(
+            isGirl: current.isGirl,
+            notificationsEnabled: current.notificationsEnabled,
+            online: applied,
+            notificationsBusy: current.notificationsBusy,
+            signingOut: current.signingOut,
+          ),
+          item: SettingsItem.presence,
+        ),
+      );
+    } on Failure catch (failure) {
+      final current = state;
+      if (current is! SettingsLoaded) return;
+      emit(
+        SettingsActionFailed(
+          from: SettingsLoaded(
+            isGirl: current.isGirl,
+            notificationsEnabled: current.notificationsEnabled,
+            online: start.online,
+            notificationsBusy: current.notificationsBusy,
+            signingOut: current.signingOut,
+          ),
+          action: SettingsItem.presence,
+          failure: failure,
+        ),
+      );
+    }
+  }
+
+  void _onPresenceApplied(
+    SettingsPresenceApplied event,
+    Emitter<SettingsState> emit,
+  ) {
+    final current = state;
+    // Our own toggle reports its result itself.
+    if (current is! SettingsLoaded ||
+        !current.isGirl ||
+        current.presenceBusy ||
+        current.online == event.online) {
+      return;
+    }
+    emit(
+      SettingsLoaded(
+        isGirl: current.isGirl,
+        notificationsEnabled: current.notificationsEnabled,
+        online: event.online,
+        notificationsBusy: current.notificationsBusy,
+        signingOut: current.signingOut,
+      ),
+    );
+  }
+
+  Future<void> _onSignOut(
+    SettingsSignOutRequested event,
+    Emitter<SettingsState> emit,
+  ) async {
+    final start = state;
+    if (start is! SettingsLoaded || start.signingOut) return;
+    emit(
+      SettingsLoaded(
+        isGirl: start.isGirl,
+        notificationsEnabled: start.notificationsEnabled,
+        online: start.online,
+        notificationsBusy: start.notificationsBusy,
+        presenceBusy: start.presenceBusy,
+        signingOut: true,
+      ),
+    );
+    try {
+      await _signOut();
+    } on Failure catch (failure) {
+      if (isClosed) return;
+      emit(
+        SettingsActionFailed(
+          from: SettingsLoaded(
+            isGirl: start.isGirl,
+            notificationsEnabled: start.notificationsEnabled,
+            online: start.online,
+            notificationsBusy: start.notificationsBusy,
+            presenceBusy: start.presenceBusy,
+          ),
+          action: SettingsItem.signOut,
+          failure: failure,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    await _cancelSubscriptions();
+    return super.close();
+  }
+}

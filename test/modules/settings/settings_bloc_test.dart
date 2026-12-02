@@ -1,0 +1,259 @@
+// The settings bloc: load, optimistic notifications and presence switches
+// (server value applied, revert on failure), realtime and presence sync, and
+// sign out. Replaces the notification preference scenario of the old
+// test/demo_state_test.dart ('local discoverability and notification
+// preferences persist'); the local discoverable and quiet switches are gone.
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/modules/auth/domain/entities/session_change.dart';
+import 'package:luvzy_app/modules/settings/settings/presentation/bloc/settings_bloc.dart';
+import 'package:luvzy_app/modules/settings/settings/presentation/bloc/settings_event.dart';
+import 'package:luvzy_app/modules/settings/settings/presentation/bloc/settings_state.dart';
+
+import '../../fakes/core/fake_http_adapter.dart';
+import '../../fakes/profile/profile_kit.dart' show homeJson;
+import '../../fakes/settings/settings_kit.dart';
+import '../../fakes/support/module_test_kit.dart';
+
+void main() {
+  late ModuleTestKit kit;
+  late SettingsKit settings;
+  late SettingsBloc bloc;
+
+  setUp(() {
+    kit = ModuleTestKit();
+    settings = SettingsKit(kit);
+    bloc = settings.bloc();
+  });
+
+  tearDown(() async {
+    if (!bloc.isClosed) await bloc.close();
+    await settings.dispose();
+    await kit.dispose();
+  });
+
+  Future<SettingsLoaded> loaded() async {
+    bloc.add(const SettingsStarted());
+    return await bloc.stream.firstWhere((s) => s is SettingsLoaded)
+        as SettingsLoaded;
+  }
+
+  test('loads the account values from the server', () async {
+    settingsRoutes(kit, notifications: false, online: false);
+    final states = <SettingsState>[];
+    final sub = bloc.stream.listen(states.add);
+    final state = await loaded();
+    await sub.cancel();
+    expect(states.first, isA<SettingsLoading>());
+    expect(state.isGirl, isTrue);
+    expect(state.notificationsEnabled, isFalse);
+    expect(state.online, isFalse);
+    expect(kit.adapter.sent('GET', '/auth/me'), hasLength(1));
+  });
+
+  test('a boy reads no presence', () async {
+    settingsRoutes(kit, role: 'boy');
+    final state = await loaded();
+    expect(state.isGirl, isFalse);
+    expect(kit.adapter.sent('GET', '/home'), isEmpty);
+    bloc.add(const SettingsPresenceToggled(false));
+    await Future<void>.delayed(Duration.zero);
+    expect(kit.adapter.sent('PATCH', '/home/presence'), isEmpty);
+  });
+
+  test('a failed load shows the failure and Retry loads again', () async {
+    kit.adapter.reply('GET', '/auth/me', 500, {'message': 'Boom.'});
+    bloc.add(const SettingsStarted());
+    final failure =
+        await bloc.stream.firstWhere((s) => s is SettingsFailure)
+            as SettingsFailure;
+    expect(failure.failure.serverMessage, 'Boom.');
+    settingsRoutes(kit);
+    bloc.add(const SettingsRetried());
+    await bloc.stream.firstWhere((s) => s is SettingsLoaded);
+  });
+
+  test('notifications switch at once and keep the server value', () async {
+    settingsRoutes(kit);
+    await loaded();
+    kit.adapter.reply('PATCH', '/notification-preferences', 200, {
+      'notifications_enabled': false,
+    });
+    final states = <SettingsState>[];
+    final sub = bloc.stream.listen(states.add);
+    final saved = bloc.stream.firstWhere((s) => s is SettingsSaved);
+    bloc.add(const SettingsNotificationsToggled(false));
+    await saved;
+    await sub.cancel();
+    final first = states.first as SettingsLoaded;
+    expect(first.notificationsEnabled, isFalse);
+    expect(first.notificationsBusy, isTrue);
+    final done = bloc.state as SettingsSaved;
+    expect(done.item, SettingsItem.notifications);
+    expect(done.notificationsEnabled, isFalse);
+    expect(done.notificationsBusy, isFalse);
+    expect(kit.adapter.sent('PATCH', '/notification-preferences').single.json, {
+      'notifications_enabled': false,
+    });
+  });
+
+  test('the value the server returns wins over the chosen one', () async {
+    settingsRoutes(kit);
+    await loaded();
+    kit.adapter.reply('PATCH', '/notification-preferences', 200, {
+      'notifications_enabled': true,
+    });
+    final saved = bloc.stream.firstWhere((s) => s is SettingsSaved);
+    bloc.add(const SettingsNotificationsToggled(false));
+    await saved;
+    expect((bloc.state as SettingsLoaded).notificationsEnabled, isTrue);
+  });
+
+  test('a refused notifications change goes back with the failure', () async {
+    settingsRoutes(kit);
+    await loaded();
+    kit.adapter.reply('PATCH', '/notification-preferences', 500, {
+      'message': 'Boom.',
+    });
+    final failed = bloc.stream.firstWhere((s) => s is SettingsActionFailed);
+    bloc.add(const SettingsNotificationsToggled(false));
+    final state = await failed as SettingsActionFailed;
+    expect(state.action, SettingsItem.notifications);
+    expect(state.failure.serverMessage, 'Boom.');
+    expect(state.notificationsEnabled, isTrue);
+    expect(state.notificationsBusy, isFalse);
+  });
+
+  test('a second tap while saving is ignored', () async {
+    settingsRoutes(kit);
+    await loaded();
+    final release = Completer<void>();
+    kit.adapter.on('PATCH', '/notification-preferences', (_) async {
+      await release.future;
+      return FakeResponse.json(200, {'notifications_enabled': false});
+    });
+    bloc.add(const SettingsNotificationsToggled(false));
+    bloc.add(const SettingsNotificationsToggled(true));
+    await bloc.stream.firstWhere(
+      (s) => s is SettingsLoaded && s.notificationsBusy,
+    );
+    release.complete();
+    await bloc.stream.firstWhere((s) => s is SettingsSaved);
+    expect(
+      kit.adapter.sent('PATCH', '/notification-preferences'),
+      hasLength(1),
+    );
+  });
+
+  test('presence switches at once, applies the server value', () async {
+    settingsRoutes(kit);
+    await loaded();
+    kit.adapter.reply('PATCH', '/home/presence', 200, {'online': false});
+    final states = <SettingsState>[];
+    final sub = bloc.stream.listen(states.add);
+    final saved = bloc.stream.firstWhere(
+      (s) => s is SettingsSaved && s.item == SettingsItem.presence,
+    );
+    bloc.add(const SettingsPresenceToggled(false));
+    await saved;
+    await sub.cancel();
+    expect((states.first as SettingsLoaded).online, isFalse);
+    expect((states.first as SettingsLoaded).presenceBusy, isTrue);
+    expect((bloc.state as SettingsLoaded).online, isFalse);
+    expect(kit.adapter.sent('PATCH', '/home/presence').single.json, {
+      'online': false,
+    });
+  });
+
+  test('a refused presence change goes back with the failure', () async {
+    settingsRoutes(kit);
+    await loaded();
+    kit.adapter.reply('PATCH', '/home/presence', 403, {
+      'message': 'Not allowed.',
+    });
+    final failed = bloc.stream.firstWhere((s) => s is SettingsActionFailed);
+    bloc.add(const SettingsPresenceToggled(false));
+    final state = await failed as SettingsActionFailed;
+    expect(state.action, SettingsItem.presence);
+    expect(state.failure.serverMessage, 'Not allowed.');
+    expect(state.online, isTrue);
+    expect(state.presenceBusy, isFalse);
+  });
+
+  test('a presence set elsewhere in the app shows here', () async {
+    settingsRoutes(kit);
+    await loaded();
+    // The profile repository reports what the server applied after each
+    // SetPresence call; another screen's call comes through the same stream.
+    kit.adapter.reply('PATCH', '/home/presence', 200, {'online': false});
+    final synced = bloc.stream.firstWhere(
+      (s) => s is SettingsLoaded && !s.online,
+    );
+    await settings.profile.repository.setPresence(false);
+    await synced;
+    expect((bloc.state as SettingsLoaded).online, isFalse);
+  });
+
+  test('a realtime account or profile change reloads quietly', () async {
+    settingsRoutes(kit);
+    await loaded();
+    kit.adapter.reply(
+      'GET',
+      '/auth/me',
+      200,
+      settingsAccountJson(notifications: false),
+    );
+    final reloaded = bloc.stream.firstWhere(
+      (s) => s is SettingsLoaded && !s.notificationsEnabled,
+    );
+    kit.pushUpdate(['account']);
+    await reloaded;
+    kit.adapter.reply('GET', '/home', 200, homeJson(online: false));
+    final presence = bloc.stream.firstWhere(
+      (s) => s is SettingsLoaded && !s.online,
+    );
+    kit.pushUpdate(['profile']);
+    await presence;
+  });
+
+  test('a failed quiet reload keeps the page', () async {
+    settingsRoutes(kit);
+    await loaded();
+    final states = <SettingsState>[];
+    final sub = bloc.stream.listen(states.add);
+    kit.adapter.reply('GET', '/auth/me', 500, {'message': 'Boom.'});
+    final done = Completer<void>();
+    bloc.add(SettingsRefreshRequested(done: done));
+    await done.future;
+    await sub.cancel();
+    expect(states.whereType<SettingsFailure>(), isEmpty);
+    expect(bloc.state, isA<SettingsLoaded>());
+  });
+
+  test('sign out tells the server and ends the session', () async {
+    settingsRoutes(kit);
+    kit.adapter.reply('POST', '/auth/logout', 200, {});
+    await loaded();
+    final ended = settings.profile.auth.sessionChanges.firstWhere(
+      (c) => c is SessionEnded,
+    );
+    bloc.add(const SettingsSignOutRequested());
+    await ended;
+    expect((bloc.state as SettingsLoaded).signingOut, isTrue);
+    expect(kit.adapter.sent('POST', '/auth/logout'), hasLength(1));
+    expect(await kit.tokens.read(), isNull);
+  });
+
+  test('a failed sign out request still signs out on the device', () async {
+    settingsRoutes(kit);
+    kit.adapter.reply('POST', '/auth/logout', 500, {'message': 'Boom.'});
+    await loaded();
+    final ended = settings.profile.auth.sessionChanges.firstWhere(
+      (c) => c is SessionEnded,
+    );
+    bloc.add(const SettingsSignOutRequested());
+    await ended;
+    expect(await kit.tokens.read(), isNull);
+  });
+}
