@@ -1,37 +1,51 @@
-import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/composition/app_module.dart';
-import '../../core/navigation/app_routes.dart';
-import '../../shared/widgets/app_header_base.dart';
+import '../../injection_container.dart';
+import 'shell/presentation/bloc/shell_bloc.dart';
+import 'shell/presentation/bloc/shell_event.dart';
+import 'shell/presentation/pages/shell_page.dart';
 
-/// Shell module. F0 stub: hosts every module's `shellRoutes()` under the
-/// header. Wave 3 adds the bottom navigation and the ShellBloc (balance,
-/// unread counts, presence).
+/// Shell module: the frame of the signed-in app. It hosts every module's
+/// `shellRoutes()` under the header (presence or coin balance,
+/// notifications, avatar) and the bottom navigation (Home, Discover,
+/// Calls, Chats with its unread badge, Earnings).
+///
+/// It reads other modules' use cases only: the member's profile and
+/// presence (profile), the unread notification count (notifications), the
+/// unread chat count and chat activity (chat), the wallet balance (wallet)
+/// and call activity (calls).
 class ShellModule extends AppModule {
   const ShellModule();
 
   @override
-  RouteBase? shell(List<RouteBase> children) => ShellRoute(
-    builder: (context, state, child) => _ShellScaffold(child: child),
-    routes: children,
-  );
-}
-
-class _ShellScaffold extends StatelessWidget {
-  const _ShellScaffold({required this.child});
-
-  final Widget child;
+  void register(GetIt sl) {
+    sl.registerFactory(
+      () => ShellBloc(
+        getMyProfile: sl(),
+        watchProfileChanges: sl(),
+        setPresence: sl(),
+        watchPresence: sl(),
+        getUnreadNotifications: sl(),
+        watchNotificationChanges: sl(),
+        getChatUnread: sl(),
+        watchChatChanges: sl(),
+        watchChatActivity: sl(),
+        getWalletSummary: sl(),
+        watchWalletChanges: sl(),
+        watchCallActivity: sl(),
+      ),
+    );
+  }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Column(
-        children: [
-          AppHeaderBase(onLogoTap: () => context.go(AppRoutes.home)),
-          Expanded(child: child),
-        ],
-      ),
+  RouteBase? shell(List<RouteBase> children) => ShellRoute(
+    builder: (context, state, child) => BlocProvider(
+      create: (_) => sl<ShellBloc>()..add(const ShellStarted()),
+      child: ShellPage(location: state.uri.path, child: child),
     ),
+    routes: children,
   );
 }
