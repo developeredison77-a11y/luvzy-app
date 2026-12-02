@@ -1,0 +1,407 @@
+// Port of test/earnings_test.dart (commit 3b4607a): rupee formatting, the
+// repository parsing, and the earnings, withdraw and payout account blocs.
+// The old screen scenarios are in earnings_pages_test.dart.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/core/errors/failure.dart';
+import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_event.dart';
+import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_state.dart';
+import 'package:luvzy_app/modules/earnings/earnings/presentation/format/rupee_format.dart';
+import 'package:luvzy_app/modules/earnings/payout_account/presentation/bloc/payout_account_event.dart';
+import 'package:luvzy_app/modules/earnings/payout_account/presentation/bloc/payout_account_state.dart';
+import 'package:luvzy_app/modules/earnings/withdraw/presentation/bloc/withdraw_event.dart';
+import 'package:luvzy_app/modules/earnings/withdraw/presentation/bloc/withdraw_state.dart';
+
+import '../../fakes/core/fake_http_adapter.dart';
+import '../../fakes/earnings/earnings_kit.dart';
+import '../../fakes/support/module_test_kit.dart';
+
+void main() {
+  late EarningsRig rig;
+
+  setUp(() => rig = EarningsRig(ModuleTestKit()));
+  tearDown(() => rig.kit.dispose());
+
+  test('rupee formatting handles whole, fractional, negative and missing', () {
+    expect(formatRupees('en', '1240.50'), '₹1,240.50');
+    expect(formatRupees('en', '5000.00'), '₹5,000');
+    expect(formatRupees('en', 12.5), '₹12.50');
+    expect(formatRupees('en', -12.5), '-₹12.50');
+    expect(formatRupees('en', null), '—');
+    expect(formatRupees('en', 'abc'), '—');
+  });
+
+  group('EarningsRepository', () {
+    test('parses overview, statistics, chart and eligibility', () async {
+      stubHostEarnings(rig.adapter);
+      final overview = await rig.repository.overview();
+      expect(overview.withdrawableBalance, '1240.50');
+      expect(overview.lifetimeEarnings, '5000.00');
+      expect(overview.totalWithdrawn, '3000.00');
+      expect(overview.minimumWithdrawal, '500.00');
+      expect(overview.canWithdraw, isTrue);
+      expect(overview.dataAvailable, isTrue);
+      final stats = await rig.repository.statistics();
+      expect(stats.today.amount, '120.00');
+      expect(stats.today.growth, 20);
+      expect(stats.thisWeek.growth, -20);
+      expect(stats.thisMonth.growth, isNull);
+      final chart = await rig.repository.chart();
+      expect(chart.total, '640.00');
+      expect(chart.points.map((p) => p.amount), [0, 1500, 250]);
+      expect(
+        rig.adapter.sent('GET', '/host/earnings/chart').single.uri.query,
+        'period=7d',
+      );
+      final eligibility = await rig.repository.eligibility();
+      expect(eligibility.eligible, isTrue);
+      expect(eligibility.maximum, '1240.50');
+      expect(eligibility.checks.single.key, 'payout_account');
+      expect(eligibility.checks.single.passed, isTrue);
+    });
+
+    test('parses nested paginators and the payout account', () async {
+      stubHostEarnings(rig.adapter);
+      final transactions = await rig.repository.transactions();
+      expect(transactions.page.hasMore, isTrue);
+      expect(transactions.items.single.amountPaise / 100, 12.5);
+      expect(transactions.items.single.type, 'video');
+      final withdrawals = await rig.repository.withdrawals();
+      expect(withdrawals.items.first.status, 'under_review');
+      expect(withdrawals.items.last.rejectionReason, 'Name mismatch');
+      expect(withdrawals.page.hasMore, isFalse);
+      final account = await rig.repository.payoutAccount();
+      expect(account?.maskedNumber, '••••1234');
+      expect(account?.verified, isTrue);
+    });
+
+    test('no payout account yields null', () async {
+      rig.adapter.reply('GET', '/host/payout-account', 200, {
+        'data': {'payout_account': null},
+      });
+      expect(await rig.repository.payoutAccount(), isNull);
+    });
+
+    test(
+      'saves a payout account and creates a withdrawal with the right bodies',
+      () async {
+        rig.adapter
+          ..reply('POST', '/host/payout-account', 201, {
+            'data': {'payout_account': payoutJson(status: 'pending')},
+          })
+          ..reply('POST', '/host/withdrawals', 201, {
+            'data': withdrawalJson(9, '500.00', 'pending'),
+          });
+        final account = await rig.repository.savePayoutAccount(
+          holderName: 'Asha Rao',
+          bankName: 'HDFC',
+          accountNumber: '123456789012',
+          ifsc: 'HDFC0001234',
+        );
+        expect(account.verified, isFalse);
+        expect(rig.adapter.sent('POST', '/host/payout-account').single.json, {
+          'account_holder_name': 'Asha Rao',
+          'bank_name': 'HDFC',
+          'account_number': '123456789012',
+          'ifsc_code': 'HDFC0001234',
+        });
+        final record = await rig.repository.createWithdrawal(
+          amount: '500.00',
+          payoutAccountId: 3,
+          idempotencyKey: 'abcdefghijklmnop',
+        );
+        expect(record.reference, 'WD-9');
+        expect(rig.adapter.sent('POST', '/host/withdrawals').single.json, {
+          'amount': '500.00',
+          'payout_account_id': 3,
+          'idempotency_key': 'abcdefghijklmnop',
+        });
+      },
+    );
+  });
+
+  group('EarningsBloc', () {
+    test('a non-host gets a 403 error', () async {
+      rig.adapter.reply('GET', '/host/earnings/overview', 403, {
+        'message': 'You are not allowed to do that.',
+      });
+      final bloc = rig.earningsBloc();
+      addTearDown(bloc.close);
+      final failed = bloc.stream.firstWhere((s) => s is EarningsFailure);
+      bloc.add(const EarningsStarted());
+      final state = await failed as EarningsFailure;
+      expect(state.notHost, isTrue);
+      expect(state.failure.kind, FailureKind.forbidden);
+      expect(state.failure.statusCode, 403);
+      expect(state.failure.serverMessage, 'You are not allowed to do that.');
+      // The overview tells a non-host first; nothing else is requested.
+      expect(rig.adapter.requests, hasLength(1));
+    });
+
+    test('another failure is not the non-host state', () async {
+      rig.adapter.reply('GET', '/host/earnings/overview', 500, {
+        'message': 'Boom.',
+      });
+      final bloc = rig.earningsBloc();
+      addTearDown(bloc.close);
+      final failed = bloc.stream.firstWhere((s) => s is EarningsFailure);
+      bloc.add(const EarningsStarted());
+      final state = await failed as EarningsFailure;
+      expect(state.notHost, isFalse);
+      expect(state.failure.serverMessage, 'Boom.');
+    });
+
+    test('loads more transactions without losing the first page', () async {
+      stubHostEarnings(rig.adapter);
+      final bloc = rig.earningsBloc();
+      addTearDown(bloc.close);
+      final loaded = bloc.stream.firstWhere((s) => s is EarningsLoaded);
+      bloc.add(const EarningsStarted());
+      final first = await loaded as EarningsLoaded;
+      expect(first.transactions.items.map((t) => t.type), ['video']);
+      expect(first.transactions.page.hasMore, isTrue);
+
+      final more = bloc.stream.firstWhere(
+        (s) => s is EarningsLoaded && s.transactions.items.length == 2,
+      );
+      bloc.add(const EarningsMoreTransactionsRequested());
+      final state = await more as EarningsLoaded;
+      expect(state.transactions.items.map((t) => t.type), ['video', 'chat']);
+      expect(state.transactions.page.hasMore, isFalse);
+      expect(state.loadingMoreTransactions, isFalse);
+      expect(
+        rig.adapter
+            .sent('GET', '/host/earnings/transactions')
+            .map((r) => r.uri.queryParameters['page']),
+        ['1', '2'],
+      );
+      // The rest of the page is the one already shown.
+      expect(state.data, first.data);
+      expect(state.withdrawals, first.withdrawals);
+    });
+
+    test(
+      'a failed load more keeps the shown items and reports the failure',
+      () async {
+        stubHostEarnings(rig.adapter);
+        final bloc = rig.earningsBloc();
+        addTearDown(bloc.close);
+        final loaded = bloc.stream.firstWhere((s) => s is EarningsLoaded);
+        bloc.add(const EarningsStarted());
+        await loaded;
+        rig.adapter.on(
+          'GET',
+          '/host/earnings/transactions',
+          (_) => FakeResponse.json(500, {'message': 'Later.'}),
+        );
+        final failed = bloc.stream.firstWhere(
+          (s) => s is EarningsLoaded && s.transactionsFailure != null,
+        );
+        bloc.add(const EarningsMoreTransactionsRequested());
+        final state = await failed as EarningsLoaded;
+        expect(state.transactions.items, hasLength(1));
+        expect(state.transactionsFailure?.serverMessage, 'Later.');
+      },
+    );
+  });
+
+  group('WithdrawBloc', () {
+    Future<void> ready(dynamic bloc) async {
+      final loaded = (bloc.stream as Stream<WithdrawState>).firstWhere(
+        (s) => s is WithdrawReady,
+      );
+      bloc.add(const WithdrawStarted());
+      await loaded;
+    }
+
+    List<Object?> keys() => rig.adapter
+        .sent('POST', '/host/withdrawals')
+        .map((r) => r.json['idempotency_key'])
+        .toList();
+
+    test(
+      'withdrawal retries reuse the key; a different amount gets a new one',
+      () async {
+        stubHostEarnings(rig.adapter);
+        var attempts = 0;
+        rig.adapter.on('POST', '/host/withdrawals', (request) {
+          attempts++;
+          if (attempts == 1) throw const SocketException('offline');
+          return FakeResponse.json(201, {
+            'data': withdrawalJson(
+              9,
+              request.json['amount']! as String,
+              'pending',
+            ),
+          });
+        });
+        var made = 0;
+        final bloc = rig.withdrawBloc(newKey: () => 'key-${++made}');
+        addTearDown(bloc.close);
+        await ready(bloc);
+
+        final lost = bloc.stream.firstWhere((s) => s is WithdrawFailed);
+        bloc.add(const WithdrawSubmitted('500.00'));
+        final failed = await lost as WithdrawFailed;
+        expect(failed.failure.isConnectionFailure, isTrue);
+
+        final done = bloc.stream.firstWhere((s) => s is WithdrawSucceeded);
+        bloc.add(const WithdrawSubmitted('500.00'));
+        final success = await done as WithdrawSucceeded;
+        expect(success.record.id, 9);
+        expect(keys(), ['key-1', 'key-1']);
+        expect(made, 1);
+        expect(rig.adapter.sent('POST', '/host/withdrawals').last.json, {
+          'amount': '500.00',
+          'payout_account_id': 3,
+          'idempotency_key': 'key-1',
+        });
+
+        // A new request (another amount) starts with a new key.
+        await ready(bloc);
+        final next = bloc.stream.firstWhere((s) => s is WithdrawSucceeded);
+        bloc.add(const WithdrawSubmitted('600'));
+        await next;
+        expect(keys(), ['key-1', 'key-1', 'key-2']);
+      },
+    );
+
+    test(
+      'an answer from the server settles the request: the retry gets a new key',
+      () async {
+        stubHostEarnings(rig.adapter);
+        var attempts = 0;
+        rig.adapter.on('POST', '/host/withdrawals', (_) {
+          attempts++;
+          return attempts == 1
+              ? FakeResponse.json(422, {
+                  'message': 'Invalid.',
+                  'errors': {
+                    'amount': ['Below the minimum.'],
+                  },
+                })
+              : FakeResponse.json(201, {
+                  'data': withdrawalJson(9, '500', 'pending'),
+                });
+        });
+        var made = 0;
+        final bloc = rig.withdrawBloc(newKey: () => 'key-${++made}');
+        addTearDown(bloc.close);
+        await ready(bloc);
+
+        final refused = bloc.stream.firstWhere((s) => s is WithdrawFailed);
+        bloc.add(const WithdrawSubmitted('500'));
+        final failed = await refused as WithdrawFailed;
+        expect(failed.failure.fieldError('amount'), 'Below the minimum.');
+        final done = bloc.stream.firstWhere((s) => s is WithdrawSucceeded);
+        bloc.add(const WithdrawSubmitted('500'));
+        await done;
+        expect(keys(), ['key-1', 'key-2']);
+      },
+    );
+
+    test('blocked withdrawals send nothing', () async {
+      stubHostEarnings(
+        rig.adapter,
+        eligible: false,
+        payout: payoutJson(status: 'pending'),
+      );
+      final bloc = rig.withdrawBloc();
+      addTearDown(bloc.close);
+      final loaded = bloc.stream.firstWhere((s) => s is WithdrawReady);
+      bloc.add(const WithdrawStarted());
+      final state = await loaded as WithdrawReady;
+      expect(state.canSubmit, isFalse);
+      expect(state.eligibility.blockingReasons, ['Payout account verified']);
+      expect(state.payout?.verified, isFalse);
+      // The submit is refused and no state follows: a read after it proves
+      // the earlier event was handled.
+      bloc.add(const WithdrawSubmitted('500'));
+      final reloaded = bloc.stream.firstWhere((s) => s is WithdrawReady);
+      bloc.add(const WithdrawRetried());
+      await reloaded;
+      expect(rig.adapter.sent('POST', '/host/withdrawals'), isEmpty);
+    });
+
+    test('a malformed amount is refused before anything is sent', () async {
+      stubHostEarnings(rig.adapter);
+      final bloc = rig.withdrawBloc();
+      addTearDown(bloc.close);
+      await ready(bloc);
+      final refused = bloc.stream.firstWhere(
+        (s) => s is WithdrawReady && s.amountIssue != null,
+      );
+      bloc.add(const WithdrawSubmitted('abc'));
+      await refused;
+      expect(rig.adapter.sent('POST', '/host/withdrawals'), isEmpty);
+    });
+  });
+
+  group('PayoutAccountBloc', () {
+    test('saving a payout account shows server field errors', () async {
+      stubHostEarnings(rig.adapter, noPayout: true);
+      rig.adapter.reply('POST', '/host/payout-account', 422, {
+        'message': 'Invalid.',
+        'errors': {
+          'ifsc_code': ['The ifsc code format is invalid.'],
+        },
+      });
+      final bloc = rig.payoutAccountBloc();
+      addTearDown(bloc.close);
+      final loaded = bloc.stream.firstWhere((s) => s is PayoutAccountReady);
+      bloc.add(const PayoutAccountStarted());
+      expect((await loaded as PayoutAccountReady).account, isNull);
+
+      final refused = bloc.stream.firstWhere(
+        (s) => s is PayoutAccountSaveFailed,
+      );
+      bloc.add(
+        const PayoutAccountSubmitted(
+          holderName: ' Asha Rao ',
+          bankName: 'HDFC',
+          accountNumber: '123456789012',
+          ifsc: 'bad',
+        ),
+      );
+      final failed = await refused as PayoutAccountSaveFailed;
+      expect(
+        failed.failure.fieldError('ifsc_code'),
+        'The ifsc code format is invalid.',
+      );
+      expect(failed.account, isNull);
+      // The domain trims the text and the IFSC goes up in capitals.
+      expect(rig.adapter.sent('POST', '/host/payout-account').single.json, {
+        'account_holder_name': 'Asha Rao',
+        'bank_name': 'HDFC',
+        'account_number': '123456789012',
+        'ifsc_code': 'BAD',
+      });
+    });
+
+    test('a saved account comes back masked and unverified', () async {
+      stubHostEarnings(rig.adapter, noPayout: true);
+      rig.adapter.reply('POST', '/host/payout-account', 201, {
+        'data': {'payout_account': payoutJson(status: 'pending')},
+      });
+      final bloc = rig.payoutAccountBloc();
+      addTearDown(bloc.close);
+      final loaded = bloc.stream.firstWhere((s) => s is PayoutAccountReady);
+      bloc.add(const PayoutAccountStarted());
+      await loaded;
+      final saved = bloc.stream.firstWhere((s) => s is PayoutAccountSaved);
+      bloc.add(
+        const PayoutAccountSubmitted(
+          holderName: 'Asha Rao',
+          bankName: 'HDFC',
+          accountNumber: '123456789012',
+          ifsc: 'HDFC0001234',
+        ),
+      );
+      final state = await saved as PayoutAccountSaved;
+      expect(state.account.maskedNumber, '••••1234');
+      expect(state.account.verified, isFalse);
+    });
+  });
+}
