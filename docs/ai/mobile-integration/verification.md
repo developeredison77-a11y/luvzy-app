@@ -1,5 +1,15 @@
 # Verification log — mobile integration
 
+## 2026-12-02 Android debug build (Windows)
+
+| Check | Result |
+|---|---|
+| `flutter build apk --debug` with `JAVA_HOME=C:\Users\user\sdk\jdk-17.0.21.1+2` and `ANDROID_HOME=C:\Users\user\sdk\android` (both installed earlier, not on PATH) | PASS: `build\app\outputs\flutter-apk\app-debug.apk`, 480,880,066 bytes, SHA-1 `acb6a8009c5602a227ecd82f02941a88fa255b03`, Gradle 343.9 s. First Android compile after the Z plugin-set change. |
+| `aapt dump badging` | package `com.luvzy.luvzy_app` (placeholder ID), versionCode 1 / 1.0.0, minSdk 23, targetSdk 35; camera, microphone, foreground-service and phone-state permissions still declared (from Agora and permission_handler). |
+| Bundled `.env` | Local copy of `.env.example`: placeholder API base `http://10.0.2.2:8002` (Android emulator host only), Reverb empty (polling fallback), `LUVZY_RAZORPAY_CHECKOUT=false`; no secrets. |
+| Release APK | BLOCKED by design (EXT-2): `android/app/build.gradle.kts` requires `android/key.properties` (owner keystore) and an owner-approved `LUVZY_ANDROID_APPLICATION_ID`; `tool/build_android_release.sh` also requires an https `.env`. |
+| Install/run on device or emulator | NOT RUN: no device attached and no emulator image. |
+
 ## 2026-12-02 MOB-014 test-gap closure
 
 | Check | Result |
