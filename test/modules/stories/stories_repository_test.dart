@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:luvzy_app/core/api/api_upload.dart';
 import 'package:luvzy_app/core/api/dio_api_client.dart';
 import 'package:luvzy_app/core/realtime/realtime_hub.dart';
 import 'package:luvzy_app/modules/stories/data/datasources/stories_remote_data_source.dart';
@@ -14,8 +17,10 @@ import 'package:luvzy_app/modules/stories/create/presentation/bloc/create_story_
 import 'package:luvzy_app/modules/stories/mine/presentation/bloc/mine_bloc.dart';
 import 'package:luvzy_app/modules/stories/viewer/presentation/bloc/viewer_bloc.dart';
 import 'package:luvzy_app/modules/stories/comments/presentation/bloc/comments_bloc.dart';
+import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import 'package:luvzy_app/modules/stories/stories_module.dart';
 
+import '../../fakes/stories/stories_kit.dart';
 import '../../fakes/support/module_test_kit.dart';
 
 void main() {
@@ -44,10 +49,12 @@ void main() {
       final mine = locator<MineBloc>();
       final viewer = locator<ViewerBloc>();
       final comments = locator<CommentsBloc>();
+      final rail = locator<StoriesRailBloc>();
       await create.close();
       await mine.close();
       await viewer.close();
       await comments.close();
+      await rail.close();
       await locator.reset();
     },
   );
@@ -190,5 +197,159 @@ void main() {
       )?.problem,
       StoryMediaProblem.empty,
     );
+  });
+
+  group('upload and verbs', () {
+    File pickedFile(String name, List<int> bytes) {
+      final dir = Directory.systemTemp.createTempSync('luvzy_story');
+      addTearDown(() {
+        try {
+          dir.deleteSync(recursive: true);
+        } on FileSystemException {
+          // Windows keeps an uploaded file open a little longer.
+        }
+      });
+      return File('${dir.path}${Platform.pathSeparator}$name')
+        ..writeAsBytesSync(bytes);
+    }
+
+    test(
+      'upload sends multipart media and caption with the upload timeout',
+      () async {
+        final file = pickedFile('moment.jpg', [1, 2, 3, 4]);
+        kit.adapter.reply('POST', '/home/stories', 201, {
+          'data': storyJson(40, 1, 'Test User', mine: true, status: 'pending'),
+          'moderation_status': 'pending',
+        });
+        final result = await repository.upload(
+          StoryMediaFile(
+            path: file.path,
+            filename: 'moment.jpg',
+            kind: StoryMedia.image,
+            sizeBytes: 4,
+          ),
+          caption: '  Sunset  ',
+        );
+        final request = kit.adapter.sent('POST', '/home/stories').single;
+        expect(request.body, isNull);
+        expect(request.form!.fields.single.key, 'caption');
+        expect(request.form!.fields.single.value, 'Sunset');
+        final part = request.form!.files.single;
+        expect(part.key, 'media');
+        expect(part.value.filename, 'moment.jpg');
+        expect(part.value.length, 4);
+        expect(request.timeout, StoriesRemoteDataSource.uploadTimeout);
+        expect(
+          StoriesRemoteDataSource.uploadTimeout,
+          greaterThan(const Duration(minutes: 1)),
+        );
+        expect(request.headers['authorization'], 'Bearer test-token');
+        expect(result.pendingReview, isTrue);
+        expect(result.story.status, StoryStatus.pending);
+      },
+    );
+
+    test('an empty caption sends no caption field', () async {
+      final file = pickedFile('clip.mp4', [9]);
+      kit.adapter.reply('POST', '/home/stories', 201, {
+        'data': storyJson(41, 1, 'Test User', mine: true),
+        'moderation_status': 'approved',
+      });
+      final result = await repository.upload(
+        StoryMediaFile(
+          path: file.path,
+          filename: 'clip.mp4',
+          kind: StoryMedia.video,
+          sizeBytes: 1,
+        ),
+        caption: '   ',
+      );
+      final request = kit.adapter.sent('POST', '/home/stories').single;
+      expect(request.form!.fields, isEmpty);
+      expect(result.pendingReview, isFalse);
+    });
+
+    test('a picked file streams from disk and its type is detected', () async {
+      final file = pickedFile('pic.PNG', [5, 6, 7]);
+      final upload = await ApiUpload.file(field: 'media', path: file.path);
+      expect(upload.filename, 'pic.PNG');
+      expect(upload.contentType, 'image/png');
+      expect(upload.length, 3);
+      expect(await upload.open().expand((b) => b).toList(), [5, 6, 7]);
+    });
+
+    test(
+      'feed passes the cursor; view, reaction, comment, delete and report use the right verbs',
+      () async {
+        kit.adapter
+          ..reply('GET', '/home/stories', 200, {
+            'data': [storyJson(1, 9, 'A')],
+            'next_cursor': 'abc',
+          })
+          ..reply('POST', '/home/stories/1/view', 200, {'viewed': true})
+          ..reply('PUT', '/home/stories/1/reaction', 200, {
+            'active': true,
+            'reaction': '🔥',
+            'reaction_count': 4,
+          })
+          ..reply('GET', '/home/stories/1/comments', 200, {
+            'data': {
+              'data': [commentJson(5, 'Nice', replies: 1)],
+              'current_page': 1,
+              'last_page': 2,
+            },
+          })
+          ..reply('DELETE', '/home/stories/1', 200, {
+            'message': 'Story deleted.',
+          })
+          ..reply('POST', '/home/stories/1/reports', 201, {
+            'message': 'Story reported for review.',
+            'duplicate': false,
+          });
+        final page = await repository.feed(cursor: 'prev');
+        expect(page.nextCursor, 'abc');
+        expect(
+          kit.adapter.sent('GET', '/home/stories').single.uri.queryParameters,
+          {'filter': 'all', 'cursor': 'prev'},
+        );
+        await repository.markViewed(1);
+        expect(kit.adapter.sent('POST', '/home/stories/1/view'), hasLength(1));
+        expect(await repository.react(1, '🔥'), 4);
+        expect(
+          kit.adapter.sent('PUT', '/home/stories/1/reaction').single.json,
+          {'reaction': '🔥', 'active': true},
+        );
+        await repository.react(1, null);
+        expect(kit.adapter.sent('PUT', '/home/stories/1/reaction').last.json, {
+          'reaction': null,
+          'active': false,
+        });
+        final comments = await repository.comments(1);
+        expect(comments.hasMore, isTrue);
+        expect(comments.items.single.replyCount, 1);
+        await repository.delete(1);
+        expect(kit.adapter.sent('DELETE', '/home/stories/1'), hasLength(1));
+        final report = await repository.report(1, StoryReportCategory.spam);
+        expect(report.message, 'Story reported for review.');
+        expect(report.duplicate, isFalse);
+        expect(
+          kit.adapter.sent('POST', '/home/stories/1/reports').single.json,
+          {'category': 'spam'},
+        );
+      },
+    );
+
+    test('a report answer without a message keeps it null', () async {
+      kit.adapter.reply('POST', '/home/stories/2/reports', 200, {
+        'duplicate': true,
+      });
+      final report = await repository.report(2, StoryReportCategory.other);
+      expect(report.message, isNull);
+      expect(report.duplicate, isTrue);
+    });
+
+    test('reaction set matches the backend allow-list', () {
+      expect(storyReactions, ['❤️', '😂', '😮', '😍', '😢', '🔥']);
+    });
   });
 }

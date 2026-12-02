@@ -10,7 +10,9 @@ import '../../../../../core/api/media_auth.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/palette.dart';
+import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../domain/entities/story.dart';
 import '../../../domain/entities/story_report.dart';
 import '../../../presentation/story_labels.dart';
@@ -25,7 +27,8 @@ class StoryViewerPage extends StatefulWidget {
   State<StoryViewerPage> createState() => _StoryViewerPageState();
 }
 
-class _StoryViewerPageState extends State<StoryViewerPage> {
+class _StoryViewerPageState extends State<StoryViewerPage>
+    with WidgetsBindingObserver {
   Timer? timer;
   VideoPlayerController? video;
   int? storyId;
@@ -35,11 +38,62 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
   bool modal = false;
   bool videoFailed = false;
 
+  /// The app is in the foreground.
+  bool resumed = true;
+
+  /// Another route covers the viewer (its tickers are switched off).
+  bool covered = false;
+
+  /// Playback (progress and video) is held while the member paused it, a
+  /// sheet or page is open over it, the app is in the background, or
+  /// another route covers it.
+  bool get holding => paused || modal || !resumed || covered;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    covered = !TickerMode.of(context);
+    syncPlayback();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    resumed = state == AppLifecycleState.resumed;
+    syncPlayback();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    load++;
     timer?.cancel();
+    timer = null;
     video?.dispose();
+    video = null;
     super.dispose();
+  }
+
+  /// Pauses or plays the video together with the progress timer.
+  void syncPlayback() {
+    final controller = video;
+    if (controller == null || !controller.value.isInitialized) return;
+    if (holding) {
+      if (controller.value.isPlaying) unawaited(controller.pause());
+    } else if (!controller.value.isPlaying) {
+      unawaited(controller.play());
+    }
+  }
+
+  /// Changes a hold flag and brings the video in line with it.
+  void hold(VoidCallback change) {
+    setState(change);
+    syncPlayback();
   }
 
   Future<void> showStory(Story story) async {
@@ -65,8 +119,10 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
       try {
         await next.initialize();
         if (!mounted || generation != load) return;
-        await next.play();
-        if (mounted && generation == load) setState(() {});
+        if (mounted && generation == load) {
+          setState(() {});
+          syncPlayback();
+        }
       } catch (_) {
         if (mounted && generation == load) setState(() => videoFailed = true);
       }
@@ -75,8 +131,9 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
 
   void startTimer() {
     timer ??= Timer.periodic(const Duration(milliseconds: 65), (_) {
+      if (!mounted || holding) return;
       final state = context.read<ViewerBloc>().state;
-      if (!mounted || paused || modal || state is! ViewerReady) return;
+      if (state is! ViewerReady) return;
       if (state.story.isVideo &&
           video?.value.isInitialized != true &&
           !videoFailed) {
@@ -93,46 +150,46 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
   }
 
   Future<void> report() async {
-    setState(() => modal = true);
+    hold(() => modal = true);
     final category = await showModalBottomSheet<StoryReportCategory>(
       context: context,
       backgroundColor: Palette.surface,
+      isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  appText.storiesReportTitle,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 17,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    appText.storiesReportTitle,
+                    style: Styles.quicksand17Bold,
                   ),
                 ),
               ),
-            ),
-            for (final option in StoryReportCategory.values)
-              ListTile(
-                leading: const Icon(Icons.flag_outlined, color: Palette.gold),
-                title: Text(storyReportLabel(appText, option)),
-                onTap: () => Navigator.pop(context, option),
-              ),
-          ],
+              for (final option in StoryReportCategory.values)
+                ListTile(
+                  leading: const Icon(Icons.flag_outlined, color: Palette.gold),
+                  title: Text(storyReportLabel(appText, option)),
+                  onTap: () => Navigator.pop(context, option),
+                ),
+            ],
+          ),
         ),
       ),
     );
     if (!mounted) return;
-    setState(() => modal = false);
+    hold(() => modal = false);
     if (category != null) {
       context.read<ViewerBloc>().add(ViewerReportRequested(category));
     }
   }
 
   Future<void> delete() async {
-    setState(() => modal = true);
+    hold(() => modal = true);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -152,7 +209,7 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
       ),
     );
     if (!mounted) return;
-    setState(() => modal = false);
+    hold(() => modal = false);
     if (confirmed == true) {
       context.read<ViewerBloc>().add(const ViewerDeleteRequested());
     }
@@ -170,6 +227,17 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
         }
         if (state is ViewerActionFailed) {
           AppToast.error(context, appText.failureMessage(state.actionFailure));
+        }
+        if (state is ViewerReported) {
+          final message = state.result.message?.trim();
+          AppToast.success(
+            context,
+            message != null && message.isNotEmpty
+                ? message
+                : state.duplicate
+                ? appText.storiesReportDuplicate
+                : appText.storiesReportSent,
+          );
         }
         if (state is ViewerReacted) {
           AppToast.success(
@@ -215,8 +283,8 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
       return Scaffold(
         backgroundColor: Palette.background,
         body: GestureDetector(
-          onLongPressStart: (_) => setState(() => paused = true),
-          onLongPressEnd: (_) => setState(() => paused = false),
+          onLongPressStart: (_) => hold(() => paused = true),
+          onLongPressEnd: (_) => hold(() => paused = false),
           onHorizontalDragEnd: (details) {
             final speed = details.primaryVelocity ?? 0;
             if (speed < -180) {
@@ -285,7 +353,7 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                             tooltip: paused
                                 ? appText.storiesViewerResume
                                 : appText.storiesViewerPause,
-                            onPressed: () => setState(() => paused = !paused),
+                            onPressed: () => hold(() => paused = !paused),
                             icon: Icon(paused ? Icons.play_arrow : Icons.pause),
                           ),
                           IconButton(
@@ -303,12 +371,10 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                       ),
                       child: Row(
                         children: [
-                          CircleAvatar(
-                            child: Text(
-                              story.author.name.isEmpty
-                                  ? 'L'
-                                  : story.author.name[0].toUpperCase(),
-                            ),
+                          MemberAvatar(
+                            name: story.author.name,
+                            photoUrl: story.author.photoUrl,
+                            size: 40,
                           ),
                           const SizedBox(width: 9),
                           Expanded(
@@ -321,10 +387,7 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                                       storyAgo(appText, story.publishedAt),
                                       story.author.name,
                                     ),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
+                              style: Styles.quicksand13Bold,
                             ),
                           ),
                           if (!state.own)
@@ -337,11 +400,11 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                             IconButton(
                               tooltip: appText.storiesViewerCommentsTooltip,
                               onPressed: () async {
-                                setState(() => modal = true);
+                                hold(() => modal = true);
                                 await context.push(
                                   AppRoutes.storyCommentsFor(story.id),
                                 );
-                                if (mounted) setState(() => modal = false);
+                                if (mounted) hold(() => modal = false);
                               },
                               icon: const Icon(Icons.chat_bubble_outline),
                             ),
@@ -358,10 +421,8 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                             state.own
                                 ? appText.storiesViewerOwnLabel
                                 : (story.author.city ?? '').toUpperCase(),
-                            style: const TextStyle(
-                              color: Color(0xFFE2B9FF),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
+                            style: Styles.quicksand10Bold.copyWith(
+                              color: const Color(0xFFE2B9FF),
                               letterSpacing: 1.6,
                             ),
                           ),
@@ -370,9 +431,7 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                               padding: const EdgeInsets.only(top: 8),
                               child: Text(
                                 story.caption!,
-                                style: const TextStyle(
-                                  fontSize: 27,
-                                  fontWeight: FontWeight.w800,
+                                style: Styles.quicksand28Bold.copyWith(
                                   height: 1.15,
                                 ),
                               ),
@@ -384,9 +443,8 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                                 story.engagement.reactionCount,
                                 story.engagement.viewCount,
                               ),
-                              style: const TextStyle(
+                              style: Styles.quicksand12.copyWith(
                                 color: Palette.muted,
-                                fontSize: 12,
                               ),
                             ),
                           const SizedBox(height: 22),
@@ -409,7 +467,7 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                                 ),
                                 icon: Text(
                                   story.reaction == emoji ? '$emoji✓' : emoji,
-                                  style: const TextStyle(fontSize: 25),
+                                  style: Styles.quicksand25,
                                 ),
                               ),
                           ],

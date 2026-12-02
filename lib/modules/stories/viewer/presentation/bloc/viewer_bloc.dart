@@ -350,7 +350,7 @@ class ViewerBloc extends Bloc<ViewerEvent, ViewerState> {
       final result = await _report(start.story.id, event.category);
       final current = state;
       if (current is! ViewerReady) return;
-      emit(ViewerReported(current, duplicate: result.duplicate));
+      emit(ViewerReported(current, result: result));
     } on Failure catch (failure) {
       final current = state;
       if (current is! ViewerReady) return;

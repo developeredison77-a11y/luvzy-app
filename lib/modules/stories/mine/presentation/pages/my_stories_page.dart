@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
+import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/error_note.dart';
 import '../../../presentation/story_labels.dart';
 import '../bloc/mine_bloc.dart';
 import '../bloc/mine_event.dart';
@@ -34,29 +37,42 @@ class MyStoriesPage extends StatelessWidget {
         ],
       ),
       body: state is MineFailure
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(appText.failureMessage(state.failure)),
-                  TextButton(
-                    onPressed: () =>
-                        context.read<MineBloc>().add(const MineRetried()),
-                    child: Text(appText.commonActionRetry),
-                  ),
-                ],
+          ? Padding(
+              padding: const EdgeInsets.all(20),
+              child: Center(
+                child: ErrorNote(
+                  title: appText.storiesSectionUnavailableTitle,
+                  message: appText.failureMessage(state.failure),
+                  onRetry: () =>
+                      context.read<MineBloc>().add(const MineRetried()),
+                ),
               ),
             )
           : state is! MineLoaded
           ? const Center(child: CircularProgressIndicator())
           : state.stories.isEmpty
-          ? Center(child: Text(appText.storiesSectionEmpty))
+          ? Center(
+              child: Text(
+                appText.storiesSectionEmpty,
+                style: Styles.quicksand14.copyWith(
+                  color: AppColors.of(context).textMuted,
+                ),
+              ),
+            )
           : ListView(
               children: [
                 for (final story in state.stories)
                   ListTile(
-                    title: Text(story.caption ?? appText.storiesTileYours),
-                    subtitle: Text(storyStatusLabel(appText, story)),
+                    title: Text(
+                      story.caption ?? appText.storiesTileYours,
+                      style: Styles.quicksand14Bold,
+                    ),
+                    subtitle: Text(
+                      storyStatusLabel(appText, story),
+                      style: Styles.quicksand12.copyWith(
+                        color: AppColors.of(context).textMuted,
+                      ),
+                    ),
                     onTap: story.isPublic
                         ? () => context.push(AppRoutes.storyViewerFor(story.id))
                         : null,

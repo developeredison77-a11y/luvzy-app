@@ -34,6 +34,7 @@ import 'domain/usecases/watch_story_changes.dart';
 import 'mine/presentation/bloc/mine_bloc.dart';
 import 'mine/presentation/bloc/mine_event.dart';
 import 'mine/presentation/pages/my_stories_page.dart';
+import 'rail/presentation/bloc/stories_rail_bloc.dart';
 import 'viewer/presentation/bloc/viewer_bloc.dart';
 import 'viewer/presentation/bloc/viewer_event.dart';
 import 'viewer/presentation/pages/story_viewer_page.dart';
@@ -96,6 +97,15 @@ class StoriesModule extends AppModule {
           watchChanges: sl(),
           watchActivity: sl(),
           reportActivity: sl(),
+        ),
+      )
+      ..registerFactory(
+        () => StoriesRailBloc(
+          getFeed: sl(),
+          getMine: sl(),
+          getSettings: sl(),
+          watchChanges: sl(),
+          watchActivity: sl(),
         ),
       )
       ..registerFactory(

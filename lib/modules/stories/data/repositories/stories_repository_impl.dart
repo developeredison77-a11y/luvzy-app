@@ -118,7 +118,10 @@ class StoriesRepositoryImpl implements StoriesRepository {
       'category': category.wireName,
       if (text.isNotEmpty) 'description': text,
     });
-    return StoryReportResult(duplicate: asBool(response['duplicate']));
+    return StoryReportResult(
+      duplicate: asBool(response['duplicate']),
+      message: asStringOrNull(response['message']),
+    );
   });
 
   @override

@@ -3,6 +3,7 @@ import 'package:equatable/equatable.dart';
 import '../../../../../core/errors/failure.dart';
 import '../../../domain/entities/story.dart';
 import '../../../domain/entities/story_group.dart';
+import '../../../domain/entities/story_report.dart';
 import '../../../domain/entities/story_settings.dart';
 
 /// What a failed one-off action was.
@@ -96,9 +97,9 @@ final class ViewerStoryDeleted extends ViewerReady {
       );
 }
 
-/// The story was reported ([duplicate] when it already was).
+/// The story was reported; [result] says what the server did with it.
 final class ViewerReported extends ViewerReady {
-  ViewerReported(ViewerReady from, {required this.duplicate})
+  ViewerReported(ViewerReady from, {required this.result})
     : super(
         settings: from.settings,
         groups: from.groups,
@@ -106,10 +107,13 @@ final class ViewerReported extends ViewerReady {
         frame: from.frame,
       );
 
-  final bool duplicate;
+  final StoryReportResult result;
+
+  /// The member had already reported this story.
+  bool get duplicate => result.duplicate;
 
   @override
-  List<Object?> get props => [...super.props, duplicate];
+  List<Object?> get props => [...super.props, result];
 }
 
 /// A reaction, delete or report failed.

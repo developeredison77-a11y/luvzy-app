@@ -16,11 +16,14 @@ enum StoryReportCategory {
 
 /// What the server did with a story report.
 class StoryReportResult extends Equatable {
-  const StoryReportResult({required this.duplicate});
+  const StoryReportResult({required this.duplicate, this.message});
 
   /// The member had already reported this story.
   final bool duplicate;
 
+  /// The server's own wording for what happened, when it sent one.
+  final String? message;
+
   @override
-  List<Object?> get props => [duplicate];
+  List<Object?> get props => [duplicate, message];
 }

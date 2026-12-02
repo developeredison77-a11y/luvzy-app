@@ -3,7 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
+import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/palette.dart';
+import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/error_note.dart';
 import '../../../domain/entities/story_media_check.dart';
 import '../../../domain/entities/story_media_file.dart';
 import '../bloc/create_story_bloc.dart';
@@ -45,22 +49,25 @@ class _CreateStoryPageState extends State<CreateStoryPage> {
         builder: (context, state) => Scaffold(
           appBar: AppBar(title: Text(appText.storiesAddCaptionTitle)),
           body: switch (state) {
-            CreateStoryFailure(:final failure) => Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(appText.failureMessage(failure)),
-                  TextButton(
-                    onPressed: () => context.read<CreateStoryBloc>().add(
-                      const CreateStoryRetried(),
-                    ),
-                    child: Text(appText.commonActionRetry),
+            CreateStoryFailure(:final failure) => Padding(
+              padding: const EdgeInsets.all(20),
+              child: Center(
+                child: ErrorNote(
+                  title: appText.storiesSectionUnavailableTitle,
+                  message: appText.failureMessage(failure),
+                  onRetry: () => context.read<CreateStoryBloc>().add(
+                    const CreateStoryRetried(),
                   ),
-                ],
+                ),
               ),
             ),
             CreateStoryUnavailable() => Center(
-              child: Text(appText.storiesAddUnavailable),
+              child: Text(
+                appText.storiesAddUnavailable,
+                style: Styles.quicksand14.copyWith(
+                  color: AppColors.of(context).textMuted,
+                ),
+              ),
             ),
             CreateStoryForm() => ListView(
               padding: const EdgeInsets.all(20),
@@ -95,7 +102,11 @@ class _CreateStoryPageState extends State<CreateStoryPage> {
                           : null,
                     ),
                   ),
-                if (state.issue != null) Text(_issue(state.issue!)),
+                if (state.issue != null)
+                  Text(
+                    _issue(state.issue!),
+                    style: Styles.quicksand13.copyWith(color: Palette.danger),
+                  ),
                 TextField(
                   controller: caption,
                   maxLength: storyCaptionLimit,
