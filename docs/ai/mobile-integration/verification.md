@@ -1,5 +1,24 @@
 # Verification log — mobile integration
 
+## 2026-12-02 Windows continuation — Stories, Home, Shell, Settings, journeys
+
+All runs on Windows with pinned Flutter 3.32.8 (`C:\Users\user\sdk\flutter-3.32.8\bin`), packages from the lockfile, local `.env` copied from `.env.example`.
+
+| Check | Result |
+|---|---|
+| Baseline at f0a89ae: `flutter analyze --no-pub` / full `flutter test --no-pub` | 1 known `assets/video/` warning / 727 pass, 3 known old failures (screens_test registration, discovery_test likes favorites_only, safety_test blocked paging). |
+| Lead pre-dispatch (WatchPresence, AppText getters): analyze + `test/modules/profile test/core` | Only the known warning; 105/105 PASS. |
+| S writer: format, analyze, `flutter test --no-pub test/modules/stories`, `check_rules.sh lib/modules/stories` | 0 changed; no issues; 95/95 PASS (4 repeats); rules PASS. Image stories only; video playback untested. |
+| H writer: format, analyze, `test/modules/home test/modules/shell test/modules/wallet test/core test/modules/auth/auth_app_flow_test.dart test/modules/profile`, rules | 0 changed; no issues; 160/160 PASS; rules PASS. |
+| T writer: format, analyze, `test/modules/settings test/modules/auth`, rules | 0 changed; no issues; 119/119 PASS; rules PASS. |
+| Lead integrated full run after S/H/T | analyzer only known warning; 889 pass / 3 known old failures. |
+| T2 + H4 writer: analyze whole project; `test/journeys test/modules/{profile,shell,home,settings,auth} test/core` | No issues (an empty untracked `assets/video/` dir now exists locally, which hides the warning until Z removes the declaration); 273/273 PASS. One earlier identical run had 2 Windows temp-dir teardown errors (`PathAccessException`, errno 32) in profile repository tests. |
+| Independent tester after review fixes: format, analyze, `test/modules/shell test/modules/stories`, full suite | 0 changed; no issues; 121/121 PASS; full 898 pass / 4 fail = 3 known old + old Riverpod `test/chat_test.dart` "keeps polling on the interval until paused" (timing flake, fails 2 of 3 isolated runs; file is deleted at Z). Each new regression test failed with its fix reverted and passed on restore (checksums matched). |
+| Reviewer (Claude, read-only) | PASS; 1 medium + 2 low, all fixed (see current-task). |
+| Security (Claude, read-only) | PASS; no findings. |
+| Second opinion (non-Claude) | BLOCKED: review script crashed (cp1252 decode; then Codex CLI not installed, no OpenCode fallback). |
+| Device, live API, Reverb, Agora, `integration_test` on device | NOT RUN: no Android device/emulator, no isolated Agora project. |
+
 ## 2026-12-02 transfer verification
 
 | Check | Result |

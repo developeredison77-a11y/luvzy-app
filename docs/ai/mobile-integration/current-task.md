@@ -1,5 +1,19 @@
 # Current task — Luvzy mobile production integration (started 2026-12-01)
 
+## 2026-12-02 Windows continuation (Claude lead, T3) — Stories, Wave 3 S/H/T
+
+- Recovered: backend `main` 156796a, website `main` 6def081, app `main` f0a89ae, all clean. Windows Flutter 3.32.8 at `C:\Users\user\sdk\flutter-3.32.8\bin`; packages fetched with `pub get --enforce-lockfile`; local gitignored `.env` copied from `.env.example` (public placeholders only).
+- Baseline on Windows: full analyzer only the known `assets/video/` warning; full suite 727 pass / 3 known old Riverpod failures.
+- Architect plan (read-only) accepted with defaults: Earnings tab leaves the shell (full-screen page), Settings top-level with AppBar, Home keeps placeholder cards but drops "Go live", `/stories/mine` stays unlinked (flag), presence toggle girls only, `camera` removed at Z, chats badge on bottom nav.
+- Lead pre-dispatch: profile `WatchPresence` use case (presence applied by the server after each successful `SetPresence`); AppText getters for settings links, story report fallbacks and `settingsScreenUnavailable`.
+- S (Stories) implemented: rail Bloc/widget for Home, viewer lifecycle hold (background, covering route, modal), report toast with server message, timer `mounted` guard, style pass; 95 stories tests.
+- H (Home + Shell) implemented: `/home` now resolves inside a shell with bottom nav and header (boy balance live via wallet changes and call balance reports, girl presence toggle with revert, notification and chat badges); wallet page scenarios ported; 48 new tests. H4 (My profile watches `WatchPresence`) deferred to the T2 writer.
+- T1 (Settings) implemented: `/settings` with notifications and girl-only presence toggles, links, sign out; 24 tests.
+- Lead integrated run: analyzer only the known warning; full suite 889 pass / 3 known old failures. Widget tests only; no device, live API, Reverb or Agora runtime.
+- T2 journeys: `test/journeys/` runs J1 (welcome to Home with bottom nav) and J2 (boy: My profile, Settings, notifications toggle, sign out) on the real `appModules` over the fake API; `integration_test/app_journeys_test.dart` runs the same journeys on a device (analyzes clean; not run, no device). H4: My profile follows `WatchPresence`.
+- Review gate: reviewer PASS with 1 medium (shell header stayed without role actions forever if the first profile load failed) and 2 low (stories rail `loadingMore` stuck after a failed background reload; shell unread counts without stale-response guards). All three fixed by the lead; an independent tester added regression tests and proved each fails when its fix is reverted. Security PASS, no findings (client balance/rate only phrase the call screen; server enforces presence, earnings, media auth). Cross-model second opinion BLOCKED: the OpenCode review script first crashed on cp1252 decoding, then (with UTF-8 forced) tried the uninstalled Codex CLI without falling back to OpenCode models.
+- Next: commit and push this milestone, then cutover Z.
+
 ## 2026-12-02 transfer checkpoint — owner requested push and handoff
 
 - Stop feature writes and transfer to another T3 Claude system. W2a completed its focused follow-state repair; lead reran Profile/Discovery/Chat 45/45 PASS and scoped analyzer PASS. Backend additive follow response passed 17/17 tests (193 assertions) including website/mobile aliases; Pint PASS.

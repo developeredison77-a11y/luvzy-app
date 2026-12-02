@@ -14,3 +14,7 @@
 | EXT-2 | Blocker (external) | Release | Android release signing / final application ID; no device run | Owner |
 | EXT-3 | Blocker (external) | Legal | Final legal text (Terms/Privacy/Guidelines marked draft) | Owner |
 | EXT-4 | Blocker (external) | Payments | Mobile coin purchase disabled by design (Play billing policy) | Owner decision |
+| MOB-009 | Low | Stories | `/stories/mine` (own stories management) is routed but nothing links to it; linking needs owner-approved entry point/copy | OPEN (owner) |
+| MOB-010 | Low | Home/Shell | Earnings bottom tab opens the full-screen Earnings page (bottom nav hidden there); old app showed it inside the shell. Chosen default, revisit with owner | OPEN (owner) |
+| MOB-011 | Process | Review | Cross-model second opinion unavailable: OpenCode review script crashes on Windows (cp1252 decode; then selects uninstalled Codex CLI with no OpenCode fallback) | BLOCKED (tooling) |
+| MOB-012 | Info | Tests | Video story playback, app-lifecycle pause and `integration_test` journeys need a device; widget tests cover image stories and fake API only | OPEN (device) |
