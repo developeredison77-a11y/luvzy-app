@@ -1,5 +1,15 @@
 # Current task — Luvzy mobile production integration (started 2026-12-01)
 
+## 2026-12-02 Cutover Z (Claude implementer, T3)
+
+- Deleted the old Riverpod implementation: `lib/features/**` and `lib/app/**` (68 files), 13 old core files (customer_api, app_widgets, app_tokens, demo_config, local_data_policy, app_navigation, app_failure, core/utils/validators, english_text, english.g, message_format, plural_rules, date_text), 18 old root tests and `test/support/{fakes,harness}.dart`. `test/fakes/support/` kept. Every remaining `lib/core` file is referenced by new code.
+- pubspec: removed `flutter_riverpod`, `shared_preferences`, `camera` (new code uses only `permission_handler` for camera access), the `assets/video/` declaration, and the stale description; `pubspec.lock` only dropped 16 packages plus a relaxed SDK constraint range, no version changes.
+- `lib/main.dart` no longer re-exports `LuvzyApp`; 38 unused `AppText` members removed (87 lines).
+- `tool/build_android_release.sh` now fails fast unless `.env` exists, `LUVZY_API_BASE_URL` starts with `https://`, and `REVERB_SCHEME=https` whenever `REVERB_HOST` is set. Values are never printed.
+- Results: blocker grep clean except one intentional non-code match (storage key string `luvzy_customer_api_token`, kept for stored-token compatibility); analyze no issues; full suite 625 pass in the implementer's final runs (intermittent failures were later traced and fixed, see the Z review bullets); `check_rules.sh` PASS; format clean. `flutter build apk --debug` not possible here (no JAVA_HOME / Android SDK). No device, live API, Reverb or Agora runtime. Overall verdict remains NOT READY.
+
+- Z review: tester re-ran (analyze clean, format clean, blocker grep clean, lockfile removals only) and found one timing flake in `test/modules/support/support_test.dart` ("polls while live updates are down", fixed 60 ms wait; failed 1 of 3 full runs). Reviewer PASS with 1 medium: the release `.env` guard took the last duplicate key while `flutter_dotenv` keeps the first. Lead fixes: the guard now rejects duplicated `LUVZY_API_BASE_URL`/`REVERB_HOST`/`REVERB_SCHEME` (key name only in the message; 5 scratch cases behave as intended); the support test waits for observed polls and a quiet window instead of fixed sleeps (5/5 isolated passes). Stale issue statuses MOB-001 to MOB-004 corrected from source.
+
 ## 2026-12-02 Windows continuation (Claude lead, T3) — Stories, Wave 3 S/H/T
 
 - Recovered: backend `main` 156796a, website `main` 6def081, app `main` f0a89ae, all clean. Windows Flutter 3.32.8 at `C:\Users\user\sdk\flutter-3.32.8\bin`; packages fetched with `pub get --enforce-lockfile`; local gitignored `.env` copied from `.env.example` (public placeholders only).

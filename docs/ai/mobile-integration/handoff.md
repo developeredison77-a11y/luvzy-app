@@ -1,5 +1,11 @@
 # Handoff — mobile integration (Claude lead, 2026-12-01)
 
+## Windows T3 Claude continuation — 2026-12-02 (read this first)
+
+App `main` now carries Stories finish, Wave 3 (Home, Shell, Settings, journeys) and cutover Z; see `current-task.md` (top) and `verification.md` (top) for commits and counts. The old Riverpod tree, its tests, `flutter_riverpod`, `shared_preferences`, `camera` and the `assets/video/` declaration are gone. Windows toolchain: Flutter 3.32.8 at `C:\Users\user\sdk\flutter-3.32.8\bin` (not on PATH); no Java/Android SDK and no device, so `flutter build apk` and `integration_test` cannot run here.
+
+Open: Android debug/release build on a machine with the SDK (plugin set changed at Z); device runs of the journeys, video stories, lifecycle pause, calls and realtime; live API and Reverb against an isolated backend; independent financial/UI review of W2c; cross-model second opinion (tooling blocked, MOB-011); owner items MOB-009/MOB-010 and EXT-1..4. Do not enable mobile Razorpay, Razorpay Live Mode or `AGORA_PAID_ENFORCEMENT_VERIFIED`. Overall verdict NOT READY.
+
 ## T3 Claude transfer — 2026-12-02 (Codex lead)
 
 Pushed checkpoints: backend `main` `156796a2270f8f815b61b7b4a70cdefe85cc4e91`; app `feature/mobile-bloc-migration` `c63593462931e695526559cf9f18a56b29d67b42`. Website `main` remained unchanged. The root meta repository contains substantial pre-existing unrelated dirty code; only this task's documentation is eligible for a root commit. See `t3-claude-transfer-prompt.md` for the ready-to-paste continuation brief.

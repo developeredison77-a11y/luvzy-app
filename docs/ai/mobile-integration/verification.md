@@ -1,5 +1,30 @@
 # Verification log — mobile integration
 
+## 2026-12-02 Cutover Z fixes (lead, after judge NEEDS-FIX)
+
+| Check | Result |
+|---|---|
+| Release `.env` guard on scratch copies (`LUVZY_CHECK_ENV_ONLY=1`) | duplicate `LUVZY_API_BASE_URL` (http then https) rc=1 naming the key only; valid CRLF rc=0; `REVERB_SCHEME=http` with host rc=1; empty host rc=0; missing file rc=1. Judge separately ran 9 cases, all as specified. |
+| `support_test.dart` "polls while live updates are down" alone | 5/5 PASS after replacing fixed sleeps. |
+| `flutter analyze --no-pub` | No issues found. |
+| Full `flutter test --no-pub --reporter compact`, 3 consecutive runs, nothing else running | 625/625, 625/625, 625/625. |
+| Old-to-new test map | `test-map.md`: 266 old tests: 188 mapped, 29 partial, 5 dropped, 44 gaps (MOB-014). Same-name rows matched by name, not re-read body by body. |
+| Judge (Claude, read-only, re-ran checks) | NEEDS-FIX: adapter file-lock flake, inaccurate Z test rows, missing test map. All three addressed above; gaps tracked as MOB-014. |
+
+## 2026-12-02 Cutover Z
+
+| Check | Result |
+|---|---|
+| Blocker grep over `lib test integration_test pubspec.yaml` | Only the storage key string `luvzy_customer_api_token` remains (intentional); no imports of deleted code |
+| `flutter pub get --offline` after dependency removal | OK; lock dropped 16 packages (camera x5, shared_preferences x7, riverpod, flutter_riverpod, state_notifier, stream_transform), sdks range relaxed to `>=3.8.0` / `>=3.32.0`; `pub get --enforce-lockfile --offline` then OK |
+| `flutter analyze --no-pub` | No issues found |
+| `dart format --output=none --set-exit-if-changed lib test integration_test` | 654 files, 0 changed |
+| `flutter test --no-pub` (full) | Implementer: 625 pass in 2 runs, 1 run 624/1 (not identified). Independent tester: 1 of 3 runs failed `support_test.dart` "polls while live updates are down" (fixed 60 ms wait). Judge: 2 of 3 runs failed with Windows `PathAccessException` (errno 32) in profile upload tests: `FakeHttpAdapter` never read multipart request streams, keeping the upload file open. Fixes: support test waits on observed polls; the adapter drains multipart streams; the create-story page test advances the fake clock while the upload reads the file. Lead after fixes: analyze No issues; full suite 625/625 in consecutive runs (see the cutover-fix row). |
+| `bash tool/check_rules.sh` (whole lib) | all rules pass |
+| `build_android_release.sh` env check | `bash -n` OK; 8 scratch `.env` cases behave as specified (missing, http base, no base, REVERB_SCHEME missing or http with host set, https OK, empty host OK, quoted/CRLF OK) |
+| `flutter build apk --debug` | NOT RUN to completion: `ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.` (no Android SDK on this machine) |
+| Device, live API, Reverb, Agora | NOT RUN |
+
 ## 2026-12-02 Windows continuation — Stories, Home, Shell, Settings, journeys
 
 All runs on Windows with pinned Flutter 3.32.8 (`C:\Users\user\sdk\flutter-3.32.8\bin`), packages from the lockfile, local `.env` copied from `.env.example`.

@@ -17,8 +17,8 @@ Owner column: batch that closes it.
 | Blocked list incl. chat scope | PARTIAL | A |
 | Report member / story, account deletion | PARITY | — |
 | Calls (audio/video, accept/reject/cancel/heartbeat/end/token, history, hide), random call | PARITY (app-only by design) | — |
-| Lounge "live preview" | DEMO (labelled demo) | B (decide: remove or keep labelled) |
-| Stories feed/mine/create/view/reaction/comments/replies/delete/report | PARITY | — |
+| Lounge "live preview" / "Go live" demo | REMOVED at Z (Home keeps placeholder cards for layout parity) | — |
+| Stories feed/mine/create/view/reaction/comments/replies/delete/report | Bloc module + Home rail implemented, widget-tested (image stories); video playback and lifecycle not run on a device; `/stories/mine` unlinked (MOB-009) | — |
 | Notifications inbox, read, read-all, preferences | PARITY | — |
 | Wallet balance, packages, transactions | PARITY | — |
 | Coin purchase (Razorpay) | EXCLUDED (disabled in app by design; Play billing policy) | — |
@@ -30,5 +30,8 @@ Owner column: batch that closes it.
 | Legal docs (Terms/Privacy/Guidelines) | MISSING | A |
 | Help / FAQ | DEMO (hardcoded) | A |
 | Contact us / support requests | MISSING | A |
-| Settings toggles discoverable/quiet (local only) | PARTIAL | B |
-| Realtime (Reverb private channels) | MISSING in app — polling only | C (needs package decision) |
+| Settings: notification and girl-only presence toggles, links, sign out | Implemented on server-backed state, widget-tested; local-only discoverable/quiet toggles removed; not device-tested | — |
+| Home + shell (bottom nav, header, badges) | Implemented and widget-tested; Earnings tab opens full-screen page (MOB-010); not device-tested | — |
+| Realtime (Reverb private channels) | IMPLEMENTED (F0 ReverbClient + RealtimeHub, polling fallback); live socket unverified | F0 |
+
+Status column for rows marked PARITY reflects the 2026-12-01 audit; no readiness claim is made here. Overall verdict stays NOT READY (see current-task and verification).
