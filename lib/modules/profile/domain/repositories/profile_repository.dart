@@ -24,4 +24,8 @@ abstract interface class ProfileRepository {
   /// Fires when the profile or presence may have changed (realtime
   /// `profile` / `presence`, or the live connection came back).
   Stream<void> watchChanges();
+
+  /// Presence the server applied after each successful [setPresence] in
+  /// this app, so every screen showing it stays in step without a socket.
+  Stream<bool> watchPresence();
 }

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/session_change.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_activity.dart';
 import 'package:luvzy_app/modules/profile/domain/entities/profile_photo.dart';
+import 'package:luvzy_app/modules/profile/domain/usecases/set_presence.dart';
 import 'package:luvzy_app/modules/profile/my_profile/presentation/bloc/my_profile_bloc.dart';
 import 'package:luvzy_app/modules/profile/my_profile/presentation/bloc/my_profile_event.dart';
 import 'package:luvzy_app/modules/profile/my_profile/presentation/bloc/my_profile_state.dart';
@@ -213,5 +214,44 @@ void main() {
     response.complete(FakeResponse.json(200, {'message': 'Bye.'}));
     await signedOut;
     expect(kit.adapter.sent('POST', '/auth/logout'), hasLength(1));
+  });
+
+  test('presence set elsewhere updates the shown presence', () async {
+    profileRoutes(kit);
+    await loaded();
+    expect((bloc.state as MyProfileLoaded).online, isTrue);
+    kit.adapter.reply('PATCH', '/home/presence', 200, {'online': false});
+    final shown = bloc.stream.firstWhere(
+      (s) => s is MyProfileLoaded && !s.online,
+    );
+    await SetPresence(profile.repository)(false);
+    final state = await shown as MyProfileLoaded;
+    expect(state.presenceBusy, isFalse);
+    expect(state.profile.name, 'Asha Rao');
+  });
+
+  test('presence set elsewhere waits for an in-flight toggle', () async {
+    profileRoutes(kit);
+    await loaded();
+    final release = Completer<void>();
+    kit.adapter.on('PATCH', '/home/presence', (request) async {
+      await release.future;
+      return FakeResponse.json(200, {'online': false});
+    });
+    bloc.add(const MyProfilePresenceChanged(false));
+    await bloc.stream.firstWhere((s) => s is MyProfileLoaded && s.presenceBusy);
+    // Another screen reports online while this toggle is still in flight.
+    bloc.add(const MyProfilePresenceApplied(true));
+    await Future<void>.delayed(Duration.zero);
+    final busy = bloc.state as MyProfileLoaded;
+    expect(busy.presenceBusy, isTrue);
+    expect(busy.online, isFalse);
+    release.complete();
+    final done =
+        await bloc.stream.firstWhere(
+              (s) => s is MyProfileLoaded && !s.presenceBusy,
+            )
+            as MyProfileLoaded;
+    expect(done.online, isFalse);
   });
 }

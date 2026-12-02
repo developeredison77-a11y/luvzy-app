@@ -10,6 +10,7 @@ import '../../../domain/entities/profile_photo.dart';
 import '../../../domain/usecases/get_my_profile.dart';
 import '../../../domain/usecases/get_profile_photo_status.dart';
 import '../../../domain/usecases/set_presence.dart';
+import '../../../domain/usecases/watch_presence.dart';
 import '../../../domain/usecases/watch_profile_changes.dart';
 import 'my_profile_event.dart';
 import 'my_profile_state.dart';
@@ -25,18 +26,21 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
     required SetPresence setPresence,
     required SignOut signOut,
     required WatchProfileChanges watchChanges,
+    required WatchPresence watchPresence,
     required WatchCallActivity watchCallActivity,
   }) : _getMyProfile = getMyProfile,
        _getPhotoStatus = getPhotoStatus,
        _setPresence = setPresence,
        _signOut = signOut,
        _watchChanges = watchChanges,
+       _watchPresence = watchPresence,
        _watchCallActivity = watchCallActivity,
        super(const MyProfileInitial()) {
     on<MyProfileStarted>(_onStarted);
     on<MyProfileRetried>((event, emit) => _load(emit, showLoading: true));
     on<MyProfileRefreshRequested>(_onRefresh);
     on<MyProfilePresenceChanged>(_onPresence);
+    on<MyProfilePresenceApplied>(_onPresenceApplied);
     on<MyProfileSignOutRequested>(_onSignOut);
   }
 
@@ -45,9 +49,11 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
   final SetPresence _setPresence;
   final SignOut _signOut;
   final WatchProfileChanges _watchChanges;
+  final WatchPresence _watchPresence;
   final WatchCallActivity _watchCallActivity;
 
   StreamSubscription<void>? _changes;
+  StreamSubscription<bool>? _presence;
   StreamSubscription<CallActivity>? _callActivity;
   int _generation = 0;
 
@@ -56,9 +62,13 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
     Emitter<MyProfileState> emit,
   ) async {
     await _changes?.cancel();
+    await _presence?.cancel();
     await _callActivity?.cancel();
     _changes = _watchChanges().listen(
       (_) => add(const MyProfileRefreshRequested()),
+    );
+    _presence = _watchPresence().listen(
+      (online) => add(MyProfilePresenceApplied(online)),
     );
     _callActivity = _watchCallActivity().listen((activity) {
       if (activity is IncomingRingEnded ||
@@ -151,6 +161,24 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
     }
   }
 
+  void _onPresenceApplied(
+    MyProfilePresenceApplied event,
+    Emitter<MyProfileState> emit,
+  ) {
+    final current = state;
+    // An in-flight toggle of this page applies its own server answer.
+    if (current is! MyProfileLoaded || current.presenceBusy) return;
+    if (current.online == event.online) return;
+    emit(
+      MyProfileLoaded(
+        profile: current.profile,
+        photoReview: current.photoReview,
+        online: event.online,
+        signingOut: current.signingOut,
+      ),
+    );
+  }
+
   Future<void> _onSignOut(
     MyProfileSignOutRequested event,
     Emitter<MyProfileState> emit,
@@ -175,6 +203,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
   @override
   Future<void> close() async {
     await _changes?.cancel();
+    await _presence?.cancel();
     await _callActivity?.cancel();
     return super.close();
   }

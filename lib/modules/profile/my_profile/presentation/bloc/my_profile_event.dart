@@ -37,6 +37,17 @@ final class MyProfilePresenceChanged extends MyProfileEvent {
   List<Object?> get props => [online];
 }
 
+/// Presence the server applied elsewhere in the app (shell header, home,
+/// settings). Internal: the bloc raises it from its own subscription.
+final class MyProfilePresenceApplied extends MyProfileEvent {
+  const MyProfilePresenceApplied(this.online);
+
+  final bool online;
+
+  @override
+  List<Object?> get props => [online];
+}
+
 final class MyProfileSignOutRequested extends MyProfileEvent {
   const MyProfileSignOutRequested();
 }

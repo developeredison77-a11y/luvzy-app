@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import '../../../../core/api/api_exception.dart';
@@ -14,10 +15,11 @@ import '../datasources/profile_remote_data_source.dart';
 import '../models/profile_models.dart';
 
 class ProfileRepositoryImpl implements ProfileRepository {
-  const ProfileRepositoryImpl(this._remote, this._realtime);
+  ProfileRepositoryImpl(this._remote, this._realtime);
 
   final ProfileRemoteDataSource _remote;
   final RealtimeHub _realtime;
+  final _presence = StreamController<bool>.broadcast();
 
   @override
   Future<ProfileDetails> details() =>
@@ -30,7 +32,11 @@ class ProfileRepositoryImpl implements ProfileRepository {
   @override
   Future<bool> setPresence(bool online) => guardApi(() async {
     final json = await _remote.setPresence(online);
-    return json.containsKey('online') ? asBool(json['online']) : online;
+    final applied = json.containsKey('online')
+        ? asBool(json['online'])
+        : online;
+    if (!_presence.isClosed) _presence.add(applied);
+    return applied;
   });
 
   @override
@@ -62,4 +68,9 @@ class ProfileRepositoryImpl implements ProfileRepository {
     RealtimeResource.profile,
     RealtimeResource.presence,
   });
+
+  @override
+  Stream<bool> watchPresence() => _presence.stream;
+
+  Future<void> dispose() => _presence.close();
 }

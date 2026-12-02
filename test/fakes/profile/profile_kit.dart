@@ -15,6 +15,7 @@ import 'package:luvzy_app/modules/profile/domain/usecases/get_profile_photo_stat
 import 'package:luvzy_app/modules/profile/domain/usecases/set_presence.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/update_my_profile.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/upload_profile_photo.dart';
+import 'package:luvzy_app/modules/profile/domain/usecases/watch_presence.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/watch_profile_changes.dart';
 import 'package:luvzy_app/modules/profile/edit_profile/presentation/bloc/edit_profile_bloc.dart';
 import 'package:luvzy_app/modules/profile/my_profile/presentation/bloc/my_profile_bloc.dart';
@@ -63,6 +64,7 @@ class ProfileKit {
     setPresence: SetPresence(repository),
     signOut: SignOut(auth),
     watchChanges: WatchProfileChanges(repository),
+    watchPresence: WatchPresence(repository),
     watchCallActivity: callActivity,
   );
 

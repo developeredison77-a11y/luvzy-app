@@ -14,6 +14,7 @@ import 'domain/usecases/set_presence.dart';
 import 'domain/usecases/update_my_profile.dart';
 import 'domain/usecases/upload_profile_photo.dart';
 import 'domain/usecases/watch_profile_changes.dart';
+import 'domain/usecases/watch_presence.dart';
 import 'edit_profile/presentation/bloc/edit_profile_bloc.dart';
 import 'edit_profile/presentation/bloc/edit_profile_event.dart';
 import 'edit_profile/presentation/pages/edit_profile_page.dart';
@@ -36,6 +37,8 @@ class ProfileModule extends AppModule {
       ..registerLazySingleton(() => ProfileRemoteDataSource(sl()))
       ..registerLazySingleton<ProfileRepository>(
         () => ProfileRepositoryImpl(sl(), sl()),
+        dispose: (repository) =>
+            (repository as ProfileRepositoryImpl).dispose(),
       )
       ..registerLazySingleton(() => GetMyProfile(sl(), sl()))
       ..registerLazySingleton(() => UpdateMyProfile(sl(), sl()))
@@ -43,6 +46,7 @@ class ProfileModule extends AppModule {
       ..registerLazySingleton(() => GetProfilePhotoStatus(sl()))
       ..registerLazySingleton(() => UploadProfilePhoto(sl()))
       ..registerLazySingleton(() => WatchProfileChanges(sl()))
+      ..registerLazySingleton(() => WatchPresence(sl()))
       ..registerFactory(
         () => MyProfileBloc(
           getMyProfile: sl(),
@@ -50,6 +54,7 @@ class ProfileModule extends AppModule {
           setPresence: sl(),
           signOut: sl(),
           watchChanges: sl(),
+          watchPresence: sl(),
           watchCallActivity: sl(),
         ),
       )

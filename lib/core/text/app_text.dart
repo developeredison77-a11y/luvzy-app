@@ -1830,6 +1830,12 @@ class AppText {
 
   String get settingsDeleteAccountReasonLabel => 'Reason (optional)';
 
+  String get settingsLinkContactSubtitle => 'Send a message to the LUVZY team.';
+
+  String get settingsLinkHelpSubtitle => 'FAQs, guides and support.';
+
+  String get settingsLinkHelpTitle => 'Help center';
+
   String get settingsScreenDiscoverableDescription =>
       'Toggle the local visibility label below. This does not publish a profile.';
 
@@ -1851,6 +1857,8 @@ class AppText {
   String get settingsScreenQuietTitle => 'Quiet mode';
 
   String get settingsScreenSubtitle => 'Control your profile and privacy.';
+
+  String get settingsScreenUnavailable => 'Settings unavailable';
 
   String get settingsScreenVisibilityHidden => 'Visibility preview: hidden';
 
@@ -1940,6 +1948,8 @@ class AppText {
 
   String get storiesOwnView => 'View your story';
 
+  String get storiesReportDuplicate => 'You already reported this story.';
+
   String get storiesReportFakeOrMisleading => 'Fake or misleading';
 
   String get storiesReportHarassment => 'Harassment';
@@ -1949,6 +1959,8 @@ class AppText {
   String get storiesReportNudity => 'Nudity';
 
   String get storiesReportOther => 'Something else';
+
+  String get storiesReportSent => 'Story reported for review.';
 
   String get storiesReportSpam => 'Spam';
 
