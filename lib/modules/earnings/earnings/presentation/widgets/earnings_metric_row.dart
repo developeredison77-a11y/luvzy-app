@@ -8,8 +8,9 @@ import '../../../../../shared/widgets/app_card.dart';
 import '../../../domain/entities/earnings_statistics.dart';
 import '../format/rupee_format.dart';
 
-/// Today, this week and this month side by side (stacked on narrow
-/// screens or large text so no label is cut off).
+/// Today, this week and this month as full-width rows (the website's stat
+/// stack): a calendar icon, the label and amount, and the growth on the
+/// right. Rows grow with the text size, so nothing is cut off.
 class EarningsMetricRow extends StatelessWidget {
   const EarningsMetricRow({required this.statistics, super.key});
 
@@ -29,31 +30,14 @@ class EarningsMetricRow extends StatelessWidget {
         metric: statistics.thisMonth,
       ),
     ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final stacked =
-            constraints.maxWidth < 330 ||
-            MediaQuery.textScalerOf(context).scale(14) > 20;
-        if (stacked) {
-          return Column(
-            children: [
-              for (final card in cards)
-                Padding(padding: const EdgeInsets.only(bottom: 8), child: card),
-            ],
-          );
-        }
-        return IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < cards.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(child: cards[i]),
-              ],
-            ],
-          ),
-        );
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < cards.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          cards[i],
+        ],
+      ],
     );
   }
 }
@@ -70,30 +54,55 @@ class _MetricCard extends StatelessWidget {
     final locale = appText.localeName;
     final growth = metric.growth;
     return AppCard(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
         children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              metric.available ? formatRupees(locale, metric.amount) : '—',
-              style: Styles.quicksand15Bold.copyWith(color: colors.textPrimary),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: Palette.purple.withValues(alpha: .18),
+              shape: BoxShape.circle,
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: Styles.quicksand11.copyWith(color: colors.textMuted),
-          ),
-          if (growth != null)
-            Text(
-              '${growth >= 0 ? '+' : ''}${growth.toStringAsFixed(growth.abs() < 10 ? 1 : 0)}%',
-              style: Styles.quicksand11.copyWith(
-                color: growth >= 0 ? Palette.good : Palette.danger,
+            child: const Padding(
+              padding: EdgeInsets.all(9),
+              child: Icon(
+                Icons.calendar_month_outlined,
+                size: 18,
+                color: Palette.violet,
               ),
             ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: Styles.quicksand12.copyWith(color: colors.textMuted),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  metric.available ? formatRupees(locale, metric.amount) : '—',
+                  style: Styles.quicksand15Bold.copyWith(
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            growth == null
+                ? '—'
+                : '${growth >= 0 ? '+' : ''}${growth.toStringAsFixed(growth.abs() < 10 ? 1 : 0)}%',
+            style: Styles.quicksand12Bold.copyWith(
+              color: growth == null
+                  ? colors.textDim
+                  : growth >= 0
+                  ? Palette.good
+                  : Palette.danger,
+            ),
+          ),
         ],
       ),
     );

@@ -16,6 +16,7 @@ class EarningsData extends Equatable {
     required this.chart,
     required this.eligibility,
     required this.payout,
+    this.chartPeriod = EarningsChartPeriod.week,
   });
 
   final EarningsOverview overview;
@@ -24,8 +25,18 @@ class EarningsData extends Equatable {
   final WithdrawalEligibility eligibility;
   final PayoutAccount? payout;
 
+  /// The [EarningsChartPeriod] that [chart] covers.
+  final String chartPeriod;
+
   @override
-  List<Object?> get props => [overview, statistics, chart, eligibility, payout];
+  List<Object?> get props => [
+    overview,
+    statistics,
+    chart,
+    eligibility,
+    payout,
+    chartPeriod,
+  ];
 }
 
 sealed class EarningsState extends Equatable {

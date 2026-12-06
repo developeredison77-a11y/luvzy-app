@@ -79,6 +79,19 @@ class WithdrawBloc extends Bloc<WithdrawEvent, WithdrawState> {
       );
       return;
     }
+    // A quick check against the server's figures; the server decides.
+    final value = double.parse(amount);
+    final minimum = double.tryParse(current.eligibility.minimum ?? '');
+    final available = double.tryParse(current.eligibility.withdrawable ?? '');
+    final issue = minimum != null && value < minimum
+        ? WithdrawAmountIssue.belowMinimum
+        : available != null && value > available
+        ? WithdrawAmountIssue.aboveAvailable
+        : null;
+    if (issue != null) {
+      emit(WithdrawReady(current.eligibility, payout, amountIssue: issue));
+      return;
+    }
     final fingerprint = '$amount|${payout.id}';
     if (_fingerprint != fingerprint) {
       _fingerprint = fingerprint;

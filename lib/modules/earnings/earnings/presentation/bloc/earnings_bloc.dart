@@ -43,6 +43,7 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
     on<EarningsStarted>(_onStarted);
     on<EarningsRetried>((event, emit) => _load(emit, showLoading: true));
     on<EarningsRefreshRequested>(_onRefresh);
+    on<EarningsChartPeriodChanged>(_onChartPeriod);
     on<EarningsMoreTransactionsRequested>(_onMoreTransactions);
     on<EarningsMoreWithdrawalsRequested>(_onMoreWithdrawals);
   }
@@ -57,6 +58,8 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
   final WatchEarningsChanges _watchChanges;
   StreamSubscription<void>? _changes;
   int _generation = 0;
+  int _chartGeneration = 0;
+  String _period = EarningsChartPeriod.week;
 
   Future<void> _onStarted(
     EarningsStarted event,
@@ -91,7 +94,7 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
       final overview = await _getOverview();
       final rest = await Future.wait<Object?>([
         _getStatistics(),
-        _getChart(),
+        _getChart(period: _period),
         _getEligibility(),
         _getPayoutAccount(),
         _getTransactions(),
@@ -106,6 +109,7 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
             chart: rest[1]! as EarningsChart,
             eligibility: rest[2]! as WithdrawalEligibility,
             payout: rest[3] as PayoutAccount?,
+            chartPeriod: _period,
           ),
           transactions: rest[4]! as PagedResult<EarningsTransaction>,
           withdrawals: rest[5]! as PagedResult<WithdrawalRecord>,
@@ -115,6 +119,48 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
       if (generation != _generation || isClosed) return;
       // A failed background refresh keeps what is on screen.
       if (state is! EarningsLoaded) emit(EarningsFailure(failure));
+    }
+  }
+
+  Future<void> _onChartPeriod(
+    EarningsChartPeriodChanged event,
+    Emitter<EarningsState> emit,
+  ) async {
+    final current = state;
+    if (current is! EarningsLoaded ||
+        !EarningsChartPeriod.all.contains(event.period) ||
+        event.period == _period) {
+      return;
+    }
+    final previous = _period;
+    _period = event.period;
+    final generation = ++_chartGeneration;
+    try {
+      final chart = await _getChart(period: event.period);
+      if (generation != _chartGeneration || isClosed) return;
+      final latest = _loaded(current);
+      final data = latest.data;
+      emit(
+        EarningsLoaded(
+          data: EarningsData(
+            overview: data.overview,
+            statistics: data.statistics,
+            chart: chart,
+            eligibility: data.eligibility,
+            payout: data.payout,
+            chartPeriod: event.period,
+          ),
+          transactions: latest.transactions,
+          withdrawals: latest.withdrawals,
+          loadingMoreTransactions: latest.loadingMoreTransactions,
+          loadingMoreWithdrawals: latest.loadingMoreWithdrawals,
+          transactionsFailure: latest.transactionsFailure,
+          withdrawalsFailure: latest.withdrawalsFailure,
+        ),
+      );
+    } on Failure {
+      // The chart on screen stays with its period.
+      if (generation == _chartGeneration) _period = previous;
     }
   }
 

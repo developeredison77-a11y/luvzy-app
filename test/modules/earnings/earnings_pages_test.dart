@@ -92,10 +92,16 @@ void main() {
         expect(find.text('₹120'), findsOneWidget);
         expect(find.text('+20%'), findsOneWidget);
         expect(find.text('-20%'), findsOneWidget);
-        expect(find.text('Last 7 days · ₹640'), findsOneWidget);
+        expect(
+          find.text('Total earnings in this period: ₹640'),
+          findsOneWidget,
+        );
         // The day is formatted in the page's language ("Nov 14"), not the server label.
         expect(find.text('Nov 14'), findsOneWidget);
-        expect(find.text('1.5K'), findsOneWidget);
+        expect(
+          find.text('₹1.5K'),
+          findsOneWidget,
+        ); // the axis top: the best day
         expect(find.text(en.earningsActivityTypeVideo), findsOneWidget);
         expect(find.text('+₹12.50'), findsOneWidget);
         expect(find.text('HDFC ••••1234'), findsOneWidget);
@@ -139,6 +145,46 @@ void main() {
       expect(rig.adapter.sent('GET', '/host/earnings/overview'), hasLength(2));
     });
 
+    testWidgets(
+      'the amount is at least the minimum and at most the available balance',
+      (tester) async {
+        stubHostEarnings(rig.adapter);
+        await pump(tester, initial: AppRoutes.withdraw);
+        // Only the minimum is named: there is no other maximum.
+        expect(find.text('Amount in ₹ · minimum ₹500'), findsOneWidget);
+        expect(find.textContaining('max'), findsNothing);
+
+        await tester.enterText(find.byType(TextField), '499.99');
+        await tester.tap(find.text(en.earningsWithdrawSheetSubmit));
+        await tester.pump();
+        expect(find.text('The minimum withdrawal is ₹500.'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), '1240.51');
+        await tester.tap(find.text(en.earningsWithdrawSheetSubmit));
+        await tester.pump();
+        expect(
+          find.text(
+            'You can withdraw up to your available balance of ₹1,240.50.',
+          ),
+          findsOneWidget,
+        );
+        expect(rig.adapter.sent('POST', '/host/withdrawals'), isEmpty);
+
+        // The whole balance is allowed.
+        rig.adapter.reply('POST', '/host/withdrawals', 201, {
+          'data': withdrawalJson(9, '1240.50', 'pending'),
+        });
+        await tester.enterText(find.byType(TextField), '1240.50');
+        await tester.tap(find.text(en.earningsWithdrawSheetSubmit));
+        await tester.pumpAndSettle();
+        expect(
+          rig.adapter.sent('POST', '/host/withdrawals').single.json['amount'],
+          '1240.50',
+        );
+        await settleToasts(tester);
+      },
+    );
+
     testWidgets('blocked withdrawals explain why and disable the button', (
       tester,
     ) async {
@@ -180,6 +226,35 @@ void main() {
       expect(find.text(en.earningsActivityTypeVideo), findsOneWidget);
       expect(find.text(en.earningsActivityTypeChat), findsOneWidget);
       expect(find.text(en.commonLoadMore), findsNothing);
+    });
+  });
+
+  group('EarningsPage chart', () {
+    testWidgets('switches the chart period like the website', (tester) async {
+      stubHostEarnings(rig.adapter);
+      await pump(tester);
+      expect(find.text(en.earningsChartOverviewTitle), findsOneWidget);
+      expect(
+        rig.adapter
+            .sent('GET', '/host/earnings/chart')
+            .single
+            .uri
+            .queryParameters['period'],
+        '7d',
+      );
+      final month = find.byKey(const ValueKey('earnings-period-30d'));
+      await tester.ensureVisible(month);
+      await tester.tap(month);
+      await tester.pumpAndSettle();
+      final sent = rig.adapter.sent('GET', '/host/earnings/chart');
+      expect(sent, hasLength(2));
+      expect(sent.last.uri.queryParameters['period'], '30d');
+      expect(
+        tester.getSemantics(find.byKey(const ValueKey('earnings-period-30d'))),
+        containsSemantics(isSelected: true),
+      );
+      // Only the chart reloads.
+      expect(rig.adapter.sent('GET', '/host/earnings/overview'), hasLength(1));
     });
   });
 
@@ -246,14 +321,14 @@ void main() {
         rig.adapter.reply('POST', '/host/withdrawals', 422, {
           'message': 'Invalid.',
           'errors': {
-            'amount': ['The amount is below the minimum.'],
+            'amount': ['Withdrawals are paused right now.'],
           },
         });
         await pump(tester, initial: AppRoutes.withdraw);
-        await tester.enterText(find.byType(TextField), '100');
+        await tester.enterText(find.byType(TextField), '600');
         await tester.tap(find.text(en.earningsWithdrawSheetSubmit));
         await tester.pumpAndSettle();
-        expect(find.text('The amount is below the minimum.'), findsOneWidget);
+        expect(find.text('Withdrawals are paused right now.'), findsOneWidget);
         expect(rig.adapter.sent('POST', '/host/withdrawals'), hasLength(1));
       },
     );

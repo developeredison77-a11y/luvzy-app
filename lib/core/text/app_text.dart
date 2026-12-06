@@ -1163,8 +1163,16 @@ class AppText {
 
   String get earningsChartEmpty => 'No earnings in this period.';
 
-  String earningsChartTitle(Object total) {
-    return 'Last 7 days · $total';
+  String get earningsChartOverviewTitle => 'Earnings overview';
+
+  String get earningsChartPeriodWeek => 'Last 7 days';
+
+  String get earningsChartPeriod30Days => 'Last 30 days';
+
+  String get earningsChartPeriodMonth => 'This month';
+
+  String earningsChartCaption(Object total) {
+    return 'Total earnings in this period: $total';
   }
 
   String get earningsHostsOnlyMessage =>
@@ -1228,8 +1236,16 @@ class AppText {
   String get earningsWithdrawSheetAmountInvalid =>
       'Enter an amount in rupees, for example 500 or 500.50.';
 
-  String earningsWithdrawSheetAmountLabel(Object maximum, Object minimum) {
-    return 'Amount in ₹ · minimum $minimum · max $maximum';
+  String earningsWithdrawSheetAmountLabel(Object minimum) {
+    return 'Amount in ₹ · minimum $minimum';
+  }
+
+  String earningsWithdrawSheetBelowMinimum(Object minimum) {
+    return 'The minimum withdrawal is $minimum.';
+  }
+
+  String earningsWithdrawSheetAboveAvailable(Object available) {
+    return 'You can withdraw up to your available balance of $available.';
   }
 
   String earningsWithdrawSheetAvailable(Object available, Object minimum) {

@@ -128,7 +128,13 @@ class EarningsPage extends StatelessWidget {
       heading(l10n.earningsSummaryHeading),
       EarningsMetricRow(statistics: data.statistics),
       const SizedBox(height: 16),
-      EarningsChartCard(chart: data.chart),
+      EarningsChartCard(
+        chart: data.chart,
+        period: data.chartPeriod,
+        onPeriodChanged: (period) => context.read<EarningsBloc>().add(
+          EarningsChartPeriodChanged(period),
+        ),
+      ),
       const SizedBox(height: 16),
       StateNote(
         icon: Icons.info_outline,

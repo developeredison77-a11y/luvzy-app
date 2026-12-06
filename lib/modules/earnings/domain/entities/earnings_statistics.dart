@@ -40,6 +40,14 @@ class ChartPoint extends Equatable {
   List<Object?> get props => [date, label, amount];
 }
 
+/// The chart periods the server accepts (`period` on the chart request).
+abstract final class EarningsChartPeriod {
+  static const week = '7d';
+  static const days30 = '30d';
+  static const month = 'month';
+  static const all = [week, days30, month];
+}
+
 /// The earnings chart (`GET /host/earnings/chart`), 7 days by default.
 class EarningsChart extends Equatable {
   const EarningsChart({this.points = const [], this.total});

@@ -8,6 +8,12 @@ import '../../../domain/entities/withdrawal.dart';
 enum WithdrawAmountIssue {
   /// Not a rupee amount like `500` or `500.50`.
   invalid,
+
+  /// Less than the server's minimum withdrawal.
+  belowMinimum,
+
+  /// More than the withdrawable balance (there is no other maximum).
+  aboveAvailable,
 }
 
 sealed class WithdrawState extends Equatable {

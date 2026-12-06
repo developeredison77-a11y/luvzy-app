@@ -116,10 +116,19 @@ class _WithdrawPageState extends State<WithdrawPage> {
         final eligibility = form.eligibility;
         final payout = form.payout;
         final error = switch (form) {
-          WithdrawReady(:final amountIssue) =>
-            amountIssue == null
-                ? null
-                : l10n.earningsWithdrawSheetAmountInvalid,
+          WithdrawReady(:final amountIssue) => switch (amountIssue) {
+            null => null,
+            WithdrawAmountIssue.invalid =>
+              l10n.earningsWithdrawSheetAmountInvalid,
+            WithdrawAmountIssue.belowMinimum =>
+              l10n.earningsWithdrawSheetBelowMinimum(
+                formatRupees(locale, eligibility.minimum),
+              ),
+            WithdrawAmountIssue.aboveAvailable =>
+              l10n.earningsWithdrawSheetAboveAvailable(
+                formatRupees(locale, eligibility.withdrawable),
+              ),
+          },
           WithdrawFailed(:final failure) => _fieldError(failure),
           _ => null,
         };
@@ -142,7 +151,6 @@ class _WithdrawPageState extends State<WithdrawPage> {
             decoration: InputDecoration(
               labelText: l10n.earningsWithdrawSheetAmountLabel(
                 formatRupees(locale, eligibility.minimum),
-                formatRupees(locale, eligibility.maximum),
               ),
               errorText: error,
               errorMaxLines: 3,
