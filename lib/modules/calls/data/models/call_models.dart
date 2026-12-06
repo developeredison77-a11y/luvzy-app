@@ -1,6 +1,7 @@
 import '../../../../core/api/api_support.dart';
 import '../../../../core/utils/json_read.dart';
 import '../../domain/entities/call_config.dart';
+import '../../domain/entities/call_gift.dart';
 import '../../domain/entities/call_record.dart';
 import '../../domain/entities/callable_profile.dart';
 
@@ -45,6 +46,53 @@ abstract final class CallModels {
     );
   }
 
+  static CallGiftRequest? giftRequest(Object? json) {
+    if (json is! Map) return null;
+    final map = asMap(json);
+    final id = asIntOrNull(map['id']);
+    if (id == null) return null;
+    return CallGiftRequest(
+      id: id,
+      coins: asInt(map['coins']),
+      mine: asBool(map['mine']),
+      expiresAt: asDate(map['expires_at']),
+      expiresInSeconds: asIntOrNull(map['expires_in_seconds']),
+    );
+  }
+
+  static CallGiftOptions? giftOptions(Object? json) {
+    if (json is! Map) return null;
+    final map = asMap(json);
+    return CallGiftOptions(
+      canSend: asBool(map['can_send']),
+      canRequest: asBool(map['can_request']),
+      minCoins: asInt(map['min_coins']),
+      maxSendable: asInt(map['max_sendable']),
+      reserveCoins: asInt(map['reserve_coins']),
+      maxCoins: asInt(map['max_coins']),
+      packages: asList(
+        map['packages'],
+      ).map(asIntOrNull).whereType<int>().toList(growable: false),
+      cooldownUntil: asDate(map['cooldown_until']),
+    );
+  }
+
+  static CallGiftSummary? giftSummary(Object? json) {
+    if (json is! Map) return null;
+    final map = asMap(json);
+    final earnings = map['earnings'];
+    return CallGiftSummary(
+      coinsSent: asInt(map['coins_sent']),
+      coinsReceived: asInt(map['coins_received']),
+      earningsPaise: earnings is Map
+          ? asIntOrNull(asMap(earnings)['paise'])
+          : null,
+      earningsAmount: earnings is Map
+          ? asStringOrNull(asMap(earnings)['amount'])
+          : null,
+    );
+  }
+
   static CallRecord call(Object? json) {
     final map = asMap(json);
     final earnings = map['earnings'];
@@ -69,6 +117,12 @@ abstract final class CallModels {
       earningsAmount: earnings is Map
           ? asStringOrNull(asMap(earnings)['amount'])
           : null,
+      earningsTotalAmount: earnings is Map
+          ? asStringOrNull(asMap(earnings)['total_amount'])
+          : null,
+      gifts: giftSummary(map['gifts']),
+      giftOptions: giftOptions(map['gift_options']),
+      giftRequest: giftRequest(map['gift_request']),
     );
   }
 

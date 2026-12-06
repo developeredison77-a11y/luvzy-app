@@ -12,7 +12,7 @@ class EarningsTransaction extends Equatable {
 
   final String id;
 
-  /// `audio`, `video`, `call`, `chat` or `adjustment`.
+  /// `audio`, `video`, `call`, `chat`, `gift` or `adjustment`.
   final String type;
 
   /// Signed paise, as the server sent it.

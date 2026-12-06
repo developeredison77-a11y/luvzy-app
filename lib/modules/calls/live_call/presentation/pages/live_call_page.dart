@@ -10,10 +10,12 @@ import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../data/services/rtc_video_views.dart';
+import '../../../domain/entities/call_gift.dart';
 import '../../../domain/entities/call_record.dart';
 import '../bloc/active_call_bloc.dart';
 import '../bloc/active_call_event.dart';
 import '../bloc/active_call_state.dart';
+import '../widgets/call_gift_sheets.dart';
 import '../widgets/call_messages.dart';
 import '../widgets/call_visuals.dart';
 import '../widgets/live_call_sections.dart';
@@ -35,6 +37,7 @@ class _LiveCallPageState extends State<LiveCallPage> {
   // The call ended while the wallet covered this screen.
   bool _closePending = false;
   bool _walletOpen = false;
+  bool _giftSheetOpen = false;
   final _alertTag = Object();
 
   // The overlay sections the floating preview must clear; measured after
@@ -142,7 +145,7 @@ class _LiveCallPageState extends State<LiveCallPage> {
   }
 
   void _alert(BuildContext context, CallTimeWarning stage) {
-    if (ModalRoute.of(context)?.isCurrent != true) return;
+    if (!_toastAllowed) return;
     final l10n = appText;
     final message = switch (stage) {
       CallTimeWarning.twoMinutes => l10n.callsTimeWarningAlert2m,
@@ -161,8 +164,86 @@ class _LiveCallPageState extends State<LiveCallPage> {
     );
   }
 
+  /// Toasts show while this screen is the current route; an open gift sheet
+  /// counts, so a failure or a time warning reaches the member still
+  /// adjusting an amount.
+  bool get _toastAllowed =>
+      mounted &&
+      !_left &&
+      !_walletOpen &&
+      (ModalRoute.of(context)?.isCurrent == true || _giftSheetOpen);
+
+  void _onGiftNotice(ActiveCallLive state) {
+    final gift = state.gift;
+    if (gift.notice == CallGiftNotice.none || !_toastAllowed) return;
+    final l10n = appText;
+    final call = state.call;
+    final name = callPeerName(context, call?.peer.name ?? '');
+    switch (gift.notice) {
+      case CallGiftNotice.none:
+        return;
+      case CallGiftNotice.sent:
+        AppToast.show(
+          context,
+          l10n.callsGiftSent(gift.noticeCoins),
+          type: AppToastType.success,
+          tag: _alertTag,
+        );
+      case CallGiftNotice.received:
+        unawaited(HapticFeedback.mediumImpact());
+        final total = call?.earningsTotalAmount;
+        AppToast.show(
+          context,
+          total == null
+              ? l10n.callsGiftReceived(gift.noticeCoins)
+              : l10n.callsGiftReceivedEarned(gift.noticeCoins, total),
+          type: AppToastType.success,
+          tag: _alertTag,
+        );
+      case CallGiftNotice.incomingRequest:
+        // The card on the call screen is the message.
+        unawaited(HapticFeedback.mediumImpact());
+      case CallGiftNotice.declined:
+        AppToast.show(context, l10n.callsGiftDeclined(name), tag: _alertTag);
+      case CallGiftNotice.expired:
+        AppToast.show(context, l10n.callsGiftExpired, tag: _alertTag);
+    }
+  }
+
+  void _onGiftFailure(ActiveCallLive state) {
+    if (!_toastAllowed) return;
+    final message = state.gift.failureMessage;
+    AppToast.show(
+      context,
+      message == null || message.trim().isEmpty
+          ? appText.callsGiftFailed
+          : message,
+      type: AppToastType.error,
+      tag: _alertTag,
+    );
+  }
+
+  /// Runs [show] (a gift sheet) once, while this screen is current. A call
+  /// that ended under the sheet closes the screen afterwards.
+  Future<void> _openGiftSheet(Future<void> Function() show) async {
+    if (!mounted || _giftSheetOpen || _left || _walletOpen) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    _giftSheetOpen = true;
+    try {
+      await show();
+    } finally {
+      _giftSheetOpen = false;
+    }
+    if (!mounted) return;
+    if (_closePending && !_walletOpen) {
+      _closePending = false;
+      _close();
+    }
+  }
+
   @override
-  Widget build(BuildContext context) =>
+  Widget build(BuildContext context) => MultiBlocListener(
+    listeners: [
       BlocListener<ActiveCallBloc, ActiveCallState>(
         listenWhen: (previous, next) =>
             next is ActiveCallLive &&
@@ -172,8 +253,28 @@ class _LiveCallPageState extends State<LiveCallPage> {
         listener: (context, state) {
           if (state is ActiveCallLive) _alert(context, state.timeWarning);
         },
-        child: _consumer(),
-      );
+      ),
+      BlocListener<ActiveCallBloc, ActiveCallState>(
+        listenWhen: (previous, next) =>
+            next is ActiveCallLive &&
+            next.gift.noticeSeq !=
+                (previous is ActiveCallLive ? previous.gift.noticeSeq : 0),
+        listener: (context, state) {
+          if (state is ActiveCallLive) _onGiftNotice(state);
+        },
+      ),
+      BlocListener<ActiveCallBloc, ActiveCallState>(
+        listenWhen: (previous, next) =>
+            next is ActiveCallLive &&
+            next.gift.failureSeq !=
+                (previous is ActiveCallLive ? previous.gift.failureSeq : 0),
+        listener: (context, state) {
+          if (state is ActiveCallLive) _onGiftFailure(state);
+        },
+      ),
+    ],
+    child: _consumer(),
+  );
 
   Widget _consumer() => BlocConsumer<ActiveCallBloc, ActiveCallState>(
     // Leave when the call is over, or when it never got placed (the
@@ -192,6 +293,9 @@ class _LiveCallPageState extends State<LiveCallPage> {
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: callOverlayStyle,
         child: Scaffold(
+          // No text field here; a gift sheet's keyboard must not squeeze the
+          // call layout behind it.
+          resizeToAvoidBottomInset: false,
           backgroundColor: Palette.background,
           body: _body(context, _LiveView.of(state)),
         ),
@@ -283,7 +387,7 @@ class _LiveCallPageState extends State<LiveCallPage> {
     }
     final String coinLine;
     if (!isCaller) {
-      final earnings = payload?.earningsAmount;
+      final earnings = payload?.earningsTotalAmount ?? payload?.earningsAmount;
       coinLine = earnings == null
           ? l10n.callsLiveCoinLineInProgress
           : l10n.callsLiveCoinLineEarned(earnings);
@@ -291,6 +395,56 @@ class _LiveCallPageState extends State<LiveCallPage> {
       coinLine = l10n.callsLiveCoinLineFree;
     } else {
       coinLine = l10n.callsLiveCoinLineBalance(view.balance ?? '—', rate);
+    }
+    final gift = view.gift;
+    final giftOptions = gift?.options;
+    final giftOpen =
+        gift != null &&
+        giftOptions != null &&
+        payload != null &&
+        !view.ringing &&
+        !view.ending;
+    String? giftLabel;
+    String? giftSemantic;
+    VoidCallback? onGift;
+    if (giftOpen) {
+      final String? reason;
+      if (isCaller) {
+        giftLabel = l10n.callsGiftButton;
+        reason = !giftOptions.canSend ? l10n.callsGiftUnavailableNoCoins : null;
+        onGift = reason == null && !gift.isBusy
+            ? () => _openGiftSheet(
+                () => showGiftSendSheet(context, peerName: peerName),
+              )
+            : null;
+        giftSemantic = reason == null
+            ? l10n.callsGiftButtonSemantic
+            : l10n.callsGiftButtonUnavailable(
+                l10n.callsGiftButtonSemantic,
+                reason,
+              );
+      } else {
+        giftLabel = l10n.callsGiftAskButton;
+        final cooldown = giftOptions.cooldownUntil;
+        reason = gift.request != null
+            ? l10n.callsGiftUnavailableWaiting
+            : (!giftOptions.canRequest
+                  ? (cooldown != null
+                        ? l10n.callsGiftUnavailableCooldown
+                        : l10n.callsGiftUnavailable)
+                  : null);
+        onGift = reason == null && !gift.isBusy
+            ? () => _openGiftSheet(
+                () => showGiftRequestSheet(context, peerName: peerName),
+              )
+            : null;
+        giftSemantic = reason == null
+            ? l10n.callsGiftAskButtonSemantic
+            : l10n.callsGiftButtonUnavailable(
+                l10n.callsGiftAskButtonSemantic,
+                reason,
+              );
+      }
     }
     return LayoutBuilder(
       builder: (context, box) {
@@ -373,6 +527,13 @@ class _LiveCallPageState extends State<LiveCallPage> {
                                 ? _openWallet
                                 : null,
                           ),
+                          if (giftOpen)
+                            _giftOverlay(
+                              gift,
+                              giftOptions,
+                              peerName,
+                              compact: compact,
+                            ),
                         ],
                       ),
                       Expanded(
@@ -438,6 +599,9 @@ class _LiveCallPageState extends State<LiveCallPage> {
                                 _bloc.add(const ActiveCallCameraSwitched()),
                             onEnd: () =>
                                 _bloc.add(const ActiveCallHangUpRequested()),
+                            giftLabel: giftLabel,
+                            giftSemantic: giftSemantic,
+                            onGift: onGift,
                           ),
                         ],
                       ),
@@ -466,6 +630,49 @@ class _LiveCallPageState extends State<LiveCallPage> {
   }
 }
 
+extension on _LiveCallPageState {
+  /// The request card (caller) or waiting chip (callee), if a request is on.
+  Widget _giftOverlay(
+    CallGiftPanel gift,
+    CallGiftOptions options,
+    String name, {
+    required bool compact,
+  }) {
+    final request = gift.request;
+    if (request == null) return const SizedBox.shrink();
+    if (request.mine) {
+      return PendingGiftRequestChip(
+        key: ValueKey('gift-pending-${request.id}'),
+        name: name,
+        request: request,
+        cancelling: gift.busy == CallGiftBusy.cancelling,
+        compact: compact,
+        onCancel: () => _bloc.add(CallGiftRequestCancelled(request.id)),
+      );
+    }
+    return IncomingGiftRequestCard(
+      key: ValueKey('gift-request-${request.id}'),
+      name: name,
+      request: request,
+      options: options,
+      busy: gift.isBusy,
+      compact: compact,
+      // Always the amount on the card: the server charges what he saw.
+      onAccept: () =>
+          _bloc.add(CallGiftRequestAccepted(request.id, coins: request.coins)),
+      onChange: () => _openGiftSheet(
+        () => showGiftSendSheet(
+          context,
+          peerName: name,
+          requestId: request.id,
+          requestedCoins: request.coins,
+        ),
+      ),
+      onDecline: () => _bloc.add(CallGiftRequestDeclined(request.id)),
+    );
+  }
+}
+
 /// What the screen shows, read from any call state.
 class _LiveView {
   const _LiveView({
@@ -485,6 +692,7 @@ class _LiveView {
     required this.balance,
     this.talkSecondsRemaining,
     this.timeWarning = CallTimeWarning.none,
+    this.gift,
   });
 
   factory _LiveView.of(ActiveCallState state) => switch (state) {
@@ -505,6 +713,7 @@ class _LiveView {
       balance: state.balance,
       talkSecondsRemaining: state.talkSecondsRemaining,
       timeWarning: state.timeWarning,
+      gift: state.gift,
     ),
     ActiveCallStarting(:final video, :final speakerOn) => _LiveView(
       call: null,
@@ -562,4 +771,5 @@ class _LiveView {
   final int? balance;
   final int? talkSecondsRemaining;
   final CallTimeWarning timeWarning;
+  final CallGiftPanel? gift;
 }

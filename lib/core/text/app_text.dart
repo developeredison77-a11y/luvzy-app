@@ -462,6 +462,165 @@ class AppText {
 
   String get callsTimeWarningBuyCoins => 'Buy coins';
 
+  String get callsGiftButton => 'Gift';
+
+  String get callsGiftAskButton => 'Ask gift';
+
+  String get callsGiftButtonSemantic => 'Send a gift of coins';
+
+  String get callsGiftAskButtonSemantic => 'Ask for a gift of coins';
+
+  String callsGiftButtonUnavailable(Object label, Object reason) {
+    return '$label, unavailable: $reason';
+  }
+
+  String get callsGiftUnavailableNoCoins => 'Not enough coins to send a gift';
+
+  String get callsGiftUnavailableWaiting =>
+      'Waiting for a reply to your request';
+
+  String get callsGiftUnavailableCooldown =>
+      'Wait a moment before asking again';
+
+  String get callsGiftUnavailable => 'Gifts are not available right now';
+
+  String get callsGiftSendTitle => 'Send a gift';
+
+  String get callsGiftChangeTitle => 'Change amount';
+
+  String callsGiftSendSubtitle(Object name) {
+    return 'Show $name some love. The coins reach them right away.';
+  }
+
+  String callsGiftChangeSubtitle(Object name) {
+    return 'Choose how many coins to send $name instead.';
+  }
+
+  String callsGiftBalance(Object balance) {
+    return 'Your balance: $balance coins';
+  }
+
+  String get callsGiftChipNeedMore => 'Needs more coins';
+
+  String callsGiftChipSemantic(Object coins) {
+    return '$coins coins';
+  }
+
+  String callsGiftChipSemanticDisabled(Object coins) {
+    return '$coins coins, needs more coins';
+  }
+
+  String get callsGiftCustomLabel => 'Other amount';
+
+  String callsGiftRangeHelper(Object min, Object max) {
+    return 'You can send $min–$max coins';
+  }
+
+  String callsGiftRangeHelperAsk(Object min, Object max) {
+    return 'You can ask for $min–$max coins';
+  }
+
+  String callsGiftErrorMin(Object min) {
+    return 'Enter at least $min coins';
+  }
+
+  String callsGiftErrorMax(Object max) {
+    return 'You can send up to $max coins';
+  }
+
+  String callsGiftErrorMaxAsk(Object max) {
+    return 'You can ask for up to $max coins';
+  }
+
+  String callsGiftTimePreview(Object minutes) {
+    return 'Call time after gift: about $minutes min';
+  }
+
+  String callsGiftKeepReserve(Object reserve) {
+    return 'We keep $reserve coins on your balance so your call can go on.';
+  }
+
+  String callsGiftSendAction(Object coins) {
+    return 'Send $coins coins';
+  }
+
+  String get callsGiftSendActionEmpty => 'Send gift';
+
+  String get callsGiftAskTitle => 'Ask for a gift';
+
+  String callsGiftAskSubtitle(Object name) {
+    return '$name decides whether to send it. You will not see their balance.';
+  }
+
+  String callsGiftAskAction(Object coins) {
+    return 'Ask for $coins coins';
+  }
+
+  String get callsGiftAskActionEmpty => 'Ask for a gift';
+
+  String callsGiftCooldown(Object seconds) {
+    return 'You can ask again in ${seconds}s';
+  }
+
+  String callsGiftRequestTitle(Object name, Object coins) {
+    return '$name asked for $coins coins';
+  }
+
+  String callsGiftRequestExpires(Object time) {
+    return 'Expires in $time';
+  }
+
+  String get callsGiftAccept => 'Accept';
+
+  String get callsGiftArmingHint => 'Available in a moment';
+
+  String get callsGiftChange => 'Change';
+
+  String get callsGiftDecline => 'Decline';
+
+  String callsGiftAcceptSemantic(Object coins) {
+    return 'Accept and send $coins coins';
+  }
+
+  String get callsGiftChangeSemantic => 'Change the amount before sending';
+
+  String get callsGiftDeclineSemantic => 'Decline this gift request';
+
+  String callsGiftRequestMaxHint(Object max) {
+    return 'You can send up to $max coins';
+  }
+
+  String callsGiftPendingTitle(Object name, Object coins) {
+    return 'Waiting for $name… $coins coins';
+  }
+
+  String get callsGiftCancel => 'Cancel';
+
+  String get callsGiftCancelSemantic => 'Cancel your gift request';
+
+  String callsGiftSent(Object coins) {
+    return 'Gift sent: $coins coins';
+  }
+
+  String callsGiftReceived(Object coins) {
+    return 'You received $coins coins';
+  }
+
+  String callsGiftReceivedEarned(Object coins, Object amount) {
+    return 'You received $coins coins. Earned ₹$amount so far';
+  }
+
+  String callsGiftDeclined(Object name) {
+    return '$name declined your request';
+  }
+
+  String get callsGiftExpired => 'Your request expired';
+
+  String get callsGiftFailed =>
+      'The gift could not be completed. Please try again.';
+
+  String get earningsActivityTypeGift => 'Call gift';
+
   String get callsLiveMic => 'Mic';
 
   String get callsLiveMicMuted => 'Muted';

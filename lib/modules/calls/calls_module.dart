@@ -22,6 +22,7 @@ import 'domain/services/rtc_engine.dart';
 import 'domain/usecases/accept_call.dart';
 import 'domain/usecases/cancel_call.dart';
 import 'domain/usecases/end_call.dart';
+import 'domain/usecases/cancel_call_gift_request.dart';
 import 'domain/usecases/get_call.dart';
 import 'domain/usecases/get_call_config.dart';
 import 'domain/usecases/get_call_history.dart';
@@ -31,9 +32,12 @@ import 'domain/usecases/get_random_call_profiles.dart';
 import 'domain/usecases/hide_call.dart';
 import 'domain/usecases/open_call_permission_settings.dart';
 import 'domain/usecases/reject_call.dart';
+import 'domain/usecases/request_call_gift.dart';
+import 'domain/usecases/respond_to_call_gift_request.dart';
 import 'domain/usecases/renew_call_token.dart';
 import 'domain/usecases/report_call_activity.dart';
 import 'domain/usecases/request_call_permissions.dart';
+import 'domain/usecases/send_call_gift.dart';
 import 'domain/usecases/send_call_heartbeat.dart';
 import 'domain/usecases/start_call.dart';
 import 'domain/usecases/watch_call_activity.dart';
@@ -87,6 +91,10 @@ class CallsModule extends AppModule {
       ..registerLazySingleton(() => GetCall(sl()))
       ..registerLazySingleton(() => SendCallHeartbeat(sl()))
       ..registerLazySingleton(() => RenewCallToken(sl()))
+      ..registerLazySingleton(() => SendCallGift(sl()))
+      ..registerLazySingleton(() => RequestCallGift(sl()))
+      ..registerLazySingleton(() => RespondToCallGiftRequest(sl()))
+      ..registerLazySingleton(() => CancelCallGiftRequest(sl()))
       ..registerLazySingleton(() => GetIncomingCall(sl()))
       ..registerLazySingleton(() => GetCallHistory(sl()))
       ..registerLazySingleton(() => HideCall(sl()))
@@ -114,6 +122,10 @@ class CallsModule extends AppModule {
           openPermissionSettings: sl(),
           engineFactory: sl(),
           backgroundService: sl(),
+          sendGift: sl(),
+          requestGift: sl(),
+          respondToGiftRequest: sl(),
+          cancelGiftRequest: sl(),
         ),
         dispose: (bloc) => bloc.close(),
       )

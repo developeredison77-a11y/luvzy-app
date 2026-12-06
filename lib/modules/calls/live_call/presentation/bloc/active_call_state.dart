@@ -1,12 +1,87 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../domain/entities/call_gift.dart';
 import '../../../domain/entities/call_outcomes.dart';
 import '../../../domain/entities/call_record.dart';
 import '../../../domain/entities/call_target.dart';
 
 /// How close a paid call is to running out of coins (caller side).
 enum CallTimeWarning { none, twoMinutes, oneMinute, thirtySeconds }
+
+/// The gift action in flight, if any.
+enum CallGiftBusy { none, sending, requesting, responding, cancelling }
+
+/// What the gift panel last learned; shown once per [CallGiftPanel.noticeSeq].
+enum CallGiftNotice {
+  none,
+
+  /// The caller's gift went through (noticeCoins = coins sent).
+  sent,
+
+  /// The callee received a gift (noticeCoins = coins received).
+  received,
+
+  /// The caller has a new request from the callee (noticeCoins = asked).
+  incomingRequest,
+
+  /// The callee's request was declined.
+  declined,
+
+  /// The callee's request ran out of time.
+  expired,
+}
+
+/// Gifts on the live call. Request, options and summary come from the
+/// server's call payload; the rest is the bloc's own bookkeeping.
+class CallGiftPanel extends Equatable {
+  const CallGiftPanel({
+    this.request,
+    this.options,
+    this.summary,
+    this.busy = CallGiftBusy.none,
+    this.failureMessage,
+    this.failureKind,
+    this.failureSeq = 0,
+    this.notice = CallGiftNotice.none,
+    this.noticeCoins = 0,
+    this.noticeSeq = 0,
+  });
+
+  /// The pending request, if any (hidden once it ran out locally).
+  final CallGiftRequest? request;
+  final CallGiftOptions? options;
+  final CallGiftSummary? summary;
+  final CallGiftBusy busy;
+
+  /// The server's message for the last failed gift action; null when it sent
+  /// none (the page then shows generic text). Read it when [failureSeq]
+  /// changes.
+  final String? failureMessage;
+  final FailureKind? failureKind;
+  final int failureSeq;
+  final CallGiftNotice notice;
+  final int noticeCoins;
+
+  /// Counts up with every new [notice], so a page reacts exactly once.
+  final int noticeSeq;
+
+  bool get isBusy => busy != CallGiftBusy.none;
+
+  @override
+  List<Object?> get props => [
+    request,
+    options,
+    summary,
+    busy,
+    failureMessage,
+    failureKind,
+    failureSeq,
+    notice,
+    noticeCoins,
+    noticeSeq,
+  ];
+}
 
 /// The member's one call. App-scoped: it outlives every screen.
 sealed class ActiveCallState extends Equatable {
@@ -80,6 +155,7 @@ sealed class ActiveCallLive extends ActiveCallState {
     this.talkSecondsRemaining,
     this.timeWarning = CallTimeWarning.none,
     this.timeWarningAlert = 0,
+    this.gift = const CallGiftPanel(),
   });
 
   /// Null only while ending a call that was never created.
@@ -121,6 +197,9 @@ sealed class ActiveCallLive extends ActiveCallState {
   /// alert exactly once per stage.
   final int timeWarningAlert;
 
+  /// Gift request, options, totals and notices.
+  final CallGiftPanel gift;
+
   @override
   bool get isActive => true;
 
@@ -141,6 +220,7 @@ sealed class ActiveCallLive extends ActiveCallState {
     talkSecondsRemaining,
     timeWarning,
     timeWarningAlert,
+    gift,
   ];
 }
 
@@ -162,6 +242,7 @@ final class ActiveCallRinging extends ActiveCallLive {
     super.talkSecondsRemaining,
     super.timeWarning,
     super.timeWarningAlert,
+    super.gift,
   });
 }
 
@@ -183,6 +264,7 @@ final class ActiveCallOngoing extends ActiveCallLive {
     super.talkSecondsRemaining,
     super.timeWarning,
     super.timeWarningAlert,
+    super.gift,
   });
 }
 
@@ -204,6 +286,7 @@ final class ActiveCallEnding extends ActiveCallLive {
     super.talkSecondsRemaining,
     super.timeWarning,
     super.timeWarningAlert,
+    super.gift,
   });
 }
 

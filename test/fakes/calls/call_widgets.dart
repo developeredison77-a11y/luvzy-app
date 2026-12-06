@@ -10,6 +10,7 @@ import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
 import 'package:luvzy_app/modules/calls/domain/services/rtc_engine.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/accept_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/cancel_call.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/cancel_call_gift_request.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/end_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call_config.dart';
@@ -17,8 +18,11 @@ import 'package:luvzy_app/modules/calls/domain/usecases/get_incoming_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/open_call_permission_settings.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/reject_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/renew_call_token.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/request_call_gift.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/respond_to_call_gift_request.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/report_call_activity.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/request_call_permissions.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/send_call_gift.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/send_call_heartbeat.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/start_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_changes.dart';
@@ -41,24 +45,32 @@ import 'call_harness.dart';
 /// screen sends (hang-ups are counted, not run) and hands out [rtc]'s
 /// coloured stand-in views.
 class ScriptedActiveCallBloc extends ActiveCallBloc {
-  ScriptedActiveCallBloc(CallHarness h, ActiveCallState initial)
-    : rtc = h.rtc,
-      super(
-        getConfig: GetCallConfig(h.repository),
-        startCall: StartCall(h.repository),
-        acceptCall: AcceptCall(h.repository),
-        getCall: GetCall(h.repository),
-        cancelCall: CancelCall(h.repository),
-        endCall: EndCall(h.repository),
-        sendHeartbeat: SendCallHeartbeat(h.repository),
-        renewToken: RenewCallToken(h.repository),
-        watchChanges: WatchCallChanges(h.repository),
-        reportActivity: ReportCallActivity(h.repository),
-        requestPermissions: RequestCallPermissions(h.permissions),
-        openPermissionSettings: OpenCallPermissionSettings(h.permissions),
-        engineFactory: () => h.rtc,
-        backgroundService: h.background,
-      ) {
+  ScriptedActiveCallBloc(
+    CallHarness h,
+    ActiveCallState initial, {
+    DateTime Function()? now,
+  }) : rtc = h.rtc,
+       super(
+         getConfig: GetCallConfig(h.repository),
+         startCall: StartCall(h.repository),
+         acceptCall: AcceptCall(h.repository),
+         getCall: GetCall(h.repository),
+         cancelCall: CancelCall(h.repository),
+         endCall: EndCall(h.repository),
+         sendHeartbeat: SendCallHeartbeat(h.repository),
+         renewToken: RenewCallToken(h.repository),
+         watchChanges: WatchCallChanges(h.repository),
+         reportActivity: ReportCallActivity(h.repository),
+         requestPermissions: RequestCallPermissions(h.permissions),
+         openPermissionSettings: OpenCallPermissionSettings(h.permissions),
+         engineFactory: () => h.rtc,
+         backgroundService: h.background,
+         sendGift: SendCallGift(h.repository),
+         requestGift: RequestCallGift(h.repository),
+         respondToGiftRequest: RespondToCallGiftRequest(h.repository),
+         cancelGiftRequest: CancelCallGiftRequest(h.repository),
+         now: now ?? DateTime.now,
+       ) {
     emit(initial);
   }
 
@@ -176,12 +188,13 @@ Future<ScriptedActiveCallBloc> pumpLive(
   ActiveCallState state, {
   Size size = const Size(390, 844),
   double textScale = 1,
+  DateTime Function()? now,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final h = CallHarness();
-  final bloc = ScriptedActiveCallBloc(h, state);
+  final bloc = ScriptedActiveCallBloc(h, state, now: now);
   addTearDown(() {
     bloc.close();
     h.dispose();

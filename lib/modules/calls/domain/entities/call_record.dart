@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'call_gift.dart';
+
 enum CallType { audio, video }
 
 enum CallStatus {
@@ -102,6 +104,10 @@ class CallRecord extends Equatable {
     this.endReason,
     this.billing,
     this.earningsAmount,
+    this.earningsTotalAmount,
+    this.gifts,
+    this.giftOptions,
+    this.giftRequest,
   });
 
   final int id;
@@ -129,6 +135,16 @@ class CallRecord extends Equatable {
   /// Rupee amount (as formatted by the server) earned by a receiving paid host.
   final String? earningsAmount;
 
+  /// Rupee amount of call minutes plus gifts; null on older servers.
+  final String? earningsTotalAmount;
+
+  /// Gift totals; null when the server sends none.
+  final CallGiftSummary? gifts;
+  final CallGiftOptions? giftOptions;
+
+  /// The pending gift request, if any.
+  final CallGiftRequest? giftRequest;
+
   bool get isIncoming => direction == 'incoming';
   bool get isVideo => type == CallType.video;
 
@@ -152,6 +168,10 @@ class CallRecord extends Equatable {
     endReason,
     billing,
     earningsAmount,
+    earningsTotalAmount,
+    gifts,
+    giftOptions,
+    giftRequest,
   ];
 }
 

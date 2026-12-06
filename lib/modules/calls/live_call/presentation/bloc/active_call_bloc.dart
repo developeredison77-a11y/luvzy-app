@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/utils/uuid.dart';
 import '../../../domain/entities/call_activity.dart';
 import '../../../domain/entities/call_config.dart';
 import '../../../domain/entities/call_outcomes.dart';
@@ -13,13 +14,17 @@ import '../../../domain/services/call_device_services.dart';
 import '../../../domain/services/rtc_engine.dart';
 import '../../../domain/usecases/accept_call.dart';
 import '../../../domain/usecases/cancel_call.dart';
+import '../../../domain/usecases/cancel_call_gift_request.dart';
 import '../../../domain/usecases/end_call.dart';
 import '../../../domain/usecases/get_call.dart';
 import '../../../domain/usecases/get_call_config.dart';
 import '../../../domain/usecases/open_call_permission_settings.dart';
 import '../../../domain/usecases/renew_call_token.dart';
+import '../../../domain/usecases/request_call_gift.dart';
+import '../../../domain/usecases/respond_to_call_gift_request.dart';
 import '../../../domain/usecases/report_call_activity.dart';
 import '../../../domain/usecases/request_call_permissions.dart';
+import '../../../domain/usecases/send_call_gift.dart';
 import '../../../domain/usecases/send_call_heartbeat.dart';
 import '../../../domain/usecases/start_call.dart';
 import '../../../domain/usecases/watch_call_changes.dart';
@@ -62,7 +67,13 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     required OpenCallPermissionSettings openPermissionSettings,
     required RtcEngineGatewayFactory engineFactory,
     required CallBackgroundService backgroundService,
+    required SendCallGift sendGift,
+    required RequestCallGift requestGift,
+    required RespondToCallGiftRequest respondToGiftRequest,
+    required CancelCallGiftRequest cancelGiftRequest,
     CallTimings timings = const CallTimings(),
+    String Function() newKey = uuidV4,
+    DateTime Function() now = DateTime.now,
   }) : _getConfig = getConfig,
        _startCall = startCall,
        _acceptCall = acceptCall,
@@ -77,7 +88,13 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
        _openPermissionSettings = openPermissionSettings,
        _engineFactory = engineFactory,
        _background = backgroundService,
+       _sendGift = sendGift,
+       _requestGift = requestGift,
+       _respondToGiftRequest = respondToGiftRequest,
+       _cancelGiftRequest = cancelGiftRequest,
        _timings = timings,
+       _newKey = newKey,
+       clock = now,
        super(const ActiveCallIdle()) {
     on<ActiveCallStarted>(_onStarted);
     on<OutgoingCallRequested>(_onOutgoingRequested);
@@ -100,6 +117,13 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     on<ActiveCallTokenRenewalDue>(_onTokenRenewalDue);
     on<ActiveCallRtcEventReceived>(_onRtcEvent);
     on<ActiveCallServerChanged>(_onServerChanged);
+    on<CallGiftSendRequested>(_onGiftSend);
+    on<CallGiftRequestAccepted>(_onGiftAccept);
+    on<CallGiftRequestDeclined>(_onGiftDecline);
+    on<CallGiftRequestSubmitted>(_onGiftSubmit);
+    on<CallGiftRequestCancelled>(_onGiftCancel);
+    on<ActiveCallGiftRequestExpiryDue>(_onGiftExpiry);
+    on<ActiveCallGiftCooldownDue>(_onGiftCooldownDue);
   }
 
   final GetCallConfig _getConfig;
@@ -116,7 +140,15 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   final OpenCallPermissionSettings _openPermissionSettings;
   final RtcEngineGatewayFactory _engineFactory;
   final CallBackgroundService _background;
+  final SendCallGift _sendGift;
+  final RequestCallGift _requestGift;
+  final RespondToCallGiftRequest _respondToGiftRequest;
+  final CancelCallGiftRequest _cancelGiftRequest;
   final CallTimings _timings;
+  final String Function() _newKey;
+
+  /// The device clock; sheets read it too so countdowns can be tested.
+  final DateTime Function() clock;
 
   /// Minimum gap between two exhaustion heartbeats.
   static const _exhaustionGap = Duration(seconds: 1);
@@ -151,6 +183,42 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   int _alertSeq = 0;
   int _engineRevision = 0;
 
+  // ---- Gifts ----
+  CallGiftBusy _giftBusy = CallGiftBusy.none;
+  String? _giftFailureMessage;
+  FailureKind? _giftFailureKind;
+  int _giftFailureSeq = 0;
+  CallGiftNotice _giftNotice = CallGiftNotice.none;
+  int _giftNoticeCoins = 0;
+  int _giftNoticeSeq = 0;
+
+  // The request the expiry timer is armed for, and the call clock
+  // (`_elapsed`) at which it ends.
+  int? _armedRequestId;
+  int _requestEndsAt = 0;
+
+  // Refetches the call when her cooldown passes.
+  Timer? _cooldownTimer;
+
+  // A request that ran out locally; the panel hides it.
+  int? _hiddenRequestId;
+
+  // Last incoming request already announced.
+  int? _announcedRequestId;
+  Timer? _giftExpiryTimer;
+
+  // Key of the last attempt that got no answer, what it was for, the coins
+  // it moves, the coins already sent when it was made and the call clock at
+  // which it stops being reused.
+  String? _giftKey;
+  String? _giftKeyFor;
+  int _giftKeyCoins = 0;
+  int _giftKeyBaseSent = 0;
+  int _giftKeyUntil = 0;
+
+  /// How long (call seconds) a key survives a failed attempt.
+  static const _giftKeySeconds = 30;
+
   // ---- Machinery ----
   StartCallRequest? _pending;
   RtcEngineGateway? _engine;
@@ -167,6 +235,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   bool _concluding = false;
   bool _renewActive = false;
   bool _serverCheck = false;
+  bool _serverCheckPending = false;
 
   // Our own link and the peer's presence are tracked apart; `reconnecting`
   // is their union.
@@ -353,10 +422,11 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         await _quietly(() => _endCall(session.call.id));
         return;
       }
+      _elapsed = session.call.durationSeconds;
+      _trackGifts(null, session.call);
       _call = session.call;
       _rtc = session.rtc;
       _balance = session.call.billing?.balance;
-      _elapsed = session.call.durationSeconds;
       _speakerOn = session.call.isVideo;
       _phase = _Phase.ongoing;
       emit(_live());
@@ -484,8 +554,9 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   /// Shared by ring polling and heartbeats.
   Future<void> _applyServerCall(
     CallRecord latest,
-    Emitter<ActiveCallState> emit,
-  ) async {
+    Emitter<ActiveCallState> emit, {
+    bool giftQuiet = false,
+  }) async {
     if (latest.status.isTerminal) {
       await _finish(emit, reason: _endReason(latest), notifyServer: false);
       return;
@@ -494,6 +565,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _reportBalance(billing?.balance);
     final wasRinging = _phase == _Phase.ringing;
     final ongoing = latest.status == CallStatus.ongoing;
+    _trackGifts(_call, latest, quiet: giftQuiet);
     _call = latest;
     if (ongoing) {
       _phase = _Phase.ongoing;
@@ -707,20 +779,381 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       await _pollRinging(emit);
       return;
     }
-    if (_phase != _Phase.ongoing || _serverCheck) return;
-    // Only an end is taken from here; billing comes from heartbeats.
+    if (_phase != _Phase.ongoing) return;
+    if (_serverCheck) {
+      // A change arrived while a fetch is running: fetch once more after it.
+      _serverCheckPending = true;
+      return;
+    }
+    // An end, and gift and billing changes, come from here.
     _serverCheck = true;
     try {
-      final latest = await _getCall(call.id);
-      if (isClosed || _phase != _Phase.ongoing || _call?.id != call.id) return;
-      if (latest.status.isTerminal) {
-        await _finish(emit, reason: _endReason(latest), notifyServer: false);
-      }
+      do {
+        _serverCheckPending = false;
+        final latest = await _getCall(call.id);
+        if (isClosed || _phase != _Phase.ongoing || _call?.id != call.id) {
+          return;
+        }
+        await _applyServerCall(latest, emit);
+      } while (_serverCheckPending && _phase == _Phase.ongoing && !isClosed);
     } on Failure {
       // Heartbeats keep checking.
     } finally {
       _serverCheck = false;
+      _serverCheckPending = false;
     }
+  }
+
+  // ---- Gifts ----
+
+  CallGiftPanel _panel(CallRecord? call) {
+    final request = call?.giftRequest;
+    return CallGiftPanel(
+      request: request != null && request.id == _hiddenRequestId
+          ? null
+          : request,
+      options: call?.giftOptions,
+      summary: call?.gifts,
+      busy: _giftBusy,
+      failureMessage: _giftFailureMessage,
+      failureKind: _giftFailureKind,
+      failureSeq: _giftFailureSeq,
+      notice: _giftNotice,
+      noticeCoins: _giftNoticeCoins,
+      noticeSeq: _giftNoticeSeq,
+    );
+  }
+
+  void _resetGifts() {
+    _giftBusy = CallGiftBusy.none;
+    _giftFailureMessage = null;
+    _giftFailureKind = null;
+    _giftFailureSeq = 0;
+    _giftNotice = CallGiftNotice.none;
+    _giftNoticeCoins = 0;
+    _giftNoticeSeq = 0;
+    _armedRequestId = null;
+    _requestEndsAt = 0;
+    _cooldownTimer?.cancel();
+    _cooldownTimer = null;
+    _hiddenRequestId = null;
+    _announcedRequestId = null;
+    _giftExpiryTimer?.cancel();
+    _giftExpiryTimer = null;
+    _giftKey = null;
+    _giftKeyFor = null;
+    _giftKeyCoins = 0;
+    _giftKeyBaseSent = 0;
+    _giftKeyUntil = 0;
+  }
+
+  void _setNotice(CallGiftNotice notice, int coins) {
+    _giftNotice = notice;
+    _giftNoticeCoins = coins;
+    _giftNoticeSeq++;
+  }
+
+  /// The call, when this member can take a gift action on it now.
+  CallRecord? _giftCall({required bool caller}) {
+    final call = _call;
+    if (call == null ||
+        _giftBusy != CallGiftBusy.none ||
+        _phase != _Phase.ongoing ||
+        _ending ||
+        call.status != CallStatus.ongoing ||
+        call.isIncoming == caller) {
+      return null;
+    }
+    return call;
+  }
+
+  /// Compares gift data before and after a server update, raises the
+  /// notices and arms the expiry timer for a new request. [quiet] mutes the
+  /// "request gone" notice (the member withdrew or declined it).
+  void _trackGifts(
+    CallRecord? before,
+    CallRecord latest, {
+    bool quiet = false,
+  }) {
+    // Her own cancel is never reported back to her, even when a refresh
+    // lands before the cancel's answer.
+    quiet = quiet || _giftBusy == CallGiftBusy.cancelling;
+    final previous = before?.giftRequest;
+    final next = latest.giftRequest;
+    final received =
+        (latest.gifts?.coinsReceived ?? 0) -
+        (before?.gifts?.coinsReceived ?? 0);
+    if (before != null && received > 0) {
+      _setNotice(CallGiftNotice.received, received);
+    }
+    if (next != null &&
+        !next.mine &&
+        next.id != previous?.id &&
+        next.id != _announcedRequestId) {
+      _announcedRequestId = next.id;
+      _setNotice(CallGiftNotice.incomingRequest, next.coins);
+    }
+    if (before != null &&
+        !quiet &&
+        previous != null &&
+        previous.mine &&
+        next?.id != previous.id &&
+        received <= 0 &&
+        previous.id != _hiddenRequestId) {
+      // Gone at (or just before) the time it was due to end: expired.
+      final ranOut = _elapsed >= _requestEndsAt - 1;
+      _setNotice(
+        ranOut ? CallGiftNotice.expired : CallGiftNotice.declined,
+        previous.coins,
+      );
+    }
+    if (next == null) {
+      _giftExpiryTimer?.cancel();
+      _giftExpiryTimer = null;
+      _armedRequestId = null;
+      _hiddenRequestId = null;
+    } else if (next.id != _armedRequestId) {
+      _armedRequestId = next.id;
+      final seconds = next.expiresInSeconds ?? _giftRequestSeconds;
+      _requestEndsAt = _elapsed + (seconds < 0 ? 0 : seconds);
+      _hiddenRequestId = null;
+      _giftExpiryTimer?.cancel();
+      final callId = latest.id;
+      final requestId = next.id;
+      _giftExpiryTimer = Timer(
+        Duration(seconds: seconds < 0 ? 0 : seconds),
+        () {
+          if (_call?.id == callId) {
+            _dispatch(ActiveCallGiftRequestExpiryDue(requestId));
+          }
+        },
+      );
+    }
+    // A retained key is dropped once the gift it guarded shows up as sent.
+    if (_giftKey != null &&
+        _giftBusy == CallGiftBusy.none &&
+        _giftKeyCoins > 0 &&
+        (latest.gifts?.coinsSent ?? 0) - _giftKeyBaseSent >= _giftKeyCoins) {
+      // The attempt that looked failed did land. Say so (the open sheet
+      // closes on this notice), or he would send it again.
+      _setNotice(CallGiftNotice.sent, _giftKeyCoins);
+      _giftKey = null;
+      _giftKeyFor = null;
+    }
+    _armCooldown(latest);
+  }
+
+  /// Refetches the call just after her cooldown ends, so asking is offered
+  /// again at once instead of at the next heartbeat.
+  void _armCooldown(CallRecord latest) {
+    _cooldownTimer?.cancel();
+    _cooldownTimer = null;
+    final until = latest.giftOptions?.cooldownUntil;
+    if (until == null || latest.status != CallStatus.ongoing) return;
+    final wait = until.difference(clock());
+    if (wait <= Duration.zero) return;
+    final callId = latest.id;
+    _cooldownTimer = Timer(wait + const Duration(milliseconds: 300), () {
+      _cooldownTimer = null;
+      if (_call?.id == callId) _dispatch(ActiveCallGiftCooldownDue(callId));
+    });
+  }
+
+  Future<void> _onGiftCooldownDue(
+    ActiveCallGiftCooldownDue event,
+    Emitter<ActiveCallState> emit,
+  ) async {
+    if (_call?.id != event.callId || _phase != _Phase.ongoing || _ending) {
+      return;
+    }
+    await _refetchCall(event.callId, emit);
+  }
+
+  /// Used when the server gave no expiry for a request.
+  static const _giftRequestSeconds = 60;
+
+  Future<void> _onGiftExpiry(
+    ActiveCallGiftRequestExpiryDue event,
+    Emitter<ActiveCallState> emit,
+  ) async {
+    final call = _call;
+    final request = call?.giftRequest;
+    if (call == null ||
+        request == null ||
+        request.id != event.requestId ||
+        _hiddenRequestId == request.id ||
+        _phase != _Phase.ongoing ||
+        _ending) {
+      return;
+    }
+    _hiddenRequestId = request.id;
+    if (request.mine) _setNotice(CallGiftNotice.expired, request.coins);
+    emit(_live());
+    await _refetchCall(call.id, emit);
+  }
+
+  /// Fetches the call again so limits, cooldown and totals are current.
+  Future<void> _refetchCall(int id, Emitter<ActiveCallState> emit) async {
+    try {
+      final latest = await _getCall(id);
+      if (isClosed || _phase != _Phase.ongoing || _call?.id != id) return;
+      await _applyServerCall(latest, emit);
+    } on Failure {
+      // The next heartbeat or realtime change refreshes it.
+    }
+  }
+
+  /// The key for the attempt [kind]: reused only when the previous attempt
+  /// for the same thing failed without an answer.
+  String _keyFor(String kind, int coins) {
+    if (_giftKey == null || _giftKeyFor != kind || _elapsed >= _giftKeyUntil) {
+      _giftKey = _newKey();
+      _giftKeyFor = kind;
+      _giftKeyCoins = coins;
+      _giftKeyBaseSent = _call?.gifts?.coinsSent ?? 0;
+      _giftKeyUntil = _elapsed + _giftKeySeconds;
+    }
+    return _giftKey!;
+  }
+
+  /// Runs one gift action; [action] returns the updated call. [sentCoins] is
+  /// set when the action sends coins (a send or an accept). [quiet] mutes
+  /// the "request gone" notice for withdrawing or declining.
+  Future<void> _runGift(
+    CallRecord call,
+    CallGiftBusy busy,
+    Emitter<ActiveCallState> emit,
+    Future<CallRecord> Function() action, {
+    int? sentCoins,
+    bool quiet = false,
+  }) async {
+    _giftBusy = busy;
+    emit(_live());
+    final CallRecord latest;
+    try {
+      latest = await action();
+    } on Failure catch (failure) {
+      if (isClosed) return;
+      _giftBusy = CallGiftBusy.none;
+      if (failure.isConnectionFailure) {
+        // The gift may have landed: retry with the same key, but not forever.
+        _giftKeyUntil = _elapsed + _giftKeySeconds;
+      } else {
+        _giftKey = null;
+        _giftKeyFor = null;
+      }
+      if (failure.kind == FailureKind.unauthenticated) {
+        await _finish(
+          emit,
+          reason: CallEndReason.sessionExpired,
+          notifyServer: false,
+        );
+        return;
+      }
+      _giftFailureMessage = failure.serverMessage;
+      _giftFailureKind = failure.kind;
+      _giftFailureSeq++;
+      if (_phase == _Phase.ongoing) emit(_live());
+      if (const {409, 422, 429}.contains(failure.statusCode)) {
+        await _refetchCall(call.id, emit);
+      }
+      return;
+    }
+    if (isClosed) return;
+    _giftBusy = CallGiftBusy.none;
+    _giftKey = null;
+    _giftKeyFor = null;
+    if (_call?.id != call.id || _phase != _Phase.ongoing) return;
+    if (sentCoins != null) {
+      final delta =
+          (latest.gifts?.coinsSent ?? 0) - (_call?.gifts?.coinsSent ?? 0);
+      _setNotice(CallGiftNotice.sent, delta > 0 ? delta : sentCoins);
+    }
+    await _applyServerCall(latest, emit, giftQuiet: quiet);
+  }
+
+  Future<void> _onGiftSend(
+    CallGiftSendRequested event,
+    Emitter<ActiveCallState> emit,
+  ) async {
+    final call = _giftCall(caller: true);
+    if (call == null) return;
+    final key = _keyFor('send:${event.coins}', event.coins);
+    await _runGift(
+      call,
+      CallGiftBusy.sending,
+      emit,
+      () => _sendGift(call.id, coins: event.coins, idempotencyKey: key),
+      sentCoins: event.coins,
+    );
+  }
+
+  Future<void> _onGiftAccept(
+    CallGiftRequestAccepted event,
+    Emitter<ActiveCallState> emit,
+  ) async {
+    final call = _giftCall(caller: true);
+    if (call == null) return;
+    final key = _keyFor(
+      'accept:${event.requestId}:${event.coins}',
+      event.coins ?? call.giftRequest?.coins ?? 0,
+    );
+    await _runGift(
+      call,
+      CallGiftBusy.responding,
+      emit,
+      () => _respondToGiftRequest.accept(
+        call.id,
+        event.requestId,
+        coins: event.coins,
+        idempotencyKey: key,
+      ),
+      sentCoins: event.coins ?? call.giftRequest?.coins ?? 0,
+    );
+  }
+
+  Future<void> _onGiftDecline(
+    CallGiftRequestDeclined event,
+    Emitter<ActiveCallState> emit,
+  ) async {
+    final call = _giftCall(caller: true);
+    if (call == null) return;
+    await _runGift(
+      call,
+      CallGiftBusy.responding,
+      emit,
+      () => _respondToGiftRequest.decline(call.id, event.requestId),
+      quiet: true,
+    );
+  }
+
+  Future<void> _onGiftSubmit(
+    CallGiftRequestSubmitted event,
+    Emitter<ActiveCallState> emit,
+  ) async {
+    final call = _giftCall(caller: false);
+    if (call == null) return;
+    await _runGift(
+      call,
+      CallGiftBusy.requesting,
+      emit,
+      () => _requestGift(call.id, coins: event.coins),
+    );
+  }
+
+  Future<void> _onGiftCancel(
+    CallGiftRequestCancelled event,
+    Emitter<ActiveCallState> emit,
+  ) async {
+    final call = _giftCall(caller: false);
+    if (call == null) return;
+    await _runGift(
+      call,
+      CallGiftBusy.cancelling,
+      emit,
+      () => _cancelGiftRequest(call.id, event.requestId),
+      quiet: true,
+    );
   }
 
   // ---- Media engine ----
@@ -1075,6 +1508,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _alertedStage = CallTimeWarning.none;
     _alertSeq = 0;
     _engineRevision = 0;
+    _resetGifts();
     _ownReconnecting = false;
     _peerReconnecting = false;
     _droppedPeerUid = null;
@@ -1110,6 +1544,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         talkSecondsRemaining: _talk,
         timeWarning: _warning,
         timeWarningAlert: _alertSeq,
+        gift: _panel(call),
       );
     }
     if (_phase == _Phase.ongoing && call != null) {
@@ -1129,6 +1564,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         talkSecondsRemaining: _talk,
         timeWarning: _warning,
         timeWarningAlert: _alertSeq,
+        gift: _panel(call),
       );
     }
     return ActiveCallEnding(
@@ -1147,6 +1583,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       talkSecondsRemaining: _talk,
       timeWarning: _warning,
       timeWarningAlert: _alertSeq,
+      gift: _panel(call),
     );
   }
 
@@ -1181,6 +1618,11 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _exhaustionTimer?.cancel();
     _refreshTimer?.cancel();
     _refreshTimer = null;
+    _giftExpiryTimer?.cancel();
+    _giftExpiryTimer = null;
+    _cooldownTimer?.cancel();
+    _cooldownTimer = null;
+    _armedRequestId = null;
     _ringTimer = _heartbeatTimer = _tickTimer = null;
     _peerGraceTimer = _renewRetryTimer = _exhaustionCooldown = null;
     _exhaustionTimer = null;

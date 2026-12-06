@@ -442,6 +442,9 @@ class CallControls extends StatelessWidget {
     required this.onCamera,
     required this.onFlip,
     required this.onEnd,
+    this.giftLabel,
+    this.giftSemantic,
+    this.onGift,
     super.key,
   });
 
@@ -457,13 +460,23 @@ class CallControls extends StatelessWidget {
   final VoidCallback onFlip;
   final VoidCallback onEnd;
 
+  /// The gift button's caption ("Gift" or "Ask gift"); null hides it.
+  final String? giftLabel;
+
+  /// Spoken label, including why the button is off when [onGift] is null.
+  final String? giftSemantic;
+
+  /// Null shows the gift button dimmed and inert.
+  final VoidCallback? onGift;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final l10n = appText;
       final dense = compact || tight;
       final small = compact ? 44.0 : (dense ? 48.0 : 56.0);
-      final count = video ? 4 : 2;
+      final giftLabel = this.giftLabel;
+      final count = (video ? 4 : 2) + (giftLabel == null ? 0 : 1);
       final inner = box.maxWidth - 32;
       // Every secondary button gets an equal slot so the row never wraps on
       // a narrow phone; captions shrink to fit their slot.
@@ -528,6 +541,20 @@ class CallControls extends StatelessWidget {
             onTap: onFlip,
           ),
         ],
+        if (giftLabel != null)
+          Tooltip(
+            // Says why the button is off (long-press / hover).
+            message: onGift == null ? (giftSemantic ?? '') : '',
+            excludeFromSemantics: true,
+            child: CallRoundButton(
+              icon: Icons.card_giftcard,
+              label: giftLabel,
+              semanticLabel: giftSemantic,
+              size: small,
+              width: slot,
+              onTap: onGift,
+            ),
+          ),
       ];
       final end = Tooltip(
         message: l10n.callsScreenEndCall,

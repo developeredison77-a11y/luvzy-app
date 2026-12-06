@@ -25,6 +25,7 @@ class EarningsTransactionTile extends StatelessWidget {
       'audio' => (l10n.earningsActivityTypeAudio, Icons.call_outlined),
       'call' => (l10n.earningsActivityTypeCall, Icons.videocam_outlined),
       'chat' => (l10n.earningsActivityTypeChat, Icons.chat_bubble_outline),
+      'gift' => (l10n.earningsActivityTypeGift, Icons.card_giftcard),
       _ => (l10n.earningsActivityTypeAdjustment, Icons.tune),
     };
     final date = item.date;

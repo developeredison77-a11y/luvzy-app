@@ -17,6 +17,7 @@ import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/accept_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/cancel_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/end_call.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/cancel_call_gift_request.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call_config.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call_history.dart';
@@ -27,8 +28,11 @@ import 'package:luvzy_app/modules/calls/domain/usecases/hide_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/open_call_permission_settings.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/reject_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/renew_call_token.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/request_call_gift.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/respond_to_call_gift_request.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/report_call_activity.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/request_call_permissions.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/send_call_gift.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/send_call_heartbeat.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/start_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_activity.dart';
@@ -55,6 +59,10 @@ Map<String, Object?> callJson({
   Map<String, Object?>? billing,
   int duration = 0,
   bool billable = true,
+  Map<String, Object?>? earnings,
+  Map<String, Object?>? gifts,
+  Map<String, Object?>? giftOptions,
+  Map<String, Object?>? giftRequest,
 }) => {
   'id': id,
   'type': type,
@@ -73,7 +81,10 @@ Map<String, Object?> callJson({
   'duration_seconds': duration,
   'end_reason': endReason,
   'billing': billing,
-  'earnings': null,
+  'earnings': earnings,
+  if (gifts != null) 'gifts': gifts,
+  if (giftOptions != null) 'gift_options': giftOptions,
+  if (giftRequest != null) 'gift_request': giftRequest,
 };
 
 Map<String, Object?> rtcJson([String token = 'tok1']) => {
@@ -143,6 +154,7 @@ class CallHarness {
     FakeRtc? rtcEngine,
     FakeBackgroundService? backgroundService,
     Map<String, Object?>? config,
+    DateTime Function()? now,
   }) : api = adapter ?? GatedHttpAdapter(),
        rtc = rtcEngine ?? FakeRtc(),
        background = backgroundService ?? FakeBackgroundService(),
@@ -182,6 +194,12 @@ class CallHarness {
       openPermissionSettings: OpenCallPermissionSettings(permissions),
       engineFactory: () => rtc,
       backgroundService: background,
+      sendGift: SendCallGift(repository),
+      requestGift: RequestCallGift(repository),
+      respondToGiftRequest: RespondToCallGiftRequest(repository),
+      cancelGiftRequest: CancelCallGiftRequest(repository),
+      newKey: giftKeys,
+      now: now ?? DateTime.now,
     )..add(const ActiveCallStarted());
     incoming = IncomingCallBloc(
       getIncomingCall: GetIncomingCall(repository),
@@ -189,6 +207,14 @@ class CallHarness {
       watchChanges: WatchCallChanges(repository),
       reportActivity: ReportCallActivity(repository),
     )..add(const IncomingCallStarted());
+  }
+
+  /// Idempotency keys the bloc used for gifts, in order (`key-1`, `key-2`).
+  final giftKeyLog = <String>[];
+  String giftKeys() {
+    final key = 'key-${giftKeyLog.length + 1}';
+    giftKeyLog.add(key);
+    return key;
   }
 
   final GatedHttpAdapter api;
@@ -201,6 +227,7 @@ class CallHarness {
   late final RealtimeHub hub;
   late final CallRepositoryImpl repository;
   late final ActiveCallBloc bloc;
+
   late final IncomingCallBloc incoming;
   final activity = <CallActivity>[];
   late final StreamSubscription<CallActivity> _activity;

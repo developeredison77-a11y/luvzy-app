@@ -94,6 +94,53 @@ class CallRepositoryImpl implements CallRepository {
   );
 
   @override
+  Future<CallRecord> sendGift(
+    int id, {
+    required int coins,
+    required String idempotencyKey,
+  }) => guardApi(
+    () async => CallModels.callResponse(
+      await _remote.sendGift(id, {
+        'coins': coins,
+        'idempotency_key': idempotencyKey,
+      }),
+    ),
+  );
+
+  @override
+  Future<CallRecord> requestGift(int id, {required int coins}) => guardApi(
+    () async => CallModels.callResponse(await _remote.requestGift(id, coins)),
+  );
+
+  @override
+  Future<CallRecord> acceptGiftRequest(
+    int id,
+    int requestId, {
+    int? coins,
+    required String idempotencyKey,
+  }) => guardApi(
+    () async => CallModels.callResponse(
+      await _remote.acceptGiftRequest(id, requestId, {
+        if (coins != null) 'coins': coins,
+        'idempotency_key': idempotencyKey,
+      }),
+    ),
+  );
+
+  @override
+  Future<CallRecord> declineGiftRequest(int id, int requestId) => guardApi(
+    () async => CallModels.callResponse(
+      await _remote.declineGiftRequest(id, requestId),
+    ),
+  );
+
+  @override
+  Future<CallRecord> cancelGiftRequest(int id, int requestId) => guardApi(
+    () async =>
+        CallModels.callResponse(await _remote.cancelGiftRequest(id, requestId)),
+  );
+
+  @override
   Future<RtcCredentials> token(int id) => guardApi(() async {
     final data = asMap((await _remote.token(id))['data']);
     return CallModels.rtc(data['rtc']);

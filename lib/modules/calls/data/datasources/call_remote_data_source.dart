@@ -32,6 +32,24 @@ class CallRemoteDataSource {
   Future<Map<String, Object?>> end(int id, String reason) =>
       _api.post(ApiSupport.callEnd(id), body: {'reason': reason});
 
+  Future<Map<String, Object?>> sendGift(int id, Map<String, Object?> body) =>
+      _api.post(ApiSupport.callGifts(id), body: body);
+
+  Future<Map<String, Object?>> requestGift(int id, int coins) =>
+      _api.post(ApiSupport.callGiftRequests(id), body: {'coins': coins});
+
+  Future<Map<String, Object?>> acceptGiftRequest(
+    int id,
+    int requestId,
+    Map<String, Object?> body,
+  ) => _api.post(ApiSupport.callGiftRequestAccept(id, requestId), body: body);
+
+  Future<Map<String, Object?>> declineGiftRequest(int id, int requestId) =>
+      _api.post(ApiSupport.callGiftRequestDecline(id, requestId));
+
+  Future<Map<String, Object?>> cancelGiftRequest(int id, int requestId) =>
+      _api.post(ApiSupport.callGiftRequestCancel(id, requestId));
+
   Future<Map<String, Object?>> token(int id) =>
       _api.post(ApiSupport.callToken(id));
 

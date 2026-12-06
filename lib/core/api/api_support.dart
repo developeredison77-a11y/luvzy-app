@@ -136,6 +136,14 @@ abstract final class ApiSupport {
   static String callHeartbeat(Object id) => '/calls/$id/heartbeat';
   static String callEnd(Object id) => '/calls/$id/end';
   static String callToken(Object id) => '/calls/$id/token';
+  static String callGifts(Object id) => '/calls/$id/gifts';
+  static String callGiftRequests(Object id) => '/calls/$id/gift-requests';
+  static String callGiftRequestAccept(Object id, Object requestId) =>
+      '/calls/$id/gift-requests/$requestId/accept';
+  static String callGiftRequestDecline(Object id, Object requestId) =>
+      '/calls/$id/gift-requests/$requestId/decline';
+  static String callGiftRequestCancel(Object id, Object requestId) =>
+      '/calls/$id/gift-requests/$requestId/cancel';
 
   // ---- Wallet ----
   static const wallet = '/wallet';

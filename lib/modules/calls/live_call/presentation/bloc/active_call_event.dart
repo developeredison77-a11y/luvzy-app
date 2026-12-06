@@ -79,6 +79,61 @@ final class ActiveCallPermissionSettingsRequested extends ActiveCallEvent {
   const ActiveCallPermissionSettingsRequested();
 }
 
+// ---- Gifts (ignored while a gift action runs, when the call is not
+// ongoing, or on the wrong side: only the caller sends, accepts and
+// declines; only the callee requests and cancels) ----
+
+/// The caller sends [coins] to the callee.
+final class CallGiftSendRequested extends ActiveCallEvent {
+  const CallGiftSendRequested(this.coins);
+
+  final int coins;
+
+  @override
+  List<Object?> get props => [coins];
+}
+
+/// The caller accepts request [requestId], optionally for another [coins].
+final class CallGiftRequestAccepted extends ActiveCallEvent {
+  const CallGiftRequestAccepted(this.requestId, {this.coins});
+
+  final int requestId;
+  final int? coins;
+
+  @override
+  List<Object?> get props => [requestId, coins];
+}
+
+/// The caller declines request [requestId].
+final class CallGiftRequestDeclined extends ActiveCallEvent {
+  const CallGiftRequestDeclined(this.requestId);
+
+  final int requestId;
+
+  @override
+  List<Object?> get props => [requestId];
+}
+
+/// The callee asks the caller for [coins].
+final class CallGiftRequestSubmitted extends ActiveCallEvent {
+  const CallGiftRequestSubmitted(this.coins);
+
+  final int coins;
+
+  @override
+  List<Object?> get props => [coins];
+}
+
+/// The callee withdraws her pending request [requestId].
+final class CallGiftRequestCancelled extends ActiveCallEvent {
+  const CallGiftRequestCancelled(this.requestId);
+
+  final int requestId;
+
+  @override
+  List<Object?> get props => [requestId];
+}
+
 // ---- Raised by the bloc itself (timers, engine, realtime) ----
 
 final class ActiveCallRingPollDue extends ActiveCallEvent {
@@ -135,4 +190,24 @@ final class ActiveCallRtcEventReceived extends ActiveCallEvent {
 /// The server says calls changed (realtime `calls`).
 final class ActiveCallServerChanged extends ActiveCallEvent {
   const ActiveCallServerChanged();
+}
+
+/// Her gift cooldown on call [callId] should be over: fetch the call again.
+final class ActiveCallGiftCooldownDue extends ActiveCallEvent {
+  const ActiveCallGiftCooldownDue(this.callId);
+
+  final int callId;
+
+  @override
+  List<Object?> get props => [callId];
+}
+
+/// Request [requestId] reached its expiry time.
+final class ActiveCallGiftRequestExpiryDue extends ActiveCallEvent {
+  const ActiveCallGiftRequestExpiryDue(this.requestId);
+
+  final int requestId;
+
+  @override
+  List<Object?> get props => [requestId];
 }

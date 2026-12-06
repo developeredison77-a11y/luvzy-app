@@ -25,6 +25,31 @@ abstract class CallRepository {
   Future<CallRecord> heartbeat(int id);
   Future<CallRecord> end(int id, {String reason = 'hangup'});
 
+  /// Sends [coins] to the callee. [idempotencyKey] is reused only to retry
+  /// the same attempt. Returns the call as the server now reports it.
+  Future<CallRecord> sendGift(
+    int id, {
+    required int coins,
+    required String idempotencyKey,
+  });
+
+  /// The callee asks the caller for a gift of [coins].
+  Future<CallRecord> requestGift(int id, {required int coins});
+
+  /// The caller accepts a request; [coins] overrides the requested amount.
+  Future<CallRecord> acceptGiftRequest(
+    int id,
+    int requestId, {
+    int? coins,
+    required String idempotencyKey,
+  });
+
+  /// The caller declines a request.
+  Future<CallRecord> declineGiftRequest(int id, int requestId);
+
+  /// The callee withdraws her own pending request.
+  Future<CallRecord> cancelGiftRequest(int id, int requestId);
+
   /// Fresh media credentials before the current ones expire.
   Future<RtcCredentials> token(int id);
 
