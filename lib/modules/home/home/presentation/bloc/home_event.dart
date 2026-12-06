@@ -11,8 +11,8 @@ sealed class HomeEvent extends Equatable {
   List<Object?> get props => [];
 }
 
-/// The Home page appeared: load the profile, the members online now and
-/// (for boys) the coin balance, and follow realtime changes.
+/// The Home page appeared: load the profile and every section on its own,
+/// and follow realtime changes.
 final class HomeStarted extends HomeEvent {
   const HomeStarted();
 }
@@ -25,47 +25,42 @@ final class HomeRefreshRequested extends HomeEvent {
   final Completer<void>? done;
 }
 
-/// Retry the members strip after it failed.
+/// Retry the active members section after it failed (it shows its loading
+/// placeholders again).
 final class HomeActiveRetried extends HomeEvent {
   const HomeActiveRetried();
 }
 
-/// The members online now may have changed (realtime).
+/// The members online now may have changed (realtime, or "Check again").
 final class HomeActiveRefreshRequested extends HomeEvent {
   const HomeActiveRefreshRequested();
+}
+
+/// Retry the "Liked you" section after it failed.
+final class HomeLikesRetried extends HomeEvent {
+  const HomeLikesRetried();
+}
+
+final class HomeLikesRefreshRequested extends HomeEvent {
+  const HomeLikesRefreshRequested();
+}
+
+final class HomeUnreadRefreshRequested extends HomeEvent {
+  const HomeUnreadRefreshRequested();
+}
+
+final class HomeSpotlightRefreshRequested extends HomeEvent {
+  const HomeSpotlightRefreshRequested();
 }
 
 final class HomeProfileRefreshRequested extends HomeEvent {
   const HomeProfileRefreshRequested();
 }
 
-final class HomeWalletRefreshRequested extends HomeEvent {
-  const HomeWalletRefreshRequested();
-}
-
-/// The server reported the caller's coin balance during a call.
-final class HomeBalanceReported extends HomeEvent {
-  const HomeBalanceReported(this.balance);
-
-  final int balance;
-
-  @override
-  List<Object?> get props => [balance];
-}
-
-/// The server applied a presence (from any screen).
-final class HomePresenceApplied extends HomeEvent {
-  const HomePresenceApplied(this.online);
-
-  final bool online;
-
-  @override
-  List<Object?> get props => [online];
-}
-
-/// A girl sends or withdraws interest in an online boy.
-final class HomeInterestToggled extends HomeEvent {
-  const HomeInterestToggled(this.profile);
+/// The member likes (a girl's card) or shows interest in (a boy's card) an
+/// online member, or takes it back.
+final class HomeLikeToggled extends HomeEvent {
+  const HomeLikeToggled(this.profile);
 
   final ActiveProfile profile;
 
@@ -73,12 +68,7 @@ final class HomeInterestToggled extends HomeEvent {
   List<Object?> get props => [profile];
 }
 
-/// The girl switched her presence on the Home card.
-final class HomePresenceToggled extends HomeEvent {
-  const HomePresenceToggled(this.online);
-
-  final bool online;
-
-  @override
-  List<Object?> get props => [online];
+/// A girl sends or withdraws interest in today's featured member.
+final class HomeFeaturedInterestToggled extends HomeEvent {
+  const HomeFeaturedInterestToggled();
 }

@@ -152,6 +152,7 @@ class ActiveMembersBloc extends Bloc<ActiveMembersEvent, ActiveMembersState> {
               videoRate: p.videoRate,
               audioRate: p.audioRate,
               isPaidHost: p.isPaidHost,
+              verified: p.verified,
             )
           : p,
   ];

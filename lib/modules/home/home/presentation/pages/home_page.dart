@@ -4,34 +4,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../../core/errors/failure.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/widgets/app_toast.dart';
-import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
-import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../../../../calls/domain/entities/call_record.dart';
 import '../../../../calls/domain/entities/call_target.dart';
 import '../../../../calls/live_call/presentation/start_call.dart';
 import '../../../../discovery/domain/entities/active_profile.dart';
-import '../../../../discovery/domain/entities/profile_incomplete.dart';
+import '../../../../discovery/presentation/widgets/member_actions.dart';
+import '../../../../spotlight/domain/entities/featured_member.dart';
 import '../../../../stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import '../../../../stories/rail/presentation/bloc/stories_rail_event.dart';
 import '../../../../stories/rail/presentation/widgets/stories_rail.dart';
 import '../bloc/home_bloc.dart';
 import '../bloc/home_event.dart';
 import '../bloc/home_state.dart';
-import '../widgets/active_member_tile.dart';
-import '../widgets/home_cards.dart';
-import '../widgets/home_heading.dart';
-import '../widgets/section_intro.dart';
+import '../widgets/home_active_section.dart';
+import '../widgets/home_hero.dart';
+import '../widgets/home_liked_section.dart';
+import '../widgets/home_random_banner.dart';
+import '../widgets/home_spotlight_section.dart';
 
-/// Home: the members online now, random calls (boys), stories, the member's
-/// profile, presence (girls) or coin balance (boys) and shortcuts. Needs a
-/// [HomeBloc] and a `StoriesRailBloc` above it.
+/// Home, in the website's order: the welcome and today's activity, the
+/// members online now, the random call banner (boys), stories, the featured
+/// Spotlight and who liked the member. Each section loads, fails and
+/// refreshes on its own. Needs a [HomeBloc] and a `StoriesRailBloc` above
+/// it (and the app's `ActiveCallBloc` for calls).
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
@@ -55,11 +56,6 @@ class HomePage extends StatelessWidget {
               ? text.discoveryToastInterestSent(name)
               : text.discoveryToastInterestWithdrawn,
         );
-      case HomePresenceSet(:final online):
-        AppToast.info(
-          context,
-          online ? text.homeToastOnline : text.homeToastOffline,
-        );
       case HomeActionFailed(:final failure):
         AppToast.error(context, text.failureMessage(failure));
       default:
@@ -70,17 +66,16 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BlocConsumer<HomeBloc, HomeState>(
     listenWhen: (previous, next) =>
-        next is HomeInterestSet ||
-        next is HomePresenceSet ||
-        next is HomeActionFailed,
+        next is HomeInterestSet || next is HomeActionFailed,
     listener: _onState,
     builder: (context, state) => PageScroll(
       onRefresh: () => _refresh(context),
       children: switch (state) {
-        HomeInitial() || HomeLoading() => const [SkeletonList(count: 3)],
+        HomeInitial() ||
+        HomeLoading() => const [SkeletonTileList(count: 3, avatar: 56)],
         HomeFailure(:final failure) => [
           ErrorNote(
-            title: appText.homeActiveUnavailableTitle,
+            title: appText.homeLoadFailed,
             message: appText.failureMessage(failure),
             onRetry: () =>
                 context.read<HomeBloc>().add(const HomeRefreshRequested()),
@@ -92,182 +87,136 @@ class HomePage extends StatelessWidget {
   );
 
   List<Widget> _loaded(BuildContext context, HomeLoaded state) {
-    final text = appText;
     final profile = state.profile;
     final girl = profile.isGirl;
-    final active = state.active;
+    final bloc = context.read<HomeBloc>();
+    String? readRole() => girl ? 'girl' : 'boy';
+    final names = profile.name.trim().split(RegExp(r'\s+'));
     return [
-      HomeHeading(isGirl: girl),
-      const SizedBox(height: 22),
-      SectionIntro(
-        title: girl ? text.homeActiveTitleGirl : text.homeActiveTitleBoy,
-        subtitle: girl
-            ? text.homeActiveSubtitleGirl
-            : text.homeActiveSubtitleBoy,
-        action: active == null
-            ? null
-            : text.homeActiveOnlineCount(active.online),
+      HomeHero(
+        firstName: names.first,
+        forGirl: girl,
+        online: _count(state.active, (value) => value.online),
+        liked: _count(state.likes, (value) => value.total),
+        unread: state.unread,
+        readRole: readRole,
+        onExplore: () => context.go(AppRoutes.explore),
+        onOnline: () => context.go(AppRoutes.explore),
+        onLikes: () => context.go(AppRoutes.likes),
+        onChats: () => context.go(AppRoutes.chats),
       ),
-      const SizedBox(height: 10),
-      ..._activeSection(context, state),
+      const SizedBox(height: 24),
+      HomeActiveSection(
+        forGirl: girl,
+        section: state.active,
+        pendingLikes: state.pendingLikes,
+        onRetry: () => bloc.add(const HomeActiveRetried()),
+        onCheckAgain: () => bloc.add(const HomeActiveRefreshRequested()),
+        onViewAll: () => context.go(AppRoutes.online),
+        onOpenProfile: (person) =>
+            context.push(AppRoutes.memberProfileFor(person.id!)),
+        onToggleLike: (person) => bloc.add(HomeLikeToggled(person)),
+        onVideo: (person) => _call(context, person, CallType.video),
+        onAudio: (person) => _call(context, person, CallType.audio),
+        onChat: (person) => _openChat(
+          context,
+          id: person.id!,
+          name: person.name,
+          photo: person.photoUrl,
+        ),
+      ),
       if (!girl) ...[
-        const SizedBox(height: 15),
-        RandomCallCard(onTap: () => context.go(AppRoutes.calls)),
+        const SizedBox(height: 20),
+        HomeRandomBanner(readRole: readRole),
       ],
       const SizedBox(height: 24),
+      Eyebrow(appText.homeStoriesEyebrow),
+      const SizedBox(height: 6),
       StoriesRail(ownName: profile.name, ownPhotoUrl: profile.photoUrl),
-      const SizedBox(height: 20),
-      HomeProfileCard(
-        name: profile.name,
-        age: profile.age,
-        city: profile.city,
-        isGirl: girl,
-        photoUrl: profile.photoUrl,
-        onTap: () => context.push(AppRoutes.editProfile),
-      ),
-      const SizedBox(height: 12),
-      HomeNoteCard(title: text.homePostsTitle, message: text.homePostsMessage),
-      const SizedBox(height: 12),
-      if (girl)
-        PresenceCard(
-          online: state.online,
-          busy: state.presenceBusy,
-          onToggle: (online) =>
-              context.read<HomeBloc>().add(HomePresenceToggled(online)),
-        )
-      else
-        WalletCard(
-          balance: state.balance,
-          onTap: () => context.push(AppRoutes.wallet),
+      const SizedBox(height: 24),
+      HomeSpotlightSection(
+        section: state.spotlight,
+        forGirl: girl,
+        interested: state.featuredInterested,
+        interestBusy: state.featuredInterestBusy,
+        onVideoCall: (member) => _callFeatured(context, member),
+        onChat: (member) => _openChat(
+          context,
+          id: member.id,
+          name: member.name,
+          photo: member.photoUrl,
         ),
-      const SizedBox(height: 12),
-      const GoalCard(),
-      const SizedBox(height: 12),
-      const LevelCard(),
-      const SizedBox(height: 12),
-      QuickLinksCard(
-        links: [
-          QuickLink(
-            label: text.commonNavDiscover,
-            icon: Icons.explore_outlined,
-            onTap: () => context.go(AppRoutes.discover),
-          ),
-          QuickLink(
-            label: text.commonNavMatches,
-            icon: Icons.favorite_border,
-            onTap: () => context.go(AppRoutes.matches),
-          ),
-          QuickLink(
-            label: text.chatScreenTitle,
-            icon: Icons.chat_bubble_outline,
-            onTap: () => context.go(AppRoutes.chats),
-          ),
-          if (!girl)
-            QuickLink(
-              label: text.homeQuickBuyCoins,
-              icon: Icons.monetization_on_outlined,
-              onTap: () => context.push(AppRoutes.wallet),
-            ),
-        ],
+        onToggleInterest: () => bloc.add(const HomeFeaturedInterestToggled()),
+        onOpenSpotlight: () => context.push(AppRoutes.spotlight),
       ),
-      const SizedBox(height: 15),
-      StateNote(
-        icon: Icons.info_outline,
-        title: text.homeActivityTitle,
-        message: text.homeActivityMessage,
+      if (state.spotlight is! HomeSectionFailed) const SizedBox(height: 24),
+      HomeLikedSection(
+        section: state.likes,
+        onRetry: () => bloc.add(const HomeLikesRetried()),
+        onViewAll: () => context.go(AppRoutes.likes),
+        onOpen: (like) => openMemberProfile(context, like.profile),
       ),
     ];
   }
 
-  List<Widget> _activeSection(BuildContext context, HomeLoaded state) {
-    final text = appText;
-    final active = state.active;
-    final failure = state.activeFailure;
-    if (active == null && failure == null) {
-      return const [LoadingSkeleton(height: 173, radius: 22)];
-    }
-    if (active == null) {
-      return [
-        StateNote(
-          icon: Icons.lock_outline,
-          title: text.homeActiveUnavailableTitle,
-          message: _activeFailureMessage(failure!),
-        ),
-        const SizedBox(height: 8),
-        AppOutlineButton(
-          label: text.commonActionRetry,
-          icon: Icons.refresh_rounded,
-          onPressed: () =>
-              context.read<HomeBloc>().add(const HomeActiveRetried()),
-        ),
-      ];
-    }
-    if (active.profiles.isEmpty) {
-      return [
-        EmptyState(
-          icon: Icons.people_outline,
-          title: text.homeActiveEmptyTitle,
-          message: text.homeActiveEmptyMessage,
-        ),
-      ];
-    }
-    final girl = state.profile.isGirl;
-    return [
-      SizedBox(
-        height: 173,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: active.profiles.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 12),
-          itemBuilder: (context, index) {
-            final person = active.profiles[index];
-            final id = person.id;
-            return ActiveMemberTile(
-              profile: person,
-              forGirl: girl,
-              interestPending: state.pendingInterest.contains(
-                person.profileKey,
-              ),
-              onOpenProfile: id == null
-                  ? null
-                  : () => context.push(AppRoutes.memberProfileFor(id)),
-              onInterest: () =>
-                  context.read<HomeBloc>().add(HomeInterestToggled(person)),
-              onConnect: () => _connect(context, person, state.balance),
-            );
-          },
-        ),
-      ),
-    ];
-  }
+  /// A count section that follows [section]: loading, failed or its number.
+  static HomeSection<int> _count<T>(
+    HomeSection<T> section,
+    int Function(T value) number,
+  ) => switch (section) {
+    HomeSectionLoading<T>() => const HomeSectionLoading<int>(),
+    HomeSectionFailed<T>(:final failure) => HomeSectionFailed<int>(failure),
+    HomeSectionReady<T>(:final value) => HomeSectionReady<int>(number(value)),
+  };
 
-  /// A 403 means the member's own profile is incomplete; otherwise the
-  /// server's message, or the generic one.
-  String _activeFailureMessage(Failure failure) {
-    final text = appText;
-    if (failure.profileIncomplete) return text.homeActiveProfileIncomplete;
-    final server = failure.serverMessage?.trim();
-    return server == null || server.isEmpty ? text.homeActiveLoadError : server;
-  }
-
-  /// Places a call to [person]: video when she takes video calls, otherwise
-  /// audio. The server prices and charges it; the rate and the balance only
-  /// word the confirmation.
-  void _connect(BuildContext context, ActiveProfile person, int? balance) {
-    final video = person.videoEnabled;
-    final rate = video ? person.videoRate : person.audioRate;
+  /// Places a call to [person]: the server prices and charges it; the rate
+  /// only words the confirmation (free unless the member is a paid host).
+  void _call(BuildContext context, ActiveProfile person, CallType type) {
+    final rate = !person.isPaidHost
+        ? null
+        : type == CallType.video
+        ? person.videoRate
+        : person.audioRate;
     startCall(
       context,
       StartCallRequest(
-        type: video ? CallType.video : CallType.audio,
+        type: type,
         target: CallTarget.profile(person.profileKey),
         peerName: person.name,
         peerPhoto: person.photoUrl,
         peerAge: person.age,
-        rate: rate,
-        free: rate == null,
-        balance: balance,
+        rate: rate != null && rate > 0 ? rate : null,
+        free: rate == null || rate == 0,
       ),
+    );
+  }
+
+  void _callFeatured(BuildContext context, FeaturedMember member) => startCall(
+    context,
+    StartCallRequest.callee(
+      member.id,
+      type: CallType.video,
+      peerName: member.name,
+      peerPhoto: member.photoUrl,
+      peerAge: member.age,
+    ),
+  );
+
+  /// Opens the conversation with a member: the chat module finds or creates
+  /// the thread.
+  void _openChat(
+    BuildContext context, {
+    required int id,
+    required String name,
+    required String? photo,
+  }) {
+    context.push(
+      AppRoutes.threadFor('new'),
+      extra: <String, Object?>{
+        'participantId': id,
+        'name': name,
+        'photo': photo,
+      },
     );
   }
 }

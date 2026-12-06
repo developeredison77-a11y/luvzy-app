@@ -47,8 +47,10 @@ class DiscoveryRepositoryImpl implements DiscoveryRepository {
   });
 
   @override
-  Future<ActiveProfiles> activeProfiles() => guardApi(
-    () async => ActiveProfilesModel.fromJson(await _remote.activeProfiles()),
+  Future<ActiveProfiles> activeProfiles({int? limit}) => guardApi(
+    () async => ActiveProfilesModel.fromJson(
+      await _remote.activeProfiles(limit: limit),
+    ),
   );
 
   @override

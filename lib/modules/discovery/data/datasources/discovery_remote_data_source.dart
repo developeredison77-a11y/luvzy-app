@@ -16,9 +16,11 @@ class DiscoveryRemoteDataSource {
   Future<Map<String, Object?>> likesReceived(Map<String, Object?> query) =>
       _api.get(ApiSupport.likesReceived, query: query);
 
-  /// `GET /home/active-profiles`.
-  Future<Map<String, Object?>> activeProfiles() =>
-      _api.get(ApiSupport.activeProfiles);
+  /// `GET /home/active-profiles`, optionally capped to [limit] profiles.
+  Future<Map<String, Object?>> activeProfiles({int? limit}) => _api.get(
+    ApiSupport.activeProfiles,
+    query: limit == null ? null : {'limit': limit},
+  );
 
   /// `GET /home/profiles/{id}`.
   Future<Map<String, Object?>> memberProfile(int id) =>

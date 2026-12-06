@@ -1,18 +1,28 @@
 import 'package:luvzy_app/core/api/media_auth.dart';
+import 'package:luvzy_app/modules/chat/domain/usecases/get_chat_unread_count.dart';
+import 'package:luvzy_app/modules/chat/domain/usecases/watch_chat_changes.dart';
 import 'package:luvzy_app/modules/discovery/data/datasources/discovery_remote_data_source.dart';
 import 'package:luvzy_app/modules/discovery/data/repositories/discovery_repository_impl.dart';
 import 'package:luvzy_app/modules/discovery/domain/usecases/get_active_profiles.dart';
-import 'package:luvzy_app/modules/discovery/domain/usecases/set_active_profile_interest.dart';
+import 'package:luvzy_app/modules/discovery/domain/usecases/get_member_detail.dart';
+import 'package:luvzy_app/modules/discovery/domain/usecases/set_active_profile_like.dart';
+import 'package:luvzy_app/modules/discovery/domain/usecases/set_member_interested.dart';
 import 'package:luvzy_app/modules/discovery/domain/usecases/watch_discovery_changes.dart';
+import 'package:luvzy_app/modules/home/domain/usecases/get_home_likes.dart';
+import 'package:luvzy_app/modules/home/domain/usecases/get_home_spotlight.dart';
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_bloc.dart';
-import 'package:luvzy_app/modules/profile/domain/usecases/set_presence.dart';
-import 'package:luvzy_app/modules/profile/domain/usecases/watch_presence.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/watch_profile_changes.dart';
+import 'package:luvzy_app/modules/spotlight/data/datasources/spotlight_remote_data_source.dart';
+import 'package:luvzy_app/modules/spotlight/data/repositories/spotlight_repository_impl.dart';
+import 'package:luvzy_app/modules/spotlight/domain/usecases/get_current_spotlight.dart';
+import 'package:luvzy_app/modules/spotlight/domain/usecases/get_spotlight_availability.dart';
+import 'package:luvzy_app/modules/spotlight/domain/usecases/get_spotlight_bookings.dart';
+import 'package:luvzy_app/modules/spotlight/domain/usecases/get_spotlight_settings.dart';
+import 'package:luvzy_app/modules/spotlight/domain/usecases/watch_spotlight_changes.dart';
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_bloc.dart';
-import 'package:luvzy_app/modules/wallet/domain/usecases/get_wallet_summary.dart';
-import 'package:luvzy_app/modules/wallet/domain/usecases/watch_wallet_changes.dart';
 
 import '../core/fake_http_adapter.dart';
+import '../discovery/discovery_kit.dart';
 import '../shell/shell_kit.dart';
 import '../stories/stories_kit.dart';
 import '../support/module_test_kit.dart';
@@ -25,29 +35,73 @@ Map<String, Object?> activeJson(
   int? age = 24,
   bool video = true,
   bool audio = true,
+  bool chat = true,
+  bool paid = true,
   int? videoRate = 9,
   int? audioRate = 15,
-  bool interested = false,
+  bool liked = false,
+  bool verified = true,
 }) => {
   'profile_key': key,
   if (id != null) 'id': id,
   'name': name,
   'age': age,
   'photo': null,
-  'liked': false,
-  'interested': interested,
+  'liked': liked,
+  'interested': false,
   'video_call_enabled': video,
   'audio_call_enabled': audio,
-  'chat_enabled': true,
+  'chat_enabled': chat,
+  'is_paid_host': paid,
   'coins_per_minute_video': videoRate,
   'coins_per_minute_audio': audioRate,
+  'verified': verified,
 };
 
+/// Today's featured member as `GET /spotlight/current` sends it.
+Map<String, Object?> featuredJson({
+  int id = 5,
+  String name = 'Riya',
+  bool online = true,
+  List<String> interests = const ['Music', 'Travel', 'Food', 'Hiking'],
+}) => {
+  'id': id,
+  'booking_reference': 'SPL-1',
+  'name': name,
+  'age': 25,
+  'city': 'Goa',
+  'bio': 'Sunsets and long walks.',
+  'work': 'Designer',
+  'interests': interests,
+  'online': online,
+  'verified': true,
+  'photo': null,
+  'dates': ['2026-12-03'],
+};
+
+/// A Spotlight booking as `GET /spotlight/bookings` sends it.
+Map<String, Object?> bookingJson(
+  List<String> dates, {
+  String status = 'confirmed',
+}) => {
+  'reference': 'SPL-9',
+  'dates': dates,
+  'day_count': dates.length,
+  'package': 'one_day',
+  'coins_charged': 40,
+  'status': status,
+  'payment_status': 'paid',
+  'created_at': '2026-12-01T10:00:00+00:00',
+};
+
+/// The fixed "now" of the Home tests (today is 2026-12-03).
+final homeNow = DateTime.utc(2026, 12, 3, 10);
+
 /// The Home page wired over [kit]'s fake API and realtime hub: the shell
-/// kit's account, wallet and presence server, the real discovery
-/// repository, and the stories kit for the rail. The fake server answers
-/// from the public fields, so a test changes them and pushes the realtime
-/// update that makes the page reload.
+/// kit's account and unread chats, and the real discovery, spotlight and
+/// chat repositories, plus the stories kit for the rail. The fake server
+/// answers from the public fields, so a test changes them and pushes the
+/// realtime update that makes the page reload.
 class HomeKit {
   HomeKit(this.kit, {String role = 'boy'})
     : shell = ShellKit(kit, role: role),
@@ -56,46 +110,144 @@ class HomeKit {
       DiscoveryRemoteDataSource(kit.api),
       kit.hub,
     );
+    spotlight = SpotlightRepositoryImpl(
+      SpotlightRemoteDataSource(kit.api),
+      kit.hub,
+    );
     stories.replyStories();
     kit.adapter
       ..on('GET', '/home/active-profiles', (_) {
         if (failActive != null) return failActive!;
         return FakeResponse.json(200, {'data': active, 'online_count': online});
       })
-      ..on('PUT', '/home/active-profiles/k1/interest', (request) {
-        if (failInterest) {
+      ..on('GET', '/home/likes-received', (_) {
+        if (failLikes != null) return failLikes!;
+        return FakeResponse.json(200, {
+          'data': likes,
+          'meta': {
+            'current_page': 1,
+            'last_page': 1,
+            'total': likesTotal ?? likes.length,
+          },
+        });
+      })
+      ..on('GET', '/spotlight/current', (_) {
+        if (failFeatured) {
+          return FakeResponse.json(500, {'message': 'Boom.'});
+        }
+        return FakeResponse.json(200, {'data': featured});
+      })
+      ..on('GET', '/spotlight', (_) {
+        if (failSettings) {
+          return FakeResponse.json(500, {'message': 'Boom.'});
+        }
+        return FakeResponse.json(200, {
+          'enabled': spotlightEnabled,
+          'visible': spotlightVisible,
+          'can_book': canBook,
+          'timezone': 'Asia/Kolkata',
+          'minimum_days': 1,
+          'maximum_days': 7,
+          'advance_days': 30,
+          'cancellation_policy': '',
+          'pricing': {
+            'one_day': 40,
+            'three_day': 100,
+            'seven_day': 200,
+            'custom_per_day': 40,
+          },
+        });
+      })
+      ..on('GET', '/spotlight/bookings', (_) {
+        return FakeResponse.json(200, {'data': bookings});
+      })
+      ..on('GET', '/spotlight/availability', (_) {
+        return FakeResponse.json(200, {
+          'data': [
+            {'date': '2026-12-02', 'status': 'past'},
+            {'date': '2026-12-03', 'status': 'reserved'},
+            {'date': '2026-12-04', 'status': 'available'},
+          ],
+        });
+      })
+      ..on('GET', '/home/profiles/5', (_) {
+        return FakeResponse.json(200, {
+          'data': memberJson(5, 'Riya', role: roleOfFeatured),
+          'liked': featuredLiked,
+          'interest_sent': featuredInterestSent,
+        });
+      })
+      ..on('PUT', '/home/interactions/5', (request) {
+        if (failInteraction) {
           return FakeResponse.json(403, {'message': 'Not allowed.'});
         }
         return FakeResponse.json(200, {'active': request.json['active']});
       });
+    for (final key in const ['k1', 'k2']) {
+      kit.adapter.on('PUT', '/home/active-profiles/$key/like', (request) {
+        if (failLike) {
+          return FakeResponse.json(403, {'message': 'Not allowed.'});
+        }
+        return FakeResponse.json(200, {'active': request.json['active']});
+      });
+    }
   }
 
   final ModuleTestKit kit;
   final ShellKit shell;
   final StoriesKit stories;
   late final DiscoveryRepositoryImpl discovery;
+  late final SpotlightRepositoryImpl spotlight;
 
   /// The members online now.
   List<Map<String, Object?>> active = [activeJson('k1', id: 9)];
   int online = 7;
 
-  /// When set, the members request answers this instead.
+  /// The members who liked the viewer, and the total the server reports
+  /// (the list length when null).
+  List<Map<String, Object?>> likes = [likeJson(21, 'Mira')];
+  int? likesTotal;
+
+  /// Today's featured member (null: nobody), and the viewer's own
+  /// Spotlight state.
+  Map<String, Object?>? featured;
+  String roleOfFeatured = 'boy';
+  bool featuredLiked = false;
+  bool featuredInterestSent = false;
+  List<Map<String, Object?>> bookings = [];
+  bool spotlightEnabled = true;
+  bool spotlightVisible = true;
+  bool canBook = true;
+
+  /// When set, the matching request answers this instead.
   FakeResponse? failActive;
-  bool failInterest = false;
+  FakeResponse? failLikes;
+  bool failFeatured = false;
+  bool failSettings = false;
+  bool failLike = false;
+  bool failInteraction = false;
 
   MediaAuth get mediaAuth => MediaAuth(kit.api);
 
   HomeBloc homeBloc() => HomeBloc(
     getMyProfile: shell.profile.getMyProfile,
     watchProfileChanges: WatchProfileChanges(shell.profile.repository),
-    setPresence: SetPresence(shell.profile.repository),
-    watchPresence: WatchPresence(shell.profile.repository),
     getActiveProfiles: GetActiveProfiles(discovery),
-    setInterest: SetActiveProfileInterest(discovery),
+    setLike: SetActiveProfileLike(discovery),
     watchDiscoveryChanges: WatchDiscoveryChanges(discovery),
-    getWalletSummary: GetWalletSummary(shell.wallet),
-    watchWalletChanges: WatchWalletChanges(shell.wallet),
-    watchCallActivity: shell.profile.callActivity,
+    getLikes: GetHomeLikes(discovery),
+    getChatUnread: GetChatUnreadCount(shell.chat),
+    watchChatChanges: WatchChatChanges(shell.chat),
+    getSpotlight: GetHomeSpotlight(
+      current: GetCurrentSpotlight(spotlight),
+      settings: GetSpotlightSettings(spotlight),
+      bookings: GetSpotlightBookings(spotlight),
+      availability: GetSpotlightAvailability(spotlight),
+      now: () => homeNow,
+    ),
+    watchSpotlightChanges: WatchSpotlightChanges(spotlight),
+    getMemberDetail: GetMemberDetail(discovery),
+    setMemberInterested: SetMemberInterested(discovery),
   );
 
   StoriesRailBloc railBloc() => stories.railBloc();

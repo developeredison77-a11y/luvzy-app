@@ -7,35 +7,49 @@ import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
 import '../stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import '../stories/rail/presentation/bloc/stories_rail_event.dart';
+import 'domain/usecases/get_home_likes.dart';
+import 'domain/usecases/get_home_spotlight.dart';
 import 'home/presentation/bloc/home_bloc.dart';
 import 'home/presentation/bloc/home_event.dart';
 import 'home/presentation/pages/home_page.dart';
 
 /// Home module: the first page of the signed-in shell (`AppRoutes.home`).
 ///
-/// It reads other modules' use cases only: the member's profile and
-/// presence (profile), the members online now and interest (discovery), the
-/// coin balance (wallet) and call activity (calls); the stories strip is
-/// the stories module's `StoriesRail`.
+/// It reads other modules' use cases only: the member's profile (profile),
+/// the members online now, likes and interest (discovery), the unread chat
+/// count (chat) and the Spotlight (spotlight); the stories strip is the
+/// stories module's `StoriesRail`, calls start through the calls module.
 class HomeModule extends AppModule {
   const HomeModule();
 
   @override
   void register(GetIt sl) {
-    sl.registerFactory(
-      () => HomeBloc(
-        getMyProfile: sl(),
-        watchProfileChanges: sl(),
-        setPresence: sl(),
-        watchPresence: sl(),
-        getActiveProfiles: sl(),
-        setInterest: sl(),
-        watchDiscoveryChanges: sl(),
-        getWalletSummary: sl(),
-        watchWalletChanges: sl(),
-        watchCallActivity: sl(),
-      ),
-    );
+    sl
+      ..registerLazySingleton(() => GetHomeLikes(sl()))
+      ..registerLazySingleton(
+        () => GetHomeSpotlight(
+          current: sl(),
+          settings: sl(),
+          bookings: sl(),
+          availability: sl(),
+        ),
+      )
+      ..registerFactory(
+        () => HomeBloc(
+          getMyProfile: sl(),
+          watchProfileChanges: sl(),
+          getActiveProfiles: sl(),
+          setLike: sl(),
+          watchDiscoveryChanges: sl(),
+          getLikes: sl(),
+          getChatUnread: sl(),
+          watchChatChanges: sl(),
+          getSpotlight: sl(),
+          watchSpotlightChanges: sl(),
+          getMemberDetail: sl(),
+          setMemberInterested: sl(),
+        ),
+      );
   }
 
   @override

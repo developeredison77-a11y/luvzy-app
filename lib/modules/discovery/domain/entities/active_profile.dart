@@ -18,6 +18,7 @@ class ActiveProfile extends Equatable {
     this.videoRate,
     this.audioRate,
     this.isPaidHost = false,
+    this.verified = false,
   });
 
   final String profileKey;
@@ -35,6 +36,7 @@ class ActiveProfile extends Equatable {
   final int? videoRate;
   final int? audioRate;
   final bool isPaidHost;
+  final bool verified;
 
   @override
   List<Object?> get props => [
@@ -51,6 +53,7 @@ class ActiveProfile extends Equatable {
     videoRate,
     audioRate,
     isPaidHost,
+    verified,
   ];
 }
 

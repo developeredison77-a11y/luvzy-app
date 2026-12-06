@@ -3,71 +3,88 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
-import '../../../../calls/domain/entities/call_activity.dart';
-import '../../../../calls/domain/usecases/watch_call_activity.dart';
+import '../../../../chat/domain/usecases/get_chat_unread_count.dart';
+import '../../../../chat/domain/usecases/watch_chat_changes.dart';
 import '../../../../discovery/domain/entities/active_profile.dart';
+import '../../../../discovery/domain/entities/member_profile.dart';
+import '../../../../discovery/domain/entities/received_like.dart';
 import '../../../../discovery/domain/usecases/get_active_profiles.dart';
-import '../../../../discovery/domain/usecases/set_active_profile_interest.dart';
+import '../../../../discovery/domain/usecases/get_member_detail.dart';
+import '../../../../discovery/domain/usecases/set_active_profile_like.dart';
+import '../../../../discovery/domain/usecases/set_member_interested.dart';
 import '../../../../discovery/domain/usecases/watch_discovery_changes.dart';
 import '../../../../profile/domain/entities/my_profile.dart';
 import '../../../../profile/domain/usecases/get_my_profile.dart';
-import '../../../../profile/domain/usecases/set_presence.dart';
-import '../../../../profile/domain/usecases/watch_presence.dart';
 import '../../../../profile/domain/usecases/watch_profile_changes.dart';
-import '../../../../wallet/domain/usecases/get_wallet_summary.dart';
-import '../../../../wallet/domain/usecases/watch_wallet_changes.dart';
+import '../../../../spotlight/domain/entities/featured_member.dart';
+import '../../../../spotlight/domain/usecases/watch_spotlight_changes.dart';
+import '../../../domain/entities/home_spotlight.dart';
+import '../../../domain/usecases/get_home_likes.dart';
+import '../../../domain/usecases/get_home_spotlight.dart';
 import 'home_event.dart';
 import 'home_state.dart';
 
-/// The Home page: the member's profile, the members online now (a boy
-/// connects, a girl sends interest), the girl's presence and the boy's coin
-/// balance. Follows realtime changes. The members strip fails on its own
-/// and keeps its last list when a background reload fails.
+/// The Home page: the member's profile (name and role) and, each loading,
+/// failing and refreshing on its own, the members online now, the unread
+/// chat count, who liked the member, and the Spotlight. Follows realtime
+/// changes. A section keeps its last content when a background reload
+/// fails.
 class HomeBloc extends Bloc<HomeEvent, HomeState> {
   HomeBloc({
     required GetMyProfile getMyProfile,
     required WatchProfileChanges watchProfileChanges,
-    required SetPresence setPresence,
-    required WatchPresence watchPresence,
     required GetActiveProfiles getActiveProfiles,
-    required SetActiveProfileInterest setInterest,
+    required SetActiveProfileLike setLike,
     required WatchDiscoveryChanges watchDiscoveryChanges,
-    required GetWalletSummary getWalletSummary,
-    required WatchWalletChanges watchWalletChanges,
-    required WatchCallActivity watchCallActivity,
+    required GetHomeLikes getLikes,
+    required GetChatUnreadCount getChatUnread,
+    required WatchChatChanges watchChatChanges,
+    required GetHomeSpotlight getSpotlight,
+    required WatchSpotlightChanges watchSpotlightChanges,
+    required GetMemberDetail getMemberDetail,
+    required SetMemberInterested setMemberInterested,
   }) : _getMyProfile = getMyProfile,
        _watchProfileChanges = watchProfileChanges,
-       _setPresence = setPresence,
-       _watchPresence = watchPresence,
        _getActiveProfiles = getActiveProfiles,
-       _setInterest = setInterest,
+       _setLike = setLike,
        _watchDiscoveryChanges = watchDiscoveryChanges,
-       _getWalletSummary = getWalletSummary,
-       _watchWalletChanges = watchWalletChanges,
-       _watchCallActivity = watchCallActivity,
+       _getLikes = getLikes,
+       _getChatUnread = getChatUnread,
+       _watchChatChanges = watchChatChanges,
+       _getSpotlight = getSpotlight,
+       _watchSpotlightChanges = watchSpotlightChanges,
+       _getMemberDetail = getMemberDetail,
+       _setMemberInterested = setMemberInterested,
        super(const HomeInitial()) {
     on<HomeStarted>(_onStarted);
     on<HomeRefreshRequested>(_onRefresh);
     on<HomeActiveRetried>(_onActiveRetried);
     on<HomeActiveRefreshRequested>((event, emit) => _loadActive(emit));
-    on<HomeProfileRefreshRequested>(_onProfileRefresh);
-    on<HomeWalletRefreshRequested>((event, emit) => _loadWallet(emit));
-    on<HomeBalanceReported>(_onBalanceReported);
-    on<HomePresenceApplied>(_onPresenceApplied);
-    on<HomeInterestToggled>(_onInterest);
-    on<HomePresenceToggled>(_onPresenceToggled);
+    on<HomeLikesRetried>(_onLikesRetried);
+    on<HomeLikesRefreshRequested>((event, emit) => _loadLikes(emit));
+    on<HomeUnreadRefreshRequested>((event, emit) => _loadUnread(emit));
+    on<HomeSpotlightRefreshRequested>((event, emit) => _loadSpotlight(emit));
+    on<HomeProfileRefreshRequested>((event, emit) => _loadProfile(emit));
+    on<HomeLikeToggled>(_onLike);
+    on<HomeFeaturedInterestToggled>(_onFeaturedInterest);
   }
 
   final GetMyProfile _getMyProfile;
   final WatchProfileChanges _watchProfileChanges;
-  final SetPresence _setPresence;
-  final WatchPresence _watchPresence;
   final GetActiveProfiles _getActiveProfiles;
-  final SetActiveProfileInterest _setInterest;
+  final SetActiveProfileLike _setLike;
   final WatchDiscoveryChanges _watchDiscoveryChanges;
-  final GetWalletSummary _getWalletSummary;
-  final WatchWalletChanges _watchWalletChanges;
-  final WatchCallActivity _watchCallActivity;
+  final GetHomeLikes _getLikes;
+  final GetChatUnreadCount _getChatUnread;
+  final WatchChatChanges _watchChatChanges;
+  final GetHomeSpotlight _getSpotlight;
+  final WatchSpotlightChanges _watchSpotlightChanges;
+  final GetMemberDetail _getMemberDetail;
+  final SetMemberInterested _setMemberInterested;
+
+  /// The Home strip shows at most this many members (the website's
+  /// carousel limit); the online count stays the full one.
+  static const _activeStripLimit = 20;
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
   bool _started = false;
@@ -75,30 +92,37 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   // The page model; every emit builds a new state from it.
   MyProfile? _profile;
   Failure? _profileFailure;
-  bool _online = true;
-  bool _presenceBusy = false;
-  ActiveProfiles? _active;
-  Failure? _activeFailure;
-  int? _balance;
+  HomeSection<ActiveProfiles> _active = const HomeSectionLoading();
+  HomeSection<ReceivedLikesPage> _likes = const HomeSectionLoading();
+  HomeSection<int> _unread = const HomeSectionLoading();
+  HomeSection<HomeSpotlight> _spotlight = const HomeSectionLoading();
   Set<String> _pending = const {};
-  int _profileGeneration = 0;
-  int _activeGeneration = 0;
-  int _walletGeneration = 0;
+  MemberDetail? _featuredDetail;
+  int? _featuredDetailFor;
+  int? _featuredDetailFailedFor;
+  bool _featuredBusy = false;
+  final Map<String, int> _generations = {};
 
-  bool get _isBoy {
-    final profile = _profile;
-    return profile != null && !profile.isGirl;
+  HomeLoaded _model() {
+    final featured = _currentFeatured();
+    final detail = featured != null && _featuredDetailFor == featured.id
+        ? _featuredDetail
+        : null;
+    return HomeLoaded(
+      profile: _profile!,
+      active: _active,
+      likes: _likes,
+      unread: _unread,
+      spotlight: _spotlight,
+      pendingLikes: _pending,
+      featuredInterested: detail != null
+          ? detail.liked || detail.interestSent
+          : featured != null && _featuredDetailFailedFor == featured.id
+          ? false
+          : null,
+      featuredInterestBusy: _featuredBusy,
+    );
   }
-
-  HomeLoaded _model() => HomeLoaded(
-    profile: _profile!,
-    online: _online,
-    active: _active,
-    activeFailure: _activeFailure,
-    balance: _isBoy ? _balance : null,
-    pendingInterest: _pending,
-    presenceBusy: _presenceBusy,
-  );
 
   /// Shows the model: the page once the profile is known, the failure when
   /// it could not be loaded, otherwise nothing changes (still loading).
@@ -122,43 +146,32 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         ),
       )
       ..add(
-        _watchPresence().listen((online) => add(HomePresenceApplied(online))),
+        _watchDiscoveryChanges().listen((_) {
+          add(const HomeActiveRefreshRequested());
+          add(const HomeLikesRefreshRequested());
+        }),
       )
       ..add(
-        _watchDiscoveryChanges().listen(
-          (_) => add(const HomeActiveRefreshRequested()),
+        _watchChatChanges().listen(
+          (_) => add(const HomeUnreadRefreshRequested()),
         ),
       )
       ..add(
-        _watchWalletChanges().listen(
-          (_) => add(const HomeWalletRefreshRequested()),
+        _watchSpotlightChanges().listen(
+          (_) => add(const HomeSpotlightRefreshRequested()),
         ),
-      )
-      ..add(_watchCallActivity().listen(_onCallActivity));
+      );
     emit(const HomeLoading());
     await _loadAll(emit);
   }
 
-  void _onCallActivity(CallActivity activity) {
-    if (isClosed) return;
-    switch (activity) {
-      case CallBalanceReported(:final balance):
-        add(HomeBalanceReported(balance));
-      case CallFinished():
-        add(const HomeWalletRefreshRequested());
-      case IncomingRingEnded() || IncomingListeningResumed():
-        // The server sets a host offline after unanswered calls.
-        add(const HomeProfileRefreshRequested());
-    }
-  }
-
-  Future<void> _loadAll(Emitter<HomeState> emit) =>
-      Future.wait([_loadProfileThenWallet(emit), _loadActive(emit)]);
-
-  Future<void> _loadProfileThenWallet(Emitter<HomeState> emit) async {
-    await _loadProfile(emit);
-    await _loadWallet(emit);
-  }
+  Future<void> _loadAll(Emitter<HomeState> emit) => Future.wait([
+    _loadProfile(emit),
+    _loadActive(emit),
+    _loadLikes(emit),
+    _loadUnread(emit),
+    _loadSpotlight(emit),
+  ]);
 
   Future<void> _onRefresh(
     HomeRefreshRequested event,
@@ -176,27 +189,45 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     }
   }
 
-  Future<void> _onProfileRefresh(
-    HomeProfileRefreshRequested event,
-    Emitter<HomeState> emit,
-  ) async {
-    final hadProfile = _profile != null;
-    await _loadProfile(emit);
-    // A late first profile makes the role known: the balance can load now.
-    if (!hadProfile) await _loadWallet(emit);
+  /// Runs one section's [fetch]; only the newest request for [key] writes.
+  /// A failed reload keeps what was loaded, a failed first load shows the
+  /// failure.
+  Future<void> _section<T>(
+    String key,
+    Emitter<HomeState> emit, {
+    required Future<T> Function() fetch,
+    required HomeSection<T> Function() read,
+    required void Function(HomeSection<T> section) write,
+  }) async {
+    final generation = (_generations[key] ?? 0) + 1;
+    _generations[key] = generation;
+    try {
+      final value = await fetch();
+      if (generation != _generations[key] || isClosed) return;
+      write(HomeSectionReady(value));
+    } on Failure catch (failure) {
+      if (generation != _generations[key] || isClosed) return;
+      if (read() is HomeSectionReady<T>) return;
+      write(HomeSectionFailed(failure));
+    }
+    _emitModel(emit);
   }
 
   Future<void> _loadProfile(Emitter<HomeState> emit) async {
-    final generation = ++_profileGeneration;
+    final generation = (_generations['profile'] ?? 0) + 1;
+    _generations['profile'] = generation;
     try {
       final profile = await _getMyProfile();
-      if (generation != _profileGeneration || isClosed) return;
+      if (generation != _generations['profile'] || isClosed) return;
+      final hadProfile = _profile != null;
       _profile = profile;
       _profileFailure = null;
-      if (!_presenceBusy) _online = profile.online;
       _emitModel(emit);
+      // A late first profile makes the role known: the featured member's
+      // interest state can load now.
+      if (!hadProfile) await _loadFeaturedInterest(emit);
     } on Failure catch (failure) {
-      if (generation != _profileGeneration || isClosed) return;
+      if (generation != _generations['profile'] || isClosed) return;
       // A failed background reload keeps the page on screen.
       if (_profile == null) {
         _profileFailure = failure;
@@ -209,131 +240,206 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     HomeActiveRetried event,
     Emitter<HomeState> emit,
   ) async {
-    _active = null;
-    _activeFailure = null;
+    _active = const HomeSectionLoading();
     _emitModel(emit);
     await _loadActive(emit);
   }
 
-  Future<void> _loadActive(Emitter<HomeState> emit) async {
-    final generation = ++_activeGeneration;
-    try {
-      final result = await _getActiveProfiles();
-      if (generation != _activeGeneration || isClosed) return;
-      _active = result;
-      _activeFailure = null;
-      _emitModel(emit);
-    } on Failure catch (failure) {
-      if (generation != _activeGeneration || isClosed) return;
-      if (_active == null) {
-        _activeFailure = failure;
-        _emitModel(emit);
-      }
-    }
-  }
+  Future<void> _loadActive(Emitter<HomeState> emit) => _section<ActiveProfiles>(
+    'active',
+    emit,
+    fetch: () => _getActiveProfiles(limit: _activeStripLimit),
+    read: () => _active,
+    write: (section) => _active = section,
+  );
 
-  /// Only members who buy coins (boys) show, and so load, a balance.
-  Future<void> _loadWallet(Emitter<HomeState> emit) async {
-    if (!_isBoy) return;
-    final generation = ++_walletGeneration;
-    try {
-      final summary = await _getWalletSummary();
-      if (generation != _walletGeneration || isClosed) return;
-      _balance = summary.balance;
-      _emitModel(emit);
-    } on Failure {
-      // Keeps the last balance; an unknown one stays unknown.
-    }
-  }
-
-  void _onBalanceReported(HomeBalanceReported event, Emitter<HomeState> emit) {
-    if (!_isBoy) return;
-    // The call's report is newer than any read still on its way.
-    _walletGeneration++;
-    _balance = event.balance;
-    _emitModel(emit);
-  }
-
-  void _onPresenceApplied(HomePresenceApplied event, Emitter<HomeState> emit) {
-    if (_profile == null || _presenceBusy) return;
-    _online = event.online;
-    _emitModel(emit);
-  }
-
-  Future<void> _onPresenceToggled(
-    HomePresenceToggled event,
+  Future<void> _onLikesRetried(
+    HomeLikesRetried event,
     Emitter<HomeState> emit,
   ) async {
+    _likes = const HomeSectionLoading();
+    _emitModel(emit);
+    await _loadLikes(emit);
+  }
+
+  Future<void> _loadLikes(Emitter<HomeState> emit) =>
+      _section<ReceivedLikesPage>(
+        'likes',
+        emit,
+        fetch: _getLikes.call,
+        read: () => _likes,
+        write: (section) => _likes = section,
+      );
+
+  Future<void> _loadUnread(Emitter<HomeState> emit) => _section<int>(
+    'unread',
+    emit,
+    fetch: _getChatUnread.call,
+    read: () => _unread,
+    write: (section) => _unread = section,
+  );
+
+  Future<void> _loadSpotlight(Emitter<HomeState> emit) async {
+    await _section<HomeSpotlight>(
+      'spotlight',
+      emit,
+      fetch: _getSpotlight.call,
+      read: () => _spotlight,
+      write: (section) => _spotlight = section,
+    );
+    await _loadFeaturedInterest(emit);
+  }
+
+  FeaturedMember? _currentFeatured() {
+    final section = _spotlight;
+    return section is HomeSectionReady<HomeSpotlight>
+        ? section.value.featured
+        : null;
+  }
+
+  /// A girl sees today's featured boy with her own interest state.
+  Future<void> _loadFeaturedInterest(Emitter<HomeState> emit) async {
     final profile = _profile;
-    if (profile == null || !profile.isGirl || _presenceBusy) return;
-    final before = _online;
-    _online = event.online;
-    _presenceBusy = true;
-    _emitModel(emit);
-    try {
-      _online = await _setPresence(event.online);
-      _presenceBusy = false;
-      if (!isClosed) emit(HomePresenceSet(from: _model()));
-    } on Failure catch (failure) {
-      _online = before;
-      _presenceBusy = false;
-      if (!isClosed) {
-        emit(
-          HomeActionFailed(
-            from: _model(),
-            action: HomeAction.presence,
-            failure: failure,
-          ),
-        );
-      }
+    final section = _spotlight;
+    final featured = _currentFeatured();
+    if (profile == null || section is HomeSectionLoading<HomeSpotlight>) {
+      return;
     }
-  }
-
-  Future<void> _onInterest(
-    HomeInterestToggled event,
-    Emitter<HomeState> emit,
-  ) async {
-    final person = event.profile;
-    final key = person.profileKey;
-    final list = _active;
-    if (_profile == null || list == null || _pending.contains(key)) return;
-    final interested = !person.interested;
-    _pending = {..._pending, key};
-    _active = _withInterest(list, key, interested);
-    _emitModel(emit);
-    try {
-      await _setInterest(key, active: interested);
-    } on Failure catch (failure) {
-      _pending = _without(_pending, key);
-      final current = _active;
-      if (current != null) _active = _withInterest(current, key, !interested);
-      if (!isClosed) {
-        emit(
-          HomeActionFailed(
-            from: _model(),
-            action: HomeAction.interest,
-            failure: failure,
-          ),
-        );
+    if (!profile.isGirl || featured == null) {
+      if (_featuredDetail != null || _featuredDetailFailedFor != null) {
+        _featuredDetail = null;
+        _featuredDetailFor = null;
+        _featuredDetailFailedFor = null;
+        _emitModel(emit);
       }
       return;
     }
+    if (_featuredDetailFor == featured.id && _featuredDetail != null) return;
+    // Another member is featured now: drop the old one's state first.
+    if (_featuredDetail != null || _featuredDetailFailedFor != null) {
+      _featuredDetail = null;
+      _featuredDetailFor = null;
+      _featuredDetailFailedFor = null;
+      _emitModel(emit);
+    }
+    try {
+      final detail = await _getMemberDetail(featured.id);
+      if (isClosed || _currentFeatured()?.id != featured.id) return;
+      _featuredDetail = detail;
+      _featuredDetailFor = featured.id;
+      _featuredDetailFailedFor = null;
+      _emitModel(emit);
+    } on Failure {
+      if (isClosed || _currentFeatured()?.id != featured.id) return;
+      // The button starts as "Send interest".
+      _featuredDetailFailedFor = featured.id;
+      _emitModel(emit);
+    }
+  }
+
+  Future<void> _onLike(HomeLikeToggled event, Emitter<HomeState> emit) async {
+    final person = event.profile;
+    final key = person.profileKey;
+    final section = _active;
+    if (_profile == null ||
+        section is! HomeSectionReady<ActiveProfiles> ||
+        _pending.contains(key)) {
+      return;
+    }
+    final liked = !person.liked;
+    _pending = {..._pending, key};
+    _active = HomeSectionReady(_withLiked(section.value, key, liked));
+    _emitModel(emit);
+    try {
+      await _setLike(key, active: liked);
+    } on Failure catch (failure) {
+      _pending = _without(_pending, key);
+      final current = _active;
+      if (current is HomeSectionReady<ActiveProfiles>) {
+        _active = HomeSectionReady(_withLiked(current.value, key, !liked));
+      }
+      if (!isClosed) emit(HomeActionFailed(from: _model(), failure: failure));
+      return;
+    }
     _pending = _without(_pending, key);
+    if (isClosed) return;
+    // A girl shows interest in a boy; a boy's like of a girl is silent.
+    if (_profile!.isGirl) {
+      emit(
+        HomeInterestSet(from: _model(), name: person.name, interested: liked),
+      );
+    } else {
+      emit(_model());
+    }
+  }
+
+  Future<void> _onFeaturedInterest(
+    HomeFeaturedInterestToggled event,
+    Emitter<HomeState> emit,
+  ) async {
+    final featured = _currentFeatured();
+    if (_profile == null || featured == null || _featuredBusy) return;
+    final known = _featuredDetailFor == featured.id ? _featuredDetail : null;
+    if (known == null && _featuredDetailFailedFor != featured.id) return;
+    // Without a detail the member starts as not interested: the featured
+    // card is a boy's, so the state is an interest.
+    final before =
+        known ??
+        MemberDetail(
+          profile: MemberProfile(id: featured.id, name: featured.name),
+          liked: false,
+          interestSent: false,
+        );
+    final interested = !(before.liked || before.interestSent);
+    final member = before.profile;
+    _featuredBusy = true;
+    _featuredDetail = _detailWith(before, interested);
+    _featuredDetailFor = featured.id;
+    _emitModel(emit);
+    try {
+      await _setMemberInterested(
+        member,
+        liked: before.liked,
+        interestSent: before.interestSent,
+        interested: interested,
+      );
+    } on Failure catch (failure) {
+      // Roll back only while this member is still featured: a spotlight
+      // change during the request already loaded the new member's detail.
+      if (_featuredDetailFor == featured.id) {
+        _featuredDetail = known;
+        _featuredDetailFor = known == null ? null : featured.id;
+      }
+      _featuredBusy = false;
+      if (!isClosed) emit(HomeActionFailed(from: _model(), failure: failure));
+      return;
+    }
+    _featuredBusy = false;
     if (!isClosed) {
       emit(
         HomeInterestSet(
           from: _model(),
-          name: person.name,
+          name: member.name,
           interested: interested,
         ),
       );
     }
   }
 
-  static ActiveProfiles _withInterest(
+  static MemberDetail _detailWith(MemberDetail detail, bool interested) {
+    final girl = detail.profile.isGirl;
+    return MemberDetail(
+      profile: detail.profile,
+      liked: interested && girl,
+      interestSent: interested && !girl,
+      following: detail.following,
+    );
+  }
+
+  static ActiveProfiles _withLiked(
     ActiveProfiles list,
     String key,
-    bool interested,
+    bool liked,
   ) => ActiveProfiles(
     online: list.online,
     profiles: [
@@ -345,14 +451,15 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
                 name: p.name,
                 age: p.age,
                 photoUrl: p.photoUrl,
-                liked: p.liked,
-                interested: interested,
+                liked: liked,
+                interested: p.interested,
                 videoEnabled: p.videoEnabled,
                 audioEnabled: p.audioEnabled,
                 chatEnabled: p.chatEnabled,
                 videoRate: p.videoRate,
                 audioRate: p.audioRate,
                 isPaidHost: p.isPaidHost,
+                verified: p.verified,
               )
             : p,
     ],

@@ -7,5 +7,7 @@ class GetActiveProfiles {
 
   final DiscoveryRepository _repository;
 
-  Future<ActiveProfiles> call() => _repository.activeProfiles();
+  /// [limit] caps the list (the Home strip); null returns every profile.
+  Future<ActiveProfiles> call({int? limit}) =>
+      _repository.activeProfiles(limit: limit);
 }

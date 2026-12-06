@@ -66,6 +66,18 @@ void main() {
     expect(page.cities, ['Pune']);
   });
 
+  test('active profiles send a limit only when one is asked', () async {
+    kit.adapter.reply('GET', '/home/active-profiles', 200, {
+      'data': [],
+      'online_count': 40,
+    });
+    await repository.activeProfiles();
+    await repository.activeProfiles(limit: 20);
+    final sent = kit.adapter.sent('GET', '/home/active-profiles').toList();
+    expect(sent.first.uri.queryParameters.containsKey('limit'), isFalse);
+    expect(sent.last.uri.queryParameters['limit'], '20');
+  });
+
   test('online and mutual scopes send only their own scope', () async {
     kit.adapter.reply('GET', '/home/explore', 200, {'data': [], 'meta': {}});
     for (final scope in [ExploreScope.online, ExploreScope.mutual]) {

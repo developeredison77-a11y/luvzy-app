@@ -22,8 +22,9 @@ abstract interface class DiscoveryRepository {
     String query = '',
   });
 
-  /// `GET /home/active-profiles`.
-  Future<ActiveProfiles> activeProfiles();
+  /// `GET /home/active-profiles`; [limit] caps the profiles (1..100) while
+  /// the online count stays the full one.
+  Future<ActiveProfiles> activeProfiles({int? limit});
 
   /// `GET /home/profiles/{id}`.
   Future<MemberDetail> memberDetail(int id);

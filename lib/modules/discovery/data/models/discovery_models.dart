@@ -67,7 +67,7 @@ Map<String, Object?> exploreQuery({
     // One scope at a time, as on the website.
     ...switch (scope) {
       ExploreScope.mutual => {'mutual_only': 1},
-      ExploreScope.online => {'online_only': 1},
+      ExploreScope.online || ExploreScope.onlineNow => {'online_only': 1},
       ExploreScope.liked => {'favorites_only': 1},
       ExploreScope.all => const <String, Object?>{},
     },
@@ -134,6 +134,7 @@ abstract final class ActiveProfilesModel {
       videoRate: asIntOrNull(map['coins_per_minute_video']),
       audioRate: asIntOrNull(map['coins_per_minute_audio']),
       isPaidHost: asBool(map['is_paid_host']),
+      verified: asBool(map['verified']),
     );
   }
 

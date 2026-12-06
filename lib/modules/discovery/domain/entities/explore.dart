@@ -10,6 +10,9 @@ enum ExploreScope {
   /// Explore's "Online now" (`online_only`).
   online(perPage: 8),
 
+  /// The dedicated Online now page (`online_only`, 24 per page).
+  onlineNow(perPage: 24),
+
   /// People the viewer liked or showed interest in (`favorites_only`): the
   /// "You liked" tab of Matches.
   liked(perPage: 20),

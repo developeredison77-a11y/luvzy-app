@@ -9,9 +9,10 @@ import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
-import '../../../../../shared/widgets/skeletons.dart';
 import '../../../domain/entities/active_profile.dart';
+import '../../../presentation/widgets/discovery_skeletons.dart';
 import '../../../presentation/widgets/member_title.dart';
 import '../bloc/active_members_bloc.dart';
 import '../bloc/active_members_event.dart';
@@ -70,9 +71,8 @@ class _ActiveMembers extends StatelessWidget {
       builder: (context, state) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: switch (state) {
-          ActiveMembersInitial() || ActiveMembersLoading() => const [
-            LoadingSkeleton(height: 66, radius: 22),
-          ],
+          ActiveMembersInitial() ||
+          ActiveMembersLoading() => const [ActiveMembersSkeleton()],
           ActiveMembersFailure(:final failure) => [
             ErrorNote(
               title: l10n.discoveryActiveUnavailable,
@@ -152,22 +152,14 @@ class _ActiveMemberCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            OutlinedButton(
-              onPressed: busy
-                  ? null
-                  : () => context.read<ActiveMembersBloc>().add(
-                      ActiveMembersInterestToggled(person),
-                    ),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                foregroundColor: colors.textPrimary,
-                side: BorderSide(color: colors.fieldBorder),
+            AppOutlineButton(
+              busy: busy,
+              onPressed: () => context.read<ActiveMembersBloc>().add(
+                ActiveMembersInterestToggled(person),
               ),
-              child: Text(
-                person.interested
-                    ? l10n.discoveryActionUndo
-                    : l10n.discoveryActionInterest,
-              ),
+              label: person.interested
+                  ? l10n.discoveryActionUndo
+                  : l10n.discoveryActionInterest,
             ),
           ],
         ),

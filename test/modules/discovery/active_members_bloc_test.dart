@@ -47,6 +47,16 @@ void main() {
       bloc.add(const ActiveMembersStarted());
       final initial = await loaded as ActiveMembersLoaded;
       expect(initial.online, 3);
+      // The Calls list is not capped.
+      expect(
+        kit.adapter
+            .sent('GET', '/home/active-profiles')
+            .single
+            .uri
+            .queryParameters
+            .containsKey('limit'),
+        isFalse,
+      );
       final saved = bloc.stream.firstWhere(
         (s) => s is ActiveMembersInterestSet,
       );
