@@ -1,5 +1,40 @@
 # Current task — Luvzy mobile production integration (started 2026-12-01)
 
+## 2026-12-03 Functional fixes, UI and website parity (Claude lead, T3) — IMPLEMENTED, device verification open
+
+Owner brief: 14 reported items (home overflow, skeletons, Active Users page, random-call card, sticky random call, calls, payments, story upload UI, button loading, story pause removal, home parity, earnings gating, parity, security preservation). Risk level 3 (payments, call initiation, earnings authorization).
+
+Read-only findings (4 explorers, 2026-12-03):
+- Overflow: `home_page.dart` fixed `SizedBox(height: 173)` strip; `active_member_tile.dart` Column with `Spacer` + 48px tap-target button cannot grow with text scale.
+- Parity: website Home order = hero (greeting, Start Random Call, Explore People, Today's Activity) → Active Girls/Boys (limit 20, "View all online" → `/online`) → Random Video Calls banner (boys) → Stories → Featured Spotlight (+ status/promotion) → Liked you (6). Mobile placeholders (role toggle, profile/posts/goal/level/quick-links/activity, presence and wallet cards) are not on the website.
+- `/online` = `GET home/explore?online_only=1&page=&per_page=24` (already on `/api/mobile/v1` via the shared route file).
+- Earnings: backend already 403s non-hosts (`HostEarningsService::eligibleHost`, `HostCallPlanController::eligibleHost`); the app tab is unconditional (`shell_tabs.dart`), so the fix is client gating plus a route redirect.
+- Calls: paid calls refuse with 503 because `AGORA_PAID_ENFORCEMENT_VERIFIED`, `AGORA_CUSTOMER_ID/SECRET` and `AGORA_NCS_SECRET` are absent (only App ID and Certificate set). No push/full-screen ring for backgrounded apps (no FCM). Both are external blockers; flags stay off.
+- Payments: three locks (app `LUVZY_RAZORPAY_CHECKOUT`, server platform/Play-enrolment flags, Play external-transaction token). Backend key is Razorpay test mode.
+
+Work packages (disjoint ownership):
+- W1 shared UI kit: `lib/shared/widgets/skeletons.dart`, `gradient_button.dart` (+ tests).
+- W2 calls + shell: shared random-call launcher, sticky button in `ShellPage`, Earnings tab/route gating, Calls page reuse.
+- W3 home: parity rework, overflow fix, clickable random banner (after W1/W2/W4 APIs exist).
+- W4 discovery: `/online` Active Users page.
+- W5 stories: remove Pause control, upload screen redesign with preview and progress.
+- W6 payments (level 3): backend sideload Test Mode switch + app debug billing binding (decision D8).
+- W7 skeleton/button adoption in remaining modules (after W1).
+
+Progress (2026-12-03):
+- W5 stories DONE: Pause control removed (long-press hold + lifecycle/TickerMode/modal holds kept); upload screen redesigned (drop area, photo/video preview, replace/remove, caption, determinate progress via Dio onSendProgress, inline retry). `flutter test test/modules/stories` 100 pass.
+- W4 Active Users DONE: `/online` shell route reusing ExploreBloc (`ExploreScope.onlineNow`, online_only=1, per_page=24), search/age/action filters, paging, role-based card actions incl. mobile calls. discovery tests 32 pass.
+- W1 loading kit DONE: shimmer skeleton primitives (one shared clock, reduce-motion static, `Skeletons.animate` off in tests), stable-size busy GradientButton/AppOutlineButton, BusySpinner. shared tests 19 pass.
+- W6 payments DONE after fix round 1 (security + Fable reviewer + tester): server switch `RAZORPAY_SIDELOAD_TEST_CHECKOUT` honoured only with literal true, APP_ENV local/testing, dev-host APP_URL (shared `App\Support\DevHost`), test mode and `rzp_test_` key; sideload orders marked `sideload_test`, never Play-reported; app `alternativeBillingFor` ignores the flag in release builds; release script rejects any value but empty/`false`. Backend 321 payment/OTP tests pass; wallet 53 pass. Second opinion BLOCKED again (codex not installed, MOB-011).
+- Emulator: installed (android-34 x86_64) but cannot start — no hypervisor driver (`-accel-check` 6); needs admin install + reboot. Device verification remains owner-manual.
+- Backend full suite run by tester: 7 story/route failures were concurrent-phpunit flakes (67/67 pass in isolation) plus the known Defender case.
+
+Completion (2026-12-06):
+- W2 calls/shell, W3 Home, W7a/W7b skeleton adoption DONE. Reviewer round 2 findings 1-7 applied (Home `limit=20`, `/online` bottom inset, story delete busy reset, Explore withdraw clears like and interest, featured detail tied to the current featured id, grid padding, single shimmer ticker); reviewer re-check PASS.
+- Lead fixes after review and judge: wallet pack text showed "10 + 100 bonus coins" (argument order in `walletPackCoinsWithBonus`); featured-interest rollback guarded against a spotlight change mid-request; story reaction row no longer overflows at text x2 (equal slots); Home boy-card Interest label keeps its font size (ellipsis plus tooltip instead of FittedBox); whole Calls-page random card is tappable through the shared `RandomCallAction`; `readRole` required (no service lookup in the widget); safety realtime test waits on observed state.
+- Independent tester PASS (full suite 820 x2, adversarial tests, backend 1553 with the known Defender failure). Judge NEEDS-FIX only for one timing flake (fixed); all 15 items met. Final lead run: analyze clean, format clean, full suite 825 pass twice.
+- Still blocked: device runtime (no USB device, emulator lacks a hypervisor), paid calls (Agora REST/NCS secrets and verification flag), background ring (no FCM), Play billing enrolment, Razorpay webhook tunnel, cross-model second opinion (MOB-011). Overall verdict NOT READY.
+
 ## 2026-12-02 Test-gap closure and re-judge (Claude lead, T3)
 
 - Judge NEEDS-FIX on Z was resolved: `FakeHttpAdapter` now drains multipart request streams (the unread upload file stayed locked on Windows, failing 2 of 3 full runs with errno 32); the create-story upload test advances the fake clock; the support polling test waits on observed state with deadlines; docs corrected; `test-map.md` maps all 266 deleted old tests.

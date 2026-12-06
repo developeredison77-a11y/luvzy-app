@@ -1,5 +1,11 @@
 # Handoff — mobile integration (Claude lead, 2026-12-01)
 
+## Functional fixes and website parity — 2026-12-06 (read this first)
+
+Owner brief items 2-16 are implemented on app `main` and backend `main` (see `current-task.md` top and `verification.md` top). Decision D8: Razorpay Test Mode only for the sideloaded debug APK (app `.env` `LUVZY_RAZORPAY_CHECKOUT=true` and `LUVZY_SIDELOAD_TEST_BILLING=true`, backend process env `RAZORPAY_ENABLED=true RAZORPAY_MODE=test RAZORPAY_SIDELOAD_TEST_CHECKOUT=true` on a dev host with an `rzp_test_` key). Release builds reject the flag. Live Mode stays off.
+
+Open: owner device test of the APK (Home strip at large text, sticky pill, random call start, story upload, Test Mode purchase); paid calls need Agora REST/NCS credentials plus provider verification before `AGORA_PAID_ENFORCEMENT_VERIFIED`; no FCM ring; Play billing enrolment for a store build; Razorpay webhook needs a public tunnel (reconcile runs every 5 minutes via `schedule:work`); MOB-011. Overall verdict NOT READY.
+
 ## Windows T3 Claude continuation — 2026-12-02 (read this first)
 
 App `main` now carries Stories finish, Wave 3 (Home, Shell, Settings, journeys) and cutover Z; see `current-task.md` (top) and `verification.md` (top) for commits and counts. The old Riverpod tree, its tests, `flutter_riverpod`, `shared_preferences`, `camera` and the `assets/video/` declaration are gone. Windows toolchain: Flutter 3.32.8 at `C:\Users\user\sdk\flutter-3.32.8\bin` (not on PATH); no Java/Android SDK and no device, so `flutter build apk` and `integration_test` cannot run here.

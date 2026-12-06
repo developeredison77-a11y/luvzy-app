@@ -1,5 +1,10 @@
 # Decisions — mobile integration
 
+## D8 (2026-12-03) Mobile coin purchase = Razorpay Test Mode for sideloaded debug builds only
+- Owner chose: enable mobile Razorpay checkout in Test Mode for the debug/sideloaded APK only, reusing every backend order, signature, webhook, locking and reconciliation protection. This narrows the earlier "keep mobile Razorpay disabled" instruction for this purpose only.
+- The Play Store build keeps mobile checkout off until Google Play billing (Play Billing or User Choice Billing enrolment) is configured; that remains an external blocker. Razorpay Live Mode stays disabled. Production must never honour the sideload switch.
+- Calls: owner will test on phones manually (no USB device). `AGORA_PAID_ENFORCEMENT_VERIFIED` stays off until provider-side verification succeeds.
+
 ## D7 (2026-12-02) English-only mobile migration supersedes D6 localization clause
 - The owner explicitly chose English only after the new app `AGENTS.md` and plan introduced six-language ARB tooling. The original LUVZY English-only requirement remains authoritative. Do not generate new translations or expose language selection. Preserve valid W1/W2 feature implementation and English catalogue text while removing app-specific multilingual infrastructure in a controlled cutover. D6's Bloc, GetIt, Dio, module architecture, brand styling and API decisions remain in force; only its six-language/localization clause is superseded.
 - Before the cutover, feature writers may reuse existing English strings but must not add non-English locales. The lead owns cross-module string transformation and app/core/settings/l10n files to avoid overlapping Wave 2 module edits. Verify placeholders, plurals and date/number formatting; retain framework-native localization needed by Material widgets.

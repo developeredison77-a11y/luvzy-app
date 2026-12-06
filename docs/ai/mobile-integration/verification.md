@@ -1,5 +1,18 @@
 # Verification log — mobile integration
 
+## 2026-12-06 Functional fixes, UI and website parity
+
+| Check | Result |
+|---|---|
+| `dart format --set-exit-if-changed lib test` | PASS, 694 files, 0 changed |
+| `flutter analyze` | PASS, no issues |
+| `flutter test` (full) | PASS, 825 tests, two consecutive lead runs; independent tester 820 x2 before the last fixes; judge run 821/1 (timing flake in `safety_screens_test.dart`, then 5/5 isolated passes and the wait fixed) |
+| Adversarial widget tests | Sticky pill hidden on full-screen routes and with the keyboard open; boy deep link `/earnings/withdraw` redirects to `/home` with no `/host` request; rapid hero+banner taps give one `/calls/config`; 40-character name at text x2 and 320 px has no overflow; story viewer has no Pause and no overflow at 360x800 text x1 and x2; release build never binds sideload billing; coin pack reads "100 + 10 bonus coins" |
+| Backend `--filter 'MobileApiRoutesTest\|HostEarningsApiTest'` | OK, 25 tests (non-host earnings, withdrawal, payout-account POST, plan selection PUT refused; no payout rows written) |
+| Backend payments/OTP/earnings filters (judge) | OK, 332 tests, 38 MySQL-only skips |
+| Backend full suite (tester) | 1553 tests, 1 failure: known Defender temp-file case `QaStoriesVisibilityTest` (php-as-jpg), 61 skipped |
+| Device / emulator runtime | NOT RUN: no USB device; emulator cannot start (no hypervisor driver) |
+
 ## 2026-12-02 LAN phone-test build
 
 | Check | Result |

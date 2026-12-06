@@ -20,3 +20,7 @@
 | MOB-012 | Info | Tests | Video story playback, app-lifecycle pause and `integration_test` journeys need a device; widget tests cover image stories and fake API only | OPEN (device) |
 | MOB-013 | Low | Tests | Windows-only intermittent failures: `FakeHttpAdapter` left multipart file streams unread (temp-dir delete errno 32) and a support polling test used fixed sleeps | FIXED (adapter drains multipart streams; tests wait on observed state) |
 | MOB-014 | Medium | Tests | Old-to-new test map (`test-map.md`): 266 old tests, 188 mapped, 29 partial, 5 dropped, 44 gaps (wallet purchase flow 20, chat 11, earnings 9, discovery 4); the code exists but those tests were not ported in W2 | CLOSED 2026-12-02 (88 new tests; no product defects found) |
+| MOB-015 | Low | Wallet | Coin pack bonus line rendered "10 + 100 bonus coins" (argument order) | FIXED + tested 2026-12-06 |
+| MOB-016 | Low | Stories | Reaction row overflowed 70 px at text x2 on 360 px | FIXED + tested 2026-12-06 |
+| EXT-5 | Blocker (external) | Calls | No FCM push: a backgrounded app does not ring for incoming calls | Owner (Firebase project) |
+| EXT-6 | Blocker (external) | Testing | No device here and the emulator needs a hypervisor driver (admin install + reboot); all UI evidence is widget tests | Owner manual test |
