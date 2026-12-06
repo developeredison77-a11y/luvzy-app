@@ -12,6 +12,8 @@
 | Backend payments/OTP/earnings filters (judge) | OK, 332 tests, 38 MySQL-only skips |
 | Backend full suite (tester) | 1553 tests, 1 failure: known Defender temp-file case `QaStoriesVisibilityTest` (php-as-jpg), 61 skipped |
 | Device / emulator runtime | NOT RUN: no USB device; emulator cannot start (no hypervisor driver) |
+| LAN Test Mode smoke (curl/python to `192.168.1.102:8030`, scratch SQLite) | Demo OTP login 200; `GET /wallet/packages` 3 packs; `POST /wallet/orders` with client `amount`/`coins` refused 422 (prohibited); without them 201, server price `amount_minor` 2000 INR, checkout key `rzp_test_…`, Razorpay test order id. Payment completion in the sheet not run (needs the phone). |
+| `flutter build apk --debug --split-per-abi` (app `main` 2cbce9b) | PASS: arm64-v8a 186.0 MB, armeabi-v7a 149.2 MB, x86 152.6 MB, x86_64 153.0 MB; bundled `.env` has the LAN API/Reverb, `LUVZY_RAZORPAY_CHECKOUT=true`, `LUVZY_SIDELOAD_TEST_BILLING=true` (debug only). Phone stack runs with `RAZORPAY_ENABLED=true RAZORPAY_MODE=test RAZORPAY_SIDELOAD_TEST_CHECKOUT=true` plus `schedule:work` for reconcile. |
 
 ## 2026-12-02 LAN phone-test build
 
