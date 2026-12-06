@@ -25,7 +25,11 @@ class PageScroll extends StatelessWidget {
     final scroll = SingleChildScrollView(
       physics: refresh == null ? null : const AlwaysScrollableScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: padding,
+      // Room below the content for what floats over the page (the shell's
+      // sticky random-call button reports its height as bottom padding).
+      padding: padding.add(
+        EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      ),
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(

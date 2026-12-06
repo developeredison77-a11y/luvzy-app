@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../core/text/text.dart';
 import '../style/app_colors.dart';
 import '../style/app_dimens.dart';
 import '../style/palette.dart';
 import '../style/text_styles.dart';
+import 'busy_spinner.dart';
 
 /// The primary action: brand gradient, white label. Disabled (dimmed) when
-/// [onPressed] is null.
+/// [onPressed] is null. While [busy] the button keeps its exact size, shows a
+/// spinner (plus [busyLabel] when it fits), dims slightly and ignores taps.
 class GradientButton extends StatelessWidget {
   const GradientButton({
     required this.label,
@@ -14,6 +17,7 @@ class GradientButton extends StatelessWidget {
     this.icon,
     this.compact = false,
     this.busy = false,
+    this.busyLabel,
     super.key,
   });
 
@@ -22,17 +26,25 @@ class GradientButton extends StatelessWidget {
   final IconData? icon;
   final bool compact;
 
-  /// Shows a spinner instead of the icon and ignores taps.
+  /// Shows a spinner over the (invisible, still laid out) idle content and
+  /// ignores taps.
   final bool busy;
+
+  /// Optional text shown next to the spinner while [busy], when it fits.
+  final String? busyLabel;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !busy;
+    final style = Styles.quicksand15Bold.copyWith(color: Palette.white);
     return Semantics(
       button: true,
       enabled: enabled,
-      child: Opacity(
-        opacity: onPressed == null ? .5 : 1,
+      label: busy ? '$label, ${appText.commonLoading}' : null,
+      excludeSemantics: busy,
+      child: AnimatedOpacity(
+        opacity: onPressed == null ? .5 : (busy ? .85 : 1),
+        duration: const Duration(milliseconds: 180),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -51,33 +63,28 @@ class GradientButton extends StatelessWidget {
                 constraints: BoxConstraints(
                   minHeight: compact ? 0 : AppDimens.minTapTarget - 30,
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-                  children: [
-                    if (busy) ...[
-                      const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Palette.white,
+                child: BusyContent(
+                  busy: busy,
+                  busyLabel: busyLabel,
+                  style: style,
+                  spinnerColor: Palette.white,
+                  idle: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, size: 18, color: Palette.white),
+                        const SizedBox(width: 8),
+                      ],
+                      Flexible(
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: style,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                    ] else if (icon != null) ...[
-                      Icon(icon, size: 18, color: Palette.white),
-                      const SizedBox(width: 8),
                     ],
-                    Flexible(
-                      child: Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        style: Styles.quicksand15Bold.copyWith(
-                          color: Palette.white,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -88,22 +95,31 @@ class GradientButton extends StatelessWidget {
   }
 }
 
-/// The secondary action: outlined, theme text color.
+/// The secondary action: outlined, theme text color. While [busy] it keeps its
+/// exact size, shows a spinner (plus [busyLabel] when it fits) and ignores
+/// taps.
 class AppOutlineButton extends StatelessWidget {
   const AppOutlineButton({
     required this.label,
     required this.onPressed,
     this.icon,
+    this.busy = false,
+    this.busyLabel,
     super.key,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+  final bool busy;
+  final String? busyLabel;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final textStyle = Styles.quicksand14SemiBold.copyWith(
+      color: colors.textPrimary,
+    );
     final style = OutlinedButton.styleFrom(
       minimumSize: const Size(0, AppDimens.minTapTarget),
       foregroundColor: colors.textPrimary,
@@ -114,13 +130,40 @@ class AppOutlineButton extends StatelessWidget {
       ),
     );
     final icon = this.icon;
-    return icon == null
-        ? OutlinedButton(onPressed: onPressed, style: style, child: Text(label))
-        : OutlinedButton.icon(
-            onPressed: onPressed,
-            icon: Icon(icon, size: 18),
-            label: Text(label),
-            style: style,
-          );
+    final button = OutlinedButton(
+      onPressed: busy ? () {} : onPressed,
+      style: style,
+      child: BusyContent(
+        busy: busy,
+        busyLabel: busyLabel,
+        style: textStyle,
+        spinnerColor: colors.textPrimary,
+        idle: icon == null
+            ? Text(label)
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 18),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text(label)),
+                ],
+              ),
+      ),
+    );
+    if (!busy) return button;
+    // Busy: inert (taps swallowed), announced as loading, slightly dimmed.
+    return Semantics(
+      button: true,
+      enabled: false,
+      label: '$label, ${appText.commonLoading}',
+      excludeSemantics: true,
+      child: AbsorbPointer(
+        child: AnimatedOpacity(
+          opacity: .85,
+          duration: const Duration(milliseconds: 180),
+          child: button,
+        ),
+      ),
+    );
   }
 }

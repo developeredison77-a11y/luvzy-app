@@ -106,6 +106,17 @@ Future<void> letRealtimeArrive(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Repeats [letRealtimeArrive] until [done] holds (about 2 s at most), so a
+/// loaded machine cannot outrun one fixed real-time wait.
+Future<void> letRealtimeArriveUntil(
+  WidgetTester tester,
+  bool Function() done,
+) async {
+  for (var i = 0; i < 100 && !done(); i++) {
+    await letRealtimeArrive(tester);
+  }
+}
+
 /// Lets the test screen be tall enough for long pages.
 void useTallScreen(WidgetTester tester) {
   tester.view.physicalSize = const Size(1080, 2600);
