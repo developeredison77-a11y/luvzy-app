@@ -117,7 +117,25 @@ class WalletPage extends StatelessWidget {
     final l10n = appText;
     final wallet = context.read<WalletBloc>();
     if (state is! WalletReady) {
-      return const PageScroll(children: [SkeletonList(count: 3)]);
+      return PageScroll(
+        children: [
+          Semantics(
+            liveRegion: true,
+            label: l10n.commonLoading,
+            child: const SkeletonShimmer(
+              child: Column(
+                children: [
+                  LoadingSkeleton(height: 150, radius: 22),
+                  SizedBox(height: 14),
+                  LoadingSkeleton(height: 140, radius: 22),
+                  SizedBox(height: 12),
+                  LoadingSkeleton(height: 140, radius: 22),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
     }
     final summary = switch (state.summary) {
       SectionLoaded<WalletSummary>(:final data) => data,
@@ -233,7 +251,7 @@ class WalletPage extends StatelessWidget {
         !checkoutEnabled || summary == null || !summary.payments.enabled;
     switch (state.packages) {
       case SectionLoading():
-        return const [SkeletonList(count: 2, itemHeight: 140)];
+        return const [SkeletonList(count: 2, itemHeight: 140, radius: 22)];
       case SectionFailed(:final failure):
         return [
           ErrorNote(

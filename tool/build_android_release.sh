@@ -12,7 +12,7 @@ check_release_env() {
     echo "ERROR: .env is missing. Create it with the production values before a release build." >&2
     return 1
   fi
-  local api_base="" reverb_host="" reverb_scheme="" seen="" line key value
+  local api_base="" reverb_host="" reverb_scheme="" sideload="" raw_value="" seen="" line key value
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     line="${line#"${line%%[![:space:]]*}"}"
@@ -24,11 +24,12 @@ check_release_env() {
     key="${key//[[:space:]]/}"
     value="${value#"${value%%[![:space:]]*}"}"
     value="${value%"${value##*[![:space:]]}"}"
+    raw_value="$value"
     if [[ "$value" == \"*\" || "$value" == \'*\' ]]; then
       value="${value:1:${#value}-2}"
     fi
     case "$key" in
-      LUVZY_API_BASE_URL | REVERB_HOST | REVERB_SCHEME)
+      LUVZY_API_BASE_URL | REVERB_HOST | REVERB_SCHEME | LUVZY_SIDELOAD_TEST_BILLING)
         # flutter_dotenv keeps the first value of a duplicated key, so a
         # later override would pass this check but not reach the app.
         if [[ " $seen " == *" $key "* ]]; then
@@ -42,10 +43,15 @@ check_release_env() {
       LUVZY_API_BASE_URL) api_base="$value" ;;
       REVERB_HOST) reverb_host="$value" ;;
       REVERB_SCHEME) reverb_scheme="$value" ;;
+      LUVZY_SIDELOAD_TEST_BILLING) sideload="$raw_value" ;;
     esac
   done < "$env_file"
   if [[ "$api_base" != https://* ]]; then
     echo "ERROR: LUVZY_API_BASE_URL in .env must be set and start with https:// for a release build." >&2
+    return 1
+  fi
+  if [[ -n "$sideload" && "$sideload" != "false" ]]; then
+    echo "ERROR: LUVZY_SIDELOAD_TEST_BILLING in .env must be empty or exactly false for a release build (test-only billing)." >&2
     return 1
   fi
   if [[ -n "$reverb_host" && "$reverb_scheme" != "https" ]]; then

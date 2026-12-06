@@ -195,10 +195,7 @@ void main() {
 
       expect(find.text('610'), findsOneWidget);
       expect(find.text(en.walletPackTotalCoins('110')), findsOneWidget);
-      expect(
-        find.text(en.walletPackCoinsWithBonus('100', '10')),
-        findsOneWidget,
-      );
+      expect(find.text('100 + 10 bonus coins'), findsOneWidget);
       expect(find.text('₹20'), findsOneWidget);
       expect(find.text('Popular'), findsOneWidget);
       expect(find.text(en.walletCheckoutTestTitle), findsOneWidget);

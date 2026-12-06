@@ -19,6 +19,12 @@ class AlternativeBillingChosen extends AlternativeBillingResult {
   final String externalTransactionToken;
 }
 
+/// Sideloaded test build: no Play choice and no external transaction token;
+/// the server accepts the order only in Razorpay test mode outside production.
+class AlternativeBillingNotRequired extends AlternativeBillingResult {
+  const AlternativeBillingNotRequired();
+}
+
 /// The choice flow cannot run (not enrolled, plugin missing, error).
 class AlternativeBillingUnavailable extends AlternativeBillingResult {
   const AlternativeBillingUnavailable();

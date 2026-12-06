@@ -28,6 +28,7 @@ class AppEnv extends Equatable {
     this.reverbScheme = 'https',
     this.reverbOrigin = '',
     this.razorpayCheckoutEnabled = false,
+    this.sideloadTestBilling = false,
     this.apiLogMode = ApiLogMode.off,
   });
 
@@ -50,6 +51,9 @@ class AppEnv extends Equatable {
       reverbOrigin: _withoutTrailingSlash(read('REVERB_ORIGIN')),
       // Only the literal `true` unlocks checkout; anything else keeps it off.
       razorpayCheckoutEnabled: read('LUVZY_RAZORPAY_CHECKOUT') == 'true',
+      // Only the literal `true`; the wallet module also ignores it in release
+      // builds, and the release script rejects it.
+      sideloadTestBilling: read('LUVZY_SIDELOAD_TEST_BILLING') == 'true',
       apiLogMode: switch (read('API_LOG').toLowerCase()) {
         'basic' => ApiLogMode.basic,
         'full' => ApiLogMode.full,
@@ -75,6 +79,13 @@ class AppEnv extends Equatable {
 
   /// Razorpay coin checkout lock. Off unless `.env` says exactly `true`.
   final bool razorpayCheckoutEnabled;
+
+  /// Sideloaded debug build buying coins in Razorpay TEST mode without the Play
+  /// billing choice. Locks: ignored in release builds (`kReleaseMode`), needs
+  /// [razorpayCheckoutEnabled], rejected by `tool/build_android_release.sh`, and
+  /// the server only accepts it with APP_ENV local/testing, a dev-host APP_URL,
+  /// test mode and an `rzp_test_` key. Off unless `.env` says exactly `true`.
+  final bool sideloadTestBilling;
   final ApiLogMode apiLogMode;
 
   /// Whether the realtime socket can be used. Without it the app relies on
@@ -111,6 +122,7 @@ class AppEnv extends Equatable {
     reverbScheme,
     reverbOrigin,
     razorpayCheckoutEnabled,
+    sideloadTestBilling,
     apiLogMode,
   ];
 }

@@ -12,7 +12,7 @@ import '../auth/gate/presentation/bloc/auth_gate_state.dart';
 import 'data/datasources/wallet_remote_data_source.dart';
 import 'data/repositories/wallet_repository_impl.dart';
 import 'data/services/plugin_razorpay_gateway.dart';
-import 'data/services/unavailable_alternative_billing.dart';
+import 'data/services/sideload_test_billing.dart';
 import 'domain/repositories/wallet_repository.dart';
 import 'domain/services/alternative_billing.dart';
 import 'domain/services/razorpay_gateway.dart';
@@ -56,7 +56,7 @@ class WalletModule extends AppModule {
         dispose: (gateway) => gateway.dispose(),
       )
       ..registerLazySingleton<AlternativeBillingChoice>(
-        () => const UnavailableAlternativeBilling(),
+        () => alternativeBillingFor(sl<AppEnv>()),
       )
       ..registerLazySingleton(() => GetWalletSummary(sl()))
       ..registerLazySingleton(() => GetCoinPackages(sl()))

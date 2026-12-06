@@ -117,6 +117,8 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
         switch (choice) {
           case AlternativeBillingChosen(:final externalTransactionToken):
             externalToken = externalTransactionToken;
+          case AlternativeBillingNotRequired():
+            externalToken = null;
           case PlayBillingChosen() || AlternativeBillingUnavailable():
             _clearOrder();
             emit(const PurchaseUnavailable(PurchaseUnavailableReason.notInApp));

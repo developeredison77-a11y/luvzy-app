@@ -54,7 +54,7 @@ class HistorySection<T> extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         if (history.loading)
-          const SkeletonList(count: 2, itemHeight: 56, radius: 18)
+          const SkeletonTileList(count: 4, avatar: 40)
         else if (failure != null && history.items.isEmpty)
           ErrorNote(
             title: unavailableTitle,
@@ -82,10 +82,9 @@ class HistorySection<T> extends StatelessWidget {
             ),
           if (history.hasMore)
             AppOutlineButton(
-              label: history.loadingMore
-                  ? l10n.commonLoading
-                  : l10n.commonLoadMore,
-              onPressed: history.loadingMore ? null : onLoadMore,
+              label: l10n.commonLoadMore,
+              busy: history.loadingMore,
+              onPressed: onLoadMore,
             ),
         ],
       ],
