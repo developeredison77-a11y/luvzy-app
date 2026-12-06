@@ -89,6 +89,12 @@ final class ActiveCallTicked extends ActiveCallEvent {
   const ActiveCallTicked();
 }
 
+/// The screen asks for fresh billing, e.g. after the member came back from
+/// buying coins. Sends one heartbeat when a paid call is running.
+final class ActiveCallBalanceRefreshRequested extends ActiveCallEvent {
+  const ActiveCallBalanceRefreshRequested();
+}
+
 final class ActiveCallHeartbeatDue extends ActiveCallEvent {
   const ActiveCallHeartbeatDue();
 }

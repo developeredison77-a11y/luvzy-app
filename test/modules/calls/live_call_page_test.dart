@@ -1,12 +1,17 @@
 // Port of test/call_live_screen_test.dart (live screen, incoming ring,
 // follow-ups, M1/M3/M4/F6 flows) plus the live-call part of
 // test/screens_test.dart.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/api/media_auth.dart';
+import 'package:luvzy_app/core/navigation/app_routes.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/call_outcomes.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_event.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_event.dart';
@@ -16,8 +21,8 @@ import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/pages/live_call_page.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/widgets/call_visuals.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/widgets/live_call_sections.dart';
 import 'package:luvzy_app/shared/style/app_theme.dart';
-import 'package:luvzy_app/shared/widgets/error_note.dart';
 
 import '../../fakes/calls/call_fakes.dart';
 import '../../fakes/calls/call_harness.dart';
@@ -326,7 +331,7 @@ Future<void> _checkPreviewCorners(WidgetTester tester, Size size) async {
   await tester.pump();
   final screen = Offset.zero & size;
   final pill = tester.getRect(find.byKey(const ValueKey('coin-pill')));
-  final banner = tester.getRect(find.byType(StateNote));
+  final banner = tester.getRect(find.byType(LowBalanceBanner));
   final controls = [
     for (final e in find.byType(CallRoundButton).evaluate())
       tester.getRect(find.byElementPredicate((x) => x == e)),
@@ -493,7 +498,7 @@ void _followUpTests() {
       await tester.pump();
       final preview = find.byKey(const ValueKey('local-preview'));
       final pill = tester.getRect(find.byKey(const ValueKey('coin-pill')));
-      final banner = tester.getRect(find.byType(StateNote));
+      final banner = tester.getRect(find.byType(LowBalanceBanner));
       for (final target in const [Offset(20, 20), Offset(340, 620)]) {
         final start = tester.getRect(preview).center;
         final gesture = await tester.startGesture(start);
@@ -558,8 +563,349 @@ void _followUpTests() {
   });
 }
 
+/// The live call screen over a scripted bloc, inside a router that has a home,
+/// the call route and a wallet stand-in.
+Future<(ScriptedActiveCallBloc, GoRouter)> _pumpRouted(
+  WidgetTester tester,
+  ActiveCallState state, {
+  Size size = const Size(390, 844),
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final h = CallHarness();
+  final bloc = ScriptedActiveCallBloc(h, state);
+  final router = GoRouter(
+    initialLocation: '/home',
+    routes: [
+      GoRoute(path: '/home', builder: (_, _) => const Text('home')),
+      GoRoute(
+        path: AppRoutes.liveCall,
+        builder: (_, _) => const LiveCallPage(),
+      ),
+      GoRoute(path: AppRoutes.wallet, builder: (_, _) => const Text('wallet')),
+    ],
+  );
+  addTearDown(() {
+    router.dispose();
+    bloc.close();
+    h.dispose();
+  });
+  await tester.pumpWidget(
+    RepositoryProvider<MediaAuth>.value(
+      value: testMediaAuth(),
+      child: BlocProvider<ActiveCallBloc>.value(
+        value: bloc,
+        child: MaterialApp.router(
+          theme: AppTheme.dark,
+          locale: const Locale('en'),
+          supportedLocales: const [Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          routerConfig: router,
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  unawaited(router.push(AppRoutes.liveCall));
+  await tester.pumpAndSettle();
+  return (bloc, router);
+}
+
+void _timeWarningTests() {
+  group('time warning banner and alerts', () {
+    testWidgets('the banner shows the countdown as mm:ss at 2 minutes', (
+      tester,
+    ) async {
+      await _pumpRouted(
+        tester,
+        scriptedState(
+          talkSecondsRemaining: 90,
+          timeWarning: CallTimeWarning.oneMinute,
+        ),
+      );
+      expect(find.text('Call ending soon'), findsOneWidget);
+      expect(
+        find.text('Call ends in 01:30. Tap to buy coins.'),
+        findsOneWidget,
+      );
+      expect(find.text('Buy coins'), findsOneWidget);
+    });
+
+    testWidgets('no warning and no low balance shows no banner', (
+      tester,
+    ) async {
+      await _pumpRouted(tester, scriptedState(talkSecondsRemaining: 500));
+      expect(find.text('Call ending soon'), findsNothing);
+      expect(find.text('Low balance'), findsNothing);
+    });
+
+    testWidgets('the countdown is a button and not in a live region', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await _pumpRouted(
+        tester,
+        scriptedState(
+          talkSecondsRemaining: 45,
+          timeWarning: CallTimeWarning.thirtySeconds,
+        ),
+      );
+      final node = tester.getSemantics(
+        find.bySemanticsLabel(RegExp('^Call ending soon')),
+      );
+      expect(node.getSemanticsData().hasFlag(SemanticsFlag.isButton), isTrue);
+      for (SemanticsNode? n = node; n != null; n = n.parent) {
+        expect(
+          n.getSemanticsData().hasFlag(SemanticsFlag.isLiveRegion),
+          isFalse,
+        );
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('tapping the banner opens the wallet and refreshes on return', (
+      tester,
+    ) async {
+      final (bloc, router) = await _pumpRouted(
+        tester,
+        scriptedState(
+          talkSecondsRemaining: 90,
+          timeWarning: CallTimeWarning.oneMinute,
+        ),
+      );
+      await tester.tap(find.text('Call ending soon'));
+      await tester.pumpAndSettle();
+      expect(find.text('wallet'), findsOneWidget);
+      expect(
+        bloc.events.whereType<ActiveCallBalanceRefreshRequested>(),
+        isEmpty,
+      );
+
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('wallet'), findsNothing);
+      expect(
+        bloc.events.whereType<ActiveCallBalanceRefreshRequested>(),
+        hasLength(1),
+      );
+    });
+
+    testWidgets('the coin pill opens the wallet too', (tester) async {
+      await _pumpRouted(tester, scriptedState());
+      await tester.tap(find.byTooltip('Add coins'));
+      await tester.pumpAndSettle();
+      expect(find.text('wallet'), findsOneWidget);
+    });
+
+    testWidgets('a new alert shows a toast whose tap opens the wallet', (
+      tester,
+    ) async {
+      final (bloc, _) = await _pumpRouted(tester, scriptedState());
+      bloc.show(
+        scriptedState(
+          talkSecondsRemaining: 120,
+          timeWarning: CallTimeWarning.twoMinutes,
+          timeWarningAlert: 1,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.text('2 minutes of call time left. Buy coins to keep talking.'),
+        findsOneWidget,
+      );
+
+      // The same alert counter again does not alert twice.
+      bloc.show(
+        scriptedState(
+          talkSecondsRemaining: 119,
+          timeWarning: CallTimeWarning.twoMinutes,
+          timeWarningAlert: 1,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.text('2 minutes of call time left. Buy coins to keep talking.'),
+        findsOneWidget,
+      );
+      expect(find.byType(SnackBar), findsNothing);
+
+      await tester.tap(
+        find.text('2 minutes of call time left. Buy coins to keep talking.'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('wallet'), findsOneWidget);
+    });
+
+    testWidgets('the alert toast does nothing once the call screen closed', (
+      tester,
+    ) async {
+      final (bloc, _) = await _pumpRouted(tester, scriptedState());
+      bloc.show(
+        scriptedState(
+          talkSecondsRemaining: 60,
+          timeWarning: CallTimeWarning.oneMinute,
+          timeWarningAlert: 1,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      const text = '1 minute of call time left. Buy coins to keep talking.';
+      expect(find.text(text), findsOneWidget);
+
+      bloc.show(const ActiveCallEnded(reason: CallEndReason.balanceRanOut));
+      await tester.pumpAndSettle();
+      expect(find.text(text), findsNothing, reason: 'cleared with the screen');
+      expect(find.text('home'), findsOneWidget);
+      expect(find.text('wallet'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('no second wallet opens while one is open', (tester) async {
+      final (_, router) = await _pumpRouted(tester, scriptedState());
+      await tester.tap(find.byTooltip('Add coins'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Add coins'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.text('wallet'), findsOneWidget);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('wallet'), findsNothing);
+      expect(find.byTooltip('End call'), findsOneWidget);
+    });
+
+    testWidgets('each stage has its own alert text', (tester) async {
+      final (bloc, _) = await _pumpRouted(tester, scriptedState());
+      bloc.show(
+        scriptedState(
+          talkSecondsRemaining: 60,
+          timeWarning: CallTimeWarning.oneMinute,
+          timeWarningAlert: 2,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.text('1 minute of call time left. Buy coins to keep talking.'),
+        findsOneWidget,
+      );
+      bloc.show(
+        scriptedState(
+          talkSecondsRemaining: 30,
+          timeWarning: CallTimeWarning.thirtySeconds,
+          timeWarningAlert: 3,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.text(
+          '30 seconds left. The call will end when your coins run out.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('no alert while the wallet covers the call', (tester) async {
+      final (bloc, _) = await _pumpRouted(tester, scriptedState());
+      await tester.tap(find.byTooltip('Add coins'));
+      await tester.pumpAndSettle();
+      bloc.show(
+        scriptedState(
+          talkSecondsRemaining: 60,
+          timeWarning: CallTimeWarning.oneMinute,
+          timeWarningAlert: 1,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.text('1 minute of call time left. Buy coins to keep talking.'),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a call ending under the wallet keeps the wallet visible', (
+      tester,
+    ) async {
+      final (bloc, router) = await _pumpRouted(tester, scriptedState());
+      await tester.tap(find.byTooltip('Add coins'));
+      await tester.pumpAndSettle();
+      expect(find.text('wallet'), findsOneWidget);
+
+      bloc.show(const ActiveCallEnded(reason: CallEndReason.balanceRanOut));
+      await tester.pumpAndSettle();
+      expect(find.text('wallet'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Closing the wallet drops the ended call screen with it.
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+      expect(find.byType(LiveCallPage, skipOffstage: false), findsNothing);
+    });
+
+    testWidgets('a call ending on top still pops back as before', (
+      tester,
+    ) async {
+      final (bloc, _) = await _pumpRouted(tester, scriptedState());
+      bloc.show(const ActiveCallEnded(reason: CallEndReason.balanceRanOut));
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+      expect(find.byType(LiveCallPage), findsNothing);
+    });
+
+    testWidgets('no overflow in compact portrait with the banner (360x500)', (
+      tester,
+    ) async {
+      for (final scale in [1.0, 1.3]) {
+        await pumpLive(
+          tester,
+          scriptedState(
+            talkSecondsRemaining: 75,
+            timeWarning: CallTimeWarning.twoMinutes,
+          ),
+          size: const Size(360, 500),
+          textScale: scale,
+        );
+        expect(tester.takeException(), isNull, reason: 'scale $scale');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    for (final config in [
+      ('phone 360x640', const Size(360, 640), 1.0),
+      ('phone 360x640 at 1.6x text', const Size(360, 640), 1.6),
+      ('tablet landscape', const Size(1024, 768), 1.0),
+      ('phone landscape at 1.3x text', const Size(800, 360), 1.3),
+    ]) {
+      testWidgets('no overflow with the time warning: ${config.$1}', (
+        tester,
+      ) async {
+        for (final type in ['video', 'audio']) {
+          await pumpLive(
+            tester,
+            scriptedState(
+              type: type,
+              talkSecondsRemaining: 75,
+              timeWarning: CallTimeWarning.twoMinutes,
+            ),
+            size: config.$2,
+            textScale: config.$3,
+          );
+          expect(tester.takeException(), isNull, reason: '$type ${config.$1}');
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      });
+    }
+  });
+}
+
 void main() {
   _liveScreenTests();
+  _timeWarningTests();
   _incomingScreenTests();
   _followUpTests();
 

@@ -40,6 +40,8 @@ abstract final class CallModels {
       fundedUntil: asDate(map['funded_until']),
       secondsRemaining: asIntOrNull(map['seconds_remaining']),
       lowBalance: asBool(map['low_balance']),
+      talkSecondsRemaining: asIntOrNull(map['talk_seconds_remaining']),
+      disconnectAt: asDate(map['disconnect_at']),
     );
   }
 

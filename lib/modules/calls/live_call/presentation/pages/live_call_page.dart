@@ -32,6 +32,11 @@ class _LiveCallPageState extends State<LiveCallPage> {
   late final ActiveCallBloc _bloc;
   bool _left = false;
 
+  // The call ended while the wallet covered this screen.
+  bool _closePending = false;
+  bool _walletOpen = false;
+  final _alertTag = Object();
+
   // The overlay sections the floating preview must clear; measured after
   // layout.
   final _topKey = GlobalKey();
@@ -56,6 +61,7 @@ class _LiveCallPageState extends State<LiveCallPage> {
 
   @override
   void dispose() {
+    AppToast.dismiss(tag: _alertTag);
     // Never leave a call running without its screen. Deferred because state
     // must not change while the widget tree is being torn down.
     if (_bloc.state.isActive) {
@@ -89,9 +95,21 @@ class _LiveCallPageState extends State<LiveCallPage> {
   void _leave(ActiveCallEnded? ended) {
     if (_left || !mounted) return;
     _left = true;
+    AppToast.dismiss(tag: _alertTag);
     final message = appText.callEndMessage(ended?.reason, ended?.call);
     if (message != null) AppToast.info(context, message);
     _bloc.add(const ActiveCallReset());
+    // Another screen (the wallet) is on top: leave the call screen under it
+    // alone and close it once that screen is gone. A page-based route cannot
+    // be removed from under go_router.
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      _closePending = true;
+      return;
+    }
+    _close();
+  }
+
+  void _close() {
     final navigator = Navigator.of(context);
     if (navigator.canPop()) {
       navigator.pop();
@@ -100,31 +118,86 @@ class _LiveCallPageState extends State<LiveCallPage> {
     }
   }
 
+  /// Opens the wallet over the call; fresh billing is fetched on return.
+  /// Never opens a second wallet, and does nothing once this screen is gone or
+  /// covered.
+  Future<void> _openWallet() async {
+    if (!mounted || _walletOpen || _left) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    _walletOpen = true;
+    AppToast.dismiss(tag: _alertTag);
+    try {
+      await context.push(AppRoutes.wallet);
+    } finally {
+      _walletOpen = false;
+    }
+    if (!mounted) return;
+    if (_closePending) {
+      _closePending = false;
+      _close();
+      return;
+    }
+    if (_left) return;
+    _bloc.add(const ActiveCallBalanceRefreshRequested());
+  }
+
+  void _alert(BuildContext context, CallTimeWarning stage) {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final l10n = appText;
+    final message = switch (stage) {
+      CallTimeWarning.twoMinutes => l10n.callsTimeWarningAlert2m,
+      CallTimeWarning.oneMinute => l10n.callsTimeWarningAlert1m,
+      CallTimeWarning.thirtySeconds => l10n.callsTimeWarningAlert30s,
+      CallTimeWarning.none => null,
+    };
+    if (message == null) return;
+    unawaited(HapticFeedback.heavyImpact());
+    AppToast.show(
+      context,
+      message,
+      type: AppToastType.error,
+      onTap: () => unawaited(_openWallet()),
+      tag: _alertTag,
+    );
+  }
+
   @override
   Widget build(BuildContext context) =>
-      BlocConsumer<ActiveCallBloc, ActiveCallState>(
-        // Leave when the call is over, or when it never got placed (the
-        // server refused it; the app shows that reason).
+      BlocListener<ActiveCallBloc, ActiveCallState>(
         listenWhen: (previous, next) =>
-            next is ActiveCallEnded ||
-            (previous.isActive &&
-                (next is ActiveCallIdle || next is ActiveCallStartFailed)),
-        listener: (context, state) =>
-            _leave(state is ActiveCallEnded ? state : null),
-        builder: (context, state) => PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, result) {
-            if (!didPop) _bloc.add(const ActiveCallHangUpRequested());
-          },
-          child: AnnotatedRegion<SystemUiOverlayStyle>(
-            value: callOverlayStyle,
-            child: Scaffold(
-              backgroundColor: Palette.background,
-              body: _body(context, _LiveView.of(state)),
-            ),
-          ),
-        ),
+            next is ActiveCallLive &&
+            next.timeWarningAlert > 0 &&
+            next.timeWarningAlert !=
+                (previous is ActiveCallLive ? previous.timeWarningAlert : 0),
+        listener: (context, state) {
+          if (state is ActiveCallLive) _alert(context, state.timeWarning);
+        },
+        child: _consumer(),
       );
+
+  Widget _consumer() => BlocConsumer<ActiveCallBloc, ActiveCallState>(
+    // Leave when the call is over, or when it never got placed (the
+    // server refused it; the app shows that reason).
+    listenWhen: (previous, next) =>
+        next is ActiveCallEnded ||
+        (previous.isActive &&
+            (next is ActiveCallIdle || next is ActiveCallStartFailed)),
+    listener: (context, state) =>
+        _leave(state is ActiveCallEnded ? state : null),
+    builder: (context, state) => PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _bloc.add(const ActiveCallHangUpRequested());
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: callOverlayStyle,
+        child: Scaffold(
+          backgroundColor: Palette.background,
+          body: _body(context, _LiveView.of(state)),
+        ),
+      ),
+    ),
+  );
 
   Widget _body(BuildContext context, _LiveView view) {
     final l10n = appText;
@@ -226,7 +299,11 @@ class _LiveCallPageState extends State<LiveCallPage> {
             MediaQuery.textScalerOf(context).scale(14).clamp(14, 28) / 14;
         // Short phones with big text or a banner: drop the footer line and
         // use slightly smaller buttons so the controls always fit.
-        final tight = box.maxHeight < 700 && (scale > 1.15 || view.lowBalance);
+        final tight =
+            box.maxHeight < 700 &&
+            (scale > 1.15 ||
+                view.lowBalance ||
+                view.timeWarning != CallTimeWarning.none);
         final landscape = box.maxWidth > box.maxHeight;
         final basePreview = landscape
             ? (compact ? const Size(128, 88) : const Size(168, 116))
@@ -293,7 +370,7 @@ class _LiveCallPageState extends State<LiveCallPage> {
                             text: coinLine,
                             low: view.lowBalance,
                             onAddCoins: isCaller && billable
-                                ? () => context.push(AppRoutes.wallet)
+                                ? _openWallet
                                 : null,
                           ),
                         ],
@@ -319,13 +396,19 @@ class _LiveCallPageState extends State<LiveCallPage> {
                         key: _bottomKey,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (view.lowBalance)
+                          if (view.lowBalance ||
+                              view.timeWarning != CallTimeWarning.none)
                             LowBalanceBanner(
                               compact: compact,
-                              maxWidth: compact && video
+                              maxWidth: compact && video && landscape
                                   ? box.maxWidth - 2 * (previewSize.width + 14)
                                   : double.infinity,
                               secondsRemaining: view.secondsRemaining,
+                              talkSecondsRemaining: view.talkSecondsRemaining,
+                              warn: view.timeWarning != CallTimeWarning.none,
+                              onBuyCoins: isCaller && billable
+                                  ? _openWallet
+                                  : null,
                             ),
                           if (!compact && !tight)
                             Padding(
@@ -400,6 +483,8 @@ class _LiveView {
     required this.lowBalance,
     required this.secondsRemaining,
     required this.balance,
+    this.talkSecondsRemaining,
+    this.timeWarning = CallTimeWarning.none,
   });
 
   factory _LiveView.of(ActiveCallState state) => switch (state) {
@@ -418,6 +503,8 @@ class _LiveView {
       lowBalance: state.lowBalance,
       secondsRemaining: state.secondsRemaining,
       balance: state.balance,
+      talkSecondsRemaining: state.talkSecondsRemaining,
+      timeWarning: state.timeWarning,
     ),
     ActiveCallStarting(:final video, :final speakerOn) => _LiveView(
       call: null,
@@ -473,4 +560,6 @@ class _LiveView {
   final bool lowBalance;
   final int? secondsRemaining;
   final int? balance;
+  final int? talkSecondsRemaining;
+  final CallTimeWarning timeWarning;
 }

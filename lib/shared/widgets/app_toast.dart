@@ -15,6 +15,7 @@ abstract final class AppToast {
   static const displayDuration = Duration(milliseconds: 3000);
 
   static OverlayEntry? _current;
+  static Object? _currentTag;
 
   static void error(BuildContext context, String message) =>
       show(context, message, type: AppToastType.error);
@@ -29,6 +30,8 @@ abstract final class AppToast {
     BuildContext context,
     String message, {
     AppToastType type = AppToastType.info,
+    VoidCallback? onTap,
+    Object? tag,
   }) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null || message.trim().isEmpty) return;
@@ -38,19 +41,26 @@ abstract final class AppToast {
       builder: (_) => _AppToastView(
         message: message,
         type: type,
+        onTap: onTap,
         onDismissed: () {
           if (_current == entry) dismiss();
         },
       ),
     );
     _current = entry;
+    _currentTag = tag;
     overlay.insert(entry);
   }
 
   /// Removes the toast that is showing, if any.
-  static void dismiss() {
+  ///
+  /// With [tag], only a toast shown with that tag is removed, so a screen can
+  /// clear its own toast without touching another one.
+  static void dismiss({Object? tag}) {
+    if (tag != null && _currentTag != tag) return;
     final current = _current;
     _current = null;
+    _currentTag = null;
     current?.remove();
   }
 }
@@ -60,8 +70,10 @@ class _AppToastView extends StatefulWidget {
     required this.message,
     required this.type,
     required this.onDismissed,
+    this.onTap,
   });
 
+  final VoidCallback? onTap;
   final String message;
   final AppToastType type;
   final VoidCallback onDismissed;
@@ -133,7 +145,10 @@ class _AppToastViewState extends State<_AppToastView>
                   child: Semantics(
                     liveRegion: true,
                     child: GestureDetector(
-                      onTap: _hide,
+                      onTap: () {
+                        widget.onTap?.call();
+                        unawaited(_hide());
+                      },
                       child: Container(
                         constraints: const BoxConstraints(maxWidth: 440),
                         padding: const EdgeInsets.symmetric(

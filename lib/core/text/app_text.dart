@@ -445,6 +445,23 @@ class AppText {
   String get callsLiveLowUnknown =>
       'Your balance may not cover the next minute. Add coins to keep talking.';
 
+  String get callsTimeWarningTitle => 'Call ending soon';
+
+  String callsTimeWarningCountdown(Object mmss) {
+    return 'Call ends in $mmss. Tap to buy coins.';
+  }
+
+  String get callsTimeWarningAlert2m =>
+      '2 minutes of call time left. Buy coins to keep talking.';
+
+  String get callsTimeWarningAlert1m =>
+      '1 minute of call time left. Buy coins to keep talking.';
+
+  String get callsTimeWarningAlert30s =>
+      '30 seconds left. The call will end when your coins run out.';
+
+  String get callsTimeWarningBuyCoins => 'Buy coins';
+
   String get callsLiveMic => 'Mic';
 
   String get callsLiveMicMuted => 'Muted';

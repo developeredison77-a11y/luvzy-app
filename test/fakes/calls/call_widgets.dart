@@ -64,6 +64,9 @@ class ScriptedActiveCallBloc extends ActiveCallBloc {
 
   final FakeRtc rtc;
   final events = <ActiveCallEvent>[];
+
+  /// Shows [state] as if the bloc had emitted it.
+  void show(ActiveCallState state) => emit(state);
   int hangUps = 0;
 
   @override
@@ -124,6 +127,9 @@ ActiveCallState scriptedState({
   int? secondsRemaining,
   bool cameraOff = false,
   int elapsed = 7,
+  int? talkSecondsRemaining,
+  CallTimeWarning timeWarning = CallTimeWarning.none,
+  int timeWarningAlert = 0,
 }) {
   final call = scriptedCall(type: type, direction: direction);
   return ringing
@@ -137,6 +143,9 @@ ActiveCallState scriptedState({
           cameraOff: cameraOff,
           elapsedSeconds: elapsed,
           speakerOn: type == 'video',
+          talkSecondsRemaining: talkSecondsRemaining,
+          timeWarning: timeWarning,
+          timeWarningAlert: timeWarningAlert,
         )
       : ActiveCallOngoing(
           call: call,
@@ -148,6 +157,9 @@ ActiveCallState scriptedState({
           cameraOff: cameraOff,
           elapsedSeconds: elapsed,
           speakerOn: type == 'video',
+          talkSecondsRemaining: talkSecondsRemaining,
+          timeWarning: timeWarning,
+          timeWarningAlert: timeWarningAlert,
         );
 }
 

@@ -94,6 +94,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     on<ActiveCallRingPollDue>(_onRingPollDue);
     on<ActiveCallTicked>(_onTicked);
     on<ActiveCallHeartbeatDue>(_onHeartbeatDue);
+    on<ActiveCallBalanceRefreshRequested>(_onBalanceRefreshRequested);
     on<ActiveCallExhaustionDue>(_onExhaustionDue);
     on<ActiveCallPeerGraceExpired>(_onPeerGraceExpired);
     on<ActiveCallTokenRenewalDue>(_onTokenRenewalDue);
@@ -144,6 +145,10 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   bool _lowBalance = false;
   int? _secondsRemaining;
   int? _balance;
+  int? _talk;
+  CallTimeWarning _warning = CallTimeWarning.none;
+  CallTimeWarning _alertedStage = CallTimeWarning.none;
+  int _alertSeq = 0;
   int _engineRevision = 0;
 
   // ---- Machinery ----
@@ -175,6 +180,9 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
 
   // Fires at the exact end of the paid time of a low-balance call.
   Timer? _exhaustionTimer;
+
+  // A wallet-return refresh waiting for the cooldown to end.
+  Timer? _refreshTimer;
 
   /// The media engine of the running call, for its video views.
   RtcEngineGateway? get engine => _engine;
@@ -494,6 +502,10 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     if (billing != null) _balance = billing.balance;
     _lowBalance = billing?.lowBalance ?? false;
     _secondsRemaining = billing?.secondsRemaining;
+    _talk = ongoing && !latest.isIncoming && latest.isBillable
+        ? billing?.talkSecondsRemaining
+        : null;
+    _updateWarning();
     emit(_live());
     if (wasRinging && ongoing) {
       _ringTimer?.cancel();
@@ -510,12 +522,13 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _exhaustionTimer?.cancel();
     _exhaustionTimer = null;
     final billing = latest.billing;
-    final seconds = billing?.secondsRemaining;
+    final seconds =
+        _talk ??
+        (billing?.lowBalance ?? false ? billing?.secondsRemaining : null);
     if (latest.status != CallStatus.ongoing ||
         latest.isIncoming ||
         !latest.isBillable ||
         billing == null ||
-        !billing.lowBalance ||
         seconds == null) {
       return;
     }
@@ -566,19 +579,89 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     final next = remaining == null ? null : (remaining > 0 ? remaining - 1 : 0);
     _elapsed++;
     _secondsRemaining = next;
+    final talk = _talk;
+    if (talk != null) _talk = talk > 0 ? talk - 1 : 0;
+    _updateWarning();
     emit(_live());
-    if (next == 0) _checkExhausted();
+    // `next == 0` with a low balance also counts when the server reported
+    // talk time: coins spent elsewhere mid-call make that figure stale.
+    if (_talk == 0 || (next == 0 && _lowBalance)) _checkExhausted();
+  }
+
+  /// Moves the warning stage with the remaining talk time. A more severe
+  /// stage raises the alert counter once; a milder one (after a top-up) only
+  /// lowers the remembered stage so dropping again alerts again.
+  void _updateWarning() {
+    final talk = _talk;
+    final stage = talk == null
+        ? CallTimeWarning.none
+        : talk <= 30
+        ? CallTimeWarning.thirtySeconds
+        : talk <= 60
+        ? CallTimeWarning.oneMinute
+        : talk <= 120
+        ? CallTimeWarning.twoMinutes
+        : CallTimeWarning.none;
+    _warning = stage;
+    if (stage.index > _alertedStage.index) {
+      _alertedStage = stage;
+      _alertSeq++;
+    } else if (stage.index < _alertedStage.index &&
+        talk != null &&
+        talk > _stageLimit(_alertedStage) + _warningHysteresis) {
+      // Only a clear rise (a top-up) re-arms; heartbeat jitter of a second
+      // or two around a threshold must not alert twice.
+      _alertedStage = stage;
+    }
+  }
+
+  /// Largest talk time (seconds) that still belongs to [stage].
+  static int _stageLimit(CallTimeWarning stage) => switch (stage) {
+    CallTimeWarning.thirtySeconds => 30,
+    CallTimeWarning.oneMinute => 60,
+    CallTimeWarning.twoMinutes => 120,
+    CallTimeWarning.none => 0,
+  };
+
+  /// How far above a stage limit the talk time must rise to re-arm it.
+  static const _warningHysteresis = 5;
+
+  void _onBalanceRefreshRequested(
+    ActiveCallBalanceRefreshRequested event,
+    Emitter<ActiveCallState> emit,
+  ) {
+    final call = _call;
+    if (_phase != _Phase.ongoing ||
+        _ending ||
+        call == null ||
+        !call.isBillable ||
+        call.isIncoming) {
+      return;
+    }
+    if (_exhaustionCooldown?.isActive ?? false) {
+      // Too soon after the last beat: ask again once the cooldown is over so
+      // the return from the wallet is never left with a stale countdown.
+      _refreshTimer ??= Timer(_exhaustionGap, () {
+        _refreshTimer = null;
+        _dispatch(const ActiveCallBalanceRefreshRequested());
+      });
+      return;
+    }
+    _exhaustionCooldown = Timer(_exhaustionGap, () {});
+    _dispatch(const ActiveCallHeartbeatDue());
   }
 
   /// The paid horizon ran out while the balance is low: nothing more is
   /// funded, so ask the server now (at most once a second) instead of
   /// waiting for the next periodic heartbeat; it ends the call at once.
   /// `secondsRemaining` also reaches 0 at every minute boundary of a
-  /// well-funded call, hence the low-balance condition.
+  /// well-funded call, hence the low-balance condition. When the server
+  /// reports the whole talk time, only that reaching 0 counts.
   void _checkExhausted() {
     final call = _call;
     if (_phase != _Phase.ongoing ||
-        !_lowBalance ||
+        !(_talk == 0 ||
+            (_lowBalance && (_talk == null || _secondsRemaining == 0))) ||
         (_exhaustionCooldown?.isActive ?? false) ||
         call == null ||
         !call.isBillable ||
@@ -987,6 +1070,10 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _lowBalance = false;
     _secondsRemaining = null;
     _balance = null;
+    _talk = null;
+    _warning = CallTimeWarning.none;
+    _alertedStage = CallTimeWarning.none;
+    _alertSeq = 0;
     _engineRevision = 0;
     _ownReconnecting = false;
     _peerReconnecting = false;
@@ -1020,6 +1107,9 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         secondsRemaining: _secondsRemaining,
         balance: _balance,
         engineRevision: _engineRevision,
+        talkSecondsRemaining: _talk,
+        timeWarning: _warning,
+        timeWarningAlert: _alertSeq,
       );
     }
     if (_phase == _Phase.ongoing && call != null) {
@@ -1036,6 +1126,9 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         secondsRemaining: _secondsRemaining,
         balance: _balance,
         engineRevision: _engineRevision,
+        talkSecondsRemaining: _talk,
+        timeWarning: _warning,
+        timeWarningAlert: _alertSeq,
       );
     }
     return ActiveCallEnding(
@@ -1051,6 +1144,9 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       secondsRemaining: _secondsRemaining,
       balance: _balance,
       engineRevision: _engineRevision,
+      talkSecondsRemaining: _talk,
+      timeWarning: _warning,
+      timeWarningAlert: _alertSeq,
     );
   }
 
@@ -1083,6 +1179,8 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _renewRetryTimer?.cancel();
     _exhaustionCooldown?.cancel();
     _exhaustionTimer?.cancel();
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
     _ringTimer = _heartbeatTimer = _tickTimer = null;
     _peerGraceTimer = _renewRetryTimer = _exhaustionCooldown = null;
     _exhaustionTimer = null;

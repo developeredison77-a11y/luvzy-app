@@ -5,6 +5,9 @@ import '../../../domain/entities/call_outcomes.dart';
 import '../../../domain/entities/call_record.dart';
 import '../../../domain/entities/call_target.dart';
 
+/// How close a paid call is to running out of coins (caller side).
+enum CallTimeWarning { none, twoMinutes, oneMinute, thirtySeconds }
+
 /// The member's one call. App-scoped: it outlives every screen.
 sealed class ActiveCallState extends Equatable {
   const ActiveCallState();
@@ -74,6 +77,9 @@ sealed class ActiveCallLive extends ActiveCallState {
     this.secondsRemaining,
     this.balance,
     this.engineRevision = 0,
+    this.talkSecondsRemaining,
+    this.timeWarning = CallTimeWarning.none,
+    this.timeWarningAlert = 0,
   });
 
   /// Null only while ending a call that was never created.
@@ -104,6 +110,17 @@ sealed class ActiveCallLive extends ActiveCallState {
   /// Changes when the media engine has new views to show.
   final int engineRevision;
 
+  /// Whole talk time the balance covers, as last reported, counted down.
+  /// Null when the server does not report it or the call is not billed to us.
+  final int? talkSecondsRemaining;
+
+  /// Current warning stage; stays set while the stage applies.
+  final CallTimeWarning timeWarning;
+
+  /// Counts up each time a warning stage is newly reached, so a screen can
+  /// alert exactly once per stage.
+  final int timeWarningAlert;
+
   @override
   bool get isActive => true;
 
@@ -121,6 +138,9 @@ sealed class ActiveCallLive extends ActiveCallState {
     secondsRemaining,
     balance,
     engineRevision,
+    talkSecondsRemaining,
+    timeWarning,
+    timeWarningAlert,
   ];
 }
 
@@ -139,6 +159,9 @@ final class ActiveCallRinging extends ActiveCallLive {
     super.secondsRemaining,
     super.balance,
     super.engineRevision,
+    super.talkSecondsRemaining,
+    super.timeWarning,
+    super.timeWarningAlert,
   });
 }
 
@@ -157,6 +180,9 @@ final class ActiveCallOngoing extends ActiveCallLive {
     super.secondsRemaining,
     super.balance,
     super.engineRevision,
+    super.talkSecondsRemaining,
+    super.timeWarning,
+    super.timeWarningAlert,
   });
 }
 
@@ -175,6 +201,9 @@ final class ActiveCallEnding extends ActiveCallLive {
     super.secondsRemaining,
     super.balance,
     super.engineRevision,
+    super.talkSecondsRemaining,
+    super.timeWarning,
+    super.timeWarningAlert,
   });
 }
 

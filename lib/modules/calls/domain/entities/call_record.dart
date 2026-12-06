@@ -50,6 +50,8 @@ class CallBilling extends Equatable {
     this.fundedUntil,
     this.secondsRemaining,
     this.lowBalance = false,
+    this.talkSecondsRemaining,
+    this.disconnectAt,
   });
 
   final int balance;
@@ -61,12 +63,21 @@ class CallBilling extends Equatable {
   /// The balance cannot pay the next minute.
   final bool lowBalance;
 
+  /// Whole talk time the balance still covers, in seconds. Null when the
+  /// server does not report it (older servers, non-billable calls).
+  final int? talkSecondsRemaining;
+
+  /// When the server will disconnect the call if no coins are added.
+  final DateTime? disconnectAt;
+
   @override
   List<Object?> get props => [
     balance,
     fundedUntil,
     secondsRemaining,
     lowBalance,
+    talkSecondsRemaining,
+    disconnectAt,
   ];
 }
 

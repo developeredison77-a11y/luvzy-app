@@ -3,9 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
+import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import 'call_visuals.dart';
 
@@ -303,12 +304,17 @@ class CallCenter extends StatelessWidget {
   );
 }
 
-/// "Low balance" with the server's countdown, floating above the controls.
+/// "Low balance" or "Call ending soon" with a countdown, floating above the
+/// controls. The whole banner opens the wallet when [onBuyCoins] is set. The
+/// countdown changes every second, so it is not a live region.
 class LowBalanceBanner extends StatelessWidget {
   const LowBalanceBanner({
     required this.compact,
     required this.maxWidth,
     required this.secondsRemaining,
+    this.talkSecondsRemaining,
+    this.warn = false,
+    this.onBuyCoins,
     super.key,
   });
 
@@ -316,10 +322,82 @@ class LowBalanceBanner extends StatelessWidget {
   final double maxWidth;
   final int? secondsRemaining;
 
+  /// Whole talk time left, when the server reports it.
+  final int? talkSecondsRemaining;
+
+  /// A time-warning stage (2 min, 1 min, 30 s) is active.
+  final bool warn;
+  final VoidCallback? onBuyCoins;
+
+  static String _clock(int seconds) {
+    final m = (seconds ~/ 60).toString().padLeft(2, '0');
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
     final seconds = secondsRemaining;
+    final talk = talkSecondsRemaining;
+    final timed = warn && talk != null;
+    final title = timed
+        ? l10n.callsTimeWarningTitle
+        : l10n.callsScreenLowBalance;
+    final message = timed
+        ? l10n.callsTimeWarningCountdown(_clock(talk))
+        : seconds != null
+        ? l10n.callsLiveLowSeconds(seconds)
+        : l10n.callsLiveLowUnknown;
+    final buy = onBuyCoins;
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.15;
+    Widget card(bool chevron) => AppCard(
+      onTap: buy,
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          const Icon(Icons.warning_amber_rounded, color: Palette.gold),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text(title, style: Styles.quicksand14Bold)),
+                    if (buy != null) ...[
+                      const SizedBox(width: 8),
+                      // Big text: a chevron keeps the title on one line.
+                      if (chevron)
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Palette.gold,
+                          size: 20,
+                        )
+                      else
+                        Text(
+                          l10n.callsTimeWarningBuyCoins,
+                          style: Styles.quicksand12.copyWith(
+                            color: Palette.gold,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  message,
+                  style: Styles.quicksand12.copyWith(
+                    color: AppColors.of(context).textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, compact ? 4 : 10),
       child: Center(
@@ -327,13 +405,22 @@ class LowBalanceBanner extends StatelessWidget {
         child: ConstrainedBox(
           // Leave the preview's side corner slots free.
           constraints: BoxConstraints(maxWidth: maxWidth),
-          child: StateNote(
-            icon: Icons.warning_amber_rounded,
-            color: Palette.gold,
-            title: l10n.callsScreenLowBalance,
-            message: seconds != null
-                ? l10n.callsLiveLowSeconds(seconds)
-                : l10n.callsLiveLowUnknown,
+          // A narrow banner (split screen) swaps the label for a chevron.
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final cardWidget = card(largeText || box.maxWidth < 280);
+              return buy == null
+                  ? cardWidget
+                  : Semantics(
+                      button: true,
+                      container: true,
+                      label:
+                          '$title. $message ${l10n.callsTimeWarningBuyCoins}',
+                      excludeSemantics: true,
+                      onTap: buy,
+                      child: cardWidget,
+                    );
+            },
           ),
         ),
       ),

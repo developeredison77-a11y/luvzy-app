@@ -86,6 +86,79 @@ void main() {
     expect(find.text('Second'), findsNothing);
   });
 
+  group('AppToast tap and tagged dismiss', () {
+    late BuildContext ctx;
+
+    Future<void> pumpHost(WidgetTester tester) async {
+      await pumpApp(
+        tester,
+        Builder(
+          builder: (context) {
+            ctx = context;
+            return const SizedBox();
+          },
+        ),
+      );
+    }
+
+    tearDown(AppToast.dismiss);
+
+    testWidgets('onTap invokes the callback and hides the toast', (
+      tester,
+    ) async {
+      var taps = 0;
+      await pumpHost(tester);
+      AppToast.show(ctx, 'Tap me', onTap: () => taps++, tag: 'wallet');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Tap me'));
+      expect(taps, 1);
+      await tester.pumpAndSettle();
+      expect(find.text('Tap me'), findsNothing);
+    });
+
+    testWidgets('dismiss(tag) removes only a toast with that tag', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      AppToast.show(ctx, 'Tagged', tag: 'a');
+      await tester.pump(const Duration(milliseconds: 300));
+
+      AppToast.dismiss(tag: 'b');
+      await tester.pump();
+      expect(find.text('Tagged'), findsOneWidget);
+
+      AppToast.dismiss(tag: 'a');
+      await tester.pump();
+      expect(find.text('Tagged'), findsNothing);
+    });
+
+    testWidgets('dismiss(tag) leaves an untagged toast', (tester) async {
+      await pumpHost(tester);
+      AppToast.info(ctx, 'Plain');
+      await tester.pump(const Duration(milliseconds: 300));
+      AppToast.dismiss(tag: 'a');
+      await tester.pump();
+      expect(find.text('Plain'), findsOneWidget);
+      await tester.pump(AppToast.displayDuration);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('untagged show and dismiss behave as before', (tester) async {
+      await pumpHost(tester);
+      AppToast.info(ctx, 'Plain');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Plain'), findsOneWidget);
+      AppToast.dismiss();
+      await tester.pump();
+      expect(find.text('Plain'), findsNothing);
+
+      AppToast.show(ctx, 'Tagged', tag: 'a');
+      await tester.pump(const Duration(milliseconds: 300));
+      AppToast.dismiss();
+      await tester.pump();
+      expect(find.text('Tagged'), findsNothing);
+    });
+  });
   testWidgets('eyebrows are upper-cased in English only', (tester) async {
     await pumpApp(tester, const Eyebrow('Your space'));
     expect(find.text('YOUR SPACE'), findsOneWidget);

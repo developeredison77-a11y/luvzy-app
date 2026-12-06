@@ -92,11 +92,16 @@ Map<String, Object?> callBody(Map<String, Object?> call) => {
   'data': {'call': call},
 };
 
-Map<String, Object?> billing(int secondsRemaining, {bool low = false}) => {
+Map<String, Object?> billing(
+  int secondsRemaining, {
+  bool low = false,
+  int? talk,
+}) => {
   'balance': 500,
   'funded_until': null,
   'seconds_remaining': secondsRemaining,
   'low_balance': low,
+  if (talk != null) 'talk_seconds_remaining': talk,
 };
 
 /// A call entity from [callJson]-style JSON.

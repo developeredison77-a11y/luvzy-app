@@ -1102,6 +1102,330 @@ void main() {
     });
   });
 
+  group('time warnings and talk-time exhaustion', () {
+    /// An answered outgoing audio call (t = 2 s). Both the ring poll and every
+    /// heartbeat report `talk()` as the server's current view.
+    Future<(CallHarness, int Function())> answered(
+      WidgetTester tester, {
+      required int? Function() talk,
+      bool billable = true,
+      int seconds = 60,
+      bool low = false,
+    }) async {
+      final h = CallHarness();
+      Map<String, Object?> body() => callBody(
+        callJson(
+          status: 'ongoing',
+          billable: billable,
+          billing: billing(seconds, low: low, talk: talk()),
+        ),
+      );
+      h.api
+        ..reply(
+          'POST',
+          '/calls',
+          201,
+          sessionBody(callJson(billing: billing(60))),
+        )
+        ..on('GET', '/calls/5', (_) => FakeResponse.json(200, body()));
+      var beats = 0;
+      h.api.on('POST', '/calls/5/heartbeat', (_) {
+        beats++;
+        return FakeResponse.json(200, body());
+      });
+      await h.placeCall(tester, type: CallType.audio);
+      await tester.pump(const Duration(seconds: 2));
+      expect(h.phase, CallPhase.ongoing);
+      return (h, () => beats);
+    }
+
+    testWidgets('alerts fire once at 2 min, 1 min and 30 s', (tester) async {
+      var talk = 123;
+      final (h, _) = await answered(tester, talk: () => talk);
+      expect(h.live.timeWarning, CallTimeWarning.none);
+      expect(h.live.timeWarningAlert, 0);
+
+      await tester.pump(const Duration(seconds: 2));
+      expect(h.live.talkSecondsRemaining, 121);
+      expect(h.live.timeWarning, CallTimeWarning.none);
+      await tester.pump(const Duration(seconds: 1));
+      expect(h.live.talkSecondsRemaining, 120);
+      expect(h.live.timeWarning, CallTimeWarning.twoMinutes);
+      expect(h.live.timeWarningAlert, 1);
+
+      // A rebuild from a heartbeat inside the same stage does not re-alert.
+      talk = 100;
+      h.bloc.add(const ActiveCallBalanceRefreshRequested());
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(h.live.talkSecondsRemaining, 100);
+      expect(h.live.timeWarningAlert, 1);
+
+      talk = 61;
+      await tester.pump(const Duration(seconds: 1));
+      h.bloc.add(const ActiveCallBalanceRefreshRequested());
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(h.live.timeWarning, CallTimeWarning.twoMinutes);
+      expect(h.live.timeWarningAlert, 1);
+      await tester.pump(const Duration(seconds: 1));
+      expect(h.live.talkSecondsRemaining, 60);
+      expect(h.live.timeWarning, CallTimeWarning.oneMinute);
+      expect(h.live.timeWarningAlert, 2);
+
+      talk = 31;
+      await tester.pump(const Duration(seconds: 1));
+      h.bloc.add(const ActiveCallBalanceRefreshRequested());
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(h.live.timeWarningAlert, 2);
+      await tester.pump(const Duration(seconds: 1));
+      expect(h.live.talkSecondsRemaining, 30);
+      expect(h.live.timeWarning, CallTimeWarning.thirtySeconds);
+      expect(h.live.timeWarningAlert, 3);
+      await tester.pump(const Duration(seconds: 3));
+      expect(h.live.timeWarningAlert, 3, reason: 'one alert per stage');
+      await h.close(tester);
+    });
+
+    testWidgets('starting at 50 s gives one 1-minute alert, not two', (
+      tester,
+    ) async {
+      final (h, _) = await answered(tester, talk: () => 50);
+      expect(h.live.timeWarning, CallTimeWarning.oneMinute);
+      expect(h.live.timeWarningAlert, 1);
+      await tester.pump(const Duration(seconds: 5));
+      expect(h.live.timeWarningAlert, 1);
+      await h.close(tester);
+    });
+
+    testWidgets('a top-up clears the warning and dropping again re-alerts', (
+      tester,
+    ) async {
+      var talk = 25;
+      final (h, _) = await answered(tester, talk: () => talk);
+      expect(h.live.timeWarning, CallTimeWarning.thirtySeconds);
+      expect(h.live.timeWarningAlert, 1);
+
+      talk = 300;
+      h.bloc.add(const ActiveCallBalanceRefreshRequested());
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(h.live.timeWarning, CallTimeWarning.none);
+      expect(h.live.timeWarningAlert, 1, reason: 'a top-up is silent');
+
+      talk = 121;
+      await tester.pump(const Duration(seconds: 1));
+      h.bloc.add(const ActiveCallBalanceRefreshRequested());
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(h.live.timeWarning, CallTimeWarning.none);
+      await tester.pump(const Duration(seconds: 1));
+      expect(h.live.talkSecondsRemaining, 120);
+      expect(h.live.timeWarning, CallTimeWarning.twoMinutes);
+      expect(h.live.timeWarningAlert, 2);
+      await h.close(tester);
+    });
+
+    testWidgets('talk time 0 asks the server within a second and an '
+        'insufficient_balance end closes the call', (tester) async {
+      final h = CallHarness();
+      h.api
+        ..reply(
+          'POST',
+          '/calls',
+          201,
+          sessionBody(callJson(billing: billing(60))),
+        )
+        ..reply(
+          'GET',
+          '/calls/5',
+          200,
+          callBody(callJson(status: 'ongoing', billing: billing(40, talk: 2))),
+        )
+        ..reply(
+          'POST',
+          '/calls/5/heartbeat',
+          200,
+          callBody(
+            callJson(status: 'ended', endReason: 'insufficient_balance'),
+          ),
+        );
+      await h.placeCall(tester, type: CallType.audio);
+      await tester.pump(const Duration(seconds: 2));
+      expect(h.phase, CallPhase.ongoing);
+      await tester.pump(const Duration(milliseconds: 1900));
+      expect(h.phase, CallPhase.ongoing, reason: 'still 1 s of talk time');
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(h.phase, CallPhase.ended);
+      expect(endMessageOf(h.state), contains('coin balance ran out'));
+      await h.close(tester);
+    });
+
+    testWidgets('talk time 0 ends the call and leaves the media engine even '
+        'with no live screen watching (wallet on top)', (tester) async {
+      final h = CallHarness();
+      h.api
+        ..reply(
+          'POST',
+          '/calls',
+          201,
+          sessionBody(callJson(billing: billing(60))),
+        )
+        ..reply(
+          'GET',
+          '/calls/5',
+          200,
+          callBody(callJson(status: 'ongoing', billing: billing(40, talk: 1))),
+        )
+        ..reply(
+          'POST',
+          '/calls/5/heartbeat',
+          200,
+          callBody(
+            callJson(status: 'ended', endReason: 'insufficient_balance'),
+          ),
+        );
+      await h.placeCall(tester, type: CallType.audio);
+      await tester.pump(const Duration(seconds: 2));
+      expect(h.phase, CallPhase.ongoing);
+      expect(h.rtc.joined, isTrue);
+      expect(h.rtc.left, isFalse);
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(h.phase, CallPhase.ended);
+      expect(h.rtc.left, isTrue, reason: 'engine must be left on server end');
+      await h.close(tester);
+    });
+
+    testWidgets('paused spending (talk 0, low balance off) still beats, at '
+        'most once a second', (tester) async {
+      final (h, beats) = await answered(tester, talk: () => 0);
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(beats(), greaterThanOrEqualTo(1));
+      final first = beats();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(beats(), first, reason: 'within 1 s of the last one');
+      await tester.pump(const Duration(seconds: 5));
+      expect(beats(), lessThanOrEqualTo(first + 6), reason: 'never a burst');
+      await h.close(tester);
+    });
+
+    testWidgets('a well-funded minute boundary sends no extra beat with talk '
+        'time reported', (tester) async {
+      final (h, beats) = await answered(tester, talk: () => 500);
+      await tester.pump(const Duration(seconds: 10));
+      expect(beats(), 0);
+      expect(h.live.timeWarning, CallTimeWarning.none);
+      await h.close(tester);
+    });
+
+    testWidgets('heartbeat jitter around a threshold alerts only once', (
+      tester,
+    ) async {
+      var talk = 62;
+      final (h, _) = await answered(tester, talk: () => talk);
+      expect(h.live.timeWarningAlert, 1, reason: 'two-minute stage');
+      await tester.pump(const Duration(seconds: 2));
+      expect(h.live.talkSecondsRemaining, 60);
+      expect(h.live.timeWarning, CallTimeWarning.oneMinute);
+      expect(h.live.timeWarningAlert, 2);
+
+      talk = 61;
+      h.bloc.add(const ActiveCallBalanceRefreshRequested());
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(h.live.talkSecondsRemaining, 61);
+      await tester.pump(const Duration(seconds: 1));
+      expect(h.live.talkSecondsRemaining, 60);
+      expect(h.live.timeWarningAlert, 2, reason: 'same alert, not twice');
+      await h.close(tester);
+    });
+
+    testWidgets('a refresh inside the cooldown is deferred, not dropped', (
+      tester,
+    ) async {
+      final (h, beats) = await answered(tester, talk: () => 500);
+      h.bloc.add(const ActiveCallBalanceRefreshRequested());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(beats(), 1);
+      h.bloc.add(const ActiveCallBalanceRefreshRequested());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(beats(), 1, reason: 'cooldown still running');
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(beats(), 2, reason: 'sent once the cooldown ended');
+      await tester.pump(const Duration(seconds: 3));
+      expect(beats(), 2);
+      await h.close(tester);
+    });
+
+    testWidgets('a low balance at the paid-minute boundary beats even when '
+        'stale talk time is still positive', (tester) async {
+      final (h, beats) = await answered(
+        tester,
+        talk: () => 500,
+        seconds: 3,
+        low: true,
+      );
+      await tester.pump(const Duration(milliseconds: 2800));
+      expect(beats(), 0);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(beats(), 1, reason: 'seconds_remaining hit 0 with low balance');
+      await h.close(tester);
+    });
+
+    testWidgets('a callee never gets a warning', (tester) async {
+      final h = CallHarness(role: 'girl');
+      h.api.on(
+        'POST',
+        '/calls/5/heartbeat',
+        (_) => FakeResponse.json(
+          200,
+          callBody(
+            callJson(
+              status: 'ongoing',
+              direction: 'incoming',
+              billing: billing(60, talk: 20),
+            ),
+          ),
+        ),
+      );
+      await h.acceptCall(tester);
+      await tester.pump(const Duration(seconds: 16));
+      expect(h.live.timeWarning, CallTimeWarning.none);
+      expect(h.live.talkSecondsRemaining, isNull);
+      await h.close(tester);
+    });
+
+    testWidgets('a non-billable call never gets a warning', (tester) async {
+      final (h, _) = await answered(tester, talk: () => 20, billable: false);
+      expect(h.live.timeWarning, CallTimeWarning.none);
+      expect(h.live.timeWarningAlert, 0);
+      await h.close(tester);
+    });
+
+    testWidgets('a refresh request sends one heartbeat', (tester) async {
+      final (h, beats) = await answered(tester, talk: () => 500);
+      expect(beats(), 0);
+      h.bloc
+        ..add(const ActiveCallBalanceRefreshRequested())
+        ..add(const ActiveCallBalanceRefreshRequested());
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(beats(), 1, reason: 'the cooldown absorbs the second request');
+      await h.close(tester);
+    });
+
+    testWidgets('a refresh request on a callee sends nothing', (tester) async {
+      final h = CallHarness(role: 'girl');
+      var beats = 0;
+      h.api.on('POST', '/calls/5/heartbeat', (_) {
+        beats++;
+        return FakeResponse.json(
+          200,
+          callBody(callJson(status: 'ongoing', direction: 'incoming')),
+        );
+      });
+      await h.acceptCall(tester);
+      h.bloc.add(const ActiveCallBalanceRefreshRequested());
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(beats, 0);
+      await h.close(tester);
+    });
+  });
+
   testWidgets('speaker starts on for video, off for audio, and toggles', (
     tester,
   ) async {
