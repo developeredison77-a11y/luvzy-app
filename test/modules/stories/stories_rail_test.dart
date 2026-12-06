@@ -101,6 +101,33 @@ void main() {
     expect(find.text(_en.storiesSectionEmpty), findsOneWidget);
   });
 
+  testWidgets('the chips switch the feed filter and show its empty text', (
+    tester,
+  ) async {
+    stories.replyStories();
+    kit.adapter.on('GET', '/home/stories', (request) async {
+      final following = request.uri.queryParameters['filter'] == 'following';
+      return FakeResponse.json(200, {
+        'data': following ? <Object?>[] : [storyJson(11, 9, 'Ana')],
+        'next_cursor': null,
+      });
+    });
+    await pumpRail(tester);
+    expect(find.text(_en.storiesFilterAll), findsOneWidget);
+    expect(find.text('Ana'), findsOneWidget);
+
+    await tester.tap(find.text(_en.storiesFilterFollowing));
+    await tester.pumpAndSettle();
+    expect(find.text('Ana'), findsNothing);
+    expect(find.text(_en.storiesSectionEmptyFollowing), findsOneWidget);
+    expect(find.text(_en.storiesTileAdd), findsOneWidget);
+
+    await tester.tap(find.text(_en.storiesFilterAll));
+    await tester.pumpAndSettle();
+    expect(find.text('Ana'), findsOneWidget);
+    expect(find.text(_en.storiesSectionEmpty), findsNothing);
+  });
+
   testWidgets('a refused feed explains how to complete the profile', (
     tester,
   ) async {

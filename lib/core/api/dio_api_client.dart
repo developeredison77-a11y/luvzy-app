@@ -184,11 +184,13 @@ class DioApiClient {
 
   /// Authenticated `multipart/form-data` POST. Files are streamed with their
   /// length; [fields] are the text parts. Pass a longer [timeout] for video.
+  /// [onSendProgress] reports the bytes sent so far and the total.
   Future<Map<String, Object?>> postMultipart(
     String path, {
     required List<ApiUpload> uploads,
     Map<String, String>? fields,
     Duration? timeout,
+    void Function(int sent, int total)? onSendProgress,
   }) {
     final form = FormData(
       boundaryName: 'luvzy',
@@ -208,7 +210,14 @@ class DioApiClient {
         ),
       );
     }
-    return _request('POST', path, form: form, auth: true, timeout: timeout);
+    return _request(
+      'POST',
+      path,
+      form: form,
+      auth: true,
+      timeout: timeout,
+      onSendProgress: onSendProgress,
+    );
   }
 
   /// Authenticated `application/x-www-form-urlencoded` POST to an absolute
@@ -228,6 +237,7 @@ class DioApiClient {
     Map<String, String>? urlEncoded,
     required bool auth,
     Duration? timeout,
+    void Function(int sent, int total)? onSendProgress,
   }) async {
     final deadline = timeout ?? this.timeout;
     final cancel = CancelToken();
@@ -240,6 +250,7 @@ class DioApiClient {
             data: data,
             queryParameters: _queryParameters(query),
             cancelToken: cancel,
+            onSendProgress: onSendProgress,
             options: Options(
               method: method,
               contentType: urlEncoded != null

@@ -56,6 +56,8 @@ final class CreateStoryForm extends CreateStoryState {
     this.issue,
     this.phase = CreateStoryPhase.idle,
     this.failure,
+    this.uploadProgress = 0,
+    this.uploadFailed = false,
   });
 
   final StorySettings settings;
@@ -70,13 +72,29 @@ final class CreateStoryForm extends CreateStoryState {
   /// Why the last upload failed.
   final Failure? failure;
 
+  /// Share of the file sent while uploading, from 0 to 1. At 1 the server
+  /// is still processing the upload.
+  final double uploadProgress;
+
+  /// [failure] came from sharing the file (not from choosing it), so
+  /// sharing again retries it.
+  final bool uploadFailed;
+
   bool get canSubmit => media != null && phase == CreateStoryPhase.idle;
 
   /// The upload ended without an answer: the story may exist anyway.
   bool get maybePublished => failure?.isConnectionFailure ?? false;
 
   @override
-  List<Object?> get props => [settings, media, issue, phase, failure];
+  List<Object?> get props => [
+    settings,
+    media,
+    issue,
+    phase,
+    failure,
+    uploadProgress,
+    uploadFailed,
+  ];
 }
 
 /// The story was shared (or sent for review).

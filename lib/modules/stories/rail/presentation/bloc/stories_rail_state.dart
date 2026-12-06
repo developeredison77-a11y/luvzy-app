@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../domain/entities/stories_page.dart';
 import '../../../domain/entities/story_group.dart';
 import '../../../domain/entities/story_settings.dart';
 
@@ -16,7 +17,12 @@ final class StoriesRailInitial extends StoriesRailState {
 }
 
 final class StoriesRailLoading extends StoriesRailState {
-  const StoriesRailLoading();
+  const StoriesRailLoading({this.filter = StoryFilter.all});
+
+  final StoryFilter filter;
+
+  @override
+  List<Object?> get props => [filter];
 }
 
 /// Neither the feed nor the member's own stories could be loaded.
@@ -40,6 +46,7 @@ final class StoriesRailLoaded extends StoriesRailState {
     required this.loadingMore,
     required this.feedFailure,
     required this.profileIncomplete,
+    this.filter = StoryFilter.all,
   });
 
   final StorySettings settings;
@@ -57,6 +64,9 @@ final class StoriesRailLoaded extends StoriesRailState {
   /// or city.
   final bool profileIncomplete;
 
+  /// The chip the feed was loaded with.
+  final StoryFilter filter;
+
   @override
   List<Object?> get props => [
     settings,
@@ -66,5 +76,6 @@ final class StoriesRailLoaded extends StoriesRailState {
     loadingMore,
     feedFailure,
     profileIncomplete,
+    filter,
   ];
 }

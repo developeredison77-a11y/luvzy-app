@@ -12,6 +12,8 @@ import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/busy_spinner.dart';
+import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../domain/entities/story.dart';
 import '../../../domain/entities/story_report.dart';
@@ -34,8 +36,11 @@ class _StoryViewerPageState extends State<StoryViewerPage>
   int? storyId;
   int load = 0;
   double progress = 0;
-  bool paused = false;
+
+  /// The member is holding a finger on the story.
+  bool pressing = false;
   bool modal = false;
+  bool deleting = false;
   bool videoFailed = false;
 
   /// The app is in the foreground.
@@ -44,10 +49,10 @@ class _StoryViewerPageState extends State<StoryViewerPage>
   /// Another route covers the viewer (its tickers are switched off).
   bool covered = false;
 
-  /// Playback (progress and video) is held while the member paused it, a
-  /// sheet or page is open over it, the app is in the background, or
-  /// another route covers it.
-  bool get holding => paused || modal || !resumed || covered;
+  /// Playback (progress and video) is held while the member presses and holds
+  /// the story, a sheet or page is open over it, the app is in the
+  /// background, or another route covers it.
+  bool get holding => pressing || modal || !resumed || covered;
 
   @override
   void initState() {
@@ -201,9 +206,10 @@ class _StoryViewerPageState extends State<StoryViewerPage>
             onPressed: () => Navigator.pop(context, false),
             child: Text(appText.commonActionCancel),
           ),
-          FilledButton(
+          GradientButton(
+            compact: true,
+            label: appText.storiesDeleteConfirm,
             onPressed: () => Navigator.pop(context, true),
-            child: Text(appText.storiesDeleteConfirm),
           ),
         ],
       ),
@@ -211,6 +217,7 @@ class _StoryViewerPageState extends State<StoryViewerPage>
     if (!mounted) return;
     hold(() => modal = false);
     if (confirmed == true) {
+      setState(() => deleting = true);
       context.read<ViewerBloc>().add(const ViewerDeleteRequested());
     }
   }
@@ -226,6 +233,7 @@ class _StoryViewerPageState extends State<StoryViewerPage>
           startTimer();
         }
         if (state is ViewerActionFailed) {
+          if (deleting) setState(() => deleting = false);
           AppToast.error(context, appText.failureMessage(state.actionFailure));
         }
         if (state is ViewerReported) {
@@ -248,6 +256,7 @@ class _StoryViewerPageState extends State<StoryViewerPage>
           );
         }
         if (state is ViewerStoryDeleted) {
+          if (deleting) setState(() => deleting = false);
           AppToast.success(context, appText.storiesDeleteDone);
         }
       }
@@ -277,14 +286,37 @@ class _StoryViewerPageState extends State<StoryViewerPage>
         );
       }
       if (state is! ViewerReady) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        // Media is loading: a dark placeholder with the progress row, like the
+        // loaded viewer, and a centred spinner.
+        return Scaffold(
+          backgroundColor: Palette.background,
+          body: Semantics(
+            label: appText.commonLoading,
+            child: SafeArea(
+              child: Stack(
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(13, 20, 13, 0),
+                    child: LinearProgressIndicator(
+                      value: 0,
+                      minHeight: 3,
+                      color: Colors.white,
+                      backgroundColor: Colors.white30,
+                    ),
+                  ),
+                  const Center(child: BusySpinner(size: 32, strokeWidth: 3)),
+                ],
+              ),
+            ),
+          ),
+        );
       }
       final story = state.story;
       return Scaffold(
         backgroundColor: Palette.background,
         body: GestureDetector(
-          onLongPressStart: (_) => hold(() => paused = true),
-          onLongPressEnd: (_) => hold(() => paused = false),
+          onLongPressStart: (_) => hold(() => pressing = true),
+          onLongPressEnd: (_) => hold(() => pressing = false),
           onHorizontalDragEnd: (details) {
             final speed = details.primaryVelocity ?? 0;
             if (speed < -180) {
@@ -348,13 +380,6 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                               color: Colors.white,
                               backgroundColor: Colors.white30,
                             ),
-                          ),
-                          IconButton(
-                            tooltip: paused
-                                ? appText.storiesViewerResume
-                                : appText.storiesViewerPause,
-                            onPressed: () => hold(() => paused = !paused),
-                            icon: Icon(paused ? Icons.play_arrow : Icons.pause),
                           ),
                           IconButton(
                             tooltip: appText.storiesViewerClose,
@@ -454,20 +479,28 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                     if (!state.own && state.settings.reactionsEnabled)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                        // Equal slots: large text scales fit each emoji to its
+                        // slot instead of pushing the row off screen.
                         child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             for (final emoji in storyReactions)
-                              IconButton(
-                                tooltip: appText.storiesViewerReactTooltip(
-                                  emoji,
-                                ),
-                                onPressed: () => context.read<ViewerBloc>().add(
-                                  ViewerReactionRequested(emoji),
-                                ),
-                                icon: Text(
-                                  story.reaction == emoji ? '$emoji✓' : emoji,
-                                  style: Styles.quicksand25,
+                              Expanded(
+                                child: IconButton(
+                                  tooltip: appText.storiesViewerReactTooltip(
+                                    emoji,
+                                  ),
+                                  onPressed: () => context
+                                      .read<ViewerBloc>()
+                                      .add(ViewerReactionRequested(emoji)),
+                                  icon: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      story.reaction == emoji
+                                          ? '$emoji✓'
+                                          : emoji,
+                                      style: Styles.quicksand25,
+                                    ),
+                                  ),
                                 ),
                               ),
                           ],
@@ -476,10 +509,11 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                     if (state.own)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
-                        child: OutlinedButton.icon(
+                        child: AppOutlineButton(
                           onPressed: delete,
-                          icon: const Icon(Icons.delete_outline),
-                          label: Text(appText.storiesDeleteConfirm),
+                          icon: Icons.delete_outline,
+                          label: appText.storiesDeleteConfirm,
+                          busy: deleting,
                         ),
                       ),
                   ],

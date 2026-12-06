@@ -9,6 +9,7 @@ import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/skeletons.dart';
+import '../../../domain/entities/stories_page.dart';
 import '../bloc/stories_rail_bloc.dart';
 import '../bloc/stories_rail_event.dart';
 import '../bloc/stories_rail_state.dart';
@@ -112,6 +113,10 @@ class _StoriesRailState extends State<StoriesRail> {
         ),
         const SizedBox(height: 11),
         BlocBuilder<StoriesRailBloc, StoriesRailState>(
+          buildWhen: (a, b) => _filterOf(a) != _filterOf(b),
+          builder: (context, state) => _chips(context, state),
+        ),
+        BlocBuilder<StoriesRailBloc, StoriesRailState>(
           builder: (context, state) => switch (state) {
             StoriesRailInitial() || StoriesRailLoading() => Semantics(
               label: appText.commonLoading,
@@ -131,6 +136,38 @@ class _StoriesRailState extends State<StoriesRail> {
     );
   }
 
+  static StoryFilter? _filterOf(StoriesRailState state) => switch (state) {
+    StoriesRailLoading(:final filter) => filter,
+    StoriesRailLoaded(:final filter) => filter,
+    _ => null,
+  };
+
+  Widget _chips(BuildContext context, StoriesRailState state) {
+    final selected = _filterOf(state);
+    if (selected == null) return const SizedBox.shrink();
+    Widget chip(StoryFilter filter, String label) => Semantics(
+      button: true,
+      selected: selected == filter,
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected == filter,
+        onSelected: (_) => context.read<StoriesRailBloc>().add(
+          StoriesRailFilterChanged(filter),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Wrap(
+        spacing: 8,
+        children: [
+          chip(StoryFilter.all, appText.storiesFilterAll),
+          chip(StoryFilter.following, appText.storiesFilterFollowing),
+        ],
+      ),
+    );
+  }
+
   Widget _loaded(BuildContext context, StoriesRailLoaded state) {
     final colors = AppColors.of(context);
     final groups = state.groups;
@@ -140,7 +177,9 @@ class _StoriesRailState extends State<StoriesRail> {
         : failure != null
         ? appText.failureMessage(failure)
         : groups.isEmpty
-        ? appText.storiesSectionEmpty
+        ? (state.filter == StoryFilter.following
+              ? appText.storiesSectionEmptyFollowing
+              : appText.storiesSectionEmpty)
         : appText.storiesSectionReviewNote;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

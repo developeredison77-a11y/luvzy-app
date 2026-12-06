@@ -6,6 +6,9 @@ class UploadStory {
 
   final StoriesRepository _repository;
 
-  Future<StoryUploadResult> call(StoryMediaFile media, {String caption = ''}) =>
-      _repository.upload(media, caption: caption);
+  Future<StoryUploadResult> call(
+    StoryMediaFile media, {
+    String caption = '',
+    StoryUploadProgress? onProgress,
+  }) => _repository.upload(media, caption: caption, onProgress: onProgress);
 }

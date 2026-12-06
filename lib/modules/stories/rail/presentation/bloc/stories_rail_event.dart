@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 
+import '../../../domain/entities/stories_page.dart';
 import '../../../domain/entities/story_activity.dart';
 
 sealed class StoriesRailEvent extends Equatable {
@@ -26,6 +27,17 @@ final class StoriesRailRefreshRequested extends StoriesRailEvent {
   const StoriesRailRefreshRequested({this.done});
 
   final Completer<void>? done;
+}
+
+/// The member picked the All Stories or Following chip: reload the feed from
+/// the first page with that filter.
+final class StoriesRailFilterChanged extends StoriesRailEvent {
+  const StoriesRailFilterChanged(this.filter);
+
+  final StoryFilter filter;
+
+  @override
+  List<Object?> get props => [filter];
 }
 
 /// The member scrolled near the end of the rail: load the next page.

@@ -7,6 +7,7 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/skeletons.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../domain/entities/story_comment.dart';
 import '../../../presentation/story_labels.dart';
@@ -57,7 +58,10 @@ class _StoryCommentsPageState extends State<StoryCommentsPage> {
               ),
             )
           : state is! CommentsLoaded
-          ? const Center(child: CircularProgressIndicator())
+          ? const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: SkeletonTileList(count: 6, avatar: 36),
+            )
           : Column(
               children: [
                 Expanded(

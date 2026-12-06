@@ -27,6 +27,9 @@ class StoryMediaFile extends Equatable {
 /// What the picker was asked for.
 enum StoryMediaKind { photo, video }
 
+/// Reports how much of an upload was sent, from 0 to 1.
+typedef StoryUploadProgress = void Function(double fraction);
+
 /// What an upload gave back.
 class StoryUploadResult extends Equatable {
   const StoryUploadResult({required this.story, required this.pendingReview});

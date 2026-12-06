@@ -126,7 +126,24 @@ class CreateStoryBloc extends Bloc<CreateStoryEvent, CreateStoryState> {
       ),
     );
     try {
-      final result = await _uploadStory(media, caption: event.caption);
+      var lastPercent = 0;
+      final result = await _uploadStory(
+        media,
+        caption: event.caption,
+        onProgress: (fraction) {
+          final percent = (fraction * 100).floor();
+          if (emit.isDone || percent <= lastPercent) return;
+          lastPercent = percent;
+          emit(
+            CreateStoryForm(
+              settings: start.settings,
+              media: media,
+              phase: CreateStoryPhase.uploading,
+              uploadProgress: percent / 100,
+            ),
+          );
+        },
+      );
       _reportActivity(StoryPublished(result.story.id));
       emit(CreateStoryPublished(result));
     } on Failure catch (failure) {
@@ -135,6 +152,7 @@ class CreateStoryBloc extends Bloc<CreateStoryEvent, CreateStoryState> {
           settings: start.settings,
           media: media,
           failure: failure,
+          uploadFailed: true,
         ),
       );
     }

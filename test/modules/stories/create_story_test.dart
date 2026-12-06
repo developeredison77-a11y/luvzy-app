@@ -11,6 +11,10 @@ import 'package:luvzy_app/modules/stories/create/presentation/bloc/create_story_
 import 'package:luvzy_app/modules/stories/create/presentation/bloc/create_story_event.dart';
 import 'package:luvzy_app/modules/stories/create/presentation/bloc/create_story_state.dart';
 import 'package:luvzy_app/modules/stories/create/presentation/pages/create_story_page.dart';
+import 'package:luvzy_app/modules/stories/create/presentation/widgets/story_media_preview.dart';
+import 'package:luvzy_app/core/errors/failure.dart';
+import 'package:luvzy_app/shared/widgets/gradient_button.dart';
+import 'package:luvzy_app/modules/stories/data/models/stories_models.dart';
 import 'package:luvzy_app/modules/stories/domain/entities/story.dart';
 import 'package:luvzy_app/modules/stories/domain/entities/story_activity.dart';
 import 'package:luvzy_app/modules/stories/domain/entities/story_media_check.dart';
@@ -204,6 +208,29 @@ void main() {
       },
     );
 
+    test('reports the share of the file sent while uploading', () async {
+      stories.replyStories();
+      await after(const CreateStoryStarted(), (s) => s is CreateStoryForm);
+      picker.file = mediaFile('moment.jpg', [1, 2, 3, 4]);
+      await after(
+        const StoryMediaPickRequested(StoryMediaKind.photo),
+        (s) => s is CreateStoryForm && s.media != null,
+      );
+      kit.adapter.reply('POST', '/home/stories', 201, {
+        'data': storyJson(40, 1, 'Me', mine: true),
+        'moderation_status': 'approved',
+      });
+      final seen = <CreateStoryState>[];
+      final sub = bloc.stream.listen(seen.add);
+      await after(const StorySubmitted('Hi'), (s) => s is CreateStoryPublished);
+      await sub.cancel();
+      final uploading = seen.whereType<CreateStoryForm>().where(
+        (s) => s.phase == CreateStoryPhase.uploading,
+      );
+      expect(uploading.first.uploadProgress, 0);
+      expect(uploading.last.uploadProgress, 1);
+    });
+
     test('sharing is ignored while nothing is chosen', () async {
       stories.replyStories();
       await after(const CreateStoryStarted(), (s) => s is CreateStoryForm);
@@ -216,8 +243,9 @@ void main() {
   group('page', () {
     Future<void> pumpPage(
       WidgetTester tester,
-      FakeStoryMediaPicker picker,
-    ) async {
+      FakeStoryMediaPicker picker, {
+      FakeUploadStory? upload,
+    }) async {
       useTallScreen(tester);
       await pumpRouted(
         tester,
@@ -229,7 +257,8 @@ void main() {
             path: '/create',
             builder: (context, state) => BlocProvider(
               create: (_) =>
-                  stories.createBloc(picker)..add(const CreateStoryStarted()),
+                  stories.createBloc(picker, upload: upload)
+                    ..add(const CreateStoryStarted()),
               child: const CreateStoryPage(),
             ),
           ),
@@ -254,9 +283,9 @@ void main() {
       });
       await pumpPage(tester, picker);
       expect(find.text(_en.storiesAddCaptionTitle), findsOneWidget);
-      await tester.tap(find.text(_en.storiesAddChoosePhoto));
+      await tester.tap(find.text(_en.storiesAddPhoto));
       await tester.pumpAndSettle();
-      expect(find.text('moment.jpg'), findsOneWidget);
+      expect(find.byType(StoryMediaPreview), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Sunset');
       await tester.tap(find.text(_en.storiesAddShare));
       await tester.pump();
@@ -279,6 +308,97 @@ void main() {
       await settleToasts(tester);
     });
 
+    testWidgets('a picked photo shows a preview and Remove clears it', (
+      tester,
+    ) async {
+      stories.replyStories();
+      await pumpPage(
+        tester,
+        FakeStoryMediaPicker(mediaFile('moment.jpg', [1, 2, 3, 4])),
+      );
+      expect(find.text(_en.storiesAddDropTitle), findsOneWidget);
+      expect(find.byType(StoryMediaPreview), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.text(_en.storiesAddPhoto));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoryMediaPreview), findsOneWidget);
+      expect(find.text(_en.storiesAddReplace), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.tap(find.text(_en.storiesAddRemove));
+      await tester.pumpAndSettle();
+      expect(find.byType(StoryMediaPreview), findsNothing);
+      expect(find.text(_en.storiesAddDropTitle), findsOneWidget);
+    });
+
+    testWidgets('shows upload progress, locks the form and retries a failure', (
+      tester,
+    ) async {
+      stories.replyStories();
+      final upload = FakeUploadStory();
+      final media = mediaFile('moment.jpg', [1, 2, 3, 4]);
+      await pumpPage(tester, FakeStoryMediaPicker(media), upload: upload);
+      await tester.tap(find.text(_en.storiesAddPhoto));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Sunset');
+      await tester.tap(find.text(_en.storiesAddShare));
+      await tester.pump();
+      expect(
+        tester.widget<GradientButton>(find.byType(GradientButton)).busy,
+        isTrue,
+      );
+      expect(find.text(_en.storiesAddUploading(0)), findsOneWidget);
+
+      upload.progress(.42);
+      await tester.pump();
+      expect(find.text(_en.storiesAddUploading(42)), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        .42,
+      );
+
+      // Busy: taps on Share do nothing, editing and Replace are locked.
+      await tester.tap(find.byType(GradientButton), warnIfMissed: false);
+      await tester.tap(find.text(_en.storiesAddReplace), warnIfMissed: false);
+      await tester.pump();
+      expect(upload.calls, hasLength(1));
+      expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+
+      upload.progress(1);
+      await tester.pump();
+      expect(find.text(_en.storiesAddProcessing), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        isNull,
+      );
+
+      upload.fail(const Failure(FailureKind.unknown));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(_en.commonActionRetry), findsOneWidget);
+      expect(find.byType(StoryMediaPreview), findsOneWidget);
+      await tester.tap(find.text(_en.commonActionRetry));
+      await tester.pump();
+      expect(upload.calls, hasLength(2));
+      expect(upload.calls.last.media, media);
+      expect(upload.calls.last.caption, 'Sunset');
+
+      upload.finish(
+        StoryUploadResult(
+          story: StoriesModels.story(storyJson(40, 1, 'Me', mine: true)),
+          pendingReview: false,
+        ),
+      );
+      await settleToasts(tester);
+    });
+
     testWidgets('says stories are not available when switched off', (
       tester,
     ) async {
@@ -293,7 +413,7 @@ void main() {
         tester,
         FakeStoryMediaPicker(mediaFile('big.jpg', [1, 2, 3])),
       );
-      await tester.tap(find.text(_en.storiesAddChoosePhoto));
+      await tester.tap(find.text(_en.storiesAddPhoto));
       await tester.pumpAndSettle();
       expect(find.text(_en.storiesAddPhotoTooLarge), findsOneWidget);
     });
@@ -307,7 +427,7 @@ void main() {
       stories.replyStories();
       await tester.tap(find.text(_en.commonActionRetry));
       await tester.pumpAndSettle();
-      expect(find.text(_en.storiesAddChoosePhoto), findsOneWidget);
+      expect(find.text(_en.storiesAddPhoto), findsOneWidget);
     });
   });
 }

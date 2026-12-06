@@ -49,6 +49,7 @@ class StoriesRepositoryImpl implements StoriesRepository {
   Future<StoryUploadResult> upload(
     StoryMediaFile media, {
     String caption = '',
+    StoryUploadProgress? onProgress,
   }) => guardApi(() async {
     final text = caption.trim();
     final file = await ApiUpload.file(
@@ -57,7 +58,15 @@ class StoriesRepositoryImpl implements StoriesRepository {
       filename: media.filename,
     );
     return StoriesModels.upload(
-      await _remote.upload(file, caption: text.isEmpty ? null : text),
+      await _remote.upload(
+        file,
+        caption: text.isEmpty ? null : text,
+        onSendProgress: onProgress == null
+            ? null
+            : (sent, total) {
+                if (total > 0) onProgress((sent / total).clamp(0.0, 1.0));
+              },
+      ),
     );
   });
 

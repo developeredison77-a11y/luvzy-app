@@ -23,13 +23,17 @@ class StoriesRemoteDataSource {
   Future<Map<String, Object?>> mine() => _api.get(ApiSupport.myStories);
 
   /// `POST /home/stories` as multipart (`media` file, optional `caption`).
-  Future<Map<String, Object?>> upload(ApiUpload media, {String? caption}) =>
-      _api.postMultipart(
-        ApiSupport.stories,
-        uploads: [media],
-        fields: {if (caption != null) 'caption': caption},
-        timeout: uploadTimeout,
-      );
+  Future<Map<String, Object?>> upload(
+    ApiUpload media, {
+    String? caption,
+    void Function(int sent, int total)? onSendProgress,
+  }) => _api.postMultipart(
+    ApiSupport.stories,
+    uploads: [media],
+    fields: {if (caption != null) 'caption': caption},
+    timeout: uploadTimeout,
+    onSendProgress: onSendProgress,
+  );
 
   /// `DELETE /home/stories/{id}`.
   Future<Map<String, Object?>> delete(int id) =>

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+
 import 'package:video_player/video_player.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/auth_network_image.dart';
+import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../domain/entities/story.dart';
 
 /// The story's photo, or its video once it is ready. Photos and videos
@@ -22,7 +24,7 @@ class StoryMediaView extends StatelessWidget {
     if (story.isVideo) {
       final controller = video;
       if (controller == null || !controller.value.isInitialized) {
-        return const Center(child: CircularProgressIndicator());
+        return const Center(child: BusySpinner(size: 32, strokeWidth: 3));
       }
       return FittedBox(
         fit: BoxFit.cover,

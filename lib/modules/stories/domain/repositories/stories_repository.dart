@@ -19,7 +19,12 @@ abstract class StoriesRepository {
   /// The member's own stories, newest first.
   Future<List<Story>> mine();
 
-  Future<StoryUploadResult> upload(StoryMediaFile media, {String caption = ''});
+  /// [onProgress] gets the share of the file sent so far (0 to 1).
+  Future<StoryUploadResult> upload(
+    StoryMediaFile media, {
+    String caption = '',
+    StoryUploadProgress? onProgress,
+  });
 
   Future<void> delete(int storyId);
 

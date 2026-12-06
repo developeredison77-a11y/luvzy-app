@@ -93,6 +93,9 @@ class FakeHttpAdapter implements HttpClientAdapter {
       // still be read: an unread stream keeps the upload file open, and on
       // Windows the test's temp directory then cannot be deleted.
       await requestStream.drain<void>();
+      // Like the real adapter, report the body as fully sent.
+      final total = data.length;
+      options.onSendProgress?.call(total, total);
     }
     final request = RecordedRequest(
       method: options.method,

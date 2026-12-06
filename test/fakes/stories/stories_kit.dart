@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/core/api/media_auth.dart';
 import 'package:luvzy_app/modules/stories/comments/presentation/bloc/comments_bloc.dart';
 import 'package:luvzy_app/modules/stories/create/presentation/bloc/create_story_bloc.dart';
@@ -96,6 +99,33 @@ class FakeStoryMediaPicker implements StoryMediaPicker {
   }
 }
 
+/// An upload the test finishes by hand: each call waits on its own
+/// completer and can be told how much was sent.
+class FakeUploadStory implements UploadStory {
+  final calls = <({StoryMediaFile media, String caption})>[];
+  final _completers = <Completer<StoryUploadResult>>[];
+  StoryUploadProgress? _onProgress;
+
+  void progress(double fraction) => _onProgress?.call(fraction);
+
+  void finish(StoryUploadResult result) => _completers.last.complete(result);
+
+  void fail(Failure failure) => _completers.last.completeError(failure);
+
+  @override
+  Future<StoryUploadResult> call(
+    StoryMediaFile media, {
+    String caption = '',
+    StoryUploadProgress? onProgress,
+  }) {
+    calls.add((media: media, caption: caption));
+    _onProgress = onProgress;
+    final completer = Completer<StoryUploadResult>();
+    _completers.add(completer);
+    return completer.future;
+  }
+}
+
 /// The stories module wired over [kit]'s fake API and realtime hub.
 class StoriesKit {
   StoriesKit(this.kit)
@@ -159,12 +189,13 @@ class StoriesKit {
     newKey: newKey ?? (() => 'key-${_keys++}'),
   );
 
-  CreateStoryBloc createBloc(StoryMediaPicker picker) => CreateStoryBloc(
-    getSettings: GetStorySettings(repository),
-    pickMedia: PickStoryMedia(picker),
-    uploadStory: UploadStory(repository),
-    reportActivity: ReportStoryActivity(repository),
-  );
+  CreateStoryBloc createBloc(StoryMediaPicker picker, {UploadStory? upload}) =>
+      CreateStoryBloc(
+        getSettings: GetStorySettings(repository),
+        pickMedia: PickStoryMedia(picker),
+        uploadStory: upload ?? UploadStory(repository),
+        reportActivity: ReportStoryActivity(repository),
+      );
 
   MineBloc mineBloc() => MineBloc(
     getMine: GetMyStories(repository),

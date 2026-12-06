@@ -36,6 +36,7 @@ class StoriesRailBloc extends Bloc<StoriesRailEvent, StoriesRailState> {
     on<StoriesRailStarted>(_onStarted);
     on<StoriesRailRetried>((event, emit) => _load(emit, showLoading: true));
     on<StoriesRailRefreshRequested>(_onRefresh);
+    on<StoriesRailFilterChanged>(_onFilter);
     on<StoriesRailMoreRequested>(_onMore);
     on<StoriesRailActivityReceived>(_onActivity);
   }
@@ -57,6 +58,7 @@ class StoriesRailBloc extends Bloc<StoriesRailEvent, StoriesRailState> {
   List<Story> _feed = const [];
   List<Story> _mine = const [];
   String? _cursor;
+  StoryFilter _filter = StoryFilter.all;
   Failure? _feedFailure;
 
   Future<void> _onStarted(
@@ -71,6 +73,16 @@ class StoriesRailBloc extends Bloc<StoriesRailEvent, StoriesRailState> {
     _activity = _watchActivity().listen(
       (activity) => add(StoriesRailActivityReceived(activity)),
     );
+    await _load(emit, showLoading: true);
+  }
+
+  Future<void> _onFilter(
+    StoriesRailFilterChanged event,
+    Emitter<StoriesRailState> emit,
+  ) async {
+    if (!_started || event.filter == _filter) return;
+    _filter = event.filter;
+    _cursor = null;
     await _load(emit, showLoading: true);
   }
 
@@ -95,13 +107,15 @@ class StoriesRailBloc extends Bloc<StoriesRailEvent, StoriesRailState> {
     required bool showLoading,
   }) async {
     final generation = ++_generation;
-    if (showLoading) emit(const StoriesRailLoading());
+    if (showLoading) emit(StoriesRailLoading(filter: _filter));
     final settingsFuture = _getSettings().then<StorySettings?>(
       (settings) => settings,
       onError: (Object _) => null,
     );
     final results = await Future.wait<Object>([
-      _getFeed().then<Object>((page) => page, onError: _asFailure),
+      _getFeed(
+        filter: _filter,
+      ).then<Object>((page) => page, onError: _asFailure),
       _getMine().then<Object>((mine) => mine, onError: _asFailure),
     ]);
     final settings = await settingsFuture;
@@ -163,6 +177,7 @@ class StoriesRailBloc extends Bloc<StoriesRailEvent, StoriesRailState> {
       loadingMore: loadingMore,
       feedFailure: failure,
       profileIncomplete: failure != null && _isProfileRefusal(failure),
+      filter: _filter,
     );
   }
 
@@ -178,7 +193,7 @@ class StoriesRailBloc extends Bloc<StoriesRailEvent, StoriesRailState> {
     final generation = _generation;
     emit(_loaded(loadingMore: true));
     try {
-      final page = await _getFeed(cursor: cursor);
+      final page = await _getFeed(filter: _filter, cursor: cursor);
       if (generation != _generation) return;
       final known = {for (final story in _feed) story.id};
       _feed = [

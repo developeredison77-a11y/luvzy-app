@@ -12,6 +12,8 @@ import 'package:luvzy_app/modules/stories/viewer/presentation/bloc/viewer_event.
 import 'package:luvzy_app/modules/stories/viewer/presentation/pages/story_viewer_page.dart';
 import 'package:luvzy_app/shared/style/app_theme.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
+import 'package:luvzy_app/shared/widgets/busy_spinner.dart';
+import 'package:luvzy_app/shared/widgets/gradient_button.dart';
 
 import '../../fakes/stories/stories_kit.dart';
 import '../../fakes/support/module_test_kit.dart';
@@ -216,21 +218,32 @@ void main() {
     await closeViewer(tester);
   });
 
-  testWidgets('pause holds the story clock and resume releases it', (
-    tester,
-  ) async {
+  testWidgets('the viewer has no pause control, only close', (tester) async {
+    stories.replyStories();
+    kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
+    await openViewer(tester);
+    expect(find.byTooltip('Pause'), findsNothing);
+    expect(find.byTooltip('Resume'), findsNothing);
+    expect(find.byIcon(Icons.pause), findsNothing);
+    expect(find.byIcon(Icons.play_arrow), findsNothing);
+    expect(find.byTooltip(_en.storiesViewerClose), findsOneWidget);
+    await closeViewer(tester);
+  });
+
+  testWidgets('pressing and holding the story holds the clock', (tester) async {
     stories.replyStories();
     kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
     await openViewer(tester);
     await tester.pump(const Duration(seconds: 1));
-    final running = progress(tester)!;
-    expect(running, greaterThan(0));
-    await tester.tap(find.byTooltip(_en.storiesViewerPause));
-    await tester.pump();
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(Scaffold).last),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
     final held = progress(tester);
     await tester.pump(const Duration(seconds: 1));
     expect(progress(tester), held);
-    await tester.tap(find.byTooltip(_en.storiesViewerResume));
+    await gesture.up();
+    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(progress(tester)!, greaterThan(held!));
     await closeViewer(tester);
@@ -367,6 +380,46 @@ void main() {
       await closeViewer(tester);
     },
   );
+
+  testWidgets('deleting two own stories in one session clears the busy state', (
+    tester,
+  ) async {
+    stories.replyStories(
+      feed: [],
+      mine: [
+        storyJson(4, 1, 'Me', mine: true),
+        storyJson(5, 1, 'Me', mine: true),
+      ],
+    );
+    kit.adapter
+      ..reply('DELETE', '/home/stories/4', 200, {'message': 'ok'})
+      ..reply('DELETE', '/home/stories/5', 200, {'message': 'ok'});
+    await openViewer(tester, id: 4);
+    final spinner = find.descendant(
+      of: find.byType(AppOutlineButton),
+      matching: find.byType(BusySpinner),
+    );
+    final confirm = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(GradientButton),
+    );
+    Future<void> deleteShown() async {
+      await tester.tap(find.byType(AppOutlineButton));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(confirm);
+      await settle(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await deleteShown();
+    expect(kit.adapter.sent('DELETE', '/home/stories/4'), hasLength(1));
+    // The next own story is shown with a usable Delete button.
+    expect(find.byType(AppOutlineButton), findsOneWidget);
+    expect(spinner, findsNothing);
+    await deleteShown();
+    expect(kit.adapter.sent('DELETE', '/home/stories/5'), hasLength(1));
+    await tester.pump(const Duration(milliseconds: 400));
+  });
 }
 
 /// Pushes [location] without waiting for the page to be popped.
