@@ -186,10 +186,12 @@ void defineJourneys() {
       // Home for a boy, inside the shell with its bottom navigation.
       await idle(tester);
       await tester.pumpAndSettle();
-      expect(find.text('Call & connect'), findsOneWidget);
-      for (final tab in ['Home', 'Discover', 'Calls', 'Chats', 'Earnings']) {
+      expect(find.text('YOUR VIDEO DATING COMMUNITY'), findsOneWidget);
+      for (final tab in ['Home', 'Discover', 'Calls', 'Chats']) {
         expect(find.text(tab), findsWidgets, reason: 'nav tab $tab');
       }
+      // Earnings is a host (girl) tab only, as on the website.
+      expect(find.text('Earnings'), findsNothing);
       expect(
         await tester.runAsync(() => sl<TokenStore>().read()),
         'member-token',
@@ -211,7 +213,7 @@ void defineJourneys() {
         ..reply('POST', '/auth/logout', 200, {});
 
       await boot(tester, token: 'good');
-      expect(find.text('Call & connect'), findsOneWidget);
+      expect(find.text('YOUR VIDEO DATING COMMUNITY'), findsOneWidget);
 
       // The header avatar opens My profile.
       await tester.tap(

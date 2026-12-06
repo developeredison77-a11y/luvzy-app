@@ -13,9 +13,8 @@ import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../../../../discovery/active_members/presentation/widgets/active_members_section.dart';
 import '../../../domain/entities/call_record.dart';
-import '../../../domain/entities/call_target.dart';
 import '../../../domain/entities/callable_profile.dart';
-import '../../../live_call/presentation/start_call.dart';
+import '../../../random/presentation/random_call_action.dart';
 import '../bloc/calls_bloc.dart';
 import '../bloc/calls_event.dart';
 import '../bloc/calls_state.dart';
@@ -99,7 +98,10 @@ class _CallsPageState extends State<CallsPage> {
         const SizedBox(height: 15),
         const ActiveMembersSection(),
       ] else ...[
-        _RandomCallCard(enabled: !unavailable),
+        _RandomCallCard(
+          enabled: !unavailable,
+          receivesCalls: state.receivesCalls,
+        ),
         const SizedBox(height: 13),
         _ProfilesSection(section: state.profiles, enabled: !unavailable),
       ],
@@ -181,51 +183,59 @@ enum CallKindFilter {
 }
 
 class _RandomCallCard extends StatelessWidget {
-  const _RandomCallCard({required this.enabled});
+  const _RandomCallCard({required this.enabled, required this.receivesCalls});
 
   final bool enabled;
+  final bool receivesCalls;
 
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
-    return AppCard(
-      gradient: const LinearGradient(
-        colors: [Color(0xFF321E5E), Color(0xFF201A38)],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Eyebrow(l10n.callsListRandomEyebrow),
-                const SizedBox(height: 5),
-                Text(
-                  l10n.callsListRandomTitle,
-                  style: Styles.quicksandDynamic(
-                    size: 17,
-                    weight: FontWeight.w800,
+    // The whole card starts the call through the same shared action as the
+    // Find button, so one tap path and one duplicate-tap guard.
+    return RandomCallAction(
+      // The page already knows the role (hosts never see this card).
+      readRole: () => receivesCalls ? 'girl' : 'boy',
+      builder: (context, view) => AppCard(
+        key: const ValueKey('calls-random-card'),
+        onTap: enabled ? view.start : null,
+        gradient: const LinearGradient(
+          colors: [Color(0xFF321E5E), Color(0xFF201A38)],
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Eyebrow(l10n.callsListRandomEyebrow),
+                  const SizedBox(height: 5),
+                  Text(
+                    l10n.callsListRandomTitle,
+                    style: Styles.quicksandDynamic(
+                      size: 17,
+                      weight: FontWeight.w800,
+                    ),
                   ),
-                ),
-                Text(
-                  l10n.callsListRandomSubtitle,
-                  style: Styles.quicksand11.copyWith(
-                    color: AppColors.of(context).textMuted,
+                  Text(
+                    l10n.callsListRandomSubtitle,
+                    style: Styles.quicksand11.copyWith(
+                      color: AppColors.of(context).textMuted,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          GradientButton(
-            compact: true,
-            label: l10n.callsListFind,
-            icon: Icons.videocam,
-            onPressed: enabled
-                ? () => startCall(context, const StartCallRequest.random())
-                : null,
-          ),
-        ],
+            const SizedBox(width: 8),
+            GradientButton(
+              compact: true,
+              label: l10n.callsListFind,
+              icon: Icons.videocam,
+              busy: view.busy,
+              onPressed: enabled ? view.start : null,
+            ),
+          ],
+        ),
       ),
     );
   }

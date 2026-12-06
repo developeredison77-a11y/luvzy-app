@@ -11,6 +11,8 @@ import 'package:luvzy_app/modules/calls/calls/presentation/bloc/calls_bloc.dart'
 import 'package:luvzy_app/modules/calls/calls/presentation/bloc/calls_event.dart';
 import 'package:luvzy_app/modules/calls/calls/presentation/bloc/calls_state.dart';
 import 'package:luvzy_app/modules/calls/calls/presentation/pages/calls_page.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
 
 import '../../fakes/calls/call_fakes.dart';
@@ -56,7 +58,10 @@ Future<(CallHarness, CallsBloc)> _pumpCalls(
   await pumpApp(
     tester,
     const CallsPage(),
-    providers: [BlocProvider<CallsBloc>.value(value: bloc)],
+    providers: [
+      BlocProvider<CallsBloc>.value(value: bloc),
+      BlocProvider<ActiveCallBloc>.value(value: h.bloc),
+    ],
   );
   await tester.pumpAndSettle();
   return (h, bloc);
@@ -247,7 +252,10 @@ void main() {
       await pumpApp(
         tester,
         const CallsPage(),
-        providers: [BlocProvider<CallsBloc>.value(value: bloc)],
+        providers: [
+          BlocProvider<CallsBloc>.value(value: bloc),
+          BlocProvider<ActiveCallBloc>.value(value: h.bloc),
+        ],
       );
       await tester.pumpAndSettle();
       expect(find.text('Meera, 25'), findsOneWidget);
@@ -260,6 +268,72 @@ void main() {
         find.widgetWithIcon(IconButton, Icons.videocam_outlined),
       );
       expect(button.onPressed, isNull);
+    });
+
+    testWidgets('tapping anywhere on the random card starts one call', (
+      tester,
+    ) async {
+      _ignoreTestFontOverflow();
+      final api = _api(() => []);
+      final (h, _) = await _pumpCalls(tester, api);
+      final states = <ActiveCallState>[];
+      final sub = h.bloc.stream.listen(states.add);
+      addTearDown(sub.cancel);
+      // The title is not part of the Find button: the card itself handles it.
+      await tester.tap(find.text(_en.callsListRandomTitle));
+      await tester.tap(find.text(_en.callsListRandomTitle));
+      await tester.pump();
+      await tester.pump();
+      expect(states.whereType<ActiveCallPreparing>(), hasLength(1));
+    });
+
+    testWidgets('the Find button inside the card starts one call', (
+      tester,
+    ) async {
+      _ignoreTestFontOverflow();
+      final (h, _) = await _pumpCalls(tester, _api(() => []));
+      final states = <ActiveCallState>[];
+      final sub = h.bloc.stream.listen(states.add);
+      addTearDown(sub.cancel);
+      await tester.tap(find.text(_en.callsListFind));
+      await tester.pump();
+      await tester.pump();
+      expect(states.whereType<ActiveCallPreparing>(), hasLength(1));
+    });
+
+    testWidgets('the random card does nothing while calling is off', (
+      tester,
+    ) async {
+      _ignoreTestFontOverflow();
+      final api = _api(() => []);
+      final h = CallHarness(
+        adapter: api,
+        config: {
+          'data': {'enabled': false},
+        },
+      );
+      final bloc = callsBlocFor(h.repository)..add(const CallsStarted());
+      addTearDown(() {
+        bloc.close();
+        h.dispose();
+      });
+      await pumpApp(
+        tester,
+        const CallsPage(),
+        providers: [
+          BlocProvider<CallsBloc>.value(value: bloc),
+          BlocProvider<ActiveCallBloc>.value(value: h.bloc),
+        ],
+      );
+      await tester.pumpAndSettle();
+      final states = <ActiveCallState>[];
+      final sub = h.bloc.stream.listen(states.add);
+      addTearDown(sub.cancel);
+      await tester.tap(find.text(_en.callsListRandomTitle));
+      await tester.tap(find.text(_en.callsListFind));
+      await tester.pump();
+      await tester.pump();
+      expect(states.whereType<ActiveCallPreparing>(), isEmpty);
     });
 
     testWidgets('a failed history shows the reason with a retry', (

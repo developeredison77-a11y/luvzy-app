@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/app_dimens.dart';
@@ -14,6 +15,7 @@ class ShellNavBar extends StatelessWidget {
     required this.selected,
     required this.unreadChats,
     required this.onSelected,
+    this.showEarnings = false,
     super.key,
   });
 
@@ -21,6 +23,10 @@ class ShellNavBar extends StatelessWidget {
   final int selected;
   final int unreadChats;
   final ValueChanged<String> onSelected;
+
+  /// The Earnings tab is for hosts only; it stays hidden while the role is
+  /// unknown.
+  final bool showEarnings;
 
   @override
   Widget build(BuildContext context) {
@@ -38,15 +44,16 @@ class ShellNavBar extends StatelessWidget {
           child: Row(
             children: [
               for (var i = 0; i < shellTabs.length; i++)
-                Expanded(
-                  child: _NavItem(
-                    tab: shellTabs[i],
-                    label: shellTabs[i].label(text),
-                    selected: selected == i,
-                    unread: shellTabs[i].badgesChats ? unreadChats : 0,
-                    onTap: () => onSelected(shellTabs[i].route),
+                if (showEarnings || shellTabs[i].route != AppRoutes.earnings)
+                  Expanded(
+                    child: _NavItem(
+                      tab: shellTabs[i],
+                      label: shellTabs[i].label(text),
+                      selected: selected == i,
+                      unread: shellTabs[i].badgesChats ? unreadChats : 0,
+                      onTap: () => onSelected(shellTabs[i].route),
+                    ),
                   ),
-                ),
             ],
           ),
         ),

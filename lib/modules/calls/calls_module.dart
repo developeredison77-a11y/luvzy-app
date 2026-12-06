@@ -50,7 +50,9 @@ import 'live_call/presentation/pages/live_call_page.dart';
 /// (`ActiveCallBloc`, Agora, the Android foreground service on channel
 /// `luvzy/call_service`).
 ///
-/// For other modules: `startCall(context, StartCallRequest…)` in
+/// For other modules: `RandomCallAction` (and `StickyRandomCallButton`) in
+/// `random/presentation/` is the one random-call control; `startCall(context,
+/// StartCallRequest…)` in
 /// `live_call/presentation/start_call.dart` places a call; the use cases
 /// `StartCall`, `GetRandomCallProfiles` and `WatchCallActivity` are
 /// registered here.

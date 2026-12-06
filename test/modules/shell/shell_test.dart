@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_activity.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'package:luvzy_app/modules/chat/domain/entities/chat_activity.dart';
 import 'package:luvzy_app/modules/shell/shell/presentation/bloc/shell_bloc.dart';
 import 'package:luvzy_app/modules/shell/shell/presentation/bloc/shell_event.dart';
@@ -19,6 +20,7 @@ import 'package:luvzy_app/modules/shell/shell/presentation/pages/shell_page.dart
 import 'package:luvzy_app/modules/shell/shell/presentation/widgets/shell_tabs.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
 
+import '../../fakes/calls/call_harness.dart';
 import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/profile/profile_kit.dart';
 import '../../fakes/shell/shell_kit.dart';
@@ -28,10 +30,13 @@ final _en = appText;
 
 /// Routes under the shell (the tabs and a conversation) and full-screen
 /// routes outside it, all stubs that name the page reached.
-List<RouteBase> _routes(ShellBloc bloc) => [
+List<RouteBase> _routes(ShellBloc bloc, ActiveCallBloc calls) => [
   ShellRoute(
-    builder: (context, state, child) => BlocProvider.value(
-      value: bloc,
+    builder: (context, state, child) => MultiBlocProvider(
+      providers: [
+        BlocProvider.value(value: bloc),
+        BlocProvider.value(value: calls),
+      ],
       child: ShellPage(location: state.uri.path, child: child),
     ),
     routes: [
@@ -68,15 +73,17 @@ Future<_Shell> _pump(
   final shell = ShellKit(kit, role: role);
   setup?.call(shell);
   final bloc = shell.bloc()..add(const ShellStarted());
+  final calls = CallHarness(role: role);
   addTearDown(() async {
     AppToast.dismiss();
+    await calls.dispose();
     await bloc.close();
     await shell.dispose();
     await kit.dispose();
   });
   final router = await pumpRouted(
     tester,
-    routes: _routes(bloc),
+    routes: _routes(bloc, calls.bloc),
     initial: initial,
     mediaAuth: shell.mediaAuth,
   );
@@ -111,7 +118,7 @@ void main() {
 
     testWidgets('a member profile highlights Discover only', (tester) async {
       final handle = tester.ensureSemantics();
-      await _pump(tester, initial: AppRoutes.memberProfileFor(7));
+      await _pump(tester, role: 'girl', initial: AppRoutes.memberProfileFor(7));
       expect(_selectedTabs(tester), [_en.commonNavDiscover]);
       handle.dispose();
     });
@@ -120,7 +127,7 @@ void main() {
       tester,
     ) async {
       final handle = tester.ensureSemantics();
-      await _pump(tester, initial: AppRoutes.threadFor(9));
+      await _pump(tester, role: 'girl', initial: AppRoutes.threadFor(9));
       expect(_selectedTabs(tester), [_en.commonNavChats]);
       expect(find.text('page-thread'), findsOneWidget);
 
@@ -136,7 +143,7 @@ void main() {
     });
 
     testWidgets('every tab is at least 48 dp tall', (tester) async {
-      await _pump(tester);
+      await _pump(tester, role: 'girl');
       for (final tab in shellTabs) {
         final size = tester.getSize(
           find
@@ -148,6 +155,60 @@ void main() {
         );
         expect(size.height, greaterThanOrEqualTo(48), reason: tab.route);
       }
+    });
+  });
+
+  group('earnings tab', () {
+    testWidgets('is hidden for a boy', (tester) async {
+      await _pump(tester);
+      expect(find.text(_en.commonNavHome), findsOneWidget);
+      expect(find.text(_en.commonNavEarnings), findsNothing);
+    });
+
+    testWidgets('is shown for a girl', (tester) async {
+      await _pump(tester, role: 'girl');
+      expect(find.text(_en.commonNavEarnings), findsOneWidget);
+    });
+  });
+
+  group('sticky random call button', () {
+    final label = _en.randomCallStart;
+
+    testWidgets('shows for a boy on home, discover, chats and my profile', (
+      tester,
+    ) async {
+      for (final route in [
+        AppRoutes.home,
+        AppRoutes.discover,
+        AppRoutes.chats,
+        AppRoutes.myProfile,
+      ]) {
+        await _pump(tester, initial: route);
+        expect(find.text(label), findsOneWidget, reason: route);
+      }
+    });
+
+    testWidgets('is hidden for a girl', (tester) async {
+      await _pump(tester, role: 'girl');
+      expect(find.text(label), findsNothing);
+    });
+
+    testWidgets('is hidden on the calls tab and a conversation', (
+      tester,
+    ) async {
+      await _pump(tester, initial: AppRoutes.calls);
+      expect(find.text(label), findsNothing);
+      await _pump(tester, initial: AppRoutes.threadFor(9));
+      expect(find.text(label), findsNothing);
+    });
+
+    testWidgets('hides while the keyboard is open', (tester) async {
+      await _pump(tester);
+      expect(find.text(label), findsOneWidget);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsNothing);
     });
   });
 

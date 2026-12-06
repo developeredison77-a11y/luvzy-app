@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +6,9 @@ import 'package:go_router/go_router.dart';
 import '../../core/composition/app_module.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
+import '../auth/domain/entities/account.dart';
+import '../auth/gate/presentation/bloc/auth_gate_bloc.dart';
+import '../auth/gate/presentation/bloc/auth_gate_state.dart';
 import 'data/datasources/earnings_remote_data_source.dart';
 import 'data/repositories/earnings_repository_impl.dart';
 import 'domain/repositories/earnings_repository.dart';
@@ -81,6 +85,10 @@ class EarningsModule extends AppModule {
   }
 
   @override
+  String? redirect(BuildContext context, GoRouterState state) =>
+      earningsRedirect(sl<AuthGateBloc>().state, state.uri.path);
+
+  @override
   List<RouteBase> routes() => [
     // Literal paths before any parameter route.
     GoRoute(
@@ -106,4 +114,20 @@ class EarningsModule extends AppModule {
       ),
     ),
   ];
+}
+
+/// Earnings are for hosts only (as the website): a signed-in member who is
+/// not a host is sent home from the earnings, withdraw and payout-account
+/// pages. While the account is unknown nothing redirects; the host-terms
+/// gate still lets hosts in.
+String? earningsRedirect(AuthGateState gate, String path) {
+  if (path != AppRoutes.earnings &&
+      path != AppRoutes.withdraw &&
+      path != AppRoutes.payoutAccount) {
+    return null;
+  }
+  final account = gate.account;
+  return account != null && account.role == Account.roleBoy
+      ? AppRoutes.home
+      : null;
 }
