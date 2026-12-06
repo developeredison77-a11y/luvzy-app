@@ -36,6 +36,7 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
     on<ExploreLoadMoreRequested>(_onLoadMore);
     on<ExploreInterestWithdrawn>(_onWithdraw);
     on<ExploreMemberRemoved>(_onRemoved);
+    on<ExploreInterestToggled>(_onToggle);
   }
 
   final ExploreMembers _exploreMembers;
@@ -278,6 +279,100 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
             if (item.id != member.id) item,
         ],
         total: current.total > 0 ? current.total - 1 : 0,
+        loadingMore: current.loadingMore,
+        refreshing: current.refreshing,
+        loadMoreFailure: current.loadMoreFailure,
+        pending: {
+          for (final id in current.pending)
+            if (id != member.id) id,
+        },
+      ),
+    );
+  }
+
+  Future<void> _onToggle(
+    ExploreInterestToggled event,
+    Emitter<ExploreState> emit,
+  ) async {
+    final member = event.member;
+    final start = state;
+    if (start is! ExploreLoaded || start.pending.contains(member.id)) return;
+    final liked = member.liked ?? false;
+    final interestSent = member.interestSent ?? false;
+    final interested = !(liked || interestSent);
+    emit(
+      _loaded(
+        start,
+        loadingMore: start.loadingMore,
+        refreshing: start.refreshing,
+        loadMoreFailure: start.loadMoreFailure,
+        pending: {...start.pending, member.id},
+      ),
+    );
+    try {
+      await _setInterested(
+        member,
+        liked: liked,
+        interestSent: interestSent,
+        interested: interested,
+      );
+    } on Failure catch (failure) {
+      final current = state;
+      if (current is! ExploreLoaded) return;
+      emit(
+        ExploreActionFailed(
+          failure: failure,
+          scope: _scope,
+          filters: _filters,
+          items: current.items,
+          currentPage: current.currentPage,
+          lastPage: current.lastPage,
+          total: current.total,
+          cities: _cities,
+          interests: _interests,
+          viewerIsGirl: _viewerIsGirl,
+          pending: {
+            for (final id in current.pending)
+              if (id != member.id) id,
+          },
+        ),
+      );
+      return;
+    }
+    final current = state;
+    if (current is! ExploreLoaded) return;
+    emit(
+      _loaded(
+        current,
+        items: [
+          for (final item in current.items)
+            if (item.id == member.id)
+              MemberProfile(
+                id: item.id,
+                name: item.name,
+                age: item.age,
+                city: item.city,
+                bio: item.bio,
+                work: item.work,
+                interests: item.interests,
+                photoUrl: item.photoUrl,
+                role: item.role,
+                online: item.online,
+                verified: item.verified,
+                isPaidHost: item.isPaidHost,
+                actions: item.actions,
+                videoRate: item.videoRate,
+                audioRate: item.audioRate,
+                // Withdrawing removes both the like and the interest on the
+                // server; showing interest saves the one for the member's role.
+                liked: interested ? (item.isGirl ? true : item.liked) : false,
+                interestSent: interested
+                    ? (item.isGirl ? item.interestSent : true)
+                    : false,
+              )
+            else
+              item,
+        ],
         loadingMore: current.loadingMore,
         refreshing: current.refreshing,
         loadMoreFailure: current.loadMoreFailure,

@@ -34,6 +34,8 @@ abstract final class AppRoutes {
   static String memberProfileFor(Object id) => '/profile/$id';
   static const likes = '/likes';
   static const matches = '/matches';
+  // W4 online
+  static const online = '/online';
 
   // ---- Own profile ----
   static const myProfile = '/my-profile';

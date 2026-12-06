@@ -98,6 +98,48 @@ void main() {
     },
   );
 
+  test(
+    'withdrawing clears both flags and interest sets the role flag',
+    () async {
+      kit.adapter
+        ..reply('GET', '/home/explore', 200, {
+          'data': [
+            {'id': 1, 'name': 'Arjun', 'role': 'boy', 'liked': true},
+          ],
+          'meta': {'current_page': 1, 'last_page': 1, 'total': 1},
+        })
+        ..reply('PUT', '/home/interactions/1', 200, {'active': true});
+      final initial = bloc.stream.firstWhere(
+        (s) => s is ExploreLoaded && !s.loadingMore,
+      );
+      bloc.add(const ExploreStarted());
+      final loaded = await initial as ExploreLoaded;
+      expect(loaded.items.single.liked, isTrue);
+      final withdrawn = bloc.stream.firstWhere(
+        (s) => s is ExploreLoaded && s.pending.isEmpty && s != loaded,
+      );
+      bloc.add(ExploreInterestToggled(loaded.items.single));
+      final after = await withdrawn as ExploreLoaded;
+      expect(after.items.single.liked, isFalse);
+      expect(after.items.single.interestSent, isFalse);
+      // The next tap sends interest again, not another withdrawal.
+      final again = bloc.stream.firstWhere(
+        (s) => s is ExploreLoaded && s.items.single.interestSent == true,
+      );
+      bloc.add(ExploreInterestToggled(after.items.single));
+      final sent = await again as ExploreLoaded;
+      expect(sent.items.single.interestSent, isTrue);
+      expect(sent.items.single.liked, isFalse);
+      expect(
+        [
+          for (final r in kit.adapter.sent('PUT', '/home/interactions/1'))
+            '${r.json['type']}:${r.json['active']}',
+        ],
+        ['like:false', 'interest:true'],
+      );
+    },
+  );
+
   test('failed first load can be retried', () async {
     kit.adapter.reply('GET', '/home/explore', 403, {
       'message': 'Profile incomplete.',

@@ -12,7 +12,6 @@ import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
 import '../../../domain/entities/explore.dart';
 import '../../../domain/entities/profile_incomplete.dart';
 import '../../../explore/presentation/bloc/explore_bloc.dart';
@@ -20,6 +19,7 @@ import '../../../explore/presentation/bloc/explore_event.dart';
 import '../../../explore/presentation/bloc/explore_state.dart';
 import '../../../presentation/widgets/complete_profile_note.dart';
 import '../../../presentation/widgets/load_more_footer.dart';
+import '../../../presentation/widgets/discovery_skeletons.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../../../presentation/widgets/member_row.dart';
 import '../../../presentation/widgets/member_title.dart';
@@ -196,9 +196,7 @@ class _MatchesPageState extends State<MatchesPage> {
     final l10n = appText;
     final query = state.filters.query.trim();
     return switch (state) {
-      ExploreInitial() || ExploreLoading() => const [
-        SkeletonList(count: 3, itemHeight: 72, radius: 22),
-      ],
+      ExploreInitial() || ExploreLoading() => const [MemberRowsSkeleton()],
       ExploreFailure(:final failure) when failure.profileIncomplete => const [
         CompleteProfileNote(),
       ],

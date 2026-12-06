@@ -74,3 +74,14 @@ final class ExploreMemberRemoved extends ExploreEvent {
   @override
   List<Object?> get props => [memberId];
 }
+
+/// The Online now card's like / interest button: toggles it and keeps the
+/// member in the list.
+final class ExploreInterestToggled extends ExploreEvent {
+  const ExploreInterestToggled(this.member);
+
+  final MemberProfile member;
+
+  @override
+  List<Object?> get props => [member];
+}

@@ -15,7 +15,6 @@ import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
 import '../../../../calls/domain/entities/call_record.dart';
 import '../../../../safety/block/presentation/widgets/block_member_sheet.dart';
 import '../../../../safety/domain/entities/blocked_member.dart';
@@ -23,6 +22,7 @@ import '../../../../safety/report/presentation/widgets/report_member_sheet.dart'
 import '../../../../safety/safety_module.dart';
 import '../../../domain/entities/interaction.dart';
 import '../../../domain/entities/member_profile.dart';
+import '../../../presentation/widgets/discovery_skeletons.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../../../presentation/widgets/member_title.dart';
 import '../bloc/member_profile_bloc.dart';
@@ -162,9 +162,8 @@ class MemberProfilePage extends StatelessWidget {
         children: [
           back,
           ...switch (state) {
-            MemberProfileInitial() || MemberProfileLoading() => const [
-              LoadingSkeleton(height: 260, radius: 23),
-            ],
+            MemberProfileInitial() ||
+            MemberProfileLoading() => const [MemberProfileSkeleton()],
             MemberProfileFailure(:final failure) => [
               ErrorNote(
                 title: l10n.discoveryProfileUnavailable,

@@ -17,6 +17,7 @@ import '../../../../calls/domain/entities/call_record.dart';
 import '../../../domain/entities/member_profile.dart';
 import '../../../domain/entities/profile_incomplete.dart';
 import '../../../presentation/widgets/complete_profile_note.dart';
+import '../../../presentation/widgets/discovery_skeletons.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../bloc/discover_bloc.dart';
 import '../bloc/discover_event.dart';
@@ -114,7 +115,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
         children: switch (state) {
           DiscoverInitial() || DiscoverLoading() => [
             _heading(context),
-            const LoadingSkeleton(height: 360, radius: 24),
+            const DiscoverDeckSkeleton(),
           ],
           DiscoverFailure(:final failure) when failure.profileIncomplete => [
             _heading(context),
@@ -131,7 +132,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
           DiscoverLoaded(:final deck) when deck.isEmpty => [
             _heading(context, done: true),
             if (state.hasMore || state.loadingMore)
-              const LoadingSkeleton(height: 120, radius: 24)
+              const SkeletonList(count: 1, itemHeight: 120, radius: 24)
             else ...[
               EmptyState(
                 icon: Icons.check_circle_outline,

@@ -11,11 +11,11 @@ import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
 import '../../../domain/entities/explore.dart';
 import '../../../domain/entities/profile_incomplete.dart';
 import '../../../presentation/widgets/complete_profile_note.dart';
 import '../../../presentation/widgets/load_more_footer.dart';
+import '../../../presentation/widgets/discovery_skeletons.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../bloc/explore_bloc.dart';
 import '../bloc/explore_event.dart';
@@ -179,8 +179,7 @@ class _ExplorePageState extends State<ExplorePage> {
   ) {
     final l10n = appText;
     return switch (state) {
-      ExploreInitial() ||
-      ExploreLoading() => const [SkeletonList(count: 2, itemHeight: 220)],
+      ExploreInitial() || ExploreLoading() => const [MemberGridSkeleton()],
       ExploreFailure(:final failure) when failure.profileIncomplete => const [
         CompleteProfileNote(),
       ],
@@ -210,6 +209,8 @@ class _ExplorePageState extends State<ExplorePage> {
           builder: (context, constraints) {
             final columns = constraints.maxWidth > 580 ? 3 : 2;
             return GridView.builder(
+              // PageScroll already pads for the shell's floating button.
+              padding: EdgeInsets.zero,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: state.items.length,

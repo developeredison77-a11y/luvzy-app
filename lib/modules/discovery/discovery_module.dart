@@ -33,10 +33,12 @@ import 'matches/presentation/pages/matches_page.dart';
 import 'member_profile/presentation/bloc/member_profile_bloc.dart';
 import 'member_profile/presentation/bloc/member_profile_event.dart';
 import 'member_profile/presentation/pages/member_profile_page.dart';
+import 'online/presentation/pages/online_page.dart';
 
 export 'active_members/presentation/widgets/active_members_section.dart';
 
-/// Discovery module: Discover deck, Explore (filters, online now), member
+/// Discovery module: Discover deck, Explore (filters, online now), the
+/// Online now page, member
 /// profiles (like, interest, follow, message, call, report, block), liked
 /// you, matches, and the online-members section of the girls' Calls page
 /// ([ActiveMembersSection], exported above).
@@ -120,6 +122,15 @@ class DiscoveryModule extends AppModule {
             sl<ExploreBloc>(param1: ExploreScope.all)
               ..add(const ExploreStarted()),
         child: const ExplorePage(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.online,
+      builder: (context, state) => BlocProvider(
+        create: (_) =>
+            sl<ExploreBloc>(param1: ExploreScope.onlineNow)
+              ..add(const ExploreStarted()),
+        child: const OnlinePage(),
       ),
     ),
     GoRoute(

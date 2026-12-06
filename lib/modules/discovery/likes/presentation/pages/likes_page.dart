@@ -12,11 +12,11 @@ import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
 import '../../../domain/entities/profile_incomplete.dart';
 import '../../../domain/entities/received_like.dart';
 import '../../../presentation/widgets/complete_profile_note.dart';
 import '../../../presentation/widgets/load_more_footer.dart';
+import '../../../presentation/widgets/discovery_skeletons.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../../../presentation/widgets/member_row.dart';
 import '../../../presentation/widgets/member_title.dart';
@@ -117,9 +117,7 @@ class _LikesPageState extends State<LikesPage> {
     final l10n = appText;
     final query = state.query.trim();
     return switch (state) {
-      LikesInitial() || LikesLoading() => const [
-        SkeletonList(count: 3, itemHeight: 72, radius: 22),
-      ],
+      LikesInitial() || LikesLoading() => const [MemberRowsSkeleton()],
       LikesFailure(:final failure) when failure.profileIncomplete => const [
         CompleteProfileNote(),
       ],
