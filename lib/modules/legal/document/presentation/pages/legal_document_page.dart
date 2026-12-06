@@ -8,12 +8,12 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
 import '../../../domain/entities/legal_document.dart';
 import '../bloc/legal_document_bloc.dart';
 import '../bloc/legal_document_event.dart';
 import '../bloc/legal_document_state.dart';
 import '../widgets/legal_sections_view.dart';
+import '../widgets/legal_skeleton.dart';
 
 /// Terms of Service, Privacy Policy or Community Guidelines from the server,
 /// shown as received. Readable signed out (registration links them).
@@ -78,9 +78,7 @@ class LegalDocumentPage extends StatelessWidget {
                     ),
                   ),
                 ...switch (state) {
-                  LegalDocumentLoading() => const [
-                    SkeletonList(count: 4, itemHeight: 140),
-                  ],
+                  LegalDocumentLoading() => const [LegalSkeleton(sections: 4)],
                   LegalDocumentLoadFailure(:final failure) => [
                     ErrorNote(
                       title: l10n.legalLoadErrorTitle,

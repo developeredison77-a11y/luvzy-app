@@ -82,6 +82,7 @@ void main() {
           ),
           stubRoute(AppRoutes.myProfile, 'my-profile-stub'),
           stubRoute(AppRoutes.help, 'help-stub'),
+          stubRoute(AppRoutes.hostPlans, 'host-plans-stub'),
           stubRoute(AppRoutes.supportRequests, 'support-stub'),
           stubRoute(AppRoutes.guidelines, 'guidelines-stub'),
           stubRoute(AppRoutes.terms, 'terms-stub'),
@@ -188,6 +189,36 @@ void main() {
       expect(find.text('Online availability'), findsNothing);
     });
 
+    testWidgets('a girl sees Earnings and Host plans, not coins or Spotlight', (
+      tester,
+    ) async {
+      settingsRoutes(kit);
+      await open(tester);
+      expect(find.text(english.commonNavEarnings), findsOneWidget);
+      expect(find.text(english.hostPlansTitle), findsOneWidget);
+      expect(find.text(english.settingsLinkWalletTitle), findsNothing);
+      expect(find.text(english.spotlightTitle), findsNothing);
+    });
+
+    testWidgets('a boy sees Buy coins and Featured Spotlight only', (
+      tester,
+    ) async {
+      settingsRoutes(kit, role: 'boy');
+      await open(tester);
+      expect(find.text(english.settingsLinkWalletTitle), findsOneWidget);
+      expect(find.text(english.spotlightTitle), findsOneWidget);
+      expect(find.text(english.hostPlansTitle), findsNothing);
+      expect(find.text(english.commonNavEarnings), findsNothing);
+    });
+
+    testWidgets('the role links open their pages', (tester) async {
+      settingsRoutes(kit);
+      await open(tester);
+      await tester.tap(find.text(english.hostPlansTitle));
+      await tester.pumpAndSettle();
+      expect(find.text('host-plans-stub'), findsOneWidget);
+    });
+
     testWidgets('a failed load offers Retry', (tester) async {
       kit.adapter.reply('GET', '/auth/me', 500, {'message': 'Boom.'});
       await open(tester);
@@ -232,7 +263,10 @@ void main() {
       await open(tester);
       await tester.ensureVisible(find.text('Sign out'));
       await tester.tap(find.text('Sign out'));
-      await tester.pumpAndSettle();
+      // The button stays busy (an endless spinner), so settle by hand.
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       expect(kit.adapter.sent('POST', '/auth/logout'), hasLength(1));
       expect(await kit.tokens.read(), isNull);
     });

@@ -59,7 +59,7 @@ class SettingsPage extends StatelessWidget {
               ),
               ...switch (state) {
                 SettingsInitial() ||
-                SettingsLoading() => const [SkeletonList(count: 2)],
+                SettingsLoading() => const [_SettingsSkeleton()],
                 SettingsFailure(:final failure) => [
                   ErrorNote(
                     title: l10n.settingsScreenUnavailable,
@@ -107,15 +107,37 @@ class SettingsPage extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 14),
-      const SettingsLinks(),
+      SettingsLinks(isGirl: state.isGirl),
       const SizedBox(height: 14),
       AppOutlineButton(
         label: l10n.authSignOutButton,
         icon: Icons.logout,
-        onPressed: state.signingOut
-            ? null
-            : () => bloc.add(const SettingsSignOutRequested()),
+        busy: state.signingOut,
+        onPressed: () => bloc.add(const SettingsSignOutRequested()),
       ),
     ];
   }
+}
+
+/// Placeholder shaped like the loaded page: a switch card and the link list.
+class _SettingsSkeleton extends StatelessWidget {
+  const _SettingsSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: appText.commonLoading,
+    child: ExcludeSemantics(
+      child: const SkeletonShimmer(
+        child: Column(
+          children: [
+            LoadingSkeleton(height: 84, radius: 22),
+            SizedBox(height: 14),
+            LoadingSkeleton(height: 260, radius: 22),
+            SizedBox(height: 14),
+            LoadingSkeleton(height: 50, radius: 25),
+          ],
+        ),
+      ),
+    ),
+  );
 }

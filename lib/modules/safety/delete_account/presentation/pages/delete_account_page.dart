@@ -11,6 +11,7 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../domain/entities/account_closure.dart';
 import '../bloc/delete_account_bloc.dart';
@@ -149,10 +150,14 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                                 DeleteAccountSubmitted(reason: _reason.text),
                               )
                             : null,
-                        child: Text(
-                          busy
-                              ? l10n.safetyDeleteAccountDeleting
-                              : l10n.safetyDeleteAccountAction,
+                        child: BusyContent(
+                          busy: busy,
+                          busyLabel: l10n.safetyDeleteAccountDeleting,
+                          spinnerColor: Palette.white,
+                          style: Styles.quicksand15Bold.copyWith(
+                            color: Palette.white,
+                          ),
+                          idle: Text(l10n.safetyDeleteAccountAction),
                         ),
                       ),
                       const SizedBox(height: 8),

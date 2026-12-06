@@ -164,7 +164,10 @@ void main() {
       await pumpBlocked(tester);
       expect(find.text('Mira, 27 · blocked'), findsOneWidget);
       kit.pushUpdate(['safety']);
-      await letRealtimeArrive(tester);
+      await letRealtimeArriveUntil(
+        tester,
+        () => find.text('No blocked profiles').evaluate().isNotEmpty,
+      );
       expect(find.text('Mira, 27 · blocked'), findsNothing);
       expect(find.text('No blocked profiles'), findsOneWidget);
     });

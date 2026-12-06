@@ -11,6 +11,7 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
@@ -112,7 +113,7 @@ class _SupportThreadPageState extends State<SupportThreadPage> {
           builder: (context, state) => switch (state) {
             SupportThreadInitial() || SupportThreadLoading() => const Padding(
               padding: EdgeInsets.all(20),
-              child: SkeletonList(count: 3, itemHeight: 70),
+              child: _ThreadSkeleton(),
             ),
             SupportThreadNotFound() => Padding(
               padding: const EdgeInsets.all(20),
@@ -266,9 +267,10 @@ class _Composer extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: sending ? null : onSend,
             icon: sending
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                ? const BusySpinner(
+                    size: 20,
+                    strokeWidth: 2,
+                    color: Palette.violet,
                   )
                 : const Icon(Icons.send_rounded, color: Palette.violet),
           ),
@@ -276,4 +278,37 @@ class _Composer extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Chat-bubble placeholders: alternating support and member messages.
+class _ThreadSkeleton extends StatelessWidget {
+  const _ThreadSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    label: appText.commonLoading,
+    child: const ExcludeSemantics(
+      child: SkeletonShimmer(
+        child: Column(
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: LoadingSkeleton(height: 64, width: 240, radius: 18),
+            ),
+            SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: LoadingSkeleton(height: 48, width: 200, radius: 18),
+            ),
+            SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: LoadingSkeleton(height: 80, width: 260, radius: 18),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

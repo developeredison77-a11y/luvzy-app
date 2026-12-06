@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/palette.dart';
+import '../../../../../shared/widgets/busy_spinner.dart';
 
 /// The message field and send button.
 class ThreadComposer extends StatelessWidget {
@@ -65,13 +66,7 @@ class ThreadComposer extends StatelessWidget {
                   minimumSize: const Size(48, 48),
                 ),
                 icon: sending
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Palette.white,
-                        ),
-                      )
+                    ? const BusySpinner(strokeWidth: 2)
                     : const Icon(Icons.send_rounded),
               ),
             ],

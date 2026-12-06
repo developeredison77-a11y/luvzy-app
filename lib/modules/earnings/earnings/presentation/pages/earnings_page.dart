@@ -13,7 +13,6 @@ import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
 import '../bloc/earnings_bloc.dart';
 import '../bloc/earnings_event.dart';
 import '../bloc/earnings_state.dart';
@@ -21,6 +20,7 @@ import '../widgets/activity_tiles.dart';
 import '../widgets/earnings_balance_card.dart';
 import '../widgets/earnings_chart_card.dart';
 import '../widgets/earnings_metric_row.dart';
+import '../widgets/earnings_skeletons.dart';
 import '../widgets/payout_card.dart';
 
 /// A host's earnings: balance, summary, chart, payout account, activity and
@@ -79,7 +79,7 @@ class EarningsPage extends StatelessWidget {
     final bloc = context.read<EarningsBloc>();
     switch (state) {
       case EarningsInitial() || EarningsLoading():
-        return const [SkeletonList(count: 2, itemHeight: 130)];
+        return const [EarningsSkeleton()];
       case final EarningsFailure failed:
         if (failed.notHost) {
           return [
@@ -158,12 +158,9 @@ class EarningsPage extends StatelessWidget {
         _inlineError(l10n.failureMessage(failure)),
       if (state.transactions.page.hasMore)
         AppOutlineButton(
-          label: state.loadingMoreTransactions
-              ? l10n.commonLoading
-              : l10n.commonLoadMore,
-          onPressed: state.loadingMoreTransactions
-              ? null
-              : () => bloc.add(const EarningsMoreTransactionsRequested()),
+          label: l10n.commonLoadMore,
+          busy: state.loadingMoreTransactions,
+          onPressed: () => bloc.add(const EarningsMoreTransactionsRequested()),
         ),
       if (state.withdrawals.items.isNotEmpty) ...[
         const SizedBox(height: 16),
@@ -177,12 +174,9 @@ class EarningsPage extends StatelessWidget {
           _inlineError(l10n.failureMessage(failure)),
         if (state.withdrawals.page.hasMore)
           AppOutlineButton(
-            label: state.loadingMoreWithdrawals
-                ? l10n.commonLoading
-                : l10n.commonLoadMore,
-            onPressed: state.loadingMoreWithdrawals
-                ? null
-                : () => bloc.add(const EarningsMoreWithdrawalsRequested()),
+            label: l10n.commonLoadMore,
+            busy: state.loadingMoreWithdrawals,
+            onPressed: () => bloc.add(const EarningsMoreWithdrawalsRequested()),
           ),
       ],
     ];

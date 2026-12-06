@@ -79,6 +79,8 @@ class EditProfilePage extends StatelessWidget {
           current is EditProfilePhotoUploaded ||
           current is EditProfilePhotoFailed,
       listener: _onState,
+      // Saved navigates away: keep the form (save button busy) meanwhile.
+      buildWhen: (previous, current) => current is! EditProfileSaved,
       builder: (context, state) => PageScroll(
         children: [
           Align(
@@ -100,7 +102,7 @@ class EditProfilePage extends StatelessWidget {
           ),
           ...switch (state) {
             EditProfileInitial() ||
-            EditProfileLoading() => const [SkeletonList(count: 1)],
+            EditProfileLoading() => const [_EditProfileSkeleton()],
             EditProfileLoadFailed(:final failure) => [
               ErrorNote(
                 title: l10n.profileMyProfileUnavailable,
@@ -110,7 +112,7 @@ class EditProfilePage extends StatelessWidget {
                 ),
               ),
             ],
-            EditProfileSaved() => const [SkeletonList(count: 1)],
+            EditProfileSaved() => const [SizedBox.shrink()],
             EditProfileReady() => [
               _EditForm(
                 key: const ValueKey('edit-profile-form'),
@@ -348,4 +350,49 @@ class _EditFormState extends State<_EditForm> {
       ],
     );
   }
+}
+
+/// First-load placeholder shaped like the form: photo card, fields, button.
+class _EditProfileSkeleton extends StatelessWidget {
+  const _EditProfileSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: appText.commonLoading,
+    child: ExcludeSemantics(
+      child: SkeletonShimmer(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Row(
+              children: [
+                SkeletonCircle(size: 56),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SkeletonLine(width: 120, height: 14),
+                      SizedBox(height: 8),
+                      SkeletonLine(width: 170),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            for (var i = 0; i < 3; i++) ...[
+              const SkeletonLine(width: 80, height: 11),
+              const SizedBox(height: 8),
+              const LoadingSkeleton(height: 52, radius: 16),
+              const SizedBox(height: 16),
+            ],
+            const LoadingSkeleton(height: 96, radius: 16),
+            const SizedBox(height: 16),
+            const LoadingSkeleton(height: 50, radius: 16),
+          ],
+        ),
+      ),
+    ),
+  );
 }

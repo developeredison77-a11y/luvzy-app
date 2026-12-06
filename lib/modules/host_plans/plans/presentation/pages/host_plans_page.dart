@@ -340,9 +340,10 @@ class _ConfirmDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context, false),
           child: Text(l10n.commonActionCancel),
         ),
-        FilledButton(
+        GradientButton(
+          compact: true,
+          label: l10n.hostPlansConfirmSwitch(plan.name),
           onPressed: () => Navigator.pop(context, true),
-          child: Text(l10n.hostPlansConfirmSwitch(plan.name)),
         ),
       ],
     );
@@ -373,9 +374,10 @@ class _WaitDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
           child: Text(l10n.commonActionClose),
         ),
-        FilledButton(
+        GradientButton(
+          compact: true,
+          label: l10n.hostPlansContactUs,
           onPressed: onContact,
-          child: Text(l10n.hostPlansContactUs),
         ),
       ],
     );

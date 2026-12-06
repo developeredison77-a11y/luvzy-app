@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
+import 'package:luvzy_app/shared/widgets/gradient_button.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_event.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/pages/earnings_page.dart';
 import 'package:luvzy_app/modules/earnings/payout_account/presentation/bloc/payout_account_bloc.dart';
@@ -66,9 +67,15 @@ void main() {
 
   /// The opacity that dims a [GradientButton] with no action.
   double buttonOpacity(WidgetTester tester, String label) => tester
-      .widget<Opacity>(
+      .widget<AnimatedOpacity>(
         find
-            .ancestor(of: find.text(label), matching: find.byType(Opacity))
+            .descendant(
+              of: find.ancestor(
+                of: find.text(label),
+                matching: find.byType(GradientButton),
+              ),
+              matching: find.byType(AnimatedOpacity),
+            )
             .first,
       )
       .opacity;

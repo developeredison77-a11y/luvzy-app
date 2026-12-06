@@ -6,12 +6,14 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
+import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../domain/entities/app_notification.dart';
 import '../bloc/inbox_bloc.dart';
 import '../bloc/inbox_event.dart';
@@ -103,7 +105,7 @@ class InboxPage extends StatelessWidget {
     final bloc = context.read<InboxBloc>();
     switch (state) {
       case InboxInitial() || InboxLoading():
-        return const [SkeletonList(count: 4, itemHeight: 84)];
+        return const [SkeletonTileList(count: 6, avatar: 44)];
       case InboxFailure(:final failure):
         return [
           ErrorNote(
@@ -152,9 +154,14 @@ class InboxPage extends StatelessWidget {
                 ),
               ),
           if (state.isLoadingPage)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Semantics(
+                  label: l10n.commonLoading,
+                  child: const BusySpinner(color: Palette.violet),
+                ),
+              ),
             )
           else if (state.canLoadMore)
             AppOutlineButton(

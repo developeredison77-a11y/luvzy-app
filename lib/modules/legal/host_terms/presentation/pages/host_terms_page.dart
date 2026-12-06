@@ -11,7 +11,7 @@ import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../document/presentation/widgets/legal_skeleton.dart';
 import '../../../../auth/gate/presentation/bloc/auth_gate_bloc.dart';
 import '../../../../auth/gate/presentation/bloc/auth_gate_state.dart';
 import '../../../document/presentation/widgets/legal_sections_view.dart';
@@ -116,9 +116,7 @@ class _HostTermsPageState extends State<HostTermsPage> {
                   const SizedBox(height: 12),
                 ],
                 ...switch (state) {
-                  HostTermsLoading() => const [
-                    SkeletonList(count: 3, itemHeight: 160),
-                  ],
+                  HostTermsLoading() => const [LegalSkeleton()],
                   HostTermsLoadFailure(:final failure) => [
                     ErrorNote(
                       title: l10n.legalLoadErrorTitle,

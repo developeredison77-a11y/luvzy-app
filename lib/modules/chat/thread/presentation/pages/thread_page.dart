@@ -11,6 +11,7 @@ import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
+import '../../../../../shared/widgets/skeletons.dart';
 import '../../../../calls/domain/entities/call_record.dart';
 import '../../../../calls/domain/entities/call_target.dart';
 import '../../../../calls/live_call/presentation/start_call.dart';
@@ -381,7 +382,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     final l10n = appText;
     switch (state) {
       case ThreadInitial() || ThreadLoading():
-        return const Center(child: CircularProgressIndicator());
+        return const _ThreadSkeleton();
       case ThreadFailure(:final failure):
         return Center(
           child: Padding(
@@ -569,4 +570,58 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       a.createdAt.year == b.createdAt.year &&
       a.createdAt.month == b.createdAt.month &&
       a.createdAt.day == b.createdAt.day;
+}
+
+/// First-load placeholder: alternating incoming/outgoing bubbles of varied
+/// widths above a composer-shaped bar.
+class _ThreadSkeleton extends StatelessWidget {
+  const _ThreadSkeleton();
+
+  static const _bubbles = <(bool, double, double)>[
+    (false, .55, 44),
+    (false, .38, 44),
+    (true, .62, 56),
+    (false, .7, 70),
+    (true, .4, 44),
+    (true, .52, 44),
+    (false, .46, 44),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: appText.commonLoading,
+    child: ExcludeSemantics(
+      child: SkeletonShimmer(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    for (final (mine, factor, height) in _bubbles)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Align(
+                          alignment: mine
+                              ? AlignmentDirectional.centerEnd
+                              : AlignmentDirectional.centerStart,
+                          child: FractionallySizedBox(
+                            widthFactor: factor,
+                            child: LoadingSkeleton(height: height, radius: 20),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              const LoadingSkeleton(height: 48, radius: 24),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

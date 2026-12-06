@@ -77,9 +77,10 @@ class _SpotlightPageState extends State<SpotlightPage> {
             onPressed: () => Navigator.pop(dialog, false),
             child: Text(l10n.commonActionCancel),
           ),
-          FilledButton(
+          GradientButton(
+            compact: true,
+            label: l10n.spotlightActivate,
             onPressed: () => Navigator.pop(dialog, true),
-            child: Text(l10n.spotlightActivate),
           ),
         ],
       ),

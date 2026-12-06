@@ -5,6 +5,7 @@ import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
+import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../domain/entities/chat_block.dart';
 import '../bloc/thread_bloc.dart';
 import '../bloc/thread_event.dart';
@@ -112,16 +113,16 @@ class _ChatBlockDialogState extends State<ChatBlockDialog> {
                         ThreadBlockRequested(scope),
                       );
                     },
-              child: Text(
-                busy
-                    ? l10n.chatBlockBlocking
-                    : switch (scope) {
-                        ChatBlockScope.messages =>
-                          l10n.chatBlockConfirmMessages,
-                        ChatBlockScope.everywhere =>
-                          l10n.chatBlockConfirmEverywhere,
-                        null => l10n.chatBlockConfirmDefault,
-                      },
+              child: BusyContent(
+                busy: busy,
+                busyLabel: l10n.chatBlockBlocking,
+                spinnerColor: Palette.white,
+                style: Styles.quicksand14Bold.copyWith(color: Palette.white),
+                idle: Text(switch (scope) {
+                  ChatBlockScope.messages => l10n.chatBlockConfirmMessages,
+                  ChatBlockScope.everywhere => l10n.chatBlockConfirmEverywhere,
+                  null => l10n.chatBlockConfirmDefault,
+                }),
               ),
             ),
           ],

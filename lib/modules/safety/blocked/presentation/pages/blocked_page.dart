@@ -10,6 +10,7 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
@@ -85,7 +86,7 @@ class BlockedPage extends StatelessWidget {
     final bloc = context.read<BlockedBloc>();
     switch (state) {
       case BlockedInitial() || BlockedLoading():
-        return const [SkeletonList(count: 4, itemHeight: 76)];
+        return const [SkeletonTileList(count: 6)];
       case BlockedFailure(:final failure):
         return [
           ErrorNote(
@@ -128,9 +129,14 @@ class BlockedPage extends StatelessWidget {
               ),
             ),
           if (state.loadingMore)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Semantics(
+                  label: l10n.commonLoading,
+                  child: const BusySpinner(color: Palette.violet),
+                ),
+              ),
             )
           else if (state.hasMore)
             AppOutlineButton(

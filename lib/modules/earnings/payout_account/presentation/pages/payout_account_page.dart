@@ -14,6 +14,7 @@ import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
+import '../../../earnings/presentation/widgets/earnings_skeletons.dart';
 import '../../../domain/entities/payout_account.dart';
 import '../../../earnings/presentation/widgets/payout_card.dart';
 import '../bloc/payout_account_bloc.dart';
@@ -116,7 +117,7 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
     final l10n = appText;
     switch (state) {
       case PayoutAccountInitial() || PayoutAccountLoading():
-        return const [SkeletonList(count: 2, itemHeight: 90)];
+        return const [EarningsFormSkeleton()];
       case PayoutAccountLoadFailed(:final failure):
         return [
           ErrorNote(
@@ -197,9 +198,8 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
           ),
           const SizedBox(height: 16),
           GradientButton(
-            label: busy
-                ? l10n.earningsPayoutSheetSaving
-                : l10n.earningsPayoutSheetSubmit,
+            label: l10n.earningsPayoutSheetSubmit,
+            busyLabel: l10n.earningsPayoutSheetSaving,
             busy: busy,
             onPressed: _submit,
           ),

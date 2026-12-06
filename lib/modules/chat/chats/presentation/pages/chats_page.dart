@@ -7,12 +7,14 @@ import 'package:go_router/go_router.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/busy_spinner.dart';
 import '../bloc/chats_bloc.dart';
 import '../bloc/chats_event.dart';
 import '../bloc/chats_state.dart';
@@ -96,7 +98,7 @@ class _ChatsPageState extends State<ChatsPage> {
     final bloc = context.read<ChatsBloc>();
     switch (state) {
       case ChatsInitial() || ChatsLoading():
-        return const [SkeletonList(count: 4, itemHeight: 76)];
+        return const [_ChatsSkeleton()];
       case ChatsFailure(:final failure):
         return [
           ErrorNote(
@@ -131,9 +133,14 @@ class _ChatsPageState extends State<ChatsPage> {
               ),
             ),
           if (state.loadingMore)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Semantics(
+                  label: l10n.commonLoading,
+                  child: const BusySpinner(color: Palette.violet),
+                ),
+              ),
             )
           else if (state.hasMore)
             AppOutlineButton(
@@ -186,4 +193,25 @@ class _Filters extends StatelessWidget {
       ),
     );
   }
+}
+
+/// First-load placeholder shaped like the conversation rows: avatar, name,
+/// last message and a trailing time pill.
+class _ChatsSkeleton extends StatelessWidget {
+  const _ChatsSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: appText.commonLoading,
+    child: ExcludeSemantics(
+      child: SkeletonShimmer(
+        child: Column(
+          children: [
+            for (var i = 0; i < 6; i++)
+              const SkeletonListTile(avatar: 52, trailing: true),
+          ],
+        ),
+      ),
+    ),
+  );
 }

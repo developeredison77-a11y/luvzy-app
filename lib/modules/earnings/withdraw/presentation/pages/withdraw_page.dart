@@ -14,6 +14,7 @@ import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
+import '../../../earnings/presentation/widgets/earnings_skeletons.dart';
 import '../../../earnings/presentation/format/rupee_format.dart';
 import '../bloc/withdraw_bloc.dart';
 import '../bloc/withdraw_event.dart';
@@ -98,7 +99,7 @@ class _WithdrawPageState extends State<WithdrawPage> {
     final locale = l10n.localeName;
     switch (state) {
       case WithdrawInitial() || WithdrawLoading():
-        return const [SkeletonList(count: 2, itemHeight: 90)];
+        return const [EarningsFormSkeleton()];
       case WithdrawLoadFailed(:final failure):
         return [
           ErrorNote(
@@ -180,9 +181,8 @@ class _WithdrawPageState extends State<WithdrawPage> {
           ],
           const SizedBox(height: 16),
           GradientButton(
-            label: busy
-                ? l10n.earningsWithdrawSheetSubmitting
-                : l10n.earningsWithdrawSheetSubmit,
+            label: l10n.earningsWithdrawSheetSubmit,
+            busyLabel: l10n.earningsWithdrawSheetSubmitting,
             busy: busy,
             onPressed: form.canSubmit ? _submit : null,
           ),

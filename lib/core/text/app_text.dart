@@ -915,6 +915,44 @@ class AppText {
   String get discoveryExploreSubtitle =>
       'Search profiles and discover shared interests.';
 
+  // W4 online
+  String get discoveryOnlineEyebrow => 'NOW ONLINE · LIVE';
+
+  String get discoveryOnlineSubtitle =>
+      'Members who are online right now. Say hello or start a call while they’re here.';
+
+  String get discoveryOnlineSearchHint => 'Search online members';
+
+  String get discoveryOnlineAgeLabel => 'Age';
+
+  String get discoveryOnlineAgeAny => 'Any age';
+
+  String get discoveryOnlineActionVideo => 'Video';
+
+  String get discoveryOnlineActionAudio => 'Audio';
+
+  String get discoveryOnlineActionChat => 'Chat';
+
+  String get discoveryOnlineBadge => 'Online';
+
+  String get discoveryOnlineInterested => 'Interested';
+
+  String get discoveryOnlineExploreProfiles => 'Explore profiles';
+
+  String get discoveryOnlineLoadFailed => 'Profiles could not be loaded.';
+
+  String get discoveryOnlineVerified => 'Verified';
+
+  String discoveryOnlineLikeLabel(Object name) => 'Like $name';
+
+  String discoveryOnlineUnlikeLabel(Object name) => 'Remove like for $name';
+
+  String discoveryOnlineVideoCallLabel(Object name) => 'Video call $name';
+
+  String discoveryOnlineAudioCallLabel(Object name) => 'Audio call $name';
+
+  String discoveryOnlineChatLabel(Object name) => 'Chat with $name';
+
   String discoveryExploreTotalBoys(Object total) {
     return 'Active boys · $total';
   }
@@ -1298,112 +1336,144 @@ class AppText {
 
   String get helpTopicAll => 'All topics';
 
-  String get homeAccountBoy => 'Boy';
+  // W3 home
+  String get homeHeroEyebrow => 'YOUR VIDEO DATING COMMUNITY';
 
-  String get homeAccountGirl => 'Girl';
+  String homeHeroGreeting(Object name) => 'Good to see you, $name!';
 
-  String get homeAccountLabel => 'YOUR ACCOUNT';
+  String get homeHeroText =>
+      'Meet new people, start a video call, chat, and make real connections.';
 
-  String get homeActiveConnect => 'Connect';
+  String get homeHeroStartRandomCall => 'Start Random Call';
 
-  String get homeActiveEmptyMessage =>
-      'Members who are active appear here. Check back soon.';
+  String get homeHeroExplore => 'Explore People';
 
-  String get homeActiveEmptyTitle => 'No one is online right now';
+  String get homeTodayActivity => 'Today’s Activity';
 
-  String get homeActiveFreeOnline => 'Free · online';
+  String get homeTodayActivityFoot => 'Activity from your community';
 
-  String get homeActiveLoadError =>
-      'Members who are online could not be loaded.';
+  String get homeTodayActivityLoading => 'Loading today’s activity';
 
-  String homeActiveOnlineCount(Object count) {
-    return '$count online';
-  }
+  String homeGirlsOnline(Object count) => '$count Girls Online';
 
-  String get homeActiveOnlineNow => 'Online now';
+  String homeBoysOnline(Object count) => '$count Boys Online';
 
-  String get homeActiveProfileIncomplete =>
-      'Complete your profile to see who is online.';
+  String homeLikedYouCount(Object count) => '$count Liked You';
 
-  String homeActiveRatePerMinute(Object rate) {
-    return '$rate coins/min';
-  }
+  String homeUnreadChats(int count) =>
+      '$count ${count == 1 ? 'Unread Chat' : 'Unread Chats'}';
 
-  String get homeActiveSubtitleBoy =>
-      'Discover people and start a video introduction.';
+  String get homeActiveGirlsTitle => 'Active Girls';
 
-  String get homeActiveSubtitleGirl =>
-      'Meet boys who are active and send your interest.';
+  String get homeActiveBoysTitle => 'Active Boys';
 
-  String get homeActiveTitleBoy => 'Active users';
+  String get homeActiveText => 'Explore adult members who are online now.';
 
-  String get homeActiveTitleGirl => 'Active boys';
+  String homeActiveCount(Object count) => '$count active now';
 
-  String get homeActiveUnavailableTitle => 'Members unavailable';
+  String get homeViewAllOnline => 'View all online';
 
-  String get homeActivityMessage =>
-      'Profiles, calls, chats, stories and earnings are live. Goals, levels and photo posts are not available yet.';
+  String get homeActiveLoadFailed => 'Active profiles could not be loaded.';
 
-  String get homeActivityTitle => 'Your account activity';
+  String get homeTryAgain => 'Try again';
 
-  String homeBalanceSubtitle(Object balance) {
-    return '$balance coins · Buy more';
-  }
+  String get homeActiveEmptyKicker => 'A QUIET MOMENT';
 
+  String get homeActiveEmptyHeading => 'No eligible profiles are online';
+
+  String get homeActiveEmptyText =>
+      'Adult members appear here when they’re online.';
+
+  String get homeCheckAgain => 'Check again';
+
+  String get homeActiveLoading => 'Loading active profiles';
+
+  String get homeRandomEyebrow => '✦ EXPLORE A SURPRISE CONNECTION';
+
+  String get homeRandomTitle => 'Random Video Calls';
+
+  String get homeRandomText =>
+      'Get a surprise suggestion from active profiles and start a spontaneous video call.';
+
+  String get homeRandomNote => 'Verified profiles matched to your balance';
+
+  String get homeRandomFind => 'Find Random Call';
+
+  String get homeStoriesEyebrow => 'YOUR DAILY MOMENT';
+
+  String get homeSpotlightLabel => 'Featured Spotlight';
+
+  String get homeSpotlightToday => 'Today';
+
+  String get homeSpotlightBadge => 'TODAY';
+
+  String get homeSpotlightOnlineNow => 'Online now';
+
+  String get homeSpotlightFeaturedMember => 'Featured member';
+
+  String get homeSpotlightVideoCall => 'Video Call';
+
+  String get homeSpotlightChatNow => 'Chat now';
+
+  String get homeSpotlightGetFeaturedForDay => 'Get featured for a day';
+
+  String get homeSpotlightLoading => 'Loading featured spotlight';
+
+  String get homeSpotlightStatusEyebrow => 'YOUR FEATURED SPOTLIGHT';
+
+  String get homeSpotlightActiveTitle => "You're in the Spotlight!";
+
+  String get homeSpotlightScheduledTitle => 'Your Spotlight Is Scheduled';
+
+  String homeSpotlightActiveText(Object reference) =>
+      'Your profile is featured today. Booking $reference.';
+
+  String homeSpotlightScheduledText(Object dates) =>
+      'Your profile will be featured on $dates.';
+
+  String get homeSpotlightManage => 'Manage Spotlight';
+
+  String get homeSpotlightViewBooking => 'View Booking';
+
+  String get homeSpotlightFeaturedToday => "You're featured today";
+
+  String get homeSpotlightScheduledLabel => "You're scheduled";
+
+  String get homeSpotlightPromoEyebrow => 'FEATURED SPOTLIGHT';
+
+  String get homeSpotlightPromoTitle => 'Your Moment in the Spotlight';
+
+  String get homeSpotlightPromoText =>
+      'Feature your profile and get noticed by more people.';
+
+  String get homeSpotlightGetFeatured => 'Get Featured';
+
+  String get homeSpotlightUnavailable => 'Bookings temporarily unavailable';
+
+  String get homeLikedTitle => 'Liked you';
+
+  String get homeLikedText => 'People who liked you or showed interest in you.';
+
+  String homeLikedCount(int count) => count == 1 ? '1 person' : '$count people';
+
+  String get homeLikedViewAll => 'View all likes';
+
+  String get homeLikedEmpty =>
+      'When someone likes you or shows interest in you, they’ll appear here.';
+
+  String get homeLikedError => 'Likes could not be loaded.';
+
+  String get homeLikedLoading => 'Loading likes';
+
+  String get homeLikedRecently => 'Recently';
+
+  String get homeLoadFailed => 'Home could not be loaded.';
+
+  // Used by the shell header's balance chip.
   String get homeBalanceTitle => 'Your coin balance';
 
-  String get homeGoalMessage => 'Daily goals are not available yet.';
-
-  String get homeGoalTitle => 'Daily goal';
-
-  String get homeHeaderEyebrow => 'YOUR SPACE · LUVZY';
-
-  String get homeHeaderTitleBoy => 'Call & connect';
-
-  String get homeHeaderTitleGirl => 'Find your connection';
-
-  String get homeLevelMessage => 'Levels are not available yet.';
-
-  String get homeLevelTitle => 'Your level';
-
-  String get homeLiveTitle => 'Go live';
-
-  String get homePostsMessage => 'Photo posts are not available yet.';
-
-  String get homePostsTitle => 'Your posts';
-
-  String get homePresenceHint =>
-      'Members can call you while you appear online.';
-
-  String get homePresenceOffline => 'You are offline';
-
-  String get homePresenceOnline => 'You appear online';
-
-  String get homeProfileBoy => 'boy profile';
-
-  String homeProfileCityBoy(Object city) {
-    return '$city · boy profile';
-  }
-
-  String homeProfileCityGirl(Object city) {
-    return '$city · girl profile';
-  }
-
-  String get homeProfileGirl => 'girl profile';
-
-  String get homeQuickBuyCoins => 'Buy coins';
-
-  String get homeRandomCallEyebrow => 'MEET SOMEONE NEW';
-
-  String get homeRandomCallSubtitle => 'Matched live with someone online';
-
-  String get homeRandomCallTitle => 'Ready for a random call?';
-
-  String get homeRandomCallTooltip => 'Open random call options';
-
-  String get homeToastOffline => 'You appear offline.';
-
-  String get homeToastOnline => 'You appear online.';
+  String homeLikedCardLabel(Object name, Object reason) =>
+      "View $name's profile. $reason";
 
   String get legalEyebrow => 'Legal';
 
@@ -1824,6 +1894,38 @@ class AppText {
 
   String get storiesAddVideoTooLarge => 'Choose a video under 35 MB.';
 
+  // W5 stories
+  String get storiesAddDropTitle => 'Add a photo or video';
+
+  String get storiesAddPhoto => 'Photo';
+
+  String get storiesAddVideo => 'Video';
+
+  String get storiesAddTypesHint =>
+      'Photos: JPG, PNG or WebP. Videos: MP4 or WebM.';
+
+  String storiesAddLimitPhoto(Object size) => 'Photos up to $size';
+
+  String storiesAddLimitVideo(Object size) => 'Videos up to $size';
+
+  String storiesAddLimitSeconds(Object seconds) => 'Up to $seconds seconds';
+
+  String get storiesAddReplace => 'Replace';
+
+  String get storiesAddRemove => 'Remove';
+
+  String storiesAddUploading(Object percent) => 'Uploading $percent%';
+
+  String get storiesAddProcessing => 'Processing…';
+
+  String get storiesAddSharing => 'Sharing…';
+
+  String get storiesAddVideoUnavailable => 'Preview not available';
+
+  String get storiesAddPlayPreview => 'Play preview';
+
+  String get storiesAddPausePreview => 'Pause preview';
+
   String storiesCommentsAgoDays(Object days) {
     return '${days}d';
   }
@@ -1902,7 +2004,7 @@ class AppText {
 
   String get storiesReportTitle => 'Report this story';
 
-  String get storiesSectionEmpty => 'No stories from your community yet.';
+  String get storiesSectionEmpty => 'No Stories Yet';
 
   String get storiesSectionProfileIncomplete =>
       'Complete your profile (date of birth and city) to see and share stories.';
@@ -1910,7 +2012,8 @@ class AppText {
   String get storiesSectionReviewNote =>
       'Stories you share may be reviewed before they appear.';
 
-  String get storiesSectionSubtitle => 'Moments from your community.';
+  String get storiesSectionSubtitle =>
+      'Real moments, daily updates, and stories from people on Luvzy.';
 
   String get storiesSectionTitle => 'Stories';
 
@@ -1950,8 +2053,6 @@ class AppText {
     return 'Your story · $status';
   }
 
-  String get storiesViewerPause => 'Pause';
-
   String storiesViewerReactTooltip(Object emoji) {
     return 'React $emoji';
   }
@@ -1961,8 +2062,6 @@ class AppText {
   String get storiesViewerReactionSent => 'Reaction sent.';
 
   String get storiesViewerReportTooltip => 'Report story';
-
-  String get storiesViewerResume => 'Resume';
 
   String get storiesViewerShareCopied => 'Story description copied.';
 
@@ -2192,7 +2291,7 @@ class AppText {
     return '$coins calling coins';
   }
 
-  String walletPackCoinsWithBonus(Object bonus, Object coins) {
+  String walletPackCoinsWithBonus(Object coins, Object bonus) {
     return '$coins + $bonus bonus coins';
   }
 
@@ -2436,4 +2535,21 @@ class AppText {
   String get walletOrdersEmptyTitle => 'No coin orders';
   String get walletOrdersHeading => 'Coin order history';
   String get walletOrdersUnavailableTitle => 'Coin orders unavailable';
+  // W2 random call action.
+  String get randomCallStart => 'Start random call';
+  String get randomCallStarting => 'Starting call…';
+  // W7b settings role links
+  String get settingsLinkEarningsSubtitle =>
+      'See your earnings and request a payout.';
+  String get settingsLinkHostPlansSubtitle =>
+      'Choose your plan and see what you earn from chats and calls.';
+  String get settingsLinkSpotlightSubtitle =>
+      'Feature your profile and get noticed by more people.';
+  String get settingsLinkWalletSubtitle =>
+      'Add coins to your wallet for calls, chats and more.';
+  String get settingsLinkWalletTitle => 'Buy coins';
+  String get storiesFilterAll => 'All Stories';
+  String get storiesFilterFollowing => 'Following';
+  String get storiesFilterGroupLabel => 'Filter stories';
+  String get storiesSectionEmptyFollowing => 'No Stories from Following Yet';
 }

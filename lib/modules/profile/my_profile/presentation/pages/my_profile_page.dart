@@ -67,7 +67,7 @@ class MyProfilePage extends StatelessWidget {
           ),
           ...switch (state) {
             MyProfileInitial() ||
-            MyProfileLoading() => const [SkeletonList(count: 2)],
+            MyProfileLoading() => const [_MyProfileSkeleton()],
             MyProfileFailure(:final failure) => [
               ErrorNote(
                 title: l10n.profileMyProfileUnavailable,
@@ -229,7 +229,8 @@ class MyProfilePage extends StatelessWidget {
       AppOutlineButton(
         label: l10n.authSignOutButton,
         icon: Icons.logout,
-        onPressed: state.signingOut ? null : () => _signOut(context),
+        busy: state.signingOut,
+        onPressed: () => _signOut(context),
       ),
       const SizedBox(height: 8),
       OutlinedButton.icon(
@@ -268,5 +269,57 @@ class _InterestChips extends StatelessWidget {
           side: BorderSide(color: AppColors.of(context).divider),
         ),
     ],
+  );
+}
+
+/// First-load placeholder: profile header card (avatar, name and handle
+/// lines), a stat row and the about / link cards.
+class _MyProfileSkeleton extends StatelessWidget {
+  const _MyProfileSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: appText.commonLoading,
+    child: ExcludeSemantics(
+      child: SkeletonShimmer(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Row(
+              children: [
+                SkeletonCircle(size: 84),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SkeletonLine(width: 150, height: 18),
+                      SizedBox(height: 9),
+                      SkeletonLine(width: 100),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            const Row(
+              children: [
+                Expanded(child: LoadingSkeleton(height: 56, radius: 16)),
+                SizedBox(width: 10),
+                Expanded(child: LoadingSkeleton(height: 56, radius: 16)),
+                SizedBox(width: 10),
+                Expanded(child: LoadingSkeleton(height: 56, radius: 16)),
+              ],
+            ),
+            const SizedBox(height: 14),
+            const LoadingSkeleton(height: 120, radius: 22),
+            const SizedBox(height: 14),
+            const LoadingSkeleton(height: 64, radius: 22),
+            const SizedBox(height: 10),
+            const LoadingSkeleton(height: 64, radius: 22),
+          ],
+        ),
+      ),
+    ),
   );
 }

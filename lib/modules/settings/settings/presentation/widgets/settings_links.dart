@@ -8,16 +8,46 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
 
-/// Help, support and the documents that apply to the member, in the order
-/// the app always showed them.
+/// Role links (the website's menu: girls get Earnings and Host plans, boys get
+/// Buy coins and Featured Spotlight), then help, support and the documents
+/// that apply to the member, in the order the app always showed them.
 class SettingsLinks extends StatelessWidget {
-  const SettingsLinks({super.key});
+  const SettingsLinks({required this.isGirl, super.key});
+
+  final bool isGirl;
 
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
     final colors = AppColors.of(context);
     final links = [
+      if (isGirl) ...[
+        (
+          Icons.account_balance_outlined,
+          l10n.commonNavEarnings,
+          l10n.settingsLinkEarningsSubtitle,
+          AppRoutes.earnings,
+        ),
+        (
+          Icons.workspace_premium_outlined,
+          l10n.hostPlansTitle,
+          l10n.settingsLinkHostPlansSubtitle,
+          AppRoutes.hostPlans,
+        ),
+      ] else ...[
+        (
+          Icons.monetization_on_outlined,
+          l10n.settingsLinkWalletTitle,
+          l10n.settingsLinkWalletSubtitle,
+          AppRoutes.wallet,
+        ),
+        (
+          Icons.auto_awesome_outlined,
+          l10n.spotlightTitle,
+          l10n.settingsLinkSpotlightSubtitle,
+          AppRoutes.spotlight,
+        ),
+      ],
       (
         Icons.help_outline,
         l10n.settingsLinkHelpTitle,
