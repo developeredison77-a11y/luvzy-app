@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +7,9 @@ import '../../core/composition/app_module.dart';
 import '../../core/config/app_env.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
+import '../auth/domain/entities/account.dart';
+import '../auth/gate/presentation/bloc/auth_gate_bloc.dart';
+import '../auth/gate/presentation/bloc/auth_gate_state.dart';
 import 'data/datasources/spotlight_remote_data_source.dart';
 import 'data/repositories/spotlight_repository_impl.dart';
 import 'domain/repositories/spotlight_repository.dart';
@@ -58,6 +62,10 @@ class SpotlightModule extends AppModule {
   }
 
   @override
+  String? redirect(BuildContext context, GoRouterState state) =>
+      spotlightRedirect(sl<AuthGateBloc>().state, state.uri.path);
+
+  @override
   List<RouteBase> routes() => [
     GoRoute(
       path: AppRoutes.spotlight,
@@ -67,4 +75,15 @@ class SpotlightModule extends AppModule {
       ),
     ),
   ];
+}
+
+/// Only boys book a Featured Spotlight (as the website); the LUVZY team picks
+/// the featured girls, so a girl is sent home from the Spotlight page. While
+/// the account is unknown nothing redirects.
+String? spotlightRedirect(AuthGateState gate, String path) {
+  if (path != AppRoutes.spotlight) return null;
+  final account = gate.account;
+  return account != null && account.role == Account.roleGirl
+      ? AppRoutes.home
+      : null;
 }
