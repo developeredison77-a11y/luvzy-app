@@ -143,6 +143,7 @@ abstract final class CallModels {
       channel: asString(map['channel']),
       uid: asInt(map['uid']),
       token: asString(map['token']),
+      expiresAt: asDate(map['expires_at']),
     );
   }
 

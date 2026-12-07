@@ -156,6 +156,12 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   /// How long a dropped peer gets to come back before the server is asked.
   static const _peerGrace = Duration(seconds: 20);
 
+  /// A token that ends this much before `funded_until` gets renewed.
+  static const _fundedSlack = Duration(seconds: 1);
+
+  /// Renew a token (callee, or a caller without billing) this close to its end.
+  static const _expiryLead = Duration(seconds: 35);
+
   /// Waits between token renewal retries (one retry per entry).
   static const _renewBackoff = [
     Duration(seconds: 2),
@@ -234,6 +240,11 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   bool _ending = false;
   bool _concluding = false;
   bool _renewActive = false;
+
+  // When the token the engine holds stops working, and the funded_until a
+  // renewal was already started for (one renewal per change of it).
+  DateTime? _tokenExpiresAt;
+  DateTime? _fundedRenewalFor;
   bool _serverCheck = false;
   bool _serverCheckPending = false;
 
@@ -380,6 +391,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _reportBalance(session.call.billing?.balance);
     _call = session.call;
     _rtc = session.rtc;
+    _tokenExpiresAt = session.rtc.expiresAt;
     _balance = session.call.billing?.balance;
     _cameraOff = false;
     _speakerOn = session.call.isVideo;
@@ -426,6 +438,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       _trackGifts(null, session.call);
       _call = session.call;
       _rtc = session.rtc;
+      _tokenExpiresAt = session.rtc.expiresAt;
       _balance = session.call.billing?.balance;
       _speakerOn = session.call.isVideo;
       _phase = _Phase.ongoing;
@@ -584,6 +597,35 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       _startOngoingTimers();
     }
     _armExhaustionTimer(latest);
+    _renewTokenIfNeeded(latest);
+  }
+
+  /// Renews the RTC token when it would end before the paid time does. The
+  /// server funds the next minute shortly before the current one ends (and
+  /// after a top-up or a lifted pause) and caps each token at `funded_until`,
+  /// so a token made earlier can run out while the caller still has coins.
+  /// The callee has no billing block: she renews when her token is close to
+  /// its end. Runs on every server update (heartbeats included).
+  void _renewTokenIfNeeded(CallRecord latest) {
+    final expires = _tokenExpiresAt;
+    if (latest.status != CallStatus.ongoing ||
+        _ending ||
+        _engine == null ||
+        _renewActive ||
+        expires == null) {
+      return;
+    }
+    final funded = latest.billing?.fundedUntil;
+    final bool due;
+    if (!latest.isIncoming && latest.isBillable && funded != null) {
+      due =
+          funded != _fundedRenewalFor &&
+          funded.difference(expires) > _fundedSlack;
+      if (due) _fundedRenewalFor = funded;
+    } else {
+      due = expires.difference(clock()) < _expiryLead;
+    }
+    if (due) _dispatch(const ActiveCallTokenRenewalDue(0));
   }
 
   /// Schedules the server check for the exact moment the paid time of a call
@@ -1323,7 +1365,10 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         !isClosed && !_ending && _engine == engine && _call?.id == call.id;
     try {
       final rtc = await _renewCallToken(call.id);
-      if (stillCurrent()) await engine.renewToken(rtc.token);
+      if (stillCurrent()) {
+        await engine.renewToken(rtc.token);
+        if (stillCurrent()) _tokenExpiresAt = rtc.expiresAt;
+      }
       _renewActive = false;
       return;
     } catch (error) {
@@ -1340,8 +1385,10 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       final retryable =
           error is! Failure || status == null || status >= 500 || status == 429;
       if (!retryable || attempt >= _renewBackoff.length) {
-        // A later onTokenPrivilegeWillExpire / onRequestToken tries again.
+        // A later onTokenPrivilegeWillExpire / onRequestToken, or the next
+        // heartbeat check, tries again.
         _renewActive = false;
+        _fundedRenewalFor = null;
         return;
       }
       _renewRetryTimer = Timer(_renewBackoff[attempt], () {
@@ -1493,6 +1540,8 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   void _resetCall({required bool video}) {
     _call = null;
     _rtc = null;
+    _tokenExpiresAt = null;
+    _fundedRenewalFor = null;
     _video = video;
     _muted = false;
     _cameraOff = false;

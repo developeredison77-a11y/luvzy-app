@@ -92,7 +92,8 @@ Map<String, Object?> rtcJson([String token = 'tok1']) => {
   'channel': 'lvz_5_a1b2',
   'uid': 12,
   'token': token,
-  'expires_at': '2026-11-19T11:00:00+00:00',
+  // Far away: the bloc renews a token that is about to end.
+  'expires_at': '2099-01-01T00:00:00+00:00',
 };
 
 Map<String, Object?> sessionBody(Map<String, Object?> call) => {

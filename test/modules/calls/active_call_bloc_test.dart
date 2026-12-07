@@ -900,6 +900,202 @@ void main() {
     });
   });
 
+  group('token renewal follows the funded horizon', () {
+    final t0 = DateTime.utc(2026, 11, 19, 10, 0, 10);
+    String at(int seconds) =>
+        t0.add(Duration(seconds: seconds)).toIso8601String();
+
+    Map<String, Object?> funded(int untilSeconds) => {
+      ...billing(60),
+      'funded_until': at(untilSeconds),
+    };
+
+    Map<String, Object?> session(Map<String, Object?> call, int expiresIn) => {
+      'data': {
+        'call': call,
+        'rtc': {...rtcJson(), 'expires_at': at(expiresIn)},
+      },
+    };
+
+    /// An outgoing audio call answered at the first ring poll (t = 2 s) whose
+    /// token ends 60 s after t0; heartbeat n answers with `beat(n)`.
+    Future<(CallHarness, int Function())> outgoing(
+      WidgetTester tester, {
+      required Map<String, Object?> Function(int n) beat,
+      String beatStatus = 'ongoing',
+    }) async {
+      final h = CallHarness(now: () => t0);
+      h.api
+        ..reply(
+          'POST',
+          '/calls',
+          201,
+          session(callJson(billing: funded(60)), 60),
+        )
+        ..reply(
+          'GET',
+          '/calls/5',
+          200,
+          callBody(callJson(status: 'ongoing', billing: funded(60))),
+        )
+        ..reply(
+          'POST',
+          '/calls/5/end',
+          200,
+          callBody(callJson(status: 'ended')),
+        );
+      var beats = 0;
+      h.api.on('POST', '/calls/5/heartbeat', (_) {
+        beats++;
+        return FakeResponse.json(
+          200,
+          callBody(callJson(status: beatStatus, billing: beat(beats))),
+        );
+      });
+      await h.placeCall(tester, type: CallType.audio);
+      await tester.pump(const Duration(seconds: 2));
+      expect(h.phase, CallPhase.ongoing);
+      return (h, () => beats);
+    }
+
+    void tokenReplies(CallHarness h, bool Function() ok) {
+      h.api.on(
+        'POST',
+        '/calls/5/token',
+        (_) => ok()
+            ? FakeResponse.json(200, {
+                'data': {'rtc': rtcJson('tok2')},
+              })
+            : FakeResponse.json(503, {'message': 'nope'}),
+      );
+    }
+
+    CallHarness callee(int expiresIn) {
+      final h = CallHarness(role: 'girl', now: () => t0);
+      h.api
+        ..reply(
+          'POST',
+          '/calls/5/accept',
+          200,
+          session(
+            callJson(status: 'ongoing', direction: 'incoming'),
+            expiresIn,
+          ),
+        )
+        ..reply(
+          'POST',
+          '/calls/5/heartbeat',
+          200,
+          callBody(callJson(status: 'ongoing', direction: 'incoming')),
+        );
+      tokenReplies(h, () => true);
+      return h;
+    }
+
+    /// Like `acceptCall`, but keeps the accept answer set up by [callee].
+    Future<void> acceptAsCallee(WidgetTester tester, CallHarness h) async {
+      h.bloc.add(
+        IncomingCallAcceptRequested(
+          callRecord(callJson(direction: 'incoming', type: 'video')),
+        ),
+      );
+      await tester.pump(tick);
+    }
+
+    testWidgets('funded_until moving past the token end renews once', (
+      tester,
+    ) async {
+      final (h, beats) = await outgoing(tester, beat: (_) => funded(120));
+      tokenReplies(h, () => true);
+      expect(h.api.sent('POST', '/calls/5/token'), isEmpty);
+      await tester.pump(const Duration(seconds: 16));
+      expect(beats(), 1);
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(1));
+      expect(h.rtc.renewedTokens, ['tok2']);
+
+      // The same horizon again: nothing more, however many heartbeats.
+      await tester.pump(const Duration(seconds: 50));
+      expect(beats(), greaterThan(2));
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(1));
+      expect(h.phase, CallPhase.ongoing);
+      await h.close(tester);
+    });
+
+    testWidgets('an unchanged funded_until renews nothing', (tester) async {
+      final (h, beats) = await outgoing(tester, beat: (_) => funded(60));
+      tokenReplies(h, () => true);
+      await tester.pump(const Duration(seconds: 50));
+      expect(beats(), greaterThan(2));
+      expect(h.api.sent('POST', '/calls/5/token'), isEmpty);
+      expect(h.rtc.renewedTokens, isEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('a callee close to the end of her token renews', (
+      tester,
+    ) async {
+      final h = callee(20);
+      await acceptAsCallee(tester, h);
+      expect(h.api.sent('POST', '/calls/5/token'), isEmpty);
+      await tester.pump(const Duration(seconds: 16));
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(1));
+      expect(h.rtc.renewedTokens, ['tok2']);
+      // The new token is far away: no more renewals.
+      await tester.pump(const Duration(seconds: 60));
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(1));
+      await h.close(tester);
+    });
+
+    testWidgets('a callee with a distant token never renews', (tester) async {
+      final h = callee(600);
+      await acceptAsCallee(tester, h);
+      await tester.pump(const Duration(seconds: 60));
+      expect(h.api.sent('POST', '/calls/5/token'), isEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('no renewal once the call has ended', (tester) async {
+      final (h, _) = await outgoing(
+        tester,
+        beat: (_) => funded(120),
+        beatStatus: 'ended',
+      );
+      tokenReplies(h, () => true);
+      await tester.pump(const Duration(seconds: 16));
+      expect(h.phase, CallPhase.ended);
+      await tester.pump(const Duration(seconds: 60));
+      expect(h.api.sent('POST', '/calls/5/token'), isEmpty);
+      expect(h.rtc.renewedTokens, isEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('a failing funded renewal keeps the backoff and is tried '
+        'again on a later heartbeat', (tester) async {
+      final (h, _) = await outgoing(tester, beat: (_) => funded(120));
+      var ok = false;
+      tokenReplies(h, () => ok);
+      await tester.pump(const Duration(seconds: 16));
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(1));
+      await tester.pump(const Duration(seconds: 2));
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(2));
+      await tester.pump(const Duration(seconds: 5));
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(3));
+      await tester.pump(const Duration(seconds: 10));
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(4));
+      expect(h.rtc.renewedTokens, isEmpty);
+      expect(h.phase, CallPhase.ongoing);
+
+      // The service is back: the next heartbeat starts a fresh chain.
+      ok = true;
+      await tester.pump(const Duration(seconds: 16));
+      expect(h.rtc.renewedTokens, ['tok2']);
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(5));
+      await tester.pump(const Duration(seconds: 60));
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(5));
+      await h.close(tester);
+    });
+  });
+
   group('exhausted paid time (F5)', () {
     /// An outgoing audio call answered on the first ring poll (t = 2 s) whose
     /// funded horizon is [first]; heartbeat number n answers with `beat(n)`.

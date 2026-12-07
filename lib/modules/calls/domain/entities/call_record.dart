@@ -182,6 +182,7 @@ class RtcCredentials extends Equatable {
     required this.channel,
     required this.uid,
     required this.token,
+    this.expiresAt,
   });
 
   final String appId;
@@ -189,8 +190,11 @@ class RtcCredentials extends Equatable {
   final int uid;
   final String token;
 
+  /// When [token] stops working; null when the server did not say.
+  final DateTime? expiresAt;
+
   @override
-  List<Object?> get props => [appId, channel, uid, token];
+  List<Object?> get props => [appId, channel, uid, token, expiresAt];
 }
 
 /// A call the member is part of, with the credentials to join it.
