@@ -22,6 +22,10 @@ class CallGiftRequest extends Equatable {
   List<Object?> get props => [id, coins, mine, expiresAt, expiresInSeconds];
 }
 
+/// The constraint that sets the caller's `maxSendable`, as the server names
+/// it. Null on [CallGiftOptions.limit] means an older server.
+enum CallGiftLimit { balance, dailyCap, pairCap, paused }
+
 /// What the signed-in member may do with gifts right now. The caller side
 /// fills [canSend], [minCoins], [maxSendable] and [reserveCoins]; the callee
 /// side fills [canRequest], [minCoins], [maxCoins] and [cooldownUntil]. The
@@ -36,6 +40,10 @@ class CallGiftOptions extends Equatable {
     this.maxCoins = 0,
     this.packages = const [],
     this.cooldownUntil,
+    this.limit,
+    this.dailyRemaining,
+    this.pairRemaining,
+    this.resetsAt,
   });
 
   final bool canSend;
@@ -55,6 +63,17 @@ class CallGiftOptions extends Equatable {
   /// Callee only: when she may ask again after a decline or expiry.
   final DateTime? cooldownUntil;
 
+  /// Caller only: what sets [maxSendable]; null from older servers.
+  final CallGiftLimit? limit;
+
+  /// Caller only: coins left under the daily cap, and under the cap for this
+  /// pair.
+  final int? dailyRemaining;
+  final int? pairRemaining;
+
+  /// Caller only: when the daily caps reset.
+  final DateTime? resetsAt;
+
   @override
   List<Object?> get props => [
     canSend,
@@ -65,6 +84,10 @@ class CallGiftOptions extends Equatable {
     maxCoins,
     packages,
     cooldownUntil,
+    limit,
+    dailyRemaining,
+    pairRemaining,
+    resetsAt,
   ];
 }
 

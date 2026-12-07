@@ -444,6 +444,8 @@ class CallControls extends StatelessWidget {
     required this.onEnd,
     this.giftLabel,
     this.giftSemantic,
+    this.giftHint,
+    this.giftMuted = false,
     this.onGift,
     super.key,
   });
@@ -465,6 +467,12 @@ class CallControls extends StatelessWidget {
 
   /// Spoken label, including why the button is off when [onGift] is null.
   final String? giftSemantic;
+
+  /// Spoken reason the gift button will only explain itself.
+  final String? giftHint;
+
+  /// Dims the gift button although it is tappable (a tap shows the reason).
+  final bool giftMuted;
 
   /// Null shows the gift button dimmed and inert.
   final VoidCallback? onGift;
@@ -544,12 +552,16 @@ class CallControls extends StatelessWidget {
         if (giftLabel != null)
           Tooltip(
             // Says why the button is off (long-press / hover).
-            message: onGift == null ? (giftSemantic ?? '') : '',
+            message: giftMuted
+                ? (giftHint ?? '')
+                : (onGift == null ? (giftSemantic ?? '') : ''),
             excludeFromSemantics: true,
             child: CallRoundButton(
               icon: Icons.card_giftcard,
               label: giftLabel,
               semanticLabel: giftSemantic,
+              semanticHint: giftHint,
+              muted: giftMuted,
               size: small,
               width: slot,
               onTap: onGift,

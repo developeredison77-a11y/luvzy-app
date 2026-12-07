@@ -74,6 +74,16 @@ abstract final class CallModels {
         map['packages'],
       ).map(asIntOrNull).whereType<int>().toList(growable: false),
       cooldownUntil: asDate(map['cooldown_until']),
+      limit: switch (asStringOrNull(map['limit'])) {
+        'balance' => CallGiftLimit.balance,
+        'daily_cap' => CallGiftLimit.dailyCap,
+        'pair_cap' => CallGiftLimit.pairCap,
+        'paused' => CallGiftLimit.paused,
+        _ => null,
+      },
+      dailyRemaining: asIntOrNull(map['daily_remaining']),
+      pairRemaining: asIntOrNull(map['pair_remaining']),
+      resetsAt: asDate(map['resets_at']),
     );
   }
 

@@ -143,6 +143,53 @@ void main() {
       );
     });
 
+    test('caller options: cap fields parse', () {
+      final expected = {
+        'balance': CallGiftLimit.balance,
+        'daily_cap': CallGiftLimit.dailyCap,
+        'pair_cap': CallGiftLimit.pairCap,
+        'paused': CallGiftLimit.paused,
+      };
+      for (final entry in expected.entries) {
+        final options = CallModels.call(
+          callJson(
+            status: 'ongoing',
+            giftOptions: {
+              ..._callerOptions,
+              'limit': entry.key,
+              'daily_remaining': 120,
+              'pair_remaining': 80,
+              'resets_at': '2026-12-07T18:30:00+00:00',
+            },
+          ),
+        ).giftOptions!;
+        expect(options.limit, entry.value);
+        expect(options.dailyRemaining, 120);
+        expect(options.pairRemaining, 80);
+        expect(options.resetsAt, DateTime.utc(2026, 12, 7, 18, 30));
+      }
+    });
+
+    test('caller options from an older server: cap fields are null', () {
+      final options = CallModels.call(
+        callJson(status: 'ongoing', giftOptions: _callerOptions),
+      ).giftOptions!;
+      expect(options.limit, isNull);
+      expect(options.dailyRemaining, isNull);
+      expect(options.pairRemaining, isNull);
+      expect(options.resetsAt, isNull);
+    });
+
+    test('an unknown limit reads as null', () {
+      final options = CallModels.call(
+        callJson(
+          status: 'ongoing',
+          giftOptions: {..._callerOptions, 'limit': 'whatever'},
+        ),
+      ).giftOptions!;
+      expect(options.limit, isNull);
+    });
+
     test('old server: no gift keys read as null', () {
       final call = CallModels.call(callJson(status: 'ongoing'));
       expect(call.gifts, isNull);

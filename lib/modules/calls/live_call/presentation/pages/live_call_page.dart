@@ -173,6 +173,12 @@ class _LiveCallPageState extends State<LiveCallPage> {
       !_walletOpen &&
       (ModalRoute.of(context)?.isCurrent == true || _giftSheetOpen);
 
+  /// A tap on the dimmed Gift button says why it is off.
+  void _explainGift(String reason) {
+    if (!_toastAllowed) return;
+    AppToast.show(context, reason, tag: _alertTag);
+  }
+
   void _onGiftNotice(ActiveCallLive state) {
     final gift = state.gift;
     if (gift.notice == CallGiftNotice.none || !_toastAllowed) return;
@@ -406,22 +412,27 @@ class _LiveCallPageState extends State<LiveCallPage> {
         !view.ending;
     String? giftLabel;
     String? giftSemantic;
+    String? giftHint;
+    var giftMuted = false;
     VoidCallback? onGift;
     if (giftOpen) {
       final String? reason;
       if (isCaller) {
         giftLabel = l10n.callsGiftButton;
-        reason = !giftOptions.canSend ? l10n.callsGiftUnavailableNoCoins : null;
-        onGift = reason == null && !gift.isBusy
-            ? () => _openGiftSheet(
-                () => showGiftSendSheet(context, peerName: peerName),
-              )
-            : null;
+        reason = !giftOptions.canSend ? giftLimitReason(giftOptions) : null;
+        giftMuted = reason != null;
+        giftHint = reason;
+        onGift = reason != null
+            ? () => _explainGift(reason!)
+            : (!gift.isBusy
+                  ? () => _openGiftSheet(
+                      () => showGiftSendSheet(context, peerName: peerName),
+                    )
+                  : null);
         giftSemantic = reason == null
             ? l10n.callsGiftButtonSemantic
-            : l10n.callsGiftButtonUnavailable(
+            : l10n.callsGiftButtonUnavailableShort(
                 l10n.callsGiftButtonSemantic,
-                reason,
               );
       } else {
         giftLabel = l10n.callsGiftAskButton;
@@ -601,6 +612,8 @@ class _LiveCallPageState extends State<LiveCallPage> {
                                 _bloc.add(const ActiveCallHangUpRequested()),
                             giftLabel: giftLabel,
                             giftSemantic: giftSemantic,
+                            giftHint: giftHint,
+                            giftMuted: giftMuted,
                             onGift: onGift,
                           ),
                         ],

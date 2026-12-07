@@ -532,6 +532,34 @@ class AppText {
     return 'You can ask for up to $max coins';
   }
 
+  String callsGiftDailyCapLeft(Object n) {
+    return 'You can send up to $n more coins today.';
+  }
+
+  String callsGiftDailyCapReached(Object when) {
+    return 'Daily gift limit reached. Resets at $when.';
+  }
+
+  String callsGiftPairCapLeft(Object n) {
+    return 'You can send up to $n more coins to this person today.';
+  }
+
+  String callsGiftPairCapReached(Object when) {
+    return "Today's gift limit for this person is reached. Resets at $when.";
+  }
+
+  String get callsGiftResetsMidnightIst => 'midnight (IST)';
+
+  String get callsGiftChipOverLimit => "Over today's limit";
+
+  String callsGiftChipSemanticOverLimit(Object coins) {
+    return "$coins coins, over today's limit";
+  }
+
+  String callsGiftButtonUnavailableShort(Object label) {
+    return '$label, unavailable';
+  }
+
   String callsGiftTimePreview(Object minutes) {
     return 'Call time after gift: about $minutes min';
   }

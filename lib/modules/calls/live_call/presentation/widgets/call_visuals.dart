@@ -387,6 +387,8 @@ class CallRoundButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.semanticLabel,
+    this.semanticHint,
+    this.muted = false,
     this.size = 56,
     this.background,
     this.gradient,
@@ -401,6 +403,12 @@ class CallRoundButton extends StatelessWidget {
 
   /// Spoken label; the visible [label] is used when null.
   final String? semanticLabel;
+
+  /// Spoken hint, for example why a tappable button will not act.
+  final String? semanticHint;
+
+  /// Dims a tappable button that explains itself instead of acting.
+  final bool muted;
   final double size;
   final Color? background;
   final Gradient? gradient;
@@ -427,10 +435,11 @@ class CallRoundButton extends StatelessWidget {
       button: true,
       enabled: enabled,
       label: semanticLabel ?? label,
+      hint: semanticHint,
       excludeSemantics: true,
       onTap: onTap,
       child: Opacity(
-        opacity: enabled ? 1 : 0.5,
+        opacity: enabled && !muted ? 1 : 0.5,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(

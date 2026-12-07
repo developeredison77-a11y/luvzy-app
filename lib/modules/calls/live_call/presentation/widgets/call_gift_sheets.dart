@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
@@ -212,24 +213,31 @@ class _GiftSheetState extends State<_GiftSheet> {
     final min = options.minCoins;
     final max = ask ? options.maxCoins : options.maxSendable;
     final open = ask ? options.canRequest : options.canSend;
+    final capReached = !ask && _giftCapReached(options);
+    final capText = ask ? null : _giftCapText(options);
     final name = callPeerName(context, widget.peerName);
     final value = _value;
     final text = _controller.text;
     final withinRange =
-        open && max >= min && value != null && value >= min && value <= max;
+        open &&
+        !capReached &&
+        max >= min &&
+        value != null &&
+        value >= min &&
+        value <= max;
     String? error;
-    if (open && text.isNotEmpty && !withinRange) {
+    if (open && !capReached && text.isNotEmpty && !withinRange) {
       error = value == null || value < min
           ? l10n.callsGiftErrorMin(min)
           : (ask
                 ? l10n.callsGiftErrorMaxAsk(max)
-                : l10n.callsGiftErrorMax(max));
+                : (capText ?? l10n.callsGiftErrorMax(max)));
     }
     final String? helper = !open
         ? null
         : (ask
               ? l10n.callsGiftRangeHelperAsk(min, max)
-              : l10n.callsGiftRangeHelper(min, max));
+              : (capText ?? l10n.callsGiftRangeHelper(min, max)));
     final muted = Styles.quicksand12.copyWith(color: colors.textMuted);
     final String title;
     final String subtitle;
@@ -297,7 +305,7 @@ class _GiftSheetState extends State<_GiftSheet> {
                 _UnavailableNote(
                   text: ask
                       ? _askUnavailable(live.gift, options)
-                      : l10n.callsGiftUnavailableNoCoins,
+                      : giftLimitReason(options),
                 )
               else
                 Wrap(
@@ -308,8 +316,16 @@ class _GiftSheetState extends State<_GiftSheet> {
                       _AmountChip(
                         coins: coins,
                         selected: value == coins,
-                        enabled: !busy && coins >= min && coins <= max,
-                        needsMore: !ask && coins > max,
+                        enabled:
+                            !busy &&
+                            !capReached &&
+                            coins >= min &&
+                            coins <= max,
+                        note: ask || coins <= max
+                            ? _ChipNote.none
+                            : (_giftCapRemaining(options) != null
+                                  ? _ChipNote.overLimit
+                                  : _ChipNote.needsMore),
                         onTap: () => _pick(coins),
                       ),
                   ],
@@ -318,7 +334,7 @@ class _GiftSheetState extends State<_GiftSheet> {
               TextField(
                 key: const ValueKey('gift-amount'),
                 controller: _controller,
-                enabled: open && !busy,
+                enabled: open && !capReached && !busy,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,
                 inputFormatters: [
@@ -416,6 +432,63 @@ class _GiftSheetState extends State<_GiftSheet> {
   }
 }
 
+/// Coins left under the cap that sets the send limit, or null when no cap
+/// does (or an older server sent none).
+int? _giftCapRemaining(CallGiftOptions options) => switch (options.limit) {
+  CallGiftLimit.dailyCap => options.dailyRemaining ?? options.maxSendable,
+  CallGiftLimit.pairCap => options.pairRemaining ?? options.maxSendable,
+  _ => null,
+};
+
+/// A cap leaves less than the smallest gift.
+bool _giftCapReached(CallGiftOptions options) {
+  final left = _giftCapRemaining(options);
+  return left != null && left < options.minCoins;
+}
+
+/// When the daily caps reset, in the device's local time and 12/24h setting;
+/// "midnight (IST)" when an older server sent no time.
+String giftResetsAt(DateTime? at) {
+  if (at == null) return appText.callsGiftResetsMidnightIst;
+  final local = at.toLocal();
+  final use24 =
+      WidgetsBinding.instance.platformDispatcher.alwaysUse24HourFormat;
+  final format = use24
+      ? DateFormat.Hm(appText.localeName)
+      : DateFormat.jm(appText.localeName);
+  return format.format(local);
+}
+
+/// Why the caller cannot send now, named by the server's `limit`. One text
+/// for the call screen toast, the send sheet and the request card.
+String giftLimitReason(CallGiftOptions options) {
+  final l10n = appText;
+  return _giftCapText(options) ??
+      switch (options.limit) {
+        CallGiftLimit.paused => l10n.callsGiftUnavailable,
+        _ => l10n.callsGiftUnavailableNoCoins,
+      };
+}
+
+/// The cap-specific message, or null so the caller keeps its usual text.
+String? _giftCapText(CallGiftOptions options) {
+  final left = _giftCapRemaining(options);
+  if (left == null) return null;
+  final l10n = appText;
+  final reached = left < options.minCoins;
+  return switch (options.limit) {
+    CallGiftLimit.dailyCap =>
+      reached
+          ? l10n.callsGiftDailyCapReached(giftResetsAt(options.resetsAt))
+          : l10n.callsGiftDailyCapLeft(left),
+    CallGiftLimit.pairCap =>
+      reached
+          ? l10n.callsGiftPairCapReached(giftResetsAt(options.resetsAt))
+          : l10n.callsGiftPairCapLeft(left),
+    _ => null,
+  };
+}
+
 class _UnavailableNote extends StatelessWidget {
   const _UnavailableNote({required this.text});
 
@@ -481,19 +554,23 @@ class _CooldownNoteState extends State<_CooldownNote> {
   }
 }
 
+/// The small caption under a disabled chip: the balance is short, or a cap
+/// is in the way.
+enum _ChipNote { none, needsMore, overLimit }
+
 class _AmountChip extends StatelessWidget {
   const _AmountChip({
     required this.coins,
     required this.selected,
     required this.enabled,
-    required this.needsMore,
+    required this.note,
     required this.onTap,
   });
 
   final int coins;
   final bool selected;
   final bool enabled;
-  final bool needsMore;
+  final _ChipNote note;
   final VoidCallback onTap;
 
   @override
@@ -505,9 +582,11 @@ class _AmountChip extends StatelessWidget {
       enabled: enabled,
       selected: selected,
       excludeSemantics: true,
-      label: needsMore
-          ? l10n.callsGiftChipSemanticDisabled(coins)
-          : l10n.callsGiftChipSemantic(coins),
+      label: switch (note) {
+        _ChipNote.needsMore => l10n.callsGiftChipSemanticDisabled(coins),
+        _ChipNote.overLimit => l10n.callsGiftChipSemanticOverLimit(coins),
+        _ChipNote.none => l10n.callsGiftChipSemantic(coins),
+      },
       onTap: enabled ? onTap : null,
       child: Opacity(
         opacity: enabled ? 1 : 0.5,
@@ -542,9 +621,11 @@ class _AmountChip extends StatelessWidget {
                           color: selected ? Palette.white : colors.textPrimary,
                         ),
                       ),
-                      if (needsMore)
+                      if (note != _ChipNote.none)
                         Text(
-                          l10n.callsGiftChipNeedMore,
+                          note == _ChipNote.overLimit
+                              ? l10n.callsGiftChipOverLimit
+                              : l10n.callsGiftChipNeedMore,
                           style: Styles.quicksandDynamic(
                             size: 10,
                             color: colors.textMuted,
@@ -681,11 +762,16 @@ class _IncomingGiftRequestCardState extends State<IncomingGiftRequestCard> {
     final name = widget.name;
     final canSend = options?.canSend ?? false;
     final max = options?.maxSendable ?? 0;
+    final capReached = options != null && _giftCapReached(options);
+    final capText = options == null ? null : _giftCapText(options);
+    final declineOnly = !canSend || capReached;
     final tooMuch = canSend && request.coins > max;
-    final String? hint = !canSend
-        ? l10n.callsGiftUnavailableNoCoins
-        : (tooMuch ? l10n.callsGiftRequestMaxHint(max) : null);
-    final canAccept = canSend && !tooMuch && !busy && !_arming;
+    final String? hint = declineOnly
+        ? (options == null
+              ? l10n.callsGiftUnavailableNoCoins
+              : giftLimitReason(options))
+        : (tooMuch ? (capText ?? l10n.callsGiftRequestMaxHint(max)) : null);
+    final canAccept = !declineOnly && !tooMuch && !busy && !_arming;
     final title = l10n.callsGiftRequestTitle(name, request.coins);
     // Fades in while the delay runs; spoken as "available in a moment".
     Widget arming(Widget button) => Semantics(
@@ -714,6 +800,24 @@ class _IncomingGiftRequestCardState extends State<IncomingGiftRequestCard> {
       label: l10n.callsGiftDecline,
       onPressed: busy ? null : onDecline,
     );
+    // On short screens a long cap message shows two lines and ellipsizes;
+    // screen readers still get all of it.
+    final hintText = hint == null
+        ? const SizedBox.shrink()
+        : Semantics(
+            label: hint,
+            excludeSemantics: true,
+            child: Text(
+              hint,
+              maxLines: compact ? 2 : null,
+              overflow: compact ? TextOverflow.ellipsis : null,
+              style: Styles.quicksandDynamic(
+                size: compact ? 11 : 12,
+                weight: FontWeight.w600,
+                color: Palette.gold,
+              ),
+            ),
+          );
     return _GiftOverlayShell(
       compact: compact,
       child: Column(
@@ -752,19 +856,9 @@ class _IncomingGiftRequestCardState extends State<IncomingGiftRequestCard> {
               ),
             ],
           ),
-          if (hint != null) ...[
-            SizedBox(height: compact ? 2 : 6),
-            Text(
-              hint,
-              style: Styles.quicksandDynamic(
-                size: 12,
-                weight: FontWeight.w600,
-                color: Palette.gold,
-              ),
-            ),
-          ],
+          if (hint != null) ...[SizedBox(height: compact ? 2 : 6), hintText],
           SizedBox(height: compact ? 4 : 12),
-          if (!canSend)
+          if (declineOnly)
             decline
           else if (compact)
             Row(

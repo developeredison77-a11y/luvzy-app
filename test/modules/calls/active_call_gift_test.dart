@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/call_gift.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_event.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
 
@@ -533,6 +534,48 @@ void main() {
         await rig.h.close(tester);
       });
     }
+
+    testWidgets('a 422 cap refusal shows the server message and refetches '
+        'the cap numbers', (tester) async {
+      final rig = await _caller(tester);
+      const message = 'Daily gift limit reached. Resets at midnight (IST).';
+      rig.h.api.reply('POST', '/calls/5/gifts', 422, {
+        'message': message,
+        'errors': {
+          'coins': [message],
+        },
+      });
+      final before = rig.gets;
+      rig.current = callJson(
+        status: 'ongoing',
+        direction: 'outgoing',
+        billing: billing(120),
+        gifts: {'coins_sent': 0},
+        giftOptions: {
+          ..._callerOptions,
+          'can_send': false,
+          'max_sendable': 0,
+          'limit': 'daily_cap',
+          'daily_remaining': 0,
+          'pair_remaining': 0,
+          'resets_at': '2026-12-07T18:30:00+00:00',
+        },
+      );
+
+      rig.h.bloc.add(const CallGiftSendRequested(300));
+      await _settle(tester);
+
+      expect(rig.gift.failureSeq, 1);
+      expect(rig.gift.failureMessage, message);
+      expect(rig.gift.failureKind, FailureKind.validation);
+      expect(rig.gift.busy, CallGiftBusy.none);
+      expect(rig.gets, before + 1);
+      expect(rig.gift.options?.limit, CallGiftLimit.dailyCap);
+      expect(rig.gift.options?.canSend, isFalse);
+      expect(rig.gift.options?.dailyRemaining, 0);
+      expect(rig.gift.options?.resetsAt, DateTime.utc(2026, 12, 7, 18, 30));
+      await rig.h.close(tester);
+    });
 
     testWidgets('a lost connection fails without a refetch', (tester) async {
       final rig = await _caller(tester);
