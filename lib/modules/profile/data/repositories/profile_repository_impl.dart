@@ -7,6 +7,8 @@ import '../../../../core/errors/failure.dart';
 import '../../../../core/realtime/realtime_hub.dart';
 import '../../../../core/realtime/realtime_resource.dart';
 import '../../../../core/utils/json_read.dart';
+import '../../../auth/data/models/account_model.dart';
+import '../../../auth/domain/entities/communication_settings.dart';
 import '../../domain/entities/my_profile.dart';
 import '../../domain/entities/profile_photo.dart';
 import '../../domain/entities/profile_update.dart';
@@ -37,6 +39,18 @@ class ProfileRepositoryImpl implements ProfileRepository {
         : online;
     if (!_presence.isClosed) _presence.add(applied);
     return applied;
+  });
+
+  @override
+  Future<CommunicationSettings> setCommunication(
+    CommunicationSettings settings,
+  ) => guardApi(() async {
+    final json = await _remote.setCommunication(
+      AccountModel.communicationBody(settings),
+    );
+    return json['communication'] is Map
+        ? AccountModel.communicationFromJson(json['communication'])
+        : settings;
   });
 
   @override

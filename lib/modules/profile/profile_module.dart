@@ -10,6 +10,7 @@ import 'data/repositories/profile_repository_impl.dart';
 import 'domain/repositories/profile_repository.dart';
 import 'domain/usecases/get_my_profile.dart';
 import 'domain/usecases/get_profile_photo_status.dart';
+import 'domain/usecases/set_communication_settings.dart';
 import 'domain/usecases/set_presence.dart';
 import 'domain/usecases/update_my_profile.dart';
 import 'domain/usecases/upload_profile_photo.dart';
@@ -26,7 +27,7 @@ import 'my_profile/presentation/pages/my_profile_page.dart';
 /// upload with review state).
 ///
 /// Exports for other modules: the use cases [GetMyProfile], [UpdateMyProfile]
-/// (the setup page in auth may use it), [SetPresence] (settings, shell),
+/// (the setup page in auth may use it), [SetPresence] (settings, shell), [SetCommunicationSettings] (settings),
 /// [GetProfilePhotoStatus], [UploadProfilePhoto] and [WatchProfileChanges].
 class ProfileModule extends AppModule {
   const ProfileModule();
@@ -43,6 +44,7 @@ class ProfileModule extends AppModule {
       ..registerLazySingleton(() => GetMyProfile(sl(), sl()))
       ..registerLazySingleton(() => UpdateMyProfile(sl(), sl()))
       ..registerLazySingleton(() => SetPresence(sl()))
+      ..registerLazySingleton(() => SetCommunicationSettings(sl()))
       ..registerLazySingleton(() => GetProfilePhotoStatus(sl()))
       ..registerLazySingleton(() => UploadProfilePhoto(sl()))
       ..registerLazySingleton(() => WatchProfileChanges(sl()))

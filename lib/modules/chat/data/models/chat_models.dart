@@ -60,6 +60,11 @@ abstract final class ChatModels {
         'by_them' => ChatBlockedBy.them,
         _ => null,
       },
+      chatOff: switch (map['chat_off']) {
+        'by_me' => ChatBlockedBy.me,
+        'by_them' => ChatBlockedBy.them,
+        _ => null,
+      },
     );
   }
 

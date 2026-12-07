@@ -25,6 +25,7 @@ import '../bloc/thread_event.dart';
 import '../bloc/thread_state.dart';
 import '../widgets/allowance_banner.dart';
 import '../widgets/blocked_bar.dart';
+import '../widgets/chat_off_bar.dart';
 import '../widgets/chat_block_dialog.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/thread_composer.dart';
@@ -279,6 +280,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                 if (allowance != null &&
                     allowance.isMetered &&
                     allowance.blocked == null &&
+                    allowance.chatOff == null &&
                     allowance.remaining != null)
                   Text(
                     allowance.locked
@@ -290,7 +292,8 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                   ),
                 if (allowance != null &&
                     allowance.package != null &&
-                    allowance.blocked == null)
+                    allowance.blocked == null &&
+                    allowance.chatOff == null)
                   Text(
                     l10n.chatAllowancePackage(
                       allowance.package!.coins,
@@ -407,8 +410,9 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     final allowance = conversation.messaging;
     final name = conversation.participant.name;
     final blocked = allowance.blocked != null;
+    final chatOff = allowance.chatOff != null;
     final showBanner =
-        !blocked && (allowance.locked || allowance.lowOnMessages);
+        !blocked && !chatOff && (allowance.locked || allowance.lowOnMessages);
     final failure = state.failure;
     final colors = AppColors.of(context);
     final String hint;
@@ -457,7 +461,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                     ),
                   ),
                 )
-              else if (!blocked)
+              else if (!blocked && !chatOff)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
                   child: Text(
@@ -472,6 +476,13 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                   unblocking: state.busy == ThreadBusy.unblocking,
                   onUnblock: allowance.blockedByMe
                       ? () => bloc.add(const ThreadUnblockRequested())
+                      : null,
+                )
+              else if (chatOff)
+                ChatOffBar(
+                  byMe: allowance.chatOffByMe,
+                  onOpenSettings: allowance.chatOffByMe
+                      ? () => context.push(AppRoutes.settings)
                       : null,
                 )
               else

@@ -851,6 +851,13 @@ class AppText {
 
   String get chatBlockedByThem => 'You can\'t send messages in this chat.';
 
+  String get chatOffByThem => 'Chat is turned off. You can read past messages.';
+
+  String get chatOffByMe =>
+      'You turned chat off. Turn it on in Settings to send messages.';
+
+  String get chatOffOpenSettings => 'Open Settings';
+
   String get chatBlockedUnblock => 'Unblock';
 
   String get chatBlockedUnblocking => 'Unblocking…';
@@ -2082,6 +2089,34 @@ class AppText {
   String get settingsLinkHelpSubtitle => 'FAQs, guides and support.';
 
   String get settingsLinkHelpTitle => 'Help center';
+
+  String get settingsCommunicationTitle => 'Calls and chat';
+
+  String get settingsCommunicationSubtitle => 'Choose how boys can reach you.';
+
+  String get settingsCommunicationKeepOne =>
+      'Keep at least one way to reach you turned on.';
+
+  String get settingsCommunicationVideoTitle => 'Video calls';
+
+  String get settingsCommunicationVideoOn => 'Boys can video call you.';
+
+  String get settingsCommunicationVideoOff =>
+      'Off: boys cannot video call you.';
+
+  String get settingsCommunicationAudioTitle => 'Audio calls';
+
+  String get settingsCommunicationAudioOn => 'Boys can audio call you.';
+
+  String get settingsCommunicationAudioOff =>
+      'Off: boys cannot audio call you.';
+
+  String get settingsCommunicationChatTitle => 'Chat';
+
+  String get settingsCommunicationChatOn => 'Boys can message you.';
+
+  String get settingsCommunicationChatOff =>
+      'Off: boys cannot message you. Past chats stay readable.';
 
   String get settingsScreenNotificationsDescription =>
       'Choose whether you receive in-app inbox messages.';

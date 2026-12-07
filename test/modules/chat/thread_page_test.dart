@@ -12,6 +12,7 @@ import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/chat/thread/presentation/bloc/thread_event.dart';
 import 'package:luvzy_app/modules/chat/thread/presentation/pages/thread_page.dart';
+import 'package:luvzy_app/modules/chat/thread/presentation/widgets/thread_composer.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
 
 import '../../fakes/chat/chat_kit.dart';
@@ -85,6 +86,7 @@ Future<_Page> _pump(
         ),
       ),
       stubRoute(AppRoutes.wallet, 'wallet screen'),
+      stubRoute(AppRoutes.settings, 'settings screen'),
       stubRoute(AppRoutes.chats, 'page-chats'),
     ],
   );
@@ -209,6 +211,50 @@ void main() {
     expect(find.text(_en.chatBannerAddCoins), findsOneWidget);
     expect(find.text(_en.chatBannerGetMessages(20)), findsNothing);
     expect(find.text(reason), findsOneWidget);
+  });
+
+  testWidgets('chat off by them: read-only bar, no composer or banner', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      setup: (kit) => kit.adapter
+        ..reply('GET', '/chat/conversations/5', 200, {
+          'data': chatConversationJson(
+            remaining: 0,
+            limitReached: true,
+            chatOff: 'by_them',
+          ),
+        })
+        ..reply(
+          'GET',
+          '/chat/conversations/5/messages',
+          200,
+          chatMessagesJson([chatMessageJson(3, 'Old message')]),
+        ),
+    );
+    expect(find.text('Old message'), findsOneWidget);
+    expect(find.text(_en.chatOffByThem), findsOneWidget);
+    expect(find.text(_en.chatOffOpenSettings), findsNothing);
+    expect(find.byType(ThreadComposer), findsNothing);
+    expect(find.text(_en.chatThreadSafetyNote), findsNothing);
+    expect(find.text(_en.chatBannerContinue), findsNothing);
+    expect(find.text(_en.chatThreadLimitReached), findsNothing);
+    expect(find.text(_en.chatAllowancePackage(10, 20)), findsNothing);
+  });
+
+  testWidgets('chat off by me: bar opens Settings', (tester) async {
+    await _pump(
+      tester,
+      setup: (kit) => kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+        'data': chatConversationJson(chatOff: 'by_me'),
+      }),
+    );
+    expect(find.text(_en.chatOffByMe), findsOneWidget);
+    expect(find.byType(ThreadComposer), findsNothing);
+    await tester.tap(find.text(_en.chatOffOpenSettings));
+    await tester.pumpAndSettle();
+    expect(find.text('settings screen'), findsOneWidget);
   });
 
   testWidgets('thread shows an error state with retry', (tester) async {

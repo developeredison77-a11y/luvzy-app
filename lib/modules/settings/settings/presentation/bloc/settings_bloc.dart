@@ -3,26 +3,30 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../auth/domain/entities/communication_settings.dart';
 import '../../../../auth/domain/usecases/get_current_account.dart';
 import '../../../../auth/domain/usecases/sign_out.dart';
 import '../../../../auth/domain/usecases/watch_session.dart';
 import '../../../../notifications/domain/usecases/set_notifications_enabled.dart';
 import '../../../../profile/domain/usecases/get_my_profile.dart';
+import '../../../../profile/domain/usecases/set_communication_settings.dart';
 import '../../../../profile/domain/usecases/set_presence.dart';
 import '../../../../profile/domain/usecases/watch_presence.dart';
 import '../../../../profile/domain/usecases/watch_profile_changes.dart';
 import 'settings_event.dart';
 import 'settings_state.dart';
 
-/// Account settings: the notifications switch, presence (girls only) and
-/// sign out. Both switches change at once and go back if the server
-/// refuses; the server's answer is what stays.
+/// Account settings: the notifications switch, presence and the ways boys
+/// may reach her (girls only) and sign out. The switches change at once and
+/// go back if the server refuses; the server's answer is what stays. The last
+/// way of being reached that is on cannot be turned off.
 class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   SettingsBloc({
     required GetCurrentAccount getCurrentAccount,
     required GetMyProfile getMyProfile,
     required SetNotificationsEnabled setNotificationsEnabled,
     required SetPresence setPresence,
+    required SetCommunicationSettings setCommunicationSettings,
     required SignOut signOut,
     required WatchAccountChanges watchAccountChanges,
     required WatchProfileChanges watchProfileChanges,
@@ -31,6 +35,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
        _getMyProfile = getMyProfile,
        _setNotificationsEnabled = setNotificationsEnabled,
        _setPresence = setPresence,
+       _setCommunicationSettings = setCommunicationSettings,
        _signOut = signOut,
        _watchAccountChanges = watchAccountChanges,
        _watchProfileChanges = watchProfileChanges,
@@ -42,6 +47,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     on<SettingsNotificationsToggled>(_onNotifications);
     on<SettingsPresenceToggled>(_onPresence);
     on<SettingsPresenceApplied>(_onPresenceApplied);
+    on<SettingsCommunicationToggled>(_onCommunication);
     on<SettingsSignOutRequested>(_onSignOut);
   }
 
@@ -49,6 +55,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   final GetMyProfile _getMyProfile;
   final SetNotificationsEnabled _setNotificationsEnabled;
   final SetPresence _setPresence;
+  final SetCommunicationSettings _setCommunicationSettings;
   final SignOut _signOut;
   final WatchAccountChanges _watchAccountChanges;
   final WatchProfileChanges _watchProfileChanges;
@@ -117,8 +124,12 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
               ? keep.notificationsEnabled
               : account.notificationsEnabled,
           online: keep != null && keep.presenceBusy ? keep.online : online,
+          communication: keep != null && keep.communicationBusy
+              ? keep.communication
+              : account.communication ?? const CommunicationSettings(),
           notificationsBusy: keep?.notificationsBusy ?? false,
           presenceBusy: keep?.presenceBusy ?? false,
+          communicationBusy: keep?.communicationBusy ?? false,
           signingOut: keep?.signingOut ?? false,
         ),
       );
@@ -144,8 +155,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         isGirl: start.isGirl,
         notificationsEnabled: event.enabled,
         online: start.online,
+        communication: start.communication,
         notificationsBusy: true,
         presenceBusy: start.presenceBusy,
+        communicationBusy: start.communicationBusy,
       ),
     );
     try {
@@ -158,7 +171,9 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             isGirl: current.isGirl,
             notificationsEnabled: saved,
             online: current.online,
+            communication: current.communication,
             presenceBusy: current.presenceBusy,
+            communicationBusy: current.communicationBusy,
             signingOut: current.signingOut,
           ),
           item: SettingsItem.notifications,
@@ -173,7 +188,9 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             isGirl: current.isGirl,
             notificationsEnabled: start.notificationsEnabled,
             online: current.online,
+            communication: current.communication,
             presenceBusy: current.presenceBusy,
+            communicationBusy: current.communicationBusy,
             signingOut: current.signingOut,
           ),
           action: SettingsItem.notifications,
@@ -199,8 +216,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         isGirl: start.isGirl,
         notificationsEnabled: start.notificationsEnabled,
         online: event.online,
+        communication: start.communication,
         notificationsBusy: start.notificationsBusy,
         presenceBusy: true,
+        communicationBusy: start.communicationBusy,
       ),
     );
     try {
@@ -213,7 +232,9 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             isGirl: current.isGirl,
             notificationsEnabled: current.notificationsEnabled,
             online: applied,
+            communication: current.communication,
             notificationsBusy: current.notificationsBusy,
+            communicationBusy: current.communicationBusy,
             signingOut: current.signingOut,
           ),
           item: SettingsItem.presence,
@@ -228,7 +249,9 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             isGirl: current.isGirl,
             notificationsEnabled: current.notificationsEnabled,
             online: start.online,
+            communication: current.communication,
             notificationsBusy: current.notificationsBusy,
+            communicationBusy: current.communicationBusy,
             signingOut: current.signingOut,
           ),
           action: SettingsItem.presence,
@@ -237,6 +260,80 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       );
     }
   }
+
+  Future<void> _onCommunication(
+    SettingsCommunicationToggled event,
+    Emitter<SettingsState> emit,
+  ) async {
+    final start = state;
+    if (start is! SettingsLoaded ||
+        !start.isGirl ||
+        start.communicationBusy ||
+        start.signingOut) {
+      return;
+    }
+    final next = _toggled(start.communication, event.kind, event.enabled);
+    // At least one way to reach her stays on; the server refuses none too.
+    if (!next.anyOn || next == start.communication) return;
+    emit(
+      SettingsLoaded(
+        isGirl: start.isGirl,
+        notificationsEnabled: start.notificationsEnabled,
+        online: start.online,
+        communication: next,
+        notificationsBusy: start.notificationsBusy,
+        presenceBusy: start.presenceBusy,
+        communicationBusy: true,
+      ),
+    );
+    try {
+      final saved = await _setCommunicationSettings(next);
+      final current = state;
+      if (current is! SettingsLoaded) return;
+      emit(
+        SettingsSaved(
+          from: SettingsLoaded(
+            isGirl: current.isGirl,
+            notificationsEnabled: current.notificationsEnabled,
+            online: current.online,
+            communication: saved,
+            notificationsBusy: current.notificationsBusy,
+            presenceBusy: current.presenceBusy,
+            signingOut: current.signingOut,
+          ),
+          item: SettingsItem.communication,
+        ),
+      );
+    } on Failure catch (failure) {
+      final current = state;
+      if (current is! SettingsLoaded) return;
+      emit(
+        SettingsActionFailed(
+          from: SettingsLoaded(
+            isGirl: current.isGirl,
+            notificationsEnabled: current.notificationsEnabled,
+            online: current.online,
+            communication: start.communication,
+            notificationsBusy: current.notificationsBusy,
+            presenceBusy: current.presenceBusy,
+            signingOut: current.signingOut,
+          ),
+          action: SettingsItem.communication,
+          failure: failure,
+        ),
+      );
+    }
+  }
+
+  CommunicationSettings _toggled(
+    CommunicationSettings from,
+    CommunicationKind kind,
+    bool enabled,
+  ) => CommunicationSettings(
+    videoCall: kind == CommunicationKind.videoCall ? enabled : from.videoCall,
+    audioCall: kind == CommunicationKind.audioCall ? enabled : from.audioCall,
+    chat: kind == CommunicationKind.chat ? enabled : from.chat,
+  );
 
   void _onPresenceApplied(
     SettingsPresenceApplied event,
@@ -255,7 +352,9 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         isGirl: current.isGirl,
         notificationsEnabled: current.notificationsEnabled,
         online: event.online,
+        communication: current.communication,
         notificationsBusy: current.notificationsBusy,
+        communicationBusy: current.communicationBusy,
         signingOut: current.signingOut,
       ),
     );
@@ -272,8 +371,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         isGirl: start.isGirl,
         notificationsEnabled: start.notificationsEnabled,
         online: start.online,
+        communication: start.communication,
         notificationsBusy: start.notificationsBusy,
         presenceBusy: start.presenceBusy,
+        communicationBusy: start.communicationBusy,
         signingOut: true,
       ),
     );
@@ -287,8 +388,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             isGirl: start.isGirl,
             notificationsEnabled: start.notificationsEnabled,
             online: start.online,
+            communication: start.communication,
             notificationsBusy: start.notificationsBusy,
             presenceBusy: start.presenceBusy,
+            communicationBusy: start.communicationBusy,
           ),
           action: SettingsItem.signOut,
           failure: failure,

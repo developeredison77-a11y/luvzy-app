@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../auth/domain/entities/communication_settings.dart';
 
 sealed class SettingsState extends Equatable {
   const SettingsState();
@@ -28,22 +29,29 @@ final class SettingsFailure extends SettingsState {
 
 /// The settings are on screen. [notificationsEnabled] and [online] are the
 /// values shown (changed at once, reverted if the server refuses); [online]
-/// matters for girls only.
+/// matters for girls only. [communication] is how boys may reach her (girls
+/// only; all on for boys, unused).
 class SettingsLoaded extends SettingsState {
   const SettingsLoaded({
     required this.isGirl,
     required this.notificationsEnabled,
     required this.online,
     this.notificationsBusy = false,
+    this.communication = const CommunicationSettings(),
     this.presenceBusy = false,
+    this.communicationBusy = false,
     this.signingOut = false,
   });
 
   final bool isGirl;
   final bool notificationsEnabled;
   final bool online;
+  final CommunicationSettings communication;
   final bool notificationsBusy;
   final bool presenceBusy;
+
+  /// A communication change is being saved.
+  final bool communicationBusy;
   final bool signingOut;
 
   @override
@@ -51,14 +59,16 @@ class SettingsLoaded extends SettingsState {
     isGirl,
     notificationsEnabled,
     online,
+    communication,
     notificationsBusy,
     presenceBusy,
+    communicationBusy,
     signingOut,
   ];
 }
 
 /// Which setting a [SettingsSaved] or [SettingsActionFailed] is about.
-enum SettingsItem { notifications, presence, signOut }
+enum SettingsItem { notifications, presence, communication, signOut }
 
 /// The server saved [item]; the values are the ones it returned.
 final class SettingsSaved extends SettingsLoaded {
@@ -67,8 +77,10 @@ final class SettingsSaved extends SettingsLoaded {
         isGirl: from.isGirl,
         notificationsEnabled: from.notificationsEnabled,
         online: from.online,
+        communication: from.communication,
         notificationsBusy: from.notificationsBusy,
         presenceBusy: from.presenceBusy,
+        communicationBusy: from.communicationBusy,
         signingOut: from.signingOut,
       );
 
@@ -88,8 +100,10 @@ final class SettingsActionFailed extends SettingsLoaded {
          isGirl: from.isGirl,
          notificationsEnabled: from.notificationsEnabled,
          online: from.online,
+         communication: from.communication,
          notificationsBusy: from.notificationsBusy,
          presenceBusy: from.presenceBusy,
+         communicationBusy: from.communicationBusy,
          signingOut: from.signingOut,
        );
 

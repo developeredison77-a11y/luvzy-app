@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'communication_settings.dart';
+
 /// Which gate, if any, holds the account back from the member features.
 enum AccountGate {
   /// Past every gate.
@@ -53,6 +55,7 @@ class Account extends Equatable {
     this.notificationsEnabled = false,
     this.verificationPending = false,
     this.hostTerms,
+    this.communication,
   });
 
   static const roleBoy = 'boy';
@@ -75,6 +78,9 @@ class Account extends Equatable {
 
   /// Hosts only; null for boys.
   final HostTermsStatus? hostTerms;
+
+  /// How boys may reach her; girls only, null for boys.
+  final CommunicationSettings? communication;
 
   bool get isGirl => role == roleGirl;
 
@@ -103,5 +109,6 @@ class Account extends Equatable {
     notificationsEnabled,
     verificationPending,
     hostTerms,
+    communication,
   ];
 }

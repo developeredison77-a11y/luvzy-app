@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/modules/auth/domain/entities/communication_settings.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/session_change.dart';
 import 'package:luvzy_app/modules/settings/settings/presentation/bloc/settings_bloc.dart';
 import 'package:luvzy_app/modules/settings/settings/presentation/bloc/settings_event.dart';
@@ -193,6 +194,97 @@ void main() {
     await settings.profile.repository.setPresence(false);
     await synced;
     expect((bloc.state as SettingsLoaded).online, isFalse);
+  });
+
+  group('communication', () {
+    Map<String, Object?> saved({bool v = true, bool a = true, bool c = true}) =>
+        {
+          'communication': {
+            'video_call_enabled': v,
+            'audio_call_enabled': a,
+            'chat_enabled': c,
+          },
+          'message': 'Saved.',
+        };
+
+    test('a girl loads her settings; a boy has none to change', () async {
+      settingsRoutes(kit, audio: false);
+      final state = await loaded();
+      expect(
+        state.communication,
+        const CommunicationSettings(audioCall: false),
+      );
+      await bloc.close();
+      bloc = settings.bloc();
+      settingsRoutes(kit, role: 'boy');
+      await loaded();
+      bloc.add(
+        const SettingsCommunicationToggled(CommunicationKind.chat, false),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(kit.adapter.sent('PATCH', '/home/communication'), isEmpty);
+    });
+
+    test('a switch changes at once and keeps the server value', () async {
+      settingsRoutes(kit);
+      await loaded();
+      kit.adapter.reply('PATCH', '/home/communication', 200, saved(v: false));
+      final states = <SettingsState>[];
+      final sub = bloc.stream.listen(states.add);
+      final done = bloc.stream.firstWhere(
+        (s) => s is SettingsSaved && s.item == SettingsItem.communication,
+      );
+      bloc.add(
+        const SettingsCommunicationToggled(CommunicationKind.videoCall, false),
+      );
+      await done;
+      await sub.cancel();
+      final first = states.first as SettingsLoaded;
+      expect(first.communication.videoCall, isFalse);
+      expect(first.communicationBusy, isTrue);
+      final end = bloc.state as SettingsLoaded;
+      expect(end.communication, const CommunicationSettings(videoCall: false));
+      expect(end.communicationBusy, isFalse);
+      expect(kit.adapter.sent('PATCH', '/home/communication').single.json, {
+        'video_call_enabled': false,
+        'audio_call_enabled': true,
+        'chat_enabled': true,
+      });
+    });
+
+    test('a refused change goes back with the failure', () async {
+      settingsRoutes(kit);
+      await loaded();
+      kit.adapter.reply('PATCH', '/home/communication', 422, {
+        'message': 'Keep one on.',
+        'errors': {
+          'communication': ['Keep one on.'],
+        },
+      });
+      final failed = bloc.stream.firstWhere((s) => s is SettingsActionFailed);
+      bloc.add(
+        const SettingsCommunicationToggled(CommunicationKind.chat, false),
+      );
+      final state = await failed as SettingsActionFailed;
+      expect(state.action, SettingsItem.communication);
+      expect(state.failure.fieldError('communication'), 'Keep one on.');
+      expect(state.communication, const CommunicationSettings());
+      expect(state.communicationBusy, isFalse);
+    });
+
+    test('turning the last way off is refused without a request', () async {
+      settingsRoutes(kit, video: false, audio: false);
+      await loaded();
+      bloc.add(
+        const SettingsCommunicationToggled(CommunicationKind.chat, false),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(kit.adapter.sent('PATCH', '/home/communication'), isEmpty);
+      expect(
+        (bloc.state as SettingsLoaded).communication,
+        const CommunicationSettings(videoCall: false, audioCall: false),
+      );
+    });
   });
 
   test('a realtime account or profile change reloads quietly', () async {

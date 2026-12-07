@@ -182,6 +182,69 @@ void main() {
       await settleToasts(tester);
     });
 
+    testWidgets('a girl sees the three communication switches', (tester) async {
+      settingsRoutes(kit, audio: false);
+      await open(tester);
+      expect(find.text('Calls and chat'), findsOneWidget);
+      expect(find.text('Choose how boys can reach you.'), findsOneWidget);
+      expect(switchOf(tester, 'Video calls').value, isTrue);
+      expect(switchOf(tester, 'Audio calls').value, isFalse);
+      expect(switchOf(tester, 'Chat').value, isTrue);
+      expect(find.text('Boys can video call you.'), findsOneWidget);
+      expect(find.text('Off: boys cannot audio call you.'), findsOneWidget);
+      expect(find.text('Boys can message you.'), findsOneWidget);
+    });
+
+    testWidgets('a communication switch saves; a refusal reverts', (
+      tester,
+    ) async {
+      settingsRoutes(kit);
+      kit.adapter.reply('PATCH', '/home/communication', 200, {
+        'communication': {
+          'video_call_enabled': false,
+          'audio_call_enabled': true,
+          'chat_enabled': true,
+        },
+        'message': 'Saved.',
+      });
+      await open(tester);
+      await tester.tap(find.widgetWithText(SwitchListTile, 'Video calls'));
+      await tester.pumpAndSettle();
+      expect(switchOf(tester, 'Video calls').value, isFalse);
+      expect(find.text('Off: boys cannot video call you.'), findsOneWidget);
+
+      kit.adapter.reply('PATCH', '/home/communication', 500, {
+        'message': 'Could not save.',
+      });
+      await tester.tap(find.widgetWithText(SwitchListTile, 'Chat'));
+      await tester.pumpAndSettle();
+      expect(switchOf(tester, 'Chat').value, isTrue);
+      expect(find.text('Could not save.'), findsOneWidget);
+      await settleToasts(tester);
+    });
+
+    testWidgets('the last switch still on is disabled with a note', (
+      tester,
+    ) async {
+      settingsRoutes(kit, video: false, audio: false);
+      await open(tester);
+      expect(switchOf(tester, 'Chat').value, isTrue);
+      expect(switchOf(tester, 'Chat').onChanged, isNull);
+      expect(
+        find.text('Keep at least one way to reach you turned on.'),
+        findsOneWidget,
+      );
+      expect(switchOf(tester, 'Video calls').onChanged, isNotNull);
+    });
+
+    testWidgets('a boy sees no communication switches', (tester) async {
+      settingsRoutes(kit, role: 'boy');
+      await open(tester);
+      expect(find.text('Calls and chat'), findsNothing);
+      expect(find.text('Video calls'), findsNothing);
+      expect(find.text('Audio calls'), findsNothing);
+    });
+
     testWidgets('a boy sees no presence switch', (tester) async {
       settingsRoutes(kit, role: 'boy');
       await open(tester);

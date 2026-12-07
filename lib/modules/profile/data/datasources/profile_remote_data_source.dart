@@ -20,6 +20,10 @@ class ProfileRemoteDataSource {
   Future<Map<String, Object?>> setPresence(bool online) =>
       _api.patch(ApiSupport.presence, body: {'online': online});
 
+  /// `PATCH /home/communication`.
+  Future<Map<String, Object?>> setCommunication(Map<String, Object?> body) =>
+      _api.patch(ApiSupport.communication, body: body);
+
   /// `GET /home/profile/photo/status`.
   Future<Map<String, Object?>> photoStatus() =>
       _api.get(ApiSupport.profilePhotoStatus);

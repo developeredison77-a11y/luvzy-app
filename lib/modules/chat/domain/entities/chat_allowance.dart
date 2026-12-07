@@ -49,6 +49,7 @@ class ChatAllowance extends Equatable {
     this.package,
     this.canSend = true,
     this.blocked,
+    this.chatOff,
   });
 
   /// Free and unlimited (hosts message for free).
@@ -73,8 +74,15 @@ class ChatAllowance extends Equatable {
   /// Who stopped messages in this conversation, if anyone.
   final ChatBlockedBy? blocked;
 
+  /// Set when the host turned chat off: past messages stay readable but
+  /// nobody can send. [ChatBlockedBy.me] means the viewer is that host.
+  final ChatBlockedBy? chatOff;
+
   /// The viewer blocked messages from this member and can undo it.
   bool get blockedByMe => blocked == ChatBlockedBy.me;
+
+  /// The viewer is the host who turned chat off.
+  bool get chatOffByMe => chatOff == ChatBlockedBy.me;
 
   /// The viewer pays for messages (members who message for free have
   /// [unlimited]).
@@ -100,5 +108,6 @@ class ChatAllowance extends Equatable {
     package,
     canSend,
     blocked,
+    chatOff,
   ];
 }

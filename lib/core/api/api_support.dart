@@ -95,6 +95,7 @@ abstract final class ApiSupport {
   static String memberPhoto(Object user) => '/home/profiles/$user/photo';
   static String interaction(Object target) => '/home/interactions/$target';
   static const presence = '/home/presence';
+  static const communication = '/home/communication';
   static const profile = '/home/profile';
   static const profilePhoto = '/home/profile/photo';
   static const profilePhotoStatus = '/home/profile/photo/status';

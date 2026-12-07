@@ -15,10 +15,11 @@ import '../../../../../shared/widgets/skeletons.dart';
 import '../bloc/settings_bloc.dart';
 import '../bloc/settings_event.dart';
 import '../bloc/settings_state.dart';
+import '../widgets/communication_section.dart';
 import '../widgets/settings_links.dart';
 import '../widgets/settings_toggle_tile.dart';
 
-/// Notifications, presence (hosts), help and legal links and sign out.
+/// Notifications, presence and communication (hosts), help and legal links and sign out.
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
@@ -106,6 +107,15 @@ class SettingsPage extends StatelessWidget {
           ],
         ),
       ),
+      if (state.isGirl) ...[
+        const SizedBox(height: 14),
+        CommunicationSection(
+          settings: state.communication,
+          disabled: state.communicationBusy || state.signingOut,
+          onChanged: (kind, enabled) =>
+              bloc.add(SettingsCommunicationToggled(kind, enabled)),
+        ),
+      ],
       const SizedBox(height: 14),
       SettingsLinks(isGirl: state.isGirl),
       const SizedBox(height: 14),

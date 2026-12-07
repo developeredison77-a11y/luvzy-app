@@ -1,6 +1,7 @@
 import '../../../../core/api/api_support.dart';
 import '../../../../core/utils/json_read.dart';
 import '../../domain/entities/account.dart';
+import '../../domain/entities/communication_settings.dart';
 import '../../domain/entities/registration.dart';
 
 /// Reads the backend's `user` payload (AppAuthController /
@@ -8,10 +9,11 @@ import '../../domain/entities/registration.dart';
 abstract final class AccountModel {
   static Account fromJson(Map<String, Object?> json) {
     final photo = asStringOrNull(json['photo']);
+    final role = asString(json['profile_type']);
     return Account(
       id: asInt(json['id']),
       name: asString(json['name']),
-      role: asString(json['profile_type']),
+      role: role,
       email: asStringOrNull(json['email']),
       city: asStringOrNull(json['city']),
       photoUrl: photo == null ? null : ApiSupport.resolveMediaUrl(photo),
@@ -19,8 +21,33 @@ abstract final class AccountModel {
       notificationsEnabled: asBool(json['notifications_enabled']),
       verificationPending: json['verification_status'] == 'pending',
       hostTerms: _hostTerms(json['host_terms']),
+      // Older backends send nothing: a girl is then reachable every way.
+      communication: role == Account.roleGirl
+          ? communicationFromJson(json['communication'])
+          : null,
     );
   }
+
+  /// Reads the `communication` object; a missing object or key means on.
+  static CommunicationSettings communicationFromJson(Object? raw) {
+    if (raw is! Map) return const CommunicationSettings();
+    final json = asMap(raw);
+    bool on(String key) => !json.containsKey(key) || asBool(json[key]);
+    return CommunicationSettings(
+      videoCall: on('video_call_enabled'),
+      audioCall: on('audio_call_enabled'),
+      chat: on('chat_enabled'),
+    );
+  }
+
+  /// `PATCH /home/communication` body.
+  static Map<String, Object?> communicationBody(
+    CommunicationSettings settings,
+  ) => {
+    'video_call_enabled': settings.videoCall,
+    'audio_call_enabled': settings.audioCall,
+    'chat_enabled': settings.chat,
+  };
 
   static HostTermsStatus? _hostTerms(Object? raw) {
     if (raw is! Map) return null;

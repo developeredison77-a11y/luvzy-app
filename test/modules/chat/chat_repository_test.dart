@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/modules/chat/data/datasources/chat_remote_data_source.dart';
 import 'package:luvzy_app/modules/chat/data/repositories/chat_repository_impl.dart';
+import 'package:luvzy_app/modules/chat/domain/entities/chat_allowance.dart';
 import 'package:luvzy_app/modules/chat/domain/entities/chat_block.dart';
 
 import '../../fakes/support/module_test_kit.dart';
@@ -47,6 +48,38 @@ void main() {
   tearDown(() async {
     await repository.dispose();
     await kit.dispose();
+  });
+
+  test('chat_off parses by_me, by_them, null and absent', () async {
+    Map<String, Object?> withOff(Object? off, {bool absent = false}) {
+      final base = conversation();
+      final messaging = Map<String, Object?>.from(
+        base['messaging']! as Map<String, Object?>,
+      );
+      if (!absent) messaging['chat_off'] = off;
+      return {...base, 'messaging': messaging};
+    }
+
+    kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+      'data': withOff('by_me'),
+    });
+    var allowance = (await repository.conversation(5)).messaging;
+    expect(allowance.chatOff, ChatBlockedBy.me);
+    expect(allowance.chatOffByMe, isTrue);
+    kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+      'data': withOff('by_them'),
+    });
+    allowance = (await repository.conversation(5)).messaging;
+    expect(allowance.chatOff, ChatBlockedBy.them);
+    expect(allowance.chatOffByMe, isFalse);
+    kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+      'data': withOff(null),
+    });
+    expect((await repository.conversation(5)).messaging.chatOff, isNull);
+    kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+      'data': withOff(null, absent: true),
+    });
+    expect((await repository.conversation(5)).messaging.chatOff, isNull);
   });
 
   test('conversation search and open preserve server allowance', () async {

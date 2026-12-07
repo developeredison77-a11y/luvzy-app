@@ -9,7 +9,7 @@ import 'settings/presentation/bloc/settings_bloc.dart';
 import 'settings/presentation/bloc/settings_event.dart';
 import 'settings/presentation/pages/settings_page.dart';
 
-/// The settings page: notifications, presence (girls), help and legal links
+/// The settings page: notifications, presence and communication (girls), help and legal links
 /// and sign out. It has no data layer of its own: it uses the auth,
 /// notifications and profile use cases, resolved when the page opens.
 class SettingsModule extends AppModule {
@@ -23,6 +23,7 @@ class SettingsModule extends AppModule {
         getMyProfile: sl(),
         setNotificationsEnabled: sl(),
         setPresence: sl(),
+        setCommunicationSettings: sl(),
         signOut: sl(),
         watchAccountChanges: sl(),
         watchProfileChanges: sl(),

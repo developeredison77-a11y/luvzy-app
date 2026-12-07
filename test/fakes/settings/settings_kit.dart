@@ -4,6 +4,7 @@ import 'package:luvzy_app/modules/auth/domain/usecases/watch_session.dart';
 import 'package:luvzy_app/modules/notifications/data/datasources/notifications_remote_data_source.dart';
 import 'package:luvzy_app/modules/notifications/data/repositories/notifications_repository_impl.dart';
 import 'package:luvzy_app/modules/notifications/domain/usecases/set_notifications_enabled.dart';
+import 'package:luvzy_app/modules/profile/domain/usecases/set_communication_settings.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/set_presence.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/watch_presence.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/watch_profile_changes.dart';
@@ -31,6 +32,7 @@ class SettingsKit {
     getMyProfile: profile.getMyProfile,
     setNotificationsEnabled: SetNotificationsEnabled(notifications),
     setPresence: SetPresence(profile.repository),
+    setCommunicationSettings: SetCommunicationSettings(profile.repository),
     signOut: SignOut(profile.auth),
     watchAccountChanges: WatchAccountChanges(profile.auth),
     watchProfileChanges: WatchProfileChanges(profile.repository),
@@ -44,10 +46,20 @@ class SettingsKit {
 Map<String, Object?> settingsAccountJson({
   String role = 'girl',
   bool notifications = true,
+  bool video = true,
+  bool audio = true,
+  bool chat = true,
 }) {
   final json = accountJson(role: role);
-  (json['user']! as Map<String, Object?>)['notifications_enabled'] =
-      notifications;
+  final user = json['user']! as Map<String, Object?>;
+  user['notifications_enabled'] = notifications;
+  user['communication'] = role == 'girl'
+      ? {
+          'video_call_enabled': video,
+          'audio_call_enabled': audio,
+          'chat_enabled': chat,
+        }
+      : null;
   return json;
 }
 
@@ -57,13 +69,22 @@ void settingsRoutes(
   String role = 'girl',
   bool notifications = true,
   bool online = true,
+  bool video = true,
+  bool audio = true,
+  bool chat = true,
 }) {
   kit.adapter
     ..reply(
       'GET',
       '/auth/me',
       200,
-      settingsAccountJson(role: role, notifications: notifications),
+      settingsAccountJson(
+        role: role,
+        notifications: notifications,
+        video: video,
+        audio: audio,
+        chat: chat,
+      ),
     )
     ..reply('GET', '/home', 200, homeJson(online: online));
 }

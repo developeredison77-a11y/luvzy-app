@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 
+import '../../../../auth/domain/entities/communication_settings.dart';
+
 sealed class SettingsEvent extends Equatable {
   const SettingsEvent();
 
@@ -46,6 +48,17 @@ final class SettingsPresenceToggled extends SettingsEvent {
 
   @override
   List<Object?> get props => [online];
+}
+
+/// A girl switched one way of being reached on or off.
+final class SettingsCommunicationToggled extends SettingsEvent {
+  const SettingsCommunicationToggled(this.kind, this.enabled);
+
+  final CommunicationKind kind;
+  final bool enabled;
+
+  @override
+  List<Object?> get props => [kind, enabled];
 }
 
 /// The server applied a presence set elsewhere in the app.
