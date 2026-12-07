@@ -1,0 +1,17 @@
+# Launch (splash) screen generator config. Run: dart run flutter_native_splash:create
+# Transparent heart centred on the brand dark background (#090B18) in light and dark mode.
+flutter_native_splash:
+  color: "#090B18"
+  image: "assets/branding/splash_logo.png"
+  android_12:
+    color: "#090B18"
+    # Android 12+ shows the icon inside a circle; the heart sits within its safe area.
+    image: "assets/branding/splash_logo_android12.png"
+    icon_background_color: "#090B18"
+  android: true
+  ios: true
+  web: false
+  fullscreen: false
+# After regenerating: the tool also adds forceDarkAllowed, windowFullscreen, windowDrawsSystemBarBackgrounds and
+# windowLayoutInDisplayCutoutMode to LaunchTheme, and edits ios/Runner/Info.plist. Remove those again (they change
+# window behaviour for the whole app) and keep android:windowBackground=@drawable/launch_background in the v31 themes.
