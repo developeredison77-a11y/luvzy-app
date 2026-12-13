@@ -1526,10 +1526,6 @@ class AppText {
 
   String get earningsChartPeriodWeek => 'Last 7 days';
 
-  String get earningsChartPeriod30Days => 'Last 30 days';
-
-  String get earningsChartPeriodMonth => 'This month';
-
   String earningsChartCaption(Object total) {
     return 'Total earnings in this period: $total';
   }

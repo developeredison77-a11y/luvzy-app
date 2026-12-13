@@ -46,7 +46,6 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
     on<EarningsRetried>((event, emit) => _load(emit, showLoading: true));
     on<EarningsRefreshRequested>(_onRefresh);
     on<EarningsChanged>(_onChanged);
-    on<EarningsChartPeriodChanged>(_onChartPeriod);
     on<EarningsMoreTransactionsRequested>(
       (event, emit) => _moreTransactions(emit, retry: false),
     );
@@ -76,7 +75,6 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
   final WatchEarningsChanges _watchChanges;
   StreamSubscription<void>? _changes;
   int _generation = 0;
-  int _chartGeneration = 0;
   int _summaryGeneration = 0;
 
   // Bumped whenever a refresh or a head merge of that list sends its request.
@@ -84,7 +82,6 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
   // so an older answer never overwrites newer rows.
   int _transactionsSeq = 0;
   int _withdrawalsSeq = 0;
-  String _period = EarningsChartPeriod.week;
 
   // The page model; every emit builds a new state from it. `_data` is null
   // until the first load succeeds, and again while a retry loads.
@@ -168,7 +165,6 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
       _data = null;
       emit(const EarningsLoading());
     }
-    final period = _period;
     // Withdrawals already on screen refresh in the background.
     final quietWithdrawals = _withdrawalsStatus == EarningsListStatus.ready;
     try {
@@ -178,21 +174,19 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
       final withdrawalsSeq = ++_withdrawalsSeq;
       final rest = await Future.wait<Object?>([
         _getStatistics(),
-        _getChart(period: period),
+        _getChart(),
         _getEligibility(),
         _getPayoutAccount(),
         _getTransactions(),
         if (quietWithdrawals) _quietWithdrawals(),
       ]);
       if (generation != _generation || isClosed) return;
-      _period = period;
       _data = EarningsData(
         overview: overview,
         statistics: rest[0]! as EarningsStatistics,
         chart: rest[1]! as EarningsChart,
         eligibility: rest[2]! as WithdrawalEligibility,
         payout: rest[3] as PayoutAccount?,
-        chartPeriod: period,
       );
       if (transactionsSeq == _transactionsSeq) {
         _transactions.applyFirst(
@@ -248,12 +242,11 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
 
   Future<void> _refreshSummary(Emitter<EarningsState> emit) async {
     final generation = ++_summaryGeneration;
-    final period = _period;
     try {
       final overview = await _getOverview();
       final rest = await Future.wait<Object?>([
         _getStatistics(),
-        _getChart(period: period),
+        _getChart(),
         _getEligibility(),
         _getPayoutAccount(),
       ]);
@@ -261,15 +254,12 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
       if (generation != _summaryGeneration || isClosed || current == null) {
         return;
       }
-      // The chart keeps the period the member chose meanwhile.
-      final samePeriod = period == _period;
       _data = EarningsData(
         overview: overview,
         statistics: rest[0]! as EarningsStatistics,
-        chart: samePeriod ? rest[1]! as EarningsChart : current.chart,
+        chart: rest[1]! as EarningsChart,
         eligibility: rest[2]! as WithdrawalEligibility,
         payout: rest[3] as PayoutAccount?,
-        chartPeriod: samePeriod ? period : current.chartPeriod,
       );
       _emitLoaded(emit);
     } on Failure {
@@ -302,37 +292,6 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
       return;
     }
     _emitLoaded(emit);
-  }
-
-  Future<void> _onChartPeriod(
-    EarningsChartPeriodChanged event,
-    Emitter<EarningsState> emit,
-  ) async {
-    if (_data == null ||
-        !EarningsChartPeriod.all.contains(event.period) ||
-        event.period == _period) {
-      return;
-    }
-    final previous = _period;
-    _period = event.period;
-    final generation = ++_chartGeneration;
-    try {
-      final chart = await _getChart(period: event.period);
-      final latest = _data;
-      if (generation != _chartGeneration || isClosed || latest == null) return;
-      _data = EarningsData(
-        overview: latest.overview,
-        statistics: latest.statistics,
-        chart: chart,
-        eligibility: latest.eligibility,
-        payout: latest.payout,
-        chartPeriod: event.period,
-      );
-      _emitLoaded(emit);
-    } on Failure {
-      // The chart on screen stays with its period.
-      if (generation == _chartGeneration) _period = previous;
-    }
   }
 
   Future<void> _moreTransactions(

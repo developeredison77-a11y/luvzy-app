@@ -1,12 +1,11 @@
 import '../entities/earnings_statistics.dart';
 import '../repositories/earnings_repository.dart';
 
-/// Daily earnings for a period: `7d` (default), `30d` or `month`.
+/// Daily earnings for the last 7 days.
 class GetEarningsChart {
   const GetEarningsChart(this._repository);
 
   final EarningsRepository _repository;
 
-  Future<EarningsChart> call({String period = EarningsChartPeriod.week}) =>
-      _repository.chart(period: period);
+  Future<EarningsChart> call() => _repository.chart();
 }

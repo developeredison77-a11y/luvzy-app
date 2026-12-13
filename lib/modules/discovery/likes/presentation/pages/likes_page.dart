@@ -18,6 +18,7 @@ import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/profile_card/profile_card.dart';
 import '../../../../../shared/widgets/profile_card/profile_card_grid.dart';
 import '../../../domain/entities/profile_incomplete.dart';
+import '../../../presentation/widgets/explore_access.dart';
 import '../../../domain/entities/received_like.dart';
 import '../../../presentation/widgets/complete_profile_note.dart';
 import '../../../presentation/widgets/discovery_skeletons.dart';
@@ -177,11 +178,13 @@ class _LikesPageState extends State<LikesPage> {
             icon: Icons.favorite_border,
             title: l10n.discoveryLikesEmptyTitle,
             message: l10n.discoveryLikesEmptyMessage,
-            action: AppOutlineButton(
-              label: l10n.commonNavExplorePeople,
-              icon: Icons.explore_outlined,
-              onPressed: () => context.go(AppRoutes.explore),
-            ),
+            action: isGirlMember(context)
+                ? null
+                : AppOutlineButton(
+                    label: l10n.commonNavExplorePeople,
+                    icon: Icons.explore_outlined,
+                    onPressed: () => context.go(AppRoutes.explore),
+                  ),
           ),
         ),
       ],

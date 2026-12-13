@@ -26,6 +26,7 @@ import '../../../explore/presentation/bloc/explore_state.dart';
 import '../../../explore/presentation/widgets/interest_changed_toast.dart';
 import '../../../presentation/widgets/complete_profile_note.dart';
 import '../../../presentation/widgets/discovery_skeletons.dart';
+import '../../../presentation/widgets/explore_access.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../../../presentation/widgets/member_title.dart';
 
@@ -279,6 +280,8 @@ class _MatchesPageState extends State<MatchesPage> {
                     icon: Icons.favorite_border,
                     onPressed: () => context.go(AppRoutes.likes),
                   )
+                : isGirlMember(context)
+                ? null
                 : AppOutlineButton(
                     label: l10n.commonNavExplorePeople,
                     icon: Icons.explore_outlined,

@@ -162,15 +162,6 @@ class GirlHeroSkeleton extends StatelessWidget {
                 style: Styles.quicksand14,
                 widthFactor: .95,
               ),
-              const SizedBox(height: 16),
-              SkeletonGhost(
-                radius: 16,
-                child: AppOutlineButton(
-                  label: text.homeHeroExplore,
-                  icon: Icons.explore_outlined,
-                  onPressed: null,
-                ),
-              ),
             ],
           ),
         ),

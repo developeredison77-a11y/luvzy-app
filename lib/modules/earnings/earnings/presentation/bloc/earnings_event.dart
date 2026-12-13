@@ -33,16 +33,6 @@ final class EarningsChanged extends EarningsEvent {
   const EarningsChanged();
 }
 
-/// The chart's period changed (an [EarningsChartPeriod] value).
-final class EarningsChartPeriodChanged extends EarningsEvent {
-  const EarningsChartPeriodChanged(this.period);
-
-  final String period;
-
-  @override
-  List<Object?> get props => [period];
-}
-
 final class EarningsMoreTransactionsRequested extends EarningsEvent {
   const EarningsMoreTransactionsRequested();
 }

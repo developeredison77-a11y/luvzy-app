@@ -25,6 +25,7 @@ import '../../../explore/presentation/bloc/explore_bloc.dart';
 import '../../../explore/presentation/bloc/explore_event.dart';
 import '../../../explore/presentation/bloc/explore_state.dart';
 import '../../../explore/presentation/widgets/interest_changed_toast.dart';
+import '../../../presentation/widgets/explore_access.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../widgets/online_card.dart';
 
@@ -276,10 +277,12 @@ class _OnlinePageState extends State<OnlinePage> {
             icon: Icons.bolt,
             title: l10n.discoveryExploreOnlineEmptyTitle,
             message: l10n.discoveryExploreOnlineEmptyMessage,
-            action: AppOutlineButton(
-              label: l10n.discoveryOnlineExploreProfiles,
-              onPressed: () => context.go(AppRoutes.explore),
-            ),
+            action: isGirlMember(context)
+                ? null
+                : AppOutlineButton(
+                    label: l10n.discoveryOnlineExploreProfiles,
+                    onPressed: () => context.go(AppRoutes.explore),
+                  ),
           ),
       ]),
       ExploreLoaded() => SliverMainAxisGroup(

@@ -23,6 +23,7 @@ import '../../../../safety/safety_module.dart';
 import '../../../domain/entities/interaction.dart';
 import '../../../domain/entities/member_profile.dart';
 import '../../../presentation/widgets/discovery_skeletons.dart';
+import '../../../presentation/widgets/explore_access.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../../../presentation/widgets/member_title.dart';
 import '../bloc/member_profile_bloc.dart';
@@ -57,7 +58,7 @@ class MemberProfilePage extends StatelessWidget {
     if (context.canPop()) {
       context.pop(blocked);
     } else {
-      context.go(AppRoutes.explore);
+      context.go(isGirlMember(context) ? AppRoutes.home : AppRoutes.explore);
     }
   }
 

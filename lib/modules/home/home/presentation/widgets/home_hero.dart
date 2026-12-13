@@ -38,7 +38,9 @@ class HomeHero extends StatelessWidget {
   final HomeSection<int> liked;
   final HomeSection<int> unread;
   final String? Function() readRole;
-  final VoidCallback onExplore;
+
+  /// Null hides the Explore button (girls have no Explore).
+  final VoidCallback? onExplore;
   final VoidCallback onOnline;
   final VoidCallback onLikes;
   final VoidCallback onChats;
@@ -77,26 +79,28 @@ class HomeHero extends StatelessWidget {
                 text.homeHeroText,
                 style: Styles.quicksand14.copyWith(color: colors.textMuted),
               ),
-              const SizedBox(height: 16),
-              RandomCallAction(
-                readRole: readRole,
-                builder: (context, view) => view.eligible
-                    ? Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: GradientButton(
-                          label: text.homeHeroStartRandomCall,
-                          icon: Icons.videocam_rounded,
-                          busy: view.busy,
-                          onPressed: view.start,
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              AppOutlineButton(
-                label: text.homeHeroExplore,
-                icon: Icons.explore_outlined,
-                onPressed: onExplore,
-              ),
+              if (onExplore case final explore?) ...[
+                const SizedBox(height: 16),
+                RandomCallAction(
+                  readRole: readRole,
+                  builder: (context, view) => view.eligible
+                      ? Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: GradientButton(
+                            label: text.homeHeroStartRandomCall,
+                            icon: Icons.videocam_rounded,
+                            busy: view.busy,
+                            onPressed: view.start,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                AppOutlineButton(
+                  label: text.homeHeroExplore,
+                  icon: Icons.explore_outlined,
+                  onPressed: explore,
+                ),
+              ],
             ],
           ),
         ),

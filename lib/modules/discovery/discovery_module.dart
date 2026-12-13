@@ -6,6 +6,9 @@ import 'package:go_router/go_router.dart';
 import '../../core/composition/app_module.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
+import '../auth/domain/entities/account.dart';
+import '../auth/gate/presentation/bloc/auth_gate_bloc.dart';
+import '../auth/gate/presentation/bloc/auth_gate_state.dart';
 import 'data/datasources/discovery_remote_data_source.dart';
 import 'data/repositories/discovery_repository_impl.dart';
 import 'domain/entities/explore.dart';
@@ -90,6 +93,10 @@ class DiscoveryModule extends AppModule {
   }
 
   @override
+  String? redirect(BuildContext context, GoRouterState state) =>
+      exploreRedirect(sl<AuthGateBloc>().state, state.uri.path);
+
+  @override
   List<RouteBase> shellRoutes() => [
     // Legacy: Discover is the Explore page, as on the website.
     GoRoute(
@@ -160,4 +167,15 @@ Widget _memberProfile(BuildContext context, GoRouterState state) {
     )..add(const MemberProfileStarted()),
     child: const MemberProfilePage(),
   );
+}
+
+/// Girls only browse boys and get no Explore (or legacy Discover) page: a
+/// signed-in girl is sent home. While the account is unknown nothing
+/// redirects.
+String? exploreRedirect(AuthGateState gate, String path) {
+  if (path != AppRoutes.explore && path != AppRoutes.discover) return null;
+  final account = gate.account;
+  return account != null && account.role == Account.roleGirl
+      ? AppRoutes.home
+      : null;
 }

@@ -266,7 +266,6 @@ void main() {
             .queryParameters['period'],
         '7d',
       );
-      expect(find.text(en.earningsChartPeriod30Days), findsNothing);
       expect(find.byKey(const ValueKey('earnings-period-30d')), findsNothing);
     });
   });

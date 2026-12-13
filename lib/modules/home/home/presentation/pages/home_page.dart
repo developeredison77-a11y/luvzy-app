@@ -226,8 +226,10 @@ class HomePage extends StatelessWidget {
         liked: _count(state.likes, (value) => value.total),
         unread: state.unread,
         readRole: readRole,
-        onExplore: () => context.go(AppRoutes.explore),
-        onOnline: () => context.go(AppRoutes.explore),
+        // Girls get no Explore: no hero button, and the online count opens
+        // the Online now page instead.
+        onExplore: girl ? null : () => context.go(AppRoutes.explore),
+        onOnline: () => context.go(girl ? AppRoutes.online : AppRoutes.explore),
         onLikes: () => context.go(AppRoutes.likes),
         onChats: () => context.go(AppRoutes.chats),
       ),

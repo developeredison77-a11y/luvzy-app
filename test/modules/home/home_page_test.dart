@@ -599,6 +599,17 @@ void main() {
       expect(find.text('Your Moment in the Spotlight'), findsNothing);
     });
 
+    testWidgets('has no Explore button; the online row opens Online now', (
+      tester,
+    ) async {
+      final page = await _pump(tester, role: 'girl');
+      expect(find.text('Explore People'), findsNothing);
+      await _tap(tester, find.byKey(const ValueKey('home-activity-online')));
+      expect(find.text('page-online'), findsOneWidget);
+      expect(find.text('page-explore'), findsNothing);
+      expect(page.router.state.uri.path, AppRoutes.online);
+    });
+
     testWidgets('sections follow the website order', (tester) async {
       await _pump(
         tester,
