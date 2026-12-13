@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/api/media_auth.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
 import 'package:luvzy_app/modules/calls/domain/services/rtc_engine.dart';
@@ -32,6 +35,7 @@ import 'package:luvzy_app/modules/calls/incoming/presentation/widgets/incoming_c
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_event.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/call_pip_bloc.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/pages/live_call_page.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/start_call.dart';
 import 'package:luvzy_app/shared/style/app_theme.dart';
@@ -65,6 +69,9 @@ class ScriptedActiveCallBloc extends ActiveCallBloc {
          openPermissionSettings: OpenCallPermissionSettings(h.permissions),
          engineFactory: () => h.rtc,
          backgroundService: h.background,
+         systemControls: h.systemControls,
+         pictureInPicture: h.pip,
+         ringback: h.ringback,
          sendGift: SendCallGift(h.repository),
          requestGift: RequestCallGift(h.repository),
          respondToGiftRequest: RespondToCallGiftRequest(h.repository),
@@ -103,6 +110,8 @@ class ScriptedIncomingCallBloc extends IncomingCallBloc {
         rejectCall: RejectCall(h.repository),
         watchChanges: WatchCallChanges(h.repository),
         reportActivity: ReportCallActivity(h.repository),
+        getCall: GetCall(h.repository),
+        systemUi: h.systemUi,
       );
 
   void ring(CallRecord call) => emit(IncomingCallRinging(call));
@@ -195,15 +204,21 @@ Future<ScriptedActiveCallBloc> pumpLive(
   addTearDown(tester.view.reset);
   final h = CallHarness();
   final bloc = ScriptedActiveCallBloc(h, state, now: now);
+  final summary = callSummaryBlocFor(h.repository);
   addTearDown(() {
     bloc.close();
+    summary.close();
     h.dispose();
   });
   await tester.pumpWidget(
     RepositoryProvider<MediaAuth>.value(
       value: testMediaAuth(),
-      child: BlocProvider<ActiveCallBloc>.value(
-        value: bloc,
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<ActiveCallBloc>.value(value: bloc),
+          BlocProvider<CallSummaryBloc>.value(value: summary),
+          BlocProvider<CallPipBloc>.value(value: h.pipBloc),
+        ],
         child: MaterialApp(
           theme: AppTheme.dark,
           locale: const Locale('en'),
@@ -252,7 +267,10 @@ class CallRig {
         ),
         GoRoute(
           path: AppRoutes.liveCall,
-          builder: (context, state) => const LiveCallPage(),
+          builder: (context, state) => BlocProvider<CallSummaryBloc>.value(
+            value: summary,
+            child: const LiveCallPage(),
+          ),
         ),
         GoRoute(
           path: AppRoutes.wallet,
@@ -263,6 +281,7 @@ class CallRig {
   }
 
   final CallHarness h;
+  late final CallSummaryBloc summary = callSummaryBlocFor(h.repository);
   final StartCallRequest tileRequest;
   final navigatorKey = GlobalKey<NavigatorState>();
   late final GoRouter router;
@@ -281,6 +300,7 @@ class CallRig {
           providers: [
             BlocProvider<ActiveCallBloc>.value(value: h.bloc),
             BlocProvider<IncomingCallBloc>.value(value: h.incoming),
+            BlocProvider<CallPipBloc>.value(value: h.pipBloc),
           ],
           child: MaterialApp.router(
             theme: AppTheme.dark,
@@ -307,6 +327,7 @@ class CallRig {
     AppToast.dismiss();
     await tester.pumpWidget(const SizedBox.shrink());
     await h.close(tester);
+    unawaited(summary.close());
     router.dispose();
     showTile.dispose();
   }

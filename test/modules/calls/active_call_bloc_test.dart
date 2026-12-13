@@ -127,6 +127,104 @@ void main() {
     await h.close(tester);
   });
 
+  testWidgets('paid outgoing call: no credentials while ringing, joins with '
+      'a fetched token once answered', (tester) async {
+    final h = CallHarness();
+    h.api
+      ..reply('POST', '/calls', 201, {
+        // The server withholds media credentials from a paid ringing call.
+        'data': {'call': callJson(), 'rtc': null},
+      })
+      ..reply('POST', '/calls/5/token', 200, {
+        'data': {
+          'call': callJson(status: 'ongoing'),
+          'rtc': rtcJson('tok-after-answer'),
+        },
+      });
+    var polls = 0;
+    h.api.on('GET', '/calls/5', (_) {
+      polls++;
+      return FakeResponse.json(
+        200,
+        callBody(callJson(status: polls < 2 ? 'ringing' : 'ongoing')),
+      );
+    });
+
+    await h.placeCall(tester);
+    expect(h.phase, CallPhase.ringing);
+    expect(h.rtc.joined, isFalse, reason: 'no join without credentials');
+    expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+
+    await tester.pump(const Duration(seconds: 2));
+    expect(h.phase, CallPhase.ringing);
+    expect(h.rtc.joined, isFalse);
+
+    await tester.pump(const Duration(seconds: 2));
+    expect(h.phase, CallPhase.ongoing);
+    expect(h.api.sent('POST', '/calls/5/token'), hasLength(1));
+    expect(h.rtc.joined, isTrue);
+    expect(h.rtc.joinedToken, 'tok-after-answer');
+    expect(h.rtc.joinedChannel, 'lvz_5_a1b2');
+    expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+
+    await h.close(tester);
+  });
+
+  testWidgets('paid outgoing call whose credentials cannot be fetched after '
+      'the answer ends as not connected', (tester) async {
+    final h = CallHarness();
+    h.api
+      ..reply('POST', '/calls', 201, {
+        'data': {'call': callJson(), 'rtc': null},
+      })
+      ..reply('POST', '/calls/5/token', 500, {'message': 'down'})
+      ..reply(
+        'POST',
+        '/calls/5/end',
+        200,
+        callBody(callJson(status: 'ended', endReason: 'hangup')),
+      );
+    h.api.reply('GET', '/calls/5', 200, callBody(callJson(status: 'ongoing')));
+
+    await h.placeCall(tester);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    expect(
+      h.api.sent('POST', '/calls/5/token').length,
+      greaterThanOrEqualTo(2),
+    );
+    expect(h.rtc.joined, isFalse);
+    expect(h.phase, CallPhase.ended);
+    expect(h.api.sent('POST', '/calls/5/end'), hasLength(1));
+
+    await h.close(tester);
+  });
+
+  testWidgets('a free call whose link fails while ringing still reads as a '
+      'lost connection, not as cancelled by me', (tester) async {
+    final h = CallHarness();
+    h.api
+      ..reply('POST', '/calls', 201, sessionBody(callJson(type: 'audio')))
+      ..reply('GET', '/calls/5', 200, callBody(callJson()))
+      ..reply(
+        'POST',
+        '/calls/5/end',
+        200,
+        callBody(callJson(status: 'cancelled', endReason: 'cancelled')),
+      );
+    await h.placeCall(tester, type: CallType.audio);
+    expect(h.phase, CallPhase.ringing);
+    expect(h.rtc.joined, isTrue);
+    h.rtc.emit(const RtcLinkChanged(RtcLinkState.failed));
+    await tester.pump(tick);
+    expect(h.phase, CallPhase.ended);
+    expect(
+      endMessageOf(h.state),
+      'Call ended because the connection was lost.',
+    );
+    await h.close(tester);
+  });
+
   testWidgets(
     'hanging up while ringing cancels the call and frees the engine',
     (tester) async {
@@ -136,7 +234,7 @@ void main() {
         ..reply('GET', '/calls/5', 200, callBody(callJson()))
         ..reply(
           'POST',
-          '/calls/5/cancel',
+          '/calls/5/end',
           200,
           callBody(callJson(status: 'cancelled')),
         );
@@ -150,8 +248,10 @@ void main() {
       expect(h.api.sent('POST', '/calls').single.json['profile_key'], 'abc');
 
       await _hangUp(tester, h);
-      expect(h.api.sent('POST', '/calls/5/cancel'), hasLength(1));
-      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      // `end` cancels a ringing call and, unlike `cancel`, is also right
+      // when the callee answered at that very moment.
+      expect(h.api.sent('POST', '/calls/5/end'), hasLength(1));
+      expect(h.api.sent('POST', '/calls/5/cancel'), isEmpty);
       expect(h.phase, CallPhase.ended);
       expect(h.rtc.released, isTrue);
       h.bloc.add(const ActiveCallReset());
@@ -503,6 +603,47 @@ void main() {
       await h.close(tester);
     });
 
+    testWidgets('a server that settled the call just after the check keeps '
+        'its own reason (coins ran out at the funded horizon)', (tester) async {
+      final h = incomingHarness();
+      h.api
+        ..reply(
+          'GET',
+          '/calls/5',
+          200,
+          callBody(callJson(status: 'ongoing', direction: 'incoming')),
+        )
+        ..reply(
+          'POST',
+          '/calls/5/end',
+          200,
+          callBody(
+            callJson(
+              status: 'ended',
+              direction: 'incoming',
+              endReason: 'insufficient_balance',
+            ),
+          ),
+        );
+      await h.acceptCall(tester);
+      h.rtc.emit(
+        const RtcLinkChanged(
+          RtcLinkState.disconnected,
+          reason: RtcLinkReason.tokenExpired,
+        ),
+      );
+      await tester.pump(tick);
+      expect(h.phase, CallPhase.ended);
+      expect(
+        h.api.sent('POST', '/calls/5/end').single.json['reason'],
+        'connection_lost',
+      );
+      // Not "Call ended because the connection was lost.": the callee sees
+      // the neutral line, the caller would see that his balance ran out.
+      expect(endMessageOf(h.state), 'The call ended.');
+      await h.close(tester);
+    });
+
     testWidgets('an unreachable server also ends it as connection_lost', (
       tester,
     ) async {
@@ -740,8 +881,9 @@ void main() {
       await h.close(tester);
     });
 
-    testWidgets('grace expiry with the call still live ends it as '
-        'connection_lost', (tester) async {
+    testWidgets('grace expiry with the call still live does not end it', (
+      tester,
+    ) async {
       final h = graceHarness();
       h.api.reply(
         'GET',
@@ -752,11 +894,79 @@ void main() {
       await h.acceptCall(tester);
       h.rtc.emit(const RtcRemoteOffline(77, dropped: true));
       await tester.pump(const Duration(seconds: 20));
+      expect(h.api.sent('GET', '/calls/5'), hasLength(1));
+      expect(h.phase, CallPhase.ongoing);
+      expect(h.live.reconnecting, isTrue);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('peer offline for 90 s while the server says ongoing: the '
+        'app never ends the call; the server then ends it and its reason '
+        'is shown', (tester) async {
+      final h = graceHarness();
+      h.api.reply(
+        'GET',
+        '/calls/5',
+        200,
+        callBody(callJson(status: 'ongoing', direction: 'incoming')),
+      );
+      await h.acceptCall(tester);
+      h.rtc.emit(const RtcRemoteJoined(77));
+      h.rtc.emit(const RtcRemoteOffline(77, dropped: true));
+      for (var i = 0; i < 9; i++) {
+        await tester.pump(const Duration(seconds: 10));
+      }
+      expect(h.phase, CallPhase.ongoing);
+      expect(h.live.reconnecting, isTrue);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      expect(h.api.sent('GET', '/calls/5'), isNotEmpty);
+
+      h.api.reply(
+        'GET',
+        '/calls/5',
+        200,
+        callBody(
+          callJson(
+            status: 'ended',
+            direction: 'incoming',
+            endReason: 'connection_lost',
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 20));
       expect(h.phase, CallPhase.ended);
       expect(
-        h.api.sent('POST', '/calls/5/end').single.json['reason'],
-        'connection_lost',
+        endMessageOf(h.state),
+        'Call ended because the connection was lost.',
       );
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('peer back after a long drop: call carries on, no more '
+        'checks', (tester) async {
+      final h = graceHarness();
+      h.api.reply(
+        'GET',
+        '/calls/5',
+        200,
+        callBody(callJson(status: 'ongoing', direction: 'incoming')),
+      );
+      await h.acceptCall(tester);
+      h.rtc.emit(const RtcRemoteJoined(77));
+      h.rtc.emit(const RtcRemoteOffline(77, dropped: true));
+      await tester.pump(const Duration(seconds: 50));
+      expect(h.phase, CallPhase.ongoing);
+      final checks = h.api.sent('GET', '/calls/5').length;
+
+      h.rtc.emit(const RtcRemoteJoined(77));
+      await tester.pump(tick);
+      expect(h.live.reconnecting, isFalse);
+      await tester.pump(const Duration(seconds: 60));
+      expect(h.phase, CallPhase.ongoing);
+      expect(h.api.sent('GET', '/calls/5'), hasLength(checks));
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
       await h.close(tester);
     });
 
@@ -1749,13 +1959,13 @@ void main() {
     h.bloc.add(const ActiveCallMuteToggled());
     await tester.pump(tick);
     expect(h.rtc.muted, isFalse);
+    h.bloc.add(const ActiveCallCameraSwitched());
+    await tester.pump(tick);
+    expect(h.rtc.switches, 1);
     h.bloc.add(const ActiveCallCameraToggled());
     await tester.pump(tick);
     expect(h.live.cameraOff, isTrue);
     expect(h.rtc.cameraOff, isTrue);
-    h.bloc.add(const ActiveCallCameraSwitched());
-    await tester.pump(tick);
-    expect(h.rtc.switches, 1);
     await h.close(tester);
   });
 
@@ -1878,6 +2088,201 @@ void main() {
       h.incoming.add(const IncomingCallSessionStarted(canReceive: false));
       await tester.pump(const Duration(seconds: 9));
       expect(h.api.sent('GET', '/calls/incoming'), isEmpty);
+      await h.close(tester);
+    });
+  });
+
+  group('ringback tone (caller)', () {
+    Future<CallHarness> ringing(
+      WidgetTester tester, {
+      CallType type = CallType.audio,
+      Map<String, Object?>? pollAnswer,
+    }) async {
+      final h = CallHarness();
+      h.api
+        ..reply('POST', '/calls', 201, sessionBody(callJson(type: type.name)))
+        ..reply(
+          'POST',
+          '/calls/5/end',
+          200,
+          callBody(callJson(status: 'cancelled')),
+        );
+      var polls = 0;
+      h.api.on('GET', '/calls/5', (_) {
+        polls++;
+        return FakeResponse.json(
+          200,
+          callBody(
+            pollAnswer == null || polls < 2
+                ? callJson(type: type.name)
+                : pollAnswer,
+          ),
+        );
+      });
+      await h.placeCall(tester, type: type);
+      return h;
+    }
+
+    testWidgets('starts once while the outgoing call rings', (tester) async {
+      final h = await ringing(tester, type: CallType.video);
+      expect(h.phase, CallPhase.ringing);
+      expect(h.ringback.starts, [true], reason: 'video call, loudspeaker');
+      expect(h.ringback.playing, isTrue);
+      await tester.pump(const Duration(seconds: 4));
+      expect(h.ringback.starts, hasLength(1), reason: 'polls never restart it');
+      await h.close(tester);
+    });
+
+    testWidgets('an audio call starts it for the earpiece', (tester) async {
+      final h = await ringing(tester);
+      expect(h.ringback.starts, [false]);
+      await h.close(tester);
+    });
+
+    testWidgets('toggling the speaker while it rings replays the tone', (
+      tester,
+    ) async {
+      final h = await ringing(tester);
+      expect(h.ringback.starts, [false]);
+      h.bloc.add(const ActiveCallSpeakerToggled());
+      await tester.pump(tick);
+      expect(h.ringback.restarts, [true]);
+      h.bloc.add(const ActiveCallSpeakerToggled());
+      await tester.pump(tick);
+      expect(h.ringback.restarts, [true, false]);
+      expect(h.ringback.starts, hasLength(1));
+      expect(h.ringback.playing, isTrue);
+      await h.close(tester);
+    });
+
+    testWidgets('toggling the speaker after the answer never plays it', (
+      tester,
+    ) async {
+      final h = await ringing(
+        tester,
+        pollAnswer: callJson(status: 'ongoing', type: 'audio'),
+      );
+      await tester.pump(const Duration(seconds: 6));
+      expect(h.phase, CallPhase.ongoing);
+      expect(h.ringback.playing, isFalse);
+      h.bloc.add(const ActiveCallSpeakerToggled());
+      await tester.pump(tick);
+      expect(h.ringback.restarts, isEmpty);
+      expect(h.ringback.starts, hasLength(1));
+      expect(h.ringback.playing, isFalse);
+      await h.close(tester);
+    });
+
+    testWidgets('stops as soon as the callee joins the channel', (
+      tester,
+    ) async {
+      final h = await ringing(tester);
+      expect(h.phase, CallPhase.ringing);
+      expect(h.ringback.playing, isTrue);
+      h.rtc.emit(const RtcRemoteJoined(77));
+      await tester.pump(tick);
+      expect(h.ringback.playing, isFalse);
+      expect(h.ringback.stops, 1);
+      await h.close(tester);
+    });
+
+    testWidgets('stops when the callee answers', (tester) async {
+      final h = await ringing(
+        tester,
+        pollAnswer: callJson(status: 'ongoing', type: 'audio'),
+      );
+      expect(h.ringback.playing, isTrue);
+      await tester.pump(const Duration(seconds: 6));
+      expect(h.phase, CallPhase.ongoing);
+      expect(h.ringback.playing, isFalse);
+      expect(h.ringback.stops, 1);
+      expect(h.ringback.starts, hasLength(1));
+      await h.close(tester);
+    });
+
+    testWidgets('stops when the callee declines', (tester) async {
+      final h = await ringing(
+        tester,
+        pollAnswer: callJson(
+          status: 'rejected',
+          endReason: 'rejected',
+          type: 'audio',
+        ),
+      );
+      await tester.pump(const Duration(seconds: 6));
+      expect(h.phase, CallPhase.ended);
+      expect(h.ringback.playing, isFalse);
+      expect(h.ringback.stops, 1);
+      await h.close(tester);
+    });
+
+    testWidgets('stops when the ring times out', (tester) async {
+      final h = await ringing(
+        tester,
+        pollAnswer: callJson(
+          status: 'missed',
+          endReason: 'timeout',
+          type: 'audio',
+        ),
+      );
+      await tester.pump(const Duration(seconds: 6));
+      expect(h.phase, CallPhase.ended);
+      expect(h.ringback.playing, isFalse);
+      expect(h.ringback.stops, 1);
+      await h.close(tester);
+    });
+
+    testWidgets('stops when the caller cancels', (tester) async {
+      final h = await ringing(tester);
+      expect(h.ringback.playing, isTrue);
+      await _hangUp(tester, h);
+      expect(h.phase, CallPhase.ended);
+      expect(h.ringback.playing, isFalse);
+      expect(h.ringback.stops, 1);
+      await h.close(tester);
+    });
+
+    testWidgets('stops when the link fails while ringing', (tester) async {
+      final h = await ringing(tester);
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.failed));
+      await tester.pump(tick);
+      expect(h.phase, CallPhase.ended);
+      expect(h.ringback.playing, isFalse);
+      await h.close(tester);
+    });
+
+    testWidgets('stops when the bloc is closed mid-ring', (tester) async {
+      final h = await ringing(tester);
+      expect(h.ringback.playing, isTrue);
+      await h.close(tester);
+      expect(h.ringback.playing, isFalse);
+      expect(h.ringback.stops, 1);
+    });
+
+    testWidgets('a call that fails to start never rings back', (tester) async {
+      final h = CallHarness();
+      h.api.reply('POST', '/calls', 409, {'message': 'busy'});
+      await h.placeCall(tester);
+      expect(h.ringback.starts, isEmpty);
+      expect(h.ringback.stops, 0);
+      await h.close(tester);
+    });
+
+    testWidgets('an incoming call answered here never rings back', (
+      tester,
+    ) async {
+      final h = CallHarness(role: 'girl');
+      h.api.reply(
+        'POST',
+        '/calls/5/end',
+        200,
+        callBody(callJson(status: 'ended')),
+      );
+      await h.acceptCall(tester);
+      expect(h.phase, CallPhase.ongoing);
+      expect(h.ringback.starts, isEmpty);
+      await _hangUp(tester, h);
+      expect(h.ringback.stops, 0);
       await h.close(tester);
     });
   });

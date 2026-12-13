@@ -25,6 +25,9 @@ class WithdrawalEligibility extends Equatable {
     this.minimum,
     this.maximum,
     this.withdrawable,
+    this.pendingBalance,
+    this.pendingNextReleaseAt,
+    this.earningsHoldDays,
     this.checks = const [],
     this.blockingReasons = const [],
   });
@@ -33,6 +36,11 @@ class WithdrawalEligibility extends Equatable {
   final String? minimum;
   final String? maximum;
   final String? withdrawable;
+
+  /// Earnings still held back (not withdrawable yet).
+  final String? pendingBalance;
+  final DateTime? pendingNextReleaseAt;
+  final int? earningsHoldDays;
   final List<EligibilityCheck> checks;
 
   /// The server's texts for what blocks a withdrawal.
@@ -44,6 +52,9 @@ class WithdrawalEligibility extends Equatable {
     minimum,
     maximum,
     withdrawable,
+    pendingBalance,
+    pendingNextReleaseAt,
+    earningsHoldDays,
     checks,
     blockingReasons,
   ];
@@ -60,6 +71,8 @@ class WithdrawalRecord extends Equatable {
     this.bankName,
     this.maskedAccount,
     this.rejectionReason,
+    this.completedAt,
+    this.settlementReference,
   });
 
   final int id;
@@ -78,6 +91,12 @@ class WithdrawalRecord extends Equatable {
   final String? maskedAccount;
   final String? rejectionReason;
 
+  /// Set once the payout is paid.
+  final DateTime? completedAt;
+
+  /// The bank's settlement reference of a paid withdrawal.
+  final String? settlementReference;
+
   @override
   List<Object?> get props => [
     id,
@@ -88,5 +107,7 @@ class WithdrawalRecord extends Equatable {
     bankName,
     maskedAccount,
     rejectionReason,
+    completedAt,
+    settlementReference,
   ];
 }

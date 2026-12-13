@@ -29,7 +29,7 @@ Story _story(
 );
 
 void main() {
-  test('groups other authors, puts followed first and leaves own out', () {
+  test('groups other authors, puts favourites first and leaves own out', () {
     final groups = StoryGroup.fromFeed([
       _story(1, 9, 'Ana'),
       _story(2, 8, 'Mira', following: true, viewed: true),
@@ -40,7 +40,7 @@ void main() {
     expect(groups[1].stories.map((s) => s.id), [1, 3]);
     expect(groups[0].viewed, isTrue);
     expect(groups[1].viewed, isFalse);
-    expect(groups[0].following, isTrue);
+    expect(groups[0].favourite, isTrue);
     expect(groups.any((g) => g.stories.any((s) => s.isMine)), isFalse);
   });
 

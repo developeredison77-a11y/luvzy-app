@@ -9,7 +9,7 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/app_toast.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
@@ -35,15 +35,16 @@ class EditProfilePage extends StatelessWidget {
       case EditProfileSaved():
         AppToast.success(context, l10n.profileEditUpdated);
         context.go(AppRoutes.myProfile);
+      case EditProfileInvalid(announced: true):
+        break;
       case EditProfileInvalid(:final dateOfBirthError, :final cityInvalid):
-        AppToast.error(
-          context,
-          dateOfBirthError != null
-              ? l10n.dateOfBirthError(dateOfBirthError)
-              : cityInvalid
-              ? l10n.profileEditCityInvalid
-              : '',
-        );
+        // Other invalid fields show their message inline: nothing to toast.
+        final message = dateOfBirthError != null
+            ? l10n.dateOfBirthError(dateOfBirthError)
+            : cityInvalid
+            ? l10n.profileEditCityInvalid
+            : null;
+        if (message != null) AppToast.error(context, message);
       case EditProfileSaveFailed(:final failure, :final fieldErrors):
         if (fieldErrors.isEmpty) {
           AppToast.error(context, l10n.failureMessage(failure));
@@ -104,9 +105,9 @@ class EditProfilePage extends StatelessWidget {
             EditProfileInitial() ||
             EditProfileLoading() => const [_EditProfileSkeleton()],
             EditProfileLoadFailed(:final failure) => [
-              ErrorNote(
+              PageFailure(
                 title: l10n.profileMyProfileUnavailable,
-                message: l10n.failureMessage(failure),
+                failure: failure,
                 onRetry: () => context.read<EditProfileBloc>().add(
                   const EditProfileRetried(),
                 ),
@@ -181,6 +182,9 @@ class _EditFormState extends State<_EditForm> {
       ],
     ),
   );
+
+  void _edited(String field) =>
+      context.read<EditProfileBloc>().add(EditProfileFieldEdited(field));
 
   String? _fieldError(String key) => widget.state.fieldErrors[key]?.firstOrNull;
 
@@ -274,12 +278,16 @@ class _EditFormState extends State<_EditForm> {
           value: _dateOfBirth,
           errorText: dobError,
           enabled: !busy,
-          onChanged: (value) => setState(() => _dateOfBirth = value),
+          onChanged: (value) {
+            setState(() => _dateOfBirth = value);
+            _edited('date_of_birth');
+          },
         ),
         const SizedBox(height: 11),
         TextFormField(
           controller: _city,
           enabled: !busy,
+          onChanged: (_) => _edited('city'),
           textCapitalization: TextCapitalization.words,
           decoration: InputDecoration(
             labelText: l10n.profileEditCityLabel,
@@ -290,6 +298,7 @@ class _EditFormState extends State<_EditForm> {
         TextFormField(
           controller: _occupation,
           enabled: !busy,
+          onChanged: (_) => _edited('occupation'),
           textCapitalization: TextCapitalization.sentences,
           maxLength: 160,
           decoration: InputDecoration(
@@ -302,6 +311,7 @@ class _EditFormState extends State<_EditForm> {
         TextFormField(
           controller: _bio,
           enabled: !busy,
+          onChanged: (_) => _edited('bio'),
           maxLength: 500,
           maxLines: 4,
           decoration: InputDecoration(
@@ -324,11 +334,14 @@ class _EditFormState extends State<_EditForm> {
                 materialTapTargetSize: MaterialTapTargetSize.padded,
                 onSelected: busy
                     ? null
-                    : (value) => setState(
-                        () => value
-                            ? _interests.add(item)
-                            : _interests.remove(item),
-                      ),
+                    : (value) {
+                        setState(
+                          () => value
+                              ? _interests.add(item)
+                              : _interests.remove(item),
+                        );
+                        _edited('interests');
+                      },
               ),
           ],
         ),

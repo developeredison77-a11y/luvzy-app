@@ -212,6 +212,22 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
         listener: (context, state) =>
             _onStartFailed(state as ActiveCallStartFailed),
       ),
+      // Answered from the system notification: the same accept path as the
+      // Accept button, without the ring screen.
+      BlocListener<IncomingCallBloc, IncomingCallState>(
+        listenWhen: (previous, next) => next is IncomingCallAnswering,
+        listener: (context, state) =>
+            _accept((state as IncomingCallAnswering).call),
+      ),
+      BlocListener<IncomingCallBloc, IncomingCallState>(
+        listenWhen: (previous, next) => next is IncomingCallAnswerUnavailable,
+        listener: (context, state) {
+          final toastContext = _navigatorContext;
+          if (toastContext != null) {
+            AppToast.error(toastContext, appText.callsUnavailableMessage);
+          }
+        },
+      ),
       BlocListener<IncomingCallBloc, IncomingCallState>(
         listenWhen: (previous, next) =>
             previous is IncomingCallIdle && next is IncomingCallRinging,

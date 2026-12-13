@@ -3,27 +3,31 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
-import '../../../../../shared/style/palette.dart';
+import '../../../../../shared/style/app_dimens.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/text_styles.dart';
-import '../../../../../shared/widgets/app_card.dart';
+import '../../../../../shared/widgets/glass/glass_card.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/entrance_animation.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/luvzy_tabs.dart';
+import '../../../../../shared/widgets/network_unavailable_view.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_sliver_scroll.dart';
+import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
+import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/skeletons.dart';
-import '../../../../discovery/active_members/presentation/widgets/active_members_section.dart';
 import '../../../domain/entities/call_record.dart';
-import '../../../domain/entities/callable_profile.dart';
 import '../../../random/presentation/random_call_action.dart';
+import '../../../call_alerts/presentation/widgets/call_alerts_banner.dart';
 import '../bloc/calls_bloc.dart';
 import '../bloc/calls_event.dart';
 import '../bloc/calls_state.dart';
 import '../widgets/call_history_tile.dart';
-import '../widgets/callable_profile_card.dart';
 
-/// Calls: random and direct calls to hosts online now (callers), the
-/// receive-calls note (hosts) and the call log with filters and
-/// swipe-to-remove.
+/// Calls: the random-call card (callers), the receive-calls note (hosts) and
+/// the call log with filters, swipe-to-remove and infinite scroll.
 class CallsPage extends StatefulWidget {
   const CallsPage({super.key});
 
@@ -35,6 +39,14 @@ class _CallsPageState extends State<CallsPage> {
   /// Which calls the log shows (a view choice only).
   CallKindFilter _filter = CallKindFilter.all;
 
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   Future<void> _refresh() async {
     final bloc = context.read<CallsBloc>();
     bloc.add(const CallsRefreshRequested());
@@ -44,7 +56,18 @@ class _CallsPageState extends State<CallsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => BlocConsumer<CallsBloc, CallsState>(
+  Widget build(BuildContext context) => BlocListener<CallsBloc, CallsState>(
+    // The server confirmed a removal.
+    listenWhen: (previous, next) =>
+        previous is CallsLoaded &&
+        next is CallsLoaded &&
+        previous.hiddenCount != next.hiddenCount,
+    listener: (context, state) =>
+        AppToast.success(context, appText.callsToastRemoved),
+    child: _consumer(context),
+  );
+
+  Widget _consumer(BuildContext context) => BlocConsumer<CallsBloc, CallsState>(
     listenWhen: (previous, next) =>
         next is CallsLoaded &&
         next.hideFailure != null &&
@@ -57,111 +80,168 @@ class _CallsPageState extends State<CallsPage> {
     },
     builder: (context, state) {
       final l10n = appText;
-      return PageScroll(
+      return PageSliverScroll(
+        controller: _scroll,
         onRefresh: _refresh,
-        children: [
+        header: [
           PageHeading(
             eyebrow: l10n.callsListEyebrow,
             title: l10n.commonNavCalls,
             subtitle: l10n.callsListSubtitle,
           ),
-          ...switch (state) {
-            CallsInitial() => const [SkeletonList(count: 3)],
-            CallsLoaded() => _sections(context, state),
-          },
         ],
+        body: (context, contentWidth) => switch (state) {
+          CallsInitial() => const [
+            SliverToBoxAdapter(child: SkeletonList(count: 3)),
+          ],
+          // No connection: the shared "Network Not Available" screen, like
+          // the other tabs. Retry reloads the whole page.
+          CallsLoaded(history: CallsSectionFailed(:final failure))
+              when failure.isConnectionFailure =>
+            [
+              SliverToBoxAdapter(
+                child: NetworkUnavailableView(
+                  onRetry: () => context.read<CallsBloc>().add(
+                    const CallsRefreshRequested(),
+                  ),
+                ),
+              ),
+            ],
+          CallsLoaded() => _sections(context, state),
+        },
       );
     },
   );
 
   List<Widget> _sections(BuildContext context, CallsLoaded state) {
     final l10n = appText;
+    final bloc = context.read<CallsBloc>();
     final unavailable = state.callsUnavailable;
     final records = state.visibleHistory
         .where((call) => _filter.matches(call))
         .toList();
     return [
-      if (unavailable) ...[
-        StateNote(
-          icon: Icons.phone_disabled,
-          title: l10n.callsUnavailableTitle,
-          message: l10n.callsUnavailableMessage,
-        ),
-        const SizedBox(height: 15),
-      ],
-      if (state.receivesCalls) ...[
-        StateNote(
-          icon: Icons.favorite_border,
-          title: l10n.callsListReceiveTitle,
-          message: l10n.callsListReceiveMessage,
-        ),
-        const SizedBox(height: 15),
-        const ActiveMembersSection(),
-      ] else ...[
-        _RandomCallCard(
-          enabled: !unavailable,
-          receivesCalls: state.receivesCalls,
-        ),
-        const SizedBox(height: 13),
-        _ProfilesSection(section: state.profiles, enabled: !unavailable),
-      ],
-      const SizedBox(height: 18),
-      Text(
-        l10n.callsListActivityHeading,
-        style: Styles.quicksandDynamic(size: 17, weight: FontWeight.w800),
-      ),
-      const SizedBox(height: 6),
-      Wrap(
-        spacing: 7,
-        children: [
-          for (final filter in CallKindFilter.values)
-            ChoiceChip(
-              label: Text(filter.label(l10n)),
-              selected: _filter == filter,
-              onSelected: (_) => setState(() => _filter = filter),
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const CallAlertsBanner(),
+            if (unavailable) ...[
+              StateNote(
+                icon: Icons.phone_disabled,
+                title: l10n.callsUnavailableTitle,
+                message: l10n.callsUnavailableMessage,
+              ),
+              const SizedBox(height: 15),
+            ],
+            if (state.receivesCalls)
+              _LoungeCard(
+                key: const ValueKey('calls-receive-card'),
+                eyebrow: l10n.callsListReceiveEyebrow,
+                title: l10n.callsListReceiveTitle,
+                subtitle: l10n.callsListReceiveMessage,
+              )
+            else
+              _RandomCallCard(
+                enabled: !unavailable,
+                receivesCalls: state.receivesCalls,
+              ),
+            const SizedBox(height: 26),
+            Text(
+              l10n.callsListActivityHeading,
+              style: Styles.quicksandDynamic(size: 20, weight: FontWeight.w800),
             ),
-        ],
+            const SizedBox(height: 14),
+            _CallFilterBar(
+              filters: CallKindFilter.forRole(
+                receivesCalls: state.receivesCalls,
+              ),
+              selected: _filter,
+              onSelected: (filter) => setState(() => _filter = filter),
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
       ),
-      const SizedBox(height: 8),
       ...switch (state.history) {
         CallsSectionLoading() => const [
-          LoadingSkeleton(height: 56, radius: 18),
+          SliverToBoxAdapter(child: _HistoryRowsSkeleton()),
         ],
         CallsSectionFailed(:final failure) => [
-          ErrorNote(
-            title: l10n.callsListHistoryUnavailable,
-            message: l10n.failureMessage(failure),
-            onRetry: () =>
-                context.read<CallsBloc>().add(const CallHistoryRetried()),
-          ),
-        ],
-        CallsSectionReady() when records.isEmpty => [
-          StateNote(
-            icon: Icons.history,
-            title: l10n.callsListHistoryEmptyTitle,
-            message: l10n.callsListHistoryEmptyMessage,
-          ),
-        ],
-        CallsSectionReady() => [
-          for (final record in records)
-            CallHistoryTile(
-              key: ValueKey(
-                'call-${record.id}-${state.restores[record.id] ?? 0}',
-              ),
-              call: record,
-              onRemove: () =>
-                  context.read<CallsBloc>().add(CallHideRequested(record)),
+          SliverToBoxAdapter(
+            child: ErrorNote(
+              title: l10n.callsListHistoryUnavailable,
+              message: l10n.failureMessage(failure),
+              onRetry: () => bloc.add(const CallHistoryRetried()),
             ),
+          ),
+        ],
+        CallsSectionReady(:final value) when records.isEmpty => [
+          SliverToBoxAdapter(
+            child: StateNote(
+              icon: Icons.history,
+              title: l10n.callsListHistoryEmptyTitle,
+              message: l10n.callsListHistoryEmptyMessage,
+            ),
+          ),
+          _footer(state, bloc, value.length),
+        ],
+        CallsSectionReady(:final value) => [
+          SliverList.builder(
+            itemCount: records.length,
+            itemBuilder: (context, index) {
+              final record = records[index];
+              return EntranceAnimation(
+                id: record.id,
+                index: index,
+                child: CallHistoryTile(
+                  key: ValueKey(
+                    'call-${record.id}-${state.restores[record.id] ?? 0}',
+                  ),
+                  call: record,
+                  onRemove: () => bloc.add(CallHideRequested(record)),
+                ),
+              );
+            },
+          ),
+          _footer(state, bloc, value.length),
         ],
       },
-      const SizedBox(height: 12),
-      StateNote(
-        icon: Icons.shield_outlined,
-        title: l10n.callsListLiveTitle,
-        message: l10n.callsListLiveMessage,
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: StateNote(
+            icon: Icons.shield_outlined,
+            title: l10n.callsListLiveTitle,
+            message: l10n.callsListLiveMessage,
+          ),
+        ),
       ),
     ];
   }
+
+  /// Auto-loads the next page near the end and shows two skeleton rows or the
+  /// retry while it does. Counts the loaded rows, not the filtered ones, so a
+  /// sparse filter keeps loading until it fills the screen or the log ends.
+  /// Keyed by the filter so a changed filter checks again.
+  Widget _footer(CallsLoaded state, CallsBloc bloc, int loaded) =>
+      LoadMoreTrigger(
+        key: ValueKey(_filter),
+        controller: _scroll,
+        enabled:
+            state.historyHasMore &&
+            !state.historyLoadingMore &&
+            state.historyMoreFailure == null,
+        itemCount: loaded,
+        onLoadMore: () => bloc.add(const CallHistoryMoreRequested()),
+        child: SliverPaginationFooter(
+          hasMore: state.historyHasMore,
+          loading: state.historyLoadingMore,
+          failure: state.historyMoreFailure,
+          onRetry: () => bloc.add(const CallHistoryMoreRetried()),
+          skeleton: const _HistoryRowsSkeleton(),
+        ),
+      );
 }
 
 /// Call log filter: everything or one kind of call.
@@ -170,6 +250,13 @@ enum CallKindFilter {
   incoming,
   outgoing,
   missed;
+
+  /// The tabs a member sees: girls only receive calls (no Outgoing tab),
+  /// boys only place them (no Incoming tab).
+  static List<CallKindFilter> forRole({required bool receivesCalls}) =>
+      receivesCalls
+      ? const [all, incoming, missed]
+      : const [all, outgoing, missed];
 
   bool matches(CallRecord call) =>
       this == all || callKindOf(call) == CallKind.values.byName(name);
@@ -180,6 +267,113 @@ enum CallKindFilter {
     outgoing => l10n.callsFilterOutgoing,
     missed => l10n.callsFilterMissed,
   };
+
+  /// The tab's icon; All has none (the tabs show a check while selected).
+  IconData? get icon => switch (this) {
+    all => null,
+    incoming => Icons.phone_callback_rounded,
+    outgoing => Icons.phone_forwarded_rounded,
+    missed => Icons.close_rounded,
+  };
+}
+
+/// The call-log tabs (the shared [LuvzyTabs] look).
+class _CallFilterBar extends StatelessWidget {
+  const _CallFilterBar({
+    required this.filters,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<CallKindFilter> filters;
+  final CallKindFilter selected;
+  final ValueChanged<CallKindFilter> onSelected;
+
+  @override
+  Widget build(BuildContext context) => LuvzyTabs<CallKindFilter>(
+    items: [
+      for (final filter in filters)
+        LuvzyTab(
+          value: filter,
+          label: filter.label(appText),
+          icon: filter.icon,
+          key: ValueKey('calls-filter-${filter.name}'),
+        ),
+    ],
+    selected: selected,
+    onSelected: onSelected,
+  );
+}
+
+/// Two call-log rows while the next page loads.
+class _HistoryRowsSkeleton extends StatelessWidget {
+  const _HistoryRowsSkeleton();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    children: [
+      LoadingSkeleton(height: 74, radius: AppDimens.radius),
+      SizedBox(height: 10),
+      LoadingSkeleton(height: 74, radius: AppDimens.radius),
+    ],
+  );
+}
+
+/// The purple card at the top of Calls: an eyebrow, a title, a line of
+/// detail and an optional action on the right.
+class _LoungeCard extends StatelessWidget {
+  const _LoungeCard({
+    required this.eyebrow,
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+    this.onTap,
+    super.key,
+  });
+
+  final String eyebrow;
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => GlassCard(
+    onTap: onTap,
+    glow: true,
+    borderColor: Glass.borderStrong,
+    padding: const EdgeInsets.fromLTRB(18, 18, 16, 18),
+    gradient: Glass.heroFill,
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Eyebrow(eyebrow),
+              const SizedBox(height: 6),
+              Text(
+                title,
+                style: Styles.quicksandDynamic(
+                  size: 19,
+                  weight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                style: Styles.quicksandDynamic(
+                  size: 12,
+                  color: AppColors.of(context).textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (trailing case final action?) ...[const SizedBox(width: 10), action],
+      ],
+    ),
+  );
 }
 
 class _RandomCallCard extends StatelessWidget {
@@ -196,113 +390,20 @@ class _RandomCallCard extends StatelessWidget {
     return RandomCallAction(
       // The page already knows the role (hosts never see this card).
       readRole: () => receivesCalls ? 'girl' : 'boy',
-      builder: (context, view) => AppCard(
+      builder: (context, view) => _LoungeCard(
         key: const ValueKey('calls-random-card'),
         onTap: enabled ? view.start : null,
-        gradient: const LinearGradient(
-          colors: [Color(0xFF321E5E), Color(0xFF201A38)],
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Eyebrow(l10n.callsListRandomEyebrow),
-                  const SizedBox(height: 5),
-                  Text(
-                    l10n.callsListRandomTitle,
-                    style: Styles.quicksandDynamic(
-                      size: 17,
-                      weight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    l10n.callsListRandomSubtitle,
-                    style: Styles.quicksand11.copyWith(
-                      color: AppColors.of(context).textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            GradientButton(
-              compact: true,
-              label: l10n.callsListFind,
-              icon: Icons.videocam,
-              busy: view.busy,
-              onPressed: enabled ? view.start : null,
-            ),
-          ],
+        eyebrow: l10n.callsListRandomEyebrow,
+        title: l10n.callsListRandomTitle,
+        subtitle: l10n.callsListRandomSubtitle,
+        trailing: GradientButton(
+          compact: true,
+          label: l10n.callsListFind,
+          icon: Icons.videocam,
+          busy: view.busy,
+          onPressed: enabled ? view.start : null,
         ),
       ),
-    );
-  }
-}
-
-class _ProfilesSection extends StatelessWidget {
-  const _ProfilesSection({required this.section, required this.enabled});
-
-  final CallsSection<List<CallableProfile>> section;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = appText;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.callsListAvailableTitle,
-                style: Styles.quicksandDynamic(
-                  size: 17,
-                  weight: FontWeight.w800,
-                ),
-              ),
-            ),
-            if (section case CallsSectionReady(:final value))
-              Text(
-                l10n.callsListActiveCount(value.length),
-                style: Styles.quicksand11.copyWith(color: Palette.violet),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        ...switch (section) {
-          CallsSectionLoading() => const [
-            LoadingSkeleton(height: 66, radius: 22),
-            SizedBox(height: 9),
-            LoadingSkeleton(height: 66, radius: 22),
-          ],
-          CallsSectionFailed(:final failure) => [
-            ErrorNote(
-              title: l10n.callsListProfilesUnavailable,
-              message: l10n.failureMessage(failure),
-              onRetry: () => context.read<CallsBloc>().add(
-                const CallableProfilesRetried(),
-              ),
-            ),
-          ],
-          CallsSectionReady(:final value) when value.isEmpty => [
-            StateNote(
-              icon: Icons.people_outline,
-              title: l10n.callsListNobodyOnline,
-              message: l10n.callsListEmptyMessage,
-            ),
-          ],
-          CallsSectionReady(:final value) => [
-            for (final profile in value)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 9),
-                child: CallableProfileCard(profile: profile, enabled: enabled),
-              ),
-          ],
-        },
-      ],
     );
   }
 }

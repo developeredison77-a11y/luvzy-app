@@ -89,6 +89,7 @@ void main() {
     expect((states.first as MyProfileLoaded).online, isFalse);
     expect((states.first as MyProfileLoaded).presenceBusy, isTrue);
     final done = bloc.state as MyProfileLoaded;
+    expect(done, isA<MyProfilePresenceSaved>());
     expect(done.online, isFalse);
     expect(done.presenceBusy, isFalse);
     expect(kit.adapter.sent('PATCH', '/home/presence').single.json, {

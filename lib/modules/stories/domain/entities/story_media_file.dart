@@ -24,8 +24,9 @@ class StoryMediaFile extends Equatable {
   List<Object?> get props => [path, filename, kind, sizeBytes, durationSeconds];
 }
 
-/// What the picker was asked for.
-enum StoryMediaKind { photo, video }
+/// What the picker was asked for: a photo, a video, or either from one
+/// gallery (the way Instagram and Facebook open it).
+enum StoryMediaKind { photo, video, any }
 
 /// Reports how much of an upload was sent, from 0 to 1.
 typedef StoryUploadProgress = void Function(double fraction);

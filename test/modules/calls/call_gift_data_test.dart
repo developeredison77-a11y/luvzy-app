@@ -82,6 +82,18 @@ void main() {
       );
     });
 
+    test('manual_max: parsed, defaults to 1000, never goes below 50', () {
+      int manualMax(Object? value) => CallModels.giftOptions({
+        'can_send': true,
+        if (value != null) 'manual_max': value,
+      })!.manualMax;
+      expect(manualMax(150), 150);
+      expect(manualMax(null), 1000);
+      expect(callGiftDefaultManualMax, 1000);
+      expect(manualMax(10), 50);
+      expect(manualMax('abc'), 1000);
+    });
+
     test('callee payload: earnings, options and her own request', () {
       final call = CallModels.call(
         callJson(

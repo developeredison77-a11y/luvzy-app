@@ -1,14 +1,15 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/pagination/paged.dart';
 import 'member_profile.dart';
 
 /// Which member list `GET /home/explore` serves (the website's scopes).
 enum ExploreScope {
   /// Everyone eligible: Discover and Explore.
-  all(perPage: 8),
+  all(perPage: 24),
 
   /// Explore's "Online now" (`online_only`).
-  online(perPage: 8),
+  online(perPage: 24),
 
   /// The dedicated Online now page (`online_only`, 24 per page).
   onlineNow(perPage: 24),
@@ -25,6 +26,15 @@ enum ExploreScope {
   final int perPage;
 }
 
+/// How an explore list is ordered.
+enum ExploreSort {
+  /// The admin display order (the server default).
+  recommended,
+
+  /// Newest members first.
+  recent,
+}
+
 /// Search and filter values of an explore list. [city] and [interest] use
 /// [none] for "no filter"; [ageRange] uses [anyAge].
 class ExploreFilters extends Equatable {
@@ -34,6 +44,7 @@ class ExploreFilters extends Equatable {
     this.interest = none,
     this.ageRange = anyAge,
     this.actions = const [],
+    this.sort = ExploreSort.recommended,
   });
 
   static const none = 'All';
@@ -44,13 +55,14 @@ class ExploreFilters extends Equatable {
   final String interest;
   final String ageRange;
   final List<String> actions;
+  final ExploreSort sort;
 
   @override
-  List<Object?> get props => [query, city, interest, ageRange, actions];
+  List<Object?> get props => [query, city, interest, ageRange, actions, sort];
 }
 
 /// One page of an explore list with the filter choices the server offers.
-class MembersPage extends Equatable {
+class MembersPage extends Equatable implements Paged<MemberProfile> {
   const MembersPage({
     required this.items,
     required this.currentPage,
@@ -60,9 +72,13 @@ class MembersPage extends Equatable {
     this.interests = const [],
   });
 
+  @override
   final List<MemberProfile> items;
+  @override
   final int currentPage;
+  @override
   final int lastPage;
+  @override
   final int total;
   final List<String> cities;
   final List<String> interests;

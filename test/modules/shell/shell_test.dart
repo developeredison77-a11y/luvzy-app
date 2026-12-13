@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
+import 'package:luvzy_app/modules/discovery/discovery_module.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_activity.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'package:luvzy_app/modules/chat/domain/entities/chat_activity.dart';
@@ -41,7 +42,11 @@ List<RouteBase> _routes(ShellBloc bloc, ActiveCallBloc calls) => [
     ),
     routes: [
       stubRoute(AppRoutes.home, 'page-home'),
-      stubRoute(AppRoutes.discover, 'page-discover'),
+      stubRoute(AppRoutes.explore, 'page-explore'),
+      // The real legacy route: /discover redirects to Explore.
+      ...const DiscoveryModule().shellRoutes().where(
+        (r) => r is GoRoute && r.path == AppRoutes.discover,
+      ),
       stubRoute(AppRoutes.calls, 'page-calls'),
       stubRoute(AppRoutes.chats, 'page-chats'),
       stubRoute(AppRoutes.thread, 'page-thread'),
@@ -93,10 +98,12 @@ Future<_Shell> _pump(
 /// Labels of the tabs the semantics tree reports as selected.
 List<String> _selectedTabs(WidgetTester tester) => [
   for (final tab in shellTabs)
-    if (tester
-        .getSemantics(find.bySemanticsLabel(RegExp('^${tab.label(_en)}')))
-        .getSemanticsData()
-        .hasFlag(SemanticsFlag.isSelected))
+    // Tabs a role does not get (Discover for girls, Earnings for boys) are skipped.
+    if (find.text(tab.label(_en)).evaluate().isNotEmpty &&
+        tester
+            .getSemantics(find.bySemanticsLabel(RegExp('^${tab.label(_en)}')))
+            .getSemanticsData()
+            .hasFlag(SemanticsFlag.isSelected))
       tab.label(_en),
 ];
 
@@ -104,11 +111,11 @@ void main() {
   group('tab selection', () {
     test('maps locations to tabs, nested paths included', () {
       expect(selectedShellTab(AppRoutes.home), 0);
-      expect(selectedShellTab(AppRoutes.discover), 1);
+      expect(selectedShellTab(AppRoutes.explore), 1);
       expect(selectedShellTab(AppRoutes.calls), 2);
       expect(selectedShellTab(AppRoutes.chats), 3);
       expect(selectedShellTab(AppRoutes.earnings), 4);
-      // A member profile belongs to Discover, a conversation to Chats.
+      // Discover is Explore; a member profile belongs to Discover, a conversation to Chats.
       expect(selectedShellTab(AppRoutes.memberProfileFor(7)), 1);
       expect(selectedShellTab(AppRoutes.threadFor(9)), 3);
       // Pages that are no tab select nothing.
@@ -118,7 +125,43 @@ void main() {
 
     testWidgets('a member profile highlights Discover only', (tester) async {
       final handle = tester.ensureSemantics();
-      await _pump(tester, role: 'girl', initial: AppRoutes.memberProfileFor(7));
+      await _pump(tester, role: 'boy', initial: AppRoutes.memberProfileFor(7));
+      expect(_selectedTabs(tester), [_en.commonNavDiscover]);
+      handle.dispose();
+    });
+
+    testWidgets('Explore and a member profile highlight Discover', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await _pump(tester, role: 'boy', initial: AppRoutes.explore);
+      expect(_selectedTabs(tester), [_en.commonNavDiscover]);
+      handle.dispose();
+    });
+
+    testWidgets('girls have no Discover tab; boys keep it', (tester) async {
+      await _pump(tester, role: 'girl');
+      expect(find.text(_en.commonNavDiscover), findsNothing);
+      expect(find.text(_en.commonNavHome), findsWidgets);
+      expect(find.text(_en.commonNavEarnings), findsOneWidget);
+    });
+
+    testWidgets('boys keep the Discover tab', (tester) async {
+      await _pump(tester, role: 'boy');
+      expect(find.text(_en.commonNavDiscover), findsOneWidget);
+    });
+
+    testWidgets('the Discover tab opens Explore', (tester) async {
+      await _pump(tester, role: 'boy');
+      await tester.tap(find.text(_en.commonNavDiscover));
+      await tester.pumpAndSettle();
+      expect(find.text('page-explore'), findsOneWidget);
+    });
+
+    testWidgets('legacy /discover lands on Explore', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _pump(tester, role: 'boy', initial: AppRoutes.discover);
+      expect(find.text('page-explore'), findsOneWidget);
       expect(_selectedTabs(tester), [_en.commonNavDiscover]);
       handle.dispose();
     });
@@ -145,6 +188,8 @@ void main() {
     testWidgets('every tab is at least 48 dp tall', (tester) async {
       await _pump(tester, role: 'girl');
       for (final tab in shellTabs) {
+        // Girls have no Discover tab.
+        if (find.text(tab.label(_en)).evaluate().isEmpty) continue;
         final size = tester.getSize(
           find
               .ancestor(
@@ -172,43 +217,44 @@ void main() {
   });
 
   group('sticky random call button', () {
-    final label = _en.randomCallStart;
+    // The same round button on every tab that shows it.
+    final label = find.byKey(const ValueKey('sticky-random-call'));
 
-    testWidgets('shows for a boy on home, discover, chats and my profile', (
+    testWidgets('shows for a boy on home, explore, chats and my profile', (
       tester,
     ) async {
       for (final route in [
         AppRoutes.home,
-        AppRoutes.discover,
+        AppRoutes.explore,
         AppRoutes.chats,
         AppRoutes.myProfile,
       ]) {
         await _pump(tester, initial: route);
-        expect(find.text(label), findsOneWidget, reason: route);
+        expect(label, findsOneWidget, reason: route);
       }
     });
 
     testWidgets('is hidden for a girl', (tester) async {
       await _pump(tester, role: 'girl');
-      expect(find.text(label), findsNothing);
+      expect(label, findsNothing);
     });
 
     testWidgets('is hidden on the calls tab and a conversation', (
       tester,
     ) async {
       await _pump(tester, initial: AppRoutes.calls);
-      expect(find.text(label), findsNothing);
+      expect(label, findsNothing);
       await _pump(tester, initial: AppRoutes.threadFor(9));
-      expect(find.text(label), findsNothing);
+      expect(label, findsNothing);
     });
 
     testWidgets('hides while the keyboard is open', (tester) async {
       await _pump(tester);
-      expect(find.text(label), findsOneWidget);
+      expect(label, findsOneWidget);
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       addTearDown(tester.view.resetViewInsets);
       await tester.pumpAndSettle();
-      expect(find.text(label), findsNothing);
+      expect(label, findsNothing);
     });
   });
 
@@ -291,10 +337,28 @@ void main() {
       final s = await _pump(tester, role: 'girl');
       await tester.tap(find.byTooltip(_en.commonPresenceOnline));
       await tester.pumpAndSettle();
+      // Confirm in the dialog.
+      await tester.tap(find.text(_en.presenceConfirmOfflineAction));
+      await tester.pumpAndSettle();
       final sent = s.kit.adapter.sent('PATCH', '/home/presence').single;
       expect(sent.json, {'online': false});
       expect(find.byTooltip(_en.commonPresenceOffline), findsOneWidget);
       expect(find.byTooltip(_en.commonPresenceOnline), findsNothing);
+      expect(find.text('You are offline now.'), findsOneWidget);
+      await settleToasts(tester);
+    });
+
+    testWidgets('the toggle asks first; cancelling changes nothing', (
+      tester,
+    ) async {
+      final s = await _pump(tester, role: 'girl');
+      await tester.tap(find.byTooltip(_en.commonPresenceOnline));
+      await tester.pumpAndSettle();
+      expect(find.text(_en.presenceConfirmOfflineTitle), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(s.kit.adapter.sent('PATCH', '/home/presence'), isEmpty);
+      expect(find.byTooltip(_en.commonPresenceOnline), findsOneWidget);
     });
 
     testWidgets('a refused change reverts the dot and shows a toast', (
@@ -307,10 +371,44 @@ void main() {
       );
       await tester.tap(find.byTooltip(_en.commonPresenceOnline));
       await tester.pumpAndSettle();
+      // Confirm in the dialog.
+      await tester.tap(find.text(_en.presenceConfirmOfflineAction));
+      await tester.pumpAndSettle();
       expect(find.byTooltip(_en.commonPresenceOnline), findsOneWidget);
       expect(find.byTooltip(_en.commonPresenceOffline), findsNothing);
       expect(find.text('Presence is down.'), findsOneWidget);
       expect(s.shell.online, isTrue);
+      await settleToasts(tester);
+    });
+
+    testWidgets('a throttled change (429) reverts the dot and can retry', (
+      tester,
+    ) async {
+      final s = await _pump(tester, role: 'girl');
+      s.shell.kit.adapter.reply('PATCH', '/home/presence', 429, {
+        'message': 'Too Many Attempts.',
+      });
+      await tester.tap(find.byTooltip(_en.commonPresenceOnline));
+      await tester.pumpAndSettle();
+      // Confirm in the dialog.
+      await tester.tap(find.text(_en.presenceConfirmOfflineAction));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(_en.commonPresenceOnline), findsOneWidget);
+      expect(find.byTooltip(_en.commonPresenceOffline), findsNothing);
+      expect(find.text('Too Many Attempts.'), findsOneWidget);
+      await settleToasts(tester);
+      // Not stuck busy: the next tap goes out and flips the dot.
+      s.shell.kit.adapter.reply('PATCH', '/home/presence', 200, {
+        'online': false,
+      });
+      await tester.tap(find.byTooltip(_en.commonPresenceOnline));
+      await tester.pumpAndSettle();
+      // Confirm in the dialog.
+      await tester.tap(find.text(_en.presenceConfirmOfflineAction));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(_en.commonPresenceOffline), findsOneWidget);
+      expect(s.shell.kit.adapter.sent('PATCH', '/home/presence'), hasLength(2));
+      expect(find.text('You are offline now.'), findsOneWidget);
       await settleToasts(tester);
     });
 
@@ -583,6 +681,45 @@ void main() {
         expect(ready.unreadNotifications, 2);
       },
     );
+
+    test('an approved profile photo reaches the header on the realtime '
+        'profile hint, with the new versioned URL', () async {
+      var photo =
+          'https://api.test/api/v1/home/profiles/1/photo?v=aaaaaaaaaaaa';
+      kit.adapter.on(
+        'GET',
+        '/auth/me',
+        (_) => FakeResponse.json(200, {
+          'user': {
+            'id': 1,
+            'name': 'Asha Rao',
+            'email': null,
+            'profile_type': 'girl',
+            'date_of_birth': '1998-04-02',
+            'city': 'Mumbai',
+            'photo': photo,
+            'notifications_enabled': true,
+          },
+        }),
+      );
+      bloc.add(const ShellStarted());
+      final first =
+          await bloc.stream.firstWhere(
+                (s) => s is ShellReady && s.photoUrl == photo,
+              )
+              as ShellReady;
+      expect(first.photoUrl, endsWith('v=aaaaaaaaaaaa'));
+
+      photo = 'https://api.test/api/v1/home/profiles/1/photo?v=bbbbbbbbbbbb';
+      final updated = bloc.stream.firstWhere(
+        (s) => s is ShellReady && s.photoUrl == photo,
+      );
+      kit.pushUpdate(['profile', 'account']);
+      expect(
+        ((await updated) as ShellReady).photoUrl,
+        endsWith('bbbbbbbbbbbb'),
+      );
+    });
 
     test(
       'the presence toggle goes busy, then applies the server value',

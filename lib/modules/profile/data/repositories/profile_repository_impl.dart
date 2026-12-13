@@ -12,6 +12,7 @@ import '../../../auth/domain/entities/communication_settings.dart';
 import '../../domain/entities/my_profile.dart';
 import '../../domain/entities/profile_photo.dart';
 import '../../domain/entities/profile_update.dart';
+import '../../domain/entities/stale_communication_settings.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../datasources/profile_remote_data_source.dart';
 import '../models/profile_models.dart';
@@ -43,11 +44,27 @@ class ProfileRepositoryImpl implements ProfileRepository {
 
   @override
   Future<CommunicationSettings> setCommunication(
-    CommunicationSettings settings,
-  ) => guardApi(() async {
-    final json = await _remote.setCommunication(
-      AccountModel.communicationBody(settings),
-    );
+    CommunicationSettings settings, {
+    CommunicationSettings? expected,
+  }) => guardApi(() async {
+    final Map<String, Object?> json;
+    try {
+      json = await _remote.setCommunication(
+        AccountModel.communicationBody(settings, expected: expected),
+      );
+    } on ApiException catch (error) {
+      final current = error.data['communication'];
+      if (error.kind == ApiErrorKind.conflict &&
+          error.code == StaleCommunicationSettings.staleCode &&
+          current is Map) {
+        throw StaleCommunicationSettings(
+          current: AccountModel.communicationFromJson(current),
+          statusCode: error.statusCode,
+          serverMessage: error.serverMessage,
+        );
+      }
+      rethrow;
+    }
     return json['communication'] is Map
         ? AccountModel.communicationFromJson(json['communication'])
         : settings;

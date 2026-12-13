@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../core/errors/failure.dart';
 import '../../../domain/entities/story_activity.dart';
 import '../../../domain/entities/story_media_check.dart';
+import '../../../domain/entities/story_media_file.dart';
+import '../../../domain/entities/story_settings.dart';
 import '../../../domain/usecases/get_story_settings.dart';
 import '../../../domain/usecases/pick_story_media.dart';
 import '../../../domain/usecases/report_story_activity.dart';
@@ -11,7 +13,8 @@ import 'create_story_event.dart';
 import 'create_story_state.dart';
 
 /// Shares a photo or video as a story: choose, check against the server's
-/// limits, upload (with retry after a failure).
+/// limits, upload (with retry after a failure). Opened from the stories
+/// strip it goes straight to the gallery, like Instagram and Facebook.
 class CreateStoryBloc extends Bloc<CreateStoryEvent, CreateStoryState> {
   CreateStoryBloc({
     required GetStorySettings getSettings,
@@ -26,7 +29,6 @@ class CreateStoryBloc extends Bloc<CreateStoryEvent, CreateStoryState> {
     on<CreateStoryStarted>(_onStarted);
     on<CreateStoryRetried>(_onStarted);
     on<StoryMediaPickRequested>(_onPick);
-    on<StoryMediaCleared>(_onCleared);
     on<StorySubmitted>(_onSubmit);
   }
 
@@ -35,22 +37,42 @@ class CreateStoryBloc extends Bloc<CreateStoryEvent, CreateStoryState> {
   final UploadStory _uploadStory;
   final ReportStoryActivity _reportActivity;
 
+  /// The gallery opens once the settings are in (kept for a retry).
+  bool _openGallery = false;
+
   Future<void> _onStarted(
     CreateStoryEvent event,
     Emitter<CreateStoryState> emit,
   ) async {
+    // A second tap on Retry while loading or picking would open a second
+    // gallery.
+    final now = state;
+    if (now is CreateStoryLoading ||
+        (now is CreateStoryForm && now.phase != CreateStoryPhase.idle)) {
+      return;
+    }
+    if (event is CreateStoryStarted) _openGallery = event.openGallery;
     emit(const CreateStoryLoading());
+    final StorySettings settings;
     try {
-      final settings = await _getSettings();
-      if (!settings.enabled) {
-        emit(const CreateStoryUnavailable(StoryUnavailableReason.disabled));
-      } else if (!settings.eligible) {
-        emit(const CreateStoryUnavailable(StoryUnavailableReason.notEligible));
-      } else {
-        emit(CreateStoryForm(settings: settings));
-      }
+      settings = await _getSettings();
     } on Failure catch (failure) {
       emit(CreateStoryFailure(failure));
+      return;
+    }
+    if (!settings.enabled) {
+      emit(const CreateStoryUnavailable(StoryUnavailableReason.disabled));
+    } else if (!settings.eligible) {
+      emit(const CreateStoryUnavailable(StoryUnavailableReason.notEligible));
+    } else if (_openGallery) {
+      await _pickInto(
+        CreateStoryForm(settings: settings),
+        StoryMediaKind.any,
+        emit,
+        closeOnBackOut: true,
+      );
+    } else {
+      emit(CreateStoryForm(settings: settings));
     }
   }
 
@@ -62,6 +84,17 @@ class CreateStoryBloc extends Bloc<CreateStoryEvent, CreateStoryState> {
     if (start is! CreateStoryForm || start.phase != CreateStoryPhase.idle) {
       return;
     }
+    await _pickInto(start, event.kind, emit);
+  }
+
+  /// Opens the picker over [start]. Backing out keeps [start], or closes the
+  /// page when [closeOnBackOut] and nothing was chosen yet.
+  Future<void> _pickInto(
+    CreateStoryForm start,
+    StoryMediaKind kind,
+    Emitter<CreateStoryState> emit, {
+    bool closeOnBackOut = false,
+  }) async {
     emit(
       CreateStoryForm(
         settings: start.settings,
@@ -71,8 +104,12 @@ class CreateStoryBloc extends Bloc<CreateStoryEvent, CreateStoryState> {
       ),
     );
     try {
-      final file = await _pickMedia(event.kind);
+      final file = await _pickMedia(kind);
       if (file == null) {
+        if (closeOnBackOut && start.media == null) {
+          emit(const CreateStoryCancelled());
+          return;
+        }
         // Backed out: nothing changed.
         emit(
           CreateStoryForm(
@@ -87,7 +124,8 @@ class CreateStoryBloc extends Bloc<CreateStoryEvent, CreateStoryState> {
       emit(
         CreateStoryForm(
           settings: start.settings,
-          media: issue == null ? file : null,
+          // A refused file keeps the one already chosen.
+          media: issue == null ? file : start.media,
           issue: issue,
         ),
       );
@@ -101,14 +139,6 @@ class CreateStoryBloc extends Bloc<CreateStoryEvent, CreateStoryState> {
         ),
       );
     }
-  }
-
-  void _onCleared(StoryMediaCleared event, Emitter<CreateStoryState> emit) {
-    final start = state;
-    if (start is! CreateStoryForm || start.phase != CreateStoryPhase.idle) {
-      return;
-    }
-    emit(CreateStoryForm(settings: start.settings));
   }
 
   Future<void> _onSubmit(

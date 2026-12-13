@@ -26,6 +26,13 @@ class CallGiftRequest extends Equatable {
 /// it. Null on [CallGiftOptions.limit] means an older server.
 enum CallGiftLimit { balance, dailyCap, pairCap, paused }
 
+/// The default `manual_max` (overall gift maximum), and the value used when
+/// the server sends none.
+const int callGiftDefaultManualMax = 1000;
+
+/// The smallest `manual_max` the client accepts.
+const int callGiftMinManualMax = 50;
+
 /// What the signed-in member may do with gifts right now. The caller side
 /// fills [canSend], [minCoins], [maxSendable] and [reserveCoins]; the callee
 /// side fills [canRequest], [minCoins], [maxCoins] and [cooldownUntil]. The
@@ -38,6 +45,7 @@ class CallGiftOptions extends Equatable {
     this.maxSendable = 0,
     this.reserveCoins = 0,
     this.maxCoins = 0,
+    this.manualMax = callGiftDefaultManualMax,
     this.packages = const [],
     this.cooldownUntil,
     this.limit,
@@ -58,6 +66,10 @@ class CallGiftOptions extends Equatable {
 
   /// Callee only: the largest amount she may ask for.
   final int maxCoins;
+
+  /// The admin-set maximum for every gift amount, sent or requested, typed or
+  /// picked from [packages].
+  final int manualMax;
   final List<int> packages;
 
   /// Callee only: when she may ask again after a decline or expiry.
@@ -82,6 +94,7 @@ class CallGiftOptions extends Equatable {
     maxSendable,
     reserveCoins,
     maxCoins,
+    manualMax,
     packages,
     cooldownUntil,
     limit,

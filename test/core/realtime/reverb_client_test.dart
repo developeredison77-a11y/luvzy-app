@@ -312,4 +312,50 @@ void main() {
       });
     });
   });
+
+  group('secure socket requirement', () {
+    const insecure = AppEnv(
+      apiBaseUrl: testApiBase,
+      reverbAppKey: 'app-key',
+      reverbHost: 'ws.test',
+      reverbPort: 80,
+      reverbScheme: 'http',
+      reverbOrigin: 'http://luvzy.test',
+    );
+
+    test('release mode never opens a plain ws socket', () {
+      final client = ReverbClient(
+        api: api,
+        env: insecure,
+        connect: sockets.call,
+        random: _NoJitter(),
+        requireSecure: true,
+      )..start();
+      expect(sockets.sockets, isEmpty);
+      expect(client.isRunning, isFalse);
+    });
+
+    test('release mode still opens wss', () {
+      ReverbClient(
+        api: api,
+        env: _env,
+        connect: sockets.call,
+        random: _NoJitter(),
+        requireSecure: true,
+      ).start();
+      expect(sockets.sockets, hasLength(1));
+      expect(sockets.single.uri.scheme, 'wss');
+    });
+
+    test('debug mode may use ws for local development', () {
+      ReverbClient(
+        api: api,
+        env: insecure,
+        connect: sockets.call,
+        random: _NoJitter(),
+        requireSecure: false,
+      ).start();
+      expect(sockets.single.uri.scheme, 'ws');
+    });
+  });
 }

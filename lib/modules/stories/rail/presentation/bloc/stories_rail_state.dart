@@ -35,7 +35,7 @@ final class StoriesRailFailure extends StoriesRailState {
   List<Object?> get props => [failure];
 }
 
-/// The rail: other members' [groups] (followed first), the member's [own]
+/// The rail: other members' [groups] (favourites first), the member's [own]
 /// live stories, and what the feed said when it could not be loaded.
 final class StoriesRailLoaded extends StoriesRailState {
   const StoriesRailLoaded({

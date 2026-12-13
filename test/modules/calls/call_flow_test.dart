@@ -456,64 +456,6 @@ void main() {
       await h.dispose();
     });
 
-    test('hosts from the video and audio lists are merged', () async {
-      final api = GatedHttpAdapter()
-        ..on('GET', '/home/random-call-profiles', (request) {
-          final video = request.uri.queryParameters['mode'] == 'video';
-          return FakeResponse.json(200, {
-            'data': [
-              {
-                'profile_key': 'a',
-                'name': 'Meera',
-                'age': 25,
-                'photo': '/api/mobile/v1/home/random-call-profiles/a/photo',
-                'coins_per_minute_video': 40,
-                'coins_per_minute_audio': 20,
-              },
-              if (!video)
-                {
-                  'profile_key': 'b',
-                  'name': 'Kavya',
-                  'coins_per_minute_audio': null,
-                },
-              {'profile_key': '', 'name': 'No key'},
-            ],
-          });
-        });
-      final h = CallHarness(adapter: api);
-      final profiles = await h.repository.callableProfiles();
-      expect(profiles.map((p) => p.profileKey), ['a', 'b']);
-      final a = profiles.first;
-      expect(a.videoAvailable && a.audioAvailable, isTrue);
-      expect(a.videoRate, 40);
-      expect(a.audioRate, 20);
-      expect(a.photo, startsWith('https://api.test/api/'));
-      final b = profiles.last;
-      expect(b.audioAvailable, isTrue);
-      expect(b.videoAvailable, isFalse);
-      expect(b.audioRate, isNull, reason: 'free host');
-      await h.dispose();
-    });
-
-    test('a failing audio list does not hide the video hosts', () async {
-      final api = GatedHttpAdapter()
-        ..on('GET', '/home/random-call-profiles', (request) {
-          return request.uri.queryParameters['mode'] == 'video'
-              ? FakeResponse.json(200, {
-                  'data': [
-                    {'profile_key': 'a', 'name': 'Meera'},
-                  ],
-                })
-              : FakeResponse.json(500, {'message': 'down'});
-        });
-      final h = CallHarness(adapter: api);
-      final profiles = await h.repository.callableProfiles();
-      expect(profiles, hasLength(1));
-      expect(profiles.single.videoAvailable, isTrue);
-      expect(profiles.single.audioAvailable, isFalse);
-      await h.dispose();
-    });
-
     test('StartCall sends a new idempotency key for every request', () async {
       final api = GatedHttpAdapter()
         ..reply('POST', '/calls', 201, sessionBody(callJson()));

@@ -13,10 +13,12 @@ import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../ratings/domain/entities/host_rating.dart';
 import '../../../domain/entities/my_profile.dart';
 import '../../../domain/entities/profile_photo.dart';
 import '../bloc/my_profile_bloc.dart';
@@ -51,10 +53,19 @@ class MyProfilePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = appText;
     return BlocConsumer<MyProfileBloc, MyProfileState>(
-      listenWhen: (previous, current) => current is MyProfilePresenceFailed,
+      listenWhen: (previous, current) =>
+          current is MyProfilePresenceFailed ||
+          current is MyProfilePresenceSaved,
       listener: (context, state) {
         if (state is MyProfilePresenceFailed) {
           AppToast.error(context, l10n.failureMessage(state.failure));
+        } else if (state is MyProfilePresenceSaved) {
+          AppToast.success(
+            context,
+            state.online
+                ? l10n.commonToastPresenceOnline
+                : l10n.commonToastPresenceOffline,
+          );
         }
       },
       builder: (context, state) => PageScroll(
@@ -69,9 +80,9 @@ class MyProfilePage extends StatelessWidget {
             MyProfileInitial() ||
             MyProfileLoading() => const [_MyProfileSkeleton()],
             MyProfileFailure(:final failure) => [
-              ErrorNote(
+              PageFailure(
                 title: l10n.profileMyProfileUnavailable,
-                message: l10n.failureMessage(failure),
+                failure: failure,
                 onRetry: () =>
                     context.read<MyProfileBloc>().add(const MyProfileRetried()),
               ),
@@ -81,6 +92,18 @@ class MyProfilePage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// "★ 4.3 · 12 ratings" from the server's totals, or "No ratings yet".
+  static String _ratingsLine(RatingsSummary ratings) {
+    final l10n = appText;
+    final average = ratings.average;
+    return average == null || ratings.total == 0
+        ? l10n.profileMyProfileRatingsNone
+        : l10n.profileMyProfileRatingsSummary(
+            average.toStringAsFixed(1),
+            ratings.total,
+          );
   }
 
   List<Widget> _loaded(BuildContext context, MyProfileLoaded state) {
@@ -195,6 +218,13 @@ class MyProfilePage extends StatelessWidget {
         ),
       ],
       const SizedBox(height: 15),
+      if (profile.isGirl && state.ratings != null)
+        ProfileLinkTile(
+          icon: Icons.star_rounded,
+          title: l10n.profileMyProfileRatingsTitle,
+          subtitle: _ratingsLine(state.ratings!),
+          onTap: () => context.push(AppRoutes.ratings),
+        ),
       ProfileLinkTile(
         icon: Icons.favorite_border,
         title: l10n.profileMyProfileLikedYouTitle,

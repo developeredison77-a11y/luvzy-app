@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
@@ -29,92 +30,91 @@ class HomeRandomBanner extends StatelessWidget {
         label: '${text.homeRandomTitle}. ${text.homeRandomFind}',
         excludeSemantics: true,
         onTap: view.start,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            key: const ValueKey('home-random-banner'),
-            onTap: view.start,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
             borderRadius: radius,
-            child: Ink(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF311C60),
-                    Color(0xFF1E1B3B),
-                    Color(0xFF27162F),
+            boxShadow: Glass.glow(),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: const ValueKey('home-random-banner'),
+              onTap: view.start,
+              borderRadius: radius,
+              child: Ink(
+                padding: const EdgeInsets.all(18),
+                decoration: Glass.decoration(
+                  radius: 22,
+                  borderColor: Glass.borderStrong,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: const BoxDecoration(
+                            gradient: Palette.gradient,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.videocam_rounded,
+                            color: Palette.white,
+                            size: 28,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                text.homeRandomEyebrow,
+                                style: Styles.quicksandDynamic(
+                                  size: 11,
+                                  weight: FontWeight.w700,
+                                  color: Palette.eyebrow,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                text.homeRandomTitle,
+                                style: Styles.quicksand20Bold.copyWith(
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      text.homeRandomText,
+                      style: Styles.quicksand13.copyWith(
+                        color: colors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      text.homeRandomNote,
+                      style: Styles.quicksand12Medium.copyWith(
+                        color: colors.textDim,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    GradientButton(
+                      label: text.homeRandomFind,
+                      icon: Icons.videocam_rounded,
+                      busy: view.busy,
+                      onPressed: view.start,
+                    ),
                   ],
                 ),
-                borderRadius: radius,
-                border: Border.all(color: colors.divider),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: const BoxDecoration(
-                          gradient: Palette.gradient,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.videocam_rounded,
-                          color: Palette.white,
-                          size: 28,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              text.homeRandomEyebrow,
-                              style: Styles.quicksandDynamic(
-                                size: 11,
-                                weight: FontWeight.w700,
-                                color: Palette.eyebrow,
-                                letterSpacing: 1.2,
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              text.homeRandomTitle,
-                              style: Styles.quicksand20Bold.copyWith(
-                                color: colors.textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    text.homeRandomText,
-                    style: Styles.quicksand13.copyWith(color: colors.textMuted),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    text.homeRandomNote,
-                    style: Styles.quicksand12Medium.copyWith(
-                      color: colors.textDim,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  GradientButton(
-                    label: text.homeRandomFind,
-                    icon: Icons.videocam_rounded,
-                    busy: view.busy,
-                    onPressed: view.start,
-                  ),
-                ],
               ),
             ),
           ),

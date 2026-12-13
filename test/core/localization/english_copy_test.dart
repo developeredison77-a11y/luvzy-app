@@ -6,9 +6,6 @@ void main() {
     expect(appText.chatThreadMessagesLeft(0), '0 messages left');
     expect(appText.chatThreadMessagesLeft(1), '1 message left');
     expect(appText.chatThreadMessagesLeft(2), '2 messages left');
-    expect(appText.discoveryActiveHeading(0), '0 members online now');
-    expect(appText.discoveryActiveHeading(1), '1 member online now');
-    expect(appText.discoveryActiveHeading(2), '2 members online now');
     expect(appText.storiesCommentsViewReplies(0), 'View 0 replies');
     expect(appText.storiesCommentsViewReplies(1), 'View 1 reply');
     expect(appText.storiesCommentsViewReplies(2), 'View 2 replies');
@@ -18,9 +15,6 @@ void main() {
     expect(appText.profileMyProfileAge(0), '0 years');
     expect(appText.profileMyProfileAge(1), '1 year');
     expect(appText.profileMyProfileAge(2), '2 years');
-    expect(appText.callsListActiveCount(0), '0 active');
-    expect(appText.callsListActiveCount(1), '1 active');
-    expect(appText.callsListActiveCount(2), '2 active');
     expect(
       appText.chatBannerLowMessage(0, 'Alex'),
       'Only 0 messages left with Alex.',

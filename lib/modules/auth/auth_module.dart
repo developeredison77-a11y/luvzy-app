@@ -9,10 +9,16 @@ import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
 import '../safety/domain/repositories/safety_repository.dart';
 import 'data/datasources/auth_remote_data_source.dart';
+import 'data/datasources/session_id_store.dart';
 import 'data/repositories/auth_repository_impl.dart';
+import 'account_locked/presentation/bloc/account_locked_bloc.dart';
+import 'account_locked/presentation/bloc/account_locked_event.dart';
+import 'account_locked/presentation/pages/deactivated_account_page.dart';
+import 'account_locked/presentation/pages/unverified_account_page.dart';
 import 'domain/repositories/auth_repository.dart';
 import 'domain/usecases/end_session.dart';
 import 'domain/usecases/get_current_account.dart';
+import 'domain/usecases/get_session_id.dart';
 import 'domain/usecases/refresh_session.dart';
 import 'domain/usecases/register_account.dart';
 import 'domain/usecases/request_otp.dart';
@@ -38,9 +44,10 @@ import 'verification_pending/presentation/pages/verification_pending_page.dart';
 import 'welcome/presentation/pages/welcome_page.dart';
 
 /// Sign-in (welcome, mobile OTP, phone link, registration, first-profile
-/// setup), the verification waiting page and the app-scoped auth gate.
+/// setup), the verification waiting page, the deactivated and unverified
+/// lock pages and the app-scoped auth gate.
 ///
-/// Other modules use [SignOut], [GetCurrentAccount], [RefreshSession] and
+/// Other modules use [SignOut], [GetSessionId], [GetCurrentAccount], [RefreshSession] and
 /// [EndSession] from `domain/usecases/`.
 class AuthModule extends AppModule {
   const AuthModule();
@@ -50,12 +57,15 @@ class AuthModule extends AppModule {
     sl
       ..registerLazySingleton(() => AuthRemoteDataSource(sl()))
       ..registerLazySingleton<AuthRepository>(
-        () => AuthRepositoryImpl(remote: sl(), realtime: sl()),
+        () =>
+            AuthRepositoryImpl(remote: sl(), realtime: sl(), sessionIds: sl()),
         dispose: (repository) =>
             repository is AuthRepositoryImpl ? repository.dispose() : null,
       )
       ..registerLazySingleton(() => RestoreSession(sl()))
+      ..registerLazySingleton(() => SessionIdStore(sl()))
       ..registerLazySingleton(() => GetCurrentAccount(sl()))
+      ..registerLazySingleton(() => GetSessionId(sl()))
       ..registerLazySingleton(() => RefreshSession(sl()))
       ..registerLazySingleton(() => SignOut(sl()))
       ..registerLazySingleton(() => EndSession(sl()))
@@ -104,6 +114,9 @@ class AuthModule extends AppModule {
       ..registerFactory(() => SetupBloc(completeProfileSetup: sl()))
       ..registerFactory(
         () => VerificationPendingBloc(refreshSession: sl(), signOut: sl()),
+      )
+      ..registerFactory(
+        () => AccountLockedBloc(refreshSession: sl(), signOut: sl()),
       );
   }
 
@@ -172,6 +185,22 @@ class AuthModule extends AppModule {
             sl<VerificationPendingBloc>()
               ..add(const VerificationPendingStarted()),
         child: const VerificationPendingPage(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.accountDeactivated,
+      builder: (context, state) => BlocProvider(
+        create: (_) =>
+            sl<AccountLockedBloc>()..add(const AccountLockedStarted()),
+        child: const DeactivatedAccountPage(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.accountUnverified,
+      builder: (context, state) => BlocProvider(
+        create: (_) =>
+            sl<AccountLockedBloc>()..add(const AccountLockedStarted()),
+        child: const UnverifiedAccountPage(),
       ),
     ),
   ];

@@ -18,15 +18,15 @@ final class NewSupportTopicSelected extends NewSupportRequestEvent {
   List<Object?> get props => [topic];
 }
 
-/// The member edited a field: re-checks it once the form was submitted.
+/// The member edited [field] (`subject` or `message`): that field's own
+/// message goes away at once, the other field's stays.
 final class NewSupportFieldsChanged extends NewSupportRequestEvent {
-  const NewSupportFieldsChanged({required this.subject, required this.message});
+  const NewSupportFieldsChanged(this.field);
 
-  final String subject;
-  final String message;
+  final String field;
 
   @override
-  List<Object?> get props => [subject, message];
+  List<Object?> get props => [field];
 }
 
 final class NewSupportSubmitted extends NewSupportRequestEvent {

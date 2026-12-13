@@ -7,8 +7,10 @@ import 'earnings/earnings_module.dart';
 import 'home/home_module.dart';
 import 'host_plans/host_plans_module.dart';
 import 'legal/legal_module.dart';
+import 'notification_permission/notification_permission_module.dart';
 import 'notifications/notifications_module.dart';
 import 'profile/profile_module.dart';
+import 'ratings/ratings_module.dart';
 import 'safety/safety_module.dart';
 import 'settings/settings_module.dart';
 import 'shell/shell_module.dart';
@@ -31,9 +33,11 @@ const List<AppModule> appModules = [
   HomeModule(),
   WalletModule(),
   EarningsModule(),
+  RatingsModule(),
   HostPlansModule(),
   SpotlightModule(),
   NotificationsModule(),
+  NotificationPermissionModule(),
   SafetyModule(),
   SupportModule(),
   SettingsModule(),

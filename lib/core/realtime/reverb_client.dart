@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -55,15 +56,20 @@ class ReverbClient {
     Random? random,
     this.pongTimeout = const Duration(seconds: 30),
     this.maxBackoff = const Duration(seconds: 30),
+    bool requireSecure = kReleaseMode,
   }) : _api = api,
        _env = env,
        _connect = connect ?? _connectIo,
-       _random = random ?? Random();
+       _random = random ?? Random(),
+       _requireSecure = requireSecure;
 
   final DioApiClient _api;
   final AppEnv _env;
   final SocketConnector _connect;
   final Random _random;
+
+  /// Release builds refuse a plain `ws://` socket (never opened, never retried).
+  final bool _requireSecure;
   final Duration pongTimeout;
   final Duration maxBackoff;
 
@@ -101,6 +107,7 @@ class ReverbClient {
   /// Connects (no-op without Reverb configuration or when already running).
   void start() {
     if (_running || !_env.realtimeConfigured) return;
+    if (_requireSecure && _env.socketScheme != 'wss') return;
     _running = true;
     _open();
   }

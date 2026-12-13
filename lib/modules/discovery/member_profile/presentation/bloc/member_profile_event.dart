@@ -32,7 +32,3 @@ final class MemberProfileLikeToggled extends MemberProfileEvent {
 final class MemberProfileInterestToggled extends MemberProfileEvent {
   const MemberProfileInterestToggled();
 }
-
-final class MemberProfileFollowToggled extends MemberProfileEvent {
-  const MemberProfileFollowToggled();
-}

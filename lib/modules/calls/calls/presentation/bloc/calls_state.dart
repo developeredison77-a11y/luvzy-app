@@ -2,7 +2,6 @@ import 'package:equatable/equatable.dart';
 
 import '../../../../../core/errors/failure.dart';
 import '../../../domain/entities/call_record.dart';
-import '../../../domain/entities/callable_profile.dart';
 
 /// One part of the page that loads on its own.
 sealed class CallsSection<T> extends Equatable {
@@ -66,20 +65,31 @@ final class CallsLoaded extends CallsState {
   const CallsLoaded({
     required this.receivesCalls,
     required this.availability,
-    required this.profiles,
     required this.history,
+    this.historyHasMore = false,
+    this.historyLoadingMore = false,
+    this.historyMoreFailure,
     this.hiding = const {},
     this.restores = const {},
     this.hideFailure,
+    this.hiddenCount = 0,
   });
 
   /// Girl accounts receive calls and do not place them.
   final bool receivesCalls;
   final CallsAvailability availability;
 
-  /// Hosts online now (callers only).
-  final CallsSection<List<CallableProfile>> profiles;
+  /// The loaded part of the log, newest first.
   final CallsSection<List<CallRecord>> history;
+
+  /// The server has more pages after the loaded ones.
+  final bool historyHasMore;
+
+  /// The next page is being fetched.
+  final bool historyLoadingMore;
+
+  /// Why the next page failed; auto-load pauses until a retry.
+  final Failure? historyMoreFailure;
 
   /// Calls swiped away whose removal the server has not settled yet.
   final Set<int> hiding;
@@ -88,6 +98,9 @@ final class CallsLoaded extends CallsState {
   /// fresh identity).
   final Map<int, int> restores;
   final CallHideFailure? hideFailure;
+
+  /// How many removals the server confirmed (each one shows a toast).
+  final int hiddenCount;
 
   bool get callsUnavailable => availability == CallsAvailability.unavailable;
 
@@ -102,10 +115,13 @@ final class CallsLoaded extends CallsState {
   List<Object?> get props => [
     receivesCalls,
     availability,
-    profiles,
     history,
+    historyHasMore,
+    historyLoadingMore,
+    historyMoreFailure,
     hiding,
     restores,
     hideFailure,
+    hiddenCount,
   ];
 }

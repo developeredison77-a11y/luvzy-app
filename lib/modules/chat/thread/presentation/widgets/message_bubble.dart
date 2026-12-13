@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../domain/entities/chat_message.dart';
@@ -10,8 +11,26 @@ import '../../../domain/entities/chat_message.dart';
 /// How far one of the member's own messages got.
 enum MessageStatus { sent, delivered, read }
 
-/// A chat bubble with its time and, for the member's own messages, the
-/// delivery status.
+/// The status of [message] given how far the other member has read
+/// ([readThroughId]) and received ([deliveredThroughId]) the viewer's
+/// messages.
+MessageStatus messageStatusOf(
+  ChatMessage message, {
+  int? readThroughId,
+  int? deliveredThroughId,
+}) {
+  if (message.readAt != null || message.id <= (readThroughId ?? 0)) {
+    return MessageStatus.read;
+  }
+  if (message.deliveredAt != null || message.id <= (deliveredThroughId ?? 0)) {
+    return MessageStatus.delivered;
+  }
+  return MessageStatus.sent;
+}
+
+/// A chat bubble with its time and, for the member's own messages, WhatsApp
+/// style ticks: one grey tick once sent, two grey ticks once delivered to the
+/// other member's device, two blue ticks once read.
 class MessageBubble extends StatelessWidget {
   const MessageBubble({required this.message, required this.status, super.key});
 
@@ -26,13 +45,9 @@ class MessageBubble extends StatelessWidget {
     final colors = AppColors.of(context);
     final mine = message.mine;
     final time = DateFormat.jm(l10n.localeName).format(message.createdAt);
-    final footer = mine
-        ? l10n.chatThreadTimeStatus(switch (status) {
-            MessageStatus.read => l10n.chatTickRead,
-            MessageStatus.delivered => l10n.chatTickDelivered,
-            MessageStatus.sent => l10n.chatTickSent,
-          }, time)
-        : time;
+    final footerStyle = Styles.quicksand10.copyWith(
+      color: mine ? Colors.white70 : colors.textDim,
+    );
     return Align(
       alignment: mine
           ? AlignmentDirectional.centerEnd
@@ -44,9 +59,15 @@ class MessageBubble extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 9),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: mine
-              ? Palette.purple.withValues(alpha: .85)
-              : colors.surfaceRaised,
+          gradient: mine
+              ? const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Palette.purple, Palette.violet],
+                )
+              : Glass.fill,
+          border: mine ? null : Border.all(color: Glass.fieldBorder),
+          boxShadow: mine ? Glass.glow(alpha: .35, blur: 16) : null,
           borderRadius: BorderRadiusDirectional.only(
             topStart: const Radius.circular(17),
             topEnd: const Radius.circular(17),
@@ -68,14 +89,56 @@ class MessageBubble extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              footer,
-              style: Styles.quicksand10.copyWith(
-                color: mine ? Colors.white70 : colors.textDim,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(time, style: footerStyle),
+                if (mine) ...[
+                  const SizedBox(width: 4),
+                  MessageTicks(status: status, color: Colors.white70),
+                ],
+              ],
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// WhatsApp style ticks: one tick (sent), two ticks (delivered) or two blue
+/// ticks (read), spoken as "Sent", "Delivered" or "Read". [color] is the
+/// sent/delivered tick colour; read ticks are always blue.
+class MessageTicks extends StatelessWidget {
+  const MessageTicks({
+    required this.status,
+    required this.color,
+    this.size = 16,
+    super.key,
+  });
+
+  final MessageStatus status;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appText;
+    return Semantics(
+      container: true,
+      label: switch (status) {
+        MessageStatus.read => l10n.chatTickRead,
+        MessageStatus.delivered => l10n.chatTickDelivered,
+        MessageStatus.sent => l10n.chatTickSent,
+      },
+      excludeSemantics: true,
+      child: Icon(
+        status == MessageStatus.sent
+            ? Icons.done_rounded
+            : Icons.done_all_rounded,
+        key: ValueKey('chat-tick-${status.name}'),
+        size: size,
+        color: status == MessageStatus.read ? Palette.tickRead : color,
       ),
     );
   }

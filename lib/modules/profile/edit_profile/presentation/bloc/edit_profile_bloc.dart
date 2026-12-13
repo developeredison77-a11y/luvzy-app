@@ -29,6 +29,7 @@ class EditProfileBloc extends Bloc<EditProfileEvent, EditProfileState> {
     on<EditProfileRetried>((event, emit) => _load(emit));
     on<EditProfileSubmitted>(_onSubmitted);
     on<EditProfilePhotoPicked>(_onPhotoPicked);
+    on<EditProfileFieldEdited>(_onFieldEdited);
   }
 
   final GetMyProfile _getMyProfile;
@@ -109,6 +110,41 @@ class EditProfileBloc extends Bloc<EditProfileEvent, EditProfileState> {
       _saving = false;
       _fieldErrors = failure.fieldErrors;
       emit(EditProfileSaveFailed.of(_ready()!, failure));
+    }
+  }
+
+  /// Drops the edited field's message (the server's or the local check's) and
+  /// keeps every other field's.
+  void _onFieldEdited(
+    EditProfileFieldEdited event,
+    Emitter<EditProfileState> emit,
+  ) {
+    final current = state;
+    if (current is! EditProfileReady) return;
+    final field = event.field;
+    final hadServerError = _fieldErrors.containsKey(field);
+    final invalid = current is EditProfileInvalid ? current : null;
+    final dobError = field == 'date_of_birth'
+        ? null
+        : invalid?.dateOfBirthError;
+    final cityInvalid = field != 'city' && (invalid?.cityInvalid ?? false);
+    final hadLocalError =
+        invalid != null &&
+        (dobError != invalid.dateOfBirthError ||
+            cityInvalid != invalid.cityInvalid);
+    if (!hadServerError && !hadLocalError) return;
+    _fieldErrors = Map.of(_fieldErrors)..remove(field);
+    if (invalid != null && (dobError != null || cityInvalid)) {
+      emit(
+        EditProfileInvalid.of(
+          _ready()!,
+          dateOfBirthError: dobError,
+          cityInvalid: cityInvalid,
+          announced: true,
+        ),
+      );
+    } else {
+      emit(_ready()!);
     }
   }
 

@@ -10,23 +10,14 @@ import '../../../../../shared/widgets/app_card.dart';
 import '../../../domain/entities/earnings_statistics.dart';
 import '../format/rupee_format.dart';
 
-/// The website's Earnings overview: a period switch (last 7 days, last 30
-/// days, this month), then daily bars over a rupee axis with grid lines and
-/// the best day highlighted, and the period's total. Bar heights are
-/// relative to the best day (display only); amounts are the server's.
+/// The Earnings overview for the last 7 days (no period switch): daily bars
+/// over a rupee axis with grid lines and the best day highlighted, and the
+/// total. Bar heights are relative to the best day (display only); amounts
+/// are the server's.
 class EarningsChartCard extends StatelessWidget {
-  const EarningsChartCard({
-    required this.chart,
-    required this.period,
-    required this.onPeriodChanged,
-    super.key,
-  });
+  const EarningsChartCard({required this.chart, super.key});
 
   final EarningsChart chart;
-
-  /// The [EarningsChartPeriod] that [chart] covers.
-  final String period;
-  final ValueChanged<String> onPeriodChanged;
 
   static const _plotHeight = 180.0;
   static const _gridLines = 6;
@@ -41,11 +32,6 @@ class EarningsChartCard extends StatelessWidget {
       0,
       (peak, point) => (point.amount ?? 0) > peak ? point.amount ?? 0 : peak,
     );
-    final periods = [
-      (EarningsChartPeriod.week, l10n.earningsChartPeriodWeek),
-      (EarningsChartPeriod.days30, l10n.earningsChartPeriod30Days),
-      (EarningsChartPeriod.month, l10n.earningsChartPeriodMonth),
-    ];
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,27 +55,11 @@ class EarningsChartCard extends StatelessWidget {
                   ),
                 ),
               ),
+              Text(
+                l10n.earningsChartPeriodWeek,
+                style: Styles.quicksand12.copyWith(color: colors.textMuted),
+              ),
             ],
-          ),
-          const SizedBox(height: 12),
-          // One row of equal segments, like the website's period buttons.
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < periods.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 6),
-                  Expanded(
-                    child: _PeriodButton(
-                      key: ValueKey('earnings-period-${periods[i].$1}'),
-                      label: periods[i].$2,
-                      selected: period == periods[i].$1,
-                      onTap: () => onPeriodChanged(periods[i].$1),
-                    ),
-                  ),
-                ],
-              ],
-            ),
           ),
           const SizedBox(height: 18),
           if (points.isEmpty)
@@ -279,52 +249,4 @@ class _Bar extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _PeriodButton extends StatelessWidget {
-  const _PeriodButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    super.key,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? Palette.purple : Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: selected ? Palette.purple : colors.divider),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: selected ? null : onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-              child: Center(
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: Styles.quicksand12Bold.copyWith(
-                    color: selected ? Palette.white : colors.textMuted,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

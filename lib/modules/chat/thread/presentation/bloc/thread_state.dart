@@ -11,7 +11,7 @@ const threadPageSize = 50;
 enum ThreadBusy { idle, sending, buying, blocking, unblocking }
 
 /// What a failed one-off action was.
-enum ThreadAction { block, unblock, loadOlder }
+enum ThreadAction { block, unblock }
 
 sealed class ThreadState extends Equatable {
   const ThreadState();
@@ -46,6 +46,7 @@ class ThreadReady extends ThreadState {
     required this.messages,
     this.olderBeforeId,
     this.loadingOlder = false,
+    this.olderFailure,
     this.busy = ThreadBusy.idle,
     this.failure,
     this.shortfall = false,
@@ -58,6 +59,10 @@ class ThreadReady extends ThreadState {
   /// Pass as `before_id` to load older messages; null when there are none.
   final int? olderBeforeId;
   final bool loadingOlder;
+
+  /// Why the last older page failed. While set, older messages stop loading
+  /// by themselves until the member taps Try again.
+  final Failure? olderFailure;
   final ThreadBusy busy;
 
   /// Why the last send or purchase failed, shown under the composer until
@@ -80,6 +85,7 @@ class ThreadReady extends ThreadState {
     messages,
     olderBeforeId,
     loadingOlder,
+    olderFailure,
     busy,
     failure,
     shortfall,
@@ -96,6 +102,7 @@ final class ThreadMessageSent extends ThreadReady {
         messages: from.messages,
         olderBeforeId: from.olderBeforeId,
         loadingOlder: from.loadingOlder,
+        olderFailure: from.olderFailure,
         busy: from.busy,
         failure: from.failure,
         shortfall: from.shortfall,
@@ -111,6 +118,7 @@ final class ThreadExtensionBought extends ThreadReady {
         messages: from.messages,
         olderBeforeId: from.olderBeforeId,
         loadingOlder: from.loadingOlder,
+        olderFailure: from.olderFailure,
         busy: from.busy,
         failure: from.failure,
         shortfall: from.shortfall,
@@ -131,6 +139,7 @@ final class ThreadMessagesBlocked extends ThreadReady {
         messages: from.messages,
         olderBeforeId: from.olderBeforeId,
         loadingOlder: from.loadingOlder,
+        olderFailure: from.olderFailure,
         busy: from.busy,
         failure: from.failure,
         shortfall: from.shortfall,
@@ -145,6 +154,7 @@ final class ThreadMessagesUnblocked extends ThreadReady {
         messages: from.messages,
         olderBeforeId: from.olderBeforeId,
         loadingOlder: from.loadingOlder,
+        olderFailure: from.olderFailure,
         busy: from.busy,
         failure: from.failure,
         shortfall: from.shortfall,
@@ -161,6 +171,7 @@ final class ThreadBlockedEverywhere extends ThreadReady {
         messages: from.messages,
         olderBeforeId: from.olderBeforeId,
         loadingOlder: from.loadingOlder,
+        olderFailure: from.olderFailure,
         busy: from.busy,
         failure: from.failure,
         shortfall: from.shortfall,
@@ -168,7 +179,7 @@ final class ThreadBlockedEverywhere extends ThreadReady {
       );
 }
 
-/// A block, unblock or "load older" request failed.
+/// A block or unblock request failed.
 final class ThreadActionFailed extends ThreadReady {
   ThreadActionFailed(
     ThreadReady from, {
@@ -179,6 +190,7 @@ final class ThreadActionFailed extends ThreadReady {
          messages: from.messages,
          olderBeforeId: from.olderBeforeId,
          loadingOlder: from.loadingOlder,
+         olderFailure: from.olderFailure,
          busy: from.busy,
          failure: from.failure,
          shortfall: from.shortfall,

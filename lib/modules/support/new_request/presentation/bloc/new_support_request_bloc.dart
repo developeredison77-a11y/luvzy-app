@@ -44,22 +44,21 @@ class NewSupportRequestBloc
     NewSupportFieldsChanged event,
     Emitter<NewSupportRequestState> emit,
   ) {
+    // A server refusal is hidden by the page per edited field; here only the
+    // form's own issues are cleared, for the edited field alone.
     final current = state;
-    final check = switch (current) {
-      NewSupportRequestEditing(:final checked) => checked,
-      // Editing after a refusal: the server's messages give way to the
-      // form's own checks.
-      NewSupportRequestFailure() => true,
-      _ => false,
-    };
-    if (!check) return;
-    final issues = SupportRules.validate(event.subject, event.message);
+    if (current is! NewSupportRequestEditing) return;
+    final subject = event.field == 'subject' ? null : current.subjectIssue;
+    final message = event.field == 'message' ? null : current.messageIssue;
+    if (subject == current.subjectIssue && message == current.messageIssue) {
+      return;
+    }
     emit(
       NewSupportRequestEditing(
         current.topic,
         checked: true,
-        subjectIssue: issues.subject,
-        messageIssue: issues.message,
+        subjectIssue: subject,
+        messageIssue: message,
       ),
     );
   }

@@ -5,6 +5,7 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
+import '../../../../../shared/widgets/glass/glass_icon_badge.dart';
 import '../../../domain/entities/earnings_statistics.dart';
 import '../format/rupee_format.dart';
 
@@ -57,20 +58,7 @@ class _MetricCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: Palette.purple.withValues(alpha: .18),
-              shape: BoxShape.circle,
-            ),
-            child: const Padding(
-              padding: EdgeInsets.all(9),
-              child: Icon(
-                Icons.calendar_month_outlined,
-                size: 18,
-                color: Palette.violet,
-              ),
-            ),
-          ),
+          const GlassIconBadge(icon: Icons.calendar_month_outlined, size: 36),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

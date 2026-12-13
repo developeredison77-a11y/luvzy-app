@@ -63,6 +63,7 @@ final class EditProfileInvalid extends EditProfileReady {
     EditProfileReady ready, {
     this.dateOfBirthError,
     this.cityInvalid = false,
+    this.announced = false,
   }) : super(
          profile: ready.profile,
          photo: ready.photo,
@@ -74,8 +75,17 @@ final class EditProfileInvalid extends EditProfileReady {
   final DateOfBirthError? dateOfBirthError;
   final bool cityInvalid;
 
+  /// What is left after the member fixed another field: the page already
+  /// told them, so it does not toast again.
+  final bool announced;
+
   @override
-  List<Object?> get props => [...super.props, dateOfBirthError, cityInvalid];
+  List<Object?> get props => [
+    ...super.props,
+    dateOfBirthError,
+    cityInvalid,
+    announced,
+  ];
 }
 
 /// The server refused the save; its field messages are in [fieldErrors].

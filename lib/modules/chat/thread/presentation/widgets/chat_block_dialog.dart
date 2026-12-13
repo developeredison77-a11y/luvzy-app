@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/busy_spinner.dart';
@@ -152,17 +153,34 @@ class _Option extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return RadioListTile<ChatBlockScope>(
-      value: value,
-      groupValue: groupValue,
-      onChanged: onChanged,
-      contentPadding: EdgeInsets.zero,
-      activeColor: Palette.violet,
-      secondary: Icon(icon, color: Palette.danger),
-      title: Text(title, style: Styles.quicksand14Bold),
-      subtitle: Text(
-        body,
-        style: Styles.quicksand12.copyWith(color: colors.textMuted),
+    final selected = value == groupValue;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: DecoratedBox(
+        decoration: Glass.decoration(
+          radius: Glass.fieldRadius,
+          borderColor: selected ? Glass.borderStrong : Glass.fieldBorder,
+        ),
+        // Its own Material, so the tile's ink paints above the glass fill.
+        child: Material(
+          type: MaterialType.transparency,
+          child: RadioListTile<ChatBlockScope>(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Glass.fieldRadius),
+            ),
+            value: value,
+            groupValue: groupValue,
+            onChanged: onChanged,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            activeColor: Palette.violet,
+            secondary: Icon(icon, color: Palette.danger),
+            title: Text(title, style: Styles.quicksand14Bold),
+            subtitle: Text(
+              body,
+              style: Styles.quicksand12.copyWith(color: colors.textMuted),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/widgets/busy_spinner.dart';
 
@@ -58,16 +59,27 @@ class ThreadComposer extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filled(
-                onPressed: canSend ? onSend : null,
-                tooltip: appText.chatThreadSend,
-                style: IconButton.styleFrom(
-                  backgroundColor: Palette.purple,
-                  minimumSize: const Size(48, 48),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: canSend ? Palette.gradient : null,
+                  color: canSend ? null : Palette.purple.withValues(alpha: .35),
+                  boxShadow: canSend ? Glass.buttonGlow : null,
                 ),
-                icon: sending
-                    ? const BusySpinner(strokeWidth: 2)
-                    : const Icon(Icons.send_rounded),
+                child: IconButton(
+                  onPressed: canSend ? onSend : null,
+                  tooltip: appText.chatThreadSend,
+                  style: IconButton.styleFrom(
+                    foregroundColor: Palette.white,
+                    disabledForegroundColor: Palette.white.withValues(
+                      alpha: .5,
+                    ),
+                    minimumSize: const Size(48, 48),
+                  ),
+                  icon: sending
+                      ? const BusySpinner(strokeWidth: 2)
+                      : const Icon(Icons.send_rounded),
+                ),
               ),
             ],
           );

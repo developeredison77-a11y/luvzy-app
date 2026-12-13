@@ -12,19 +12,23 @@ import '../../domain/entities/registration.dart';
 import '../../domain/entities/session_change.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_remote_data_source.dart';
+import '../datasources/session_id_store.dart';
 import '../models/account_model.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   AuthRepositoryImpl({
     required AuthRemoteDataSource remote,
     required RealtimeHub realtime,
+    required SessionIdStore sessionIds,
   }) : _remote = remote,
-       _realtime = realtime {
+       _realtime = realtime,
+       _sessionIds = sessionIds {
     _signals = remote.sessionSignals.listen(_onSignal);
   }
 
   final AuthRemoteDataSource _remote;
   final RealtimeHub _realtime;
+  final SessionIdStore _sessionIds;
   final _changes = StreamController<SessionChange>.broadcast();
   late final StreamSubscription<SessionSignal> _signals;
   Account? _account;
@@ -53,11 +57,12 @@ class AuthRepositoryImpl implements AuthRepository {
         );
       case AccessGated(:final code):
         _emit(
-          SessionLocked(
-            code == AccessGated.hostTermsRequired
-                ? AccessLock.hostTermsRequired
-                : AccessLock.verificationPending,
-          ),
+          SessionLocked(switch (code) {
+            AccessGated.hostTermsRequired => AccessLock.hostTermsRequired,
+            AccessGated.accountDeactivated => AccessLock.deactivated,
+            AccessGated.accountUnverified => AccessLock.unverified,
+            _ => AccessLock.verificationPending,
+          }),
         );
     }
   }
@@ -200,6 +205,7 @@ class AuthRepositoryImpl implements AuthRepository {
       throw const ApiException(ApiErrorKind.badResponse);
     }
     await _remote.saveToken(token);
+    await _sessionIds.begin();
     _account = account;
     _emit(SessionSignedIn(account));
     return account;
@@ -213,6 +219,9 @@ class AuthRepositoryImpl implements AuthRepository {
       serverMessage: asStringOrNull(json['message']),
     );
   }
+
+  @override
+  Future<String?> sessionId() => _sessionIds.read();
 
   @override
   Future<void> signOut() async {
@@ -235,6 +244,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
   Future<void> _forget() async {
     _account = null;
+    await _sessionIds.clear();
     try {
       await _remote.clearToken();
     } on Object {

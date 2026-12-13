@@ -5,6 +5,7 @@ import '../../../domain/entities/spotlight_availability.dart';
 import '../../../domain/entities/spotlight_booking.dart';
 import '../../../domain/entities/spotlight_quote.dart';
 import '../../../domain/entities/spotlight_settings.dart';
+import '../format/spotlight_formats.dart';
 
 /// What the server told the page: rules, calendar, bookings, balance.
 class SpotlightCatalog extends Equatable {
@@ -42,6 +43,31 @@ class SpotlightCatalog extends Equatable {
   String? get lastDate {
     for (final day in days.reversed) {
       if (day.status != SpotlightDayStatus.outsideWindow) return day.date;
+    }
+    return null;
+  }
+
+  /// The earliest [length] free days in a row (the server prices a run of
+  /// 3 or 7 days as a package), or null when there is no such run.
+  List<String>? firstRun(int length) {
+    if (length < 1) return null;
+    final run = <String>[];
+    DateTime? previous;
+    for (final day in days) {
+      final date = parseCalendarDate(day.date);
+      final follows =
+          previous != null &&
+          date != null &&
+          date.difference(previous).inDays == 1;
+      if (!day.bookable || date == null) {
+        run.clear();
+        previous = null;
+        continue;
+      }
+      if (!follows) run.clear();
+      run.add(day.date);
+      previous = date;
+      if (run.length == length) return List.unmodifiable(run);
     }
     return null;
   }

@@ -88,6 +88,11 @@ Map<String, Object?> chatConversationJson({
   Map<String, Object?>? latest,
   String name = 'Ananya',
   String? chatOff,
+  int? nextChargeCoins,
+  int? messagesUntilCharge,
+  bool? canAffordNextCharge,
+  bool spendingPaused = false,
+  bool packStartBlocked = false,
 }) => {
   'id': id,
   'participant': {
@@ -115,6 +120,11 @@ Map<String, Object?> chatConversationJson({
     'extension': chatOff == null ? extension : null,
     'wallet_balance': 100,
     'package': chatOff == null ? {'messages': 20, 'coins': 10} : null,
+    'next_charge_coins': nextChargeCoins,
+    'messages_until_charge': messagesUntilCharge,
+    'can_afford_next_charge': canAffordNextCharge,
+    'spending_paused': spendingPaused,
+    'pack_start_blocked': packStartBlocked,
   },
 };
 

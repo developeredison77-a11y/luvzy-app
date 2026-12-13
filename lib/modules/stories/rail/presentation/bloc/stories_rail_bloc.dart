@@ -233,11 +233,27 @@ class StoriesRailBloc extends Bloc<StoriesRailEvent, StoriesRailState> {
             if (story.id != storyId) story,
         ];
         emit(_loaded());
+        // A deleted story gives its upload back: Add story may return.
+        try {
+          final settings = await _getSettings();
+          if (state is! StoriesRailLoaded) return;
+          _settings = settings;
+          emit(_loaded());
+        } on Failure {
+          // The next reload brings the count in.
+        }
       case StoryPublished():
+        // The new story, and one upload less left today.
+        final settingsFuture = _getSettings().then<StorySettings?>(
+          (settings) => settings,
+          onError: (Object _) => null,
+        );
         try {
           final mine = await _getMine();
+          final settings = await settingsFuture;
           if (state is! StoriesRailLoaded) return;
           _mine = mine;
+          _settings = settings ?? _settings;
           emit(_loaded());
         } on Failure {
           // The next reload brings the new story in.

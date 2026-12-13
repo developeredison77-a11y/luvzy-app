@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../style/app_colors.dart';
 import '../style/text_styles.dart';
+import 'glass/glass_bar.dart';
 
 /// The LUVZY wordmark (the logo image, or the name in text if it fails).
 class LuvzyWordmark extends StatelessWidget {
@@ -29,7 +30,7 @@ class LuvzyWordmark extends StatelessWidget {
   );
 }
 
-/// Header row of the signed-in shell: the wordmark on the start side and
+/// Header row of the signed-in shell, on a glass bar with a violet hairline: the wordmark on the start side and
 /// [actions] (balance, presence, notifications, avatar) on the end side.
 class AppHeaderBase extends StatelessWidget {
   const AppHeaderBase({this.onLogoTap, this.actions = const [], super.key});
@@ -38,14 +39,16 @@ class AppHeaderBase extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(16, 5, 14, 8),
-    child: Row(
-      children: [
-        GestureDetector(onTap: onLogoTap, child: const LuvzyWordmark()),
-        const Spacer(),
-        ...actions,
-      ],
+  Widget build(BuildContext context) => GlassBar(
+    child: Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 5, 14, 8),
+      child: Row(
+        children: [
+          GestureDetector(onTap: onLogoTap, child: const LuvzyWordmark()),
+          const Spacer(),
+          ...actions,
+        ],
+      ),
     ),
   );
 }

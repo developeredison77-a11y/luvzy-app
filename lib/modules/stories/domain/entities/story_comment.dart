@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/pagination/paged.dart';
+
 class StoryComment extends Equatable {
   const StoryComment({
     required this.id,
@@ -61,16 +63,23 @@ class StoryComment extends Equatable {
 }
 
 /// One page of comments or replies.
-class CommentsPage extends Equatable {
+class CommentsPage extends Equatable implements Paged<StoryComment> {
   const CommentsPage({
     required this.items,
     required this.currentPage,
     required this.lastPage,
   });
 
+  @override
   final List<StoryComment> items;
+  @override
   final int currentPage;
+  @override
   final int lastPage;
+
+  /// The comments endpoints do not report a total.
+  @override
+  int? get total => null;
 
   bool get hasMore => currentPage < lastPage;
 

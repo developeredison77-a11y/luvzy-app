@@ -8,7 +8,6 @@ import '../../domain/entities/call_activity.dart';
 import '../../domain/entities/call_config.dart';
 import '../../domain/entities/call_record.dart';
 import '../../domain/entities/call_target.dart';
-import '../../domain/entities/callable_profile.dart';
 import '../../domain/repositories/call_repository.dart';
 import '../datasources/call_remote_data_source.dart';
 import '../models/call_models.dart';
@@ -94,6 +93,22 @@ class CallRepositoryImpl implements CallRepository {
   );
 
   @override
+  Future<CallRecord> rate(int id, {required int stars, String? comment}) =>
+      guardApi(
+        () async => CallModels.callResponse(
+          await _remote.rate(id, {
+            'stars': stars,
+            if (comment != null && comment.isNotEmpty) 'comment': comment,
+          }),
+        ),
+      );
+
+  @override
+  Future<CallRecord> skipRating(int id) => guardApi(
+    () async => CallModels.callResponse(await _remote.skipRating(id)),
+  );
+
+  @override
   Future<CallRecord> sendGift(
     int id, {
     required int coins,
@@ -152,36 +167,6 @@ class CallRepositoryImpl implements CallRepository {
 
   @override
   Future<void> hide(int id) => guardApi(() => _remote.hide(id));
-
-  @override
-  Future<List<CallableProfile>> callableProfiles() async {
-    final video = await guardApi(
-      () async => CallModels.profiles(
-        await _remote.randomCallProfiles('video'),
-        video: true,
-      ),
-    );
-    List<CallableProfile> audio;
-    try {
-      audio = CallModels.profiles(
-        await _remote.randomCallProfiles('audio'),
-        video: false,
-      );
-    } on ApiException {
-      // The audio list is optional; video hosts still show.
-      audio = const [];
-    }
-    final merged = <String, CallableProfile>{
-      for (final profile in video) profile.profileKey: profile,
-    };
-    for (final profile in audio) {
-      final existing = merged[profile.profileKey];
-      merged[profile.profileKey] = existing == null
-          ? profile
-          : CallModels.merge(existing, profile);
-    }
-    return merged.values.toList(growable: false);
-  }
 
   @override
   Stream<void> watchChanges() =>

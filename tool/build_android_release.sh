@@ -99,4 +99,5 @@ registrant.write_text(cleaned)
 print(f'Release registrant: excluded {len(dev_names)} dev plugin(s), kept {len(found - dev_names)} production plugin(s)')
 PY
 
-"$flutter_bin" build apk --release --no-pub
+# Obfuscate Dart symbols; archive build/symbols privately (needed to decode crash stacks), never ship it.
+"$flutter_bin" build apk --release --no-pub --obfuscate --split-debug-info=build/symbols

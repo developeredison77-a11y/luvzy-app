@@ -1,6 +1,7 @@
 import '../entities/active_profile.dart';
 import '../entities/explore.dart';
 import '../entities/interaction.dart';
+import '../entities/member_presence.dart';
 import '../entities/member_profile.dart';
 import '../entities/received_like.dart';
 
@@ -32,9 +33,6 @@ abstract interface class DiscoveryRepository {
   /// `PUT /home/interactions/{id}`. Returns the state the server applied.
   Future<bool> setInteraction(int id, InteractionType type, bool active);
 
-  /// `PUT /home/active-profiles/{key}/interest`.
-  Future<bool> setActiveProfileInterest(String key, bool active);
-
   /// `PUT /home/active-profiles/{key}/like`.
   Future<bool> setActiveProfileLike(String key, bool active);
 
@@ -42,4 +40,8 @@ abstract interface class DiscoveryRepository {
   /// `profiles`, `favorites`, `likes`, `presence`, or the live connection
   /// came back).
   Stream<void> watchChanges();
+
+  /// Presence changes of listed members: batches of `{id, online}` pushed by
+  /// the server, so loaded rows below page one update without a reload.
+  Stream<List<MemberPresence>> watchPresence();
 }

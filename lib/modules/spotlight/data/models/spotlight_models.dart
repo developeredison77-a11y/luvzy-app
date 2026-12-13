@@ -41,8 +41,21 @@ class SpotlightSettingsModel extends SpotlightSettings {
   }
 }
 
+/// `booked_by` of a reserved day; anything malformed is ignored.
+SpotlightBooker? _booker(Object? raw) {
+  if (raw is! Map) return null;
+  final map = asMap(raw);
+  final name = asStringOrNull(map['name'])?.trim();
+  if (name == null || name.isEmpty) return null;
+  return SpotlightBooker(name: name, isYou: map['is_you'] == true);
+}
+
 class SpotlightDayModel extends SpotlightDay {
-  const SpotlightDayModel({required super.date, required super.status});
+  const SpotlightDayModel({
+    required super.date,
+    required super.status,
+    super.bookedBy,
+  });
 
   factory SpotlightDayModel.fromJson(Object? json) {
     final map = asMap(json);
@@ -56,6 +69,7 @@ class SpotlightDayModel extends SpotlightDay {
         'outside_window' => SpotlightDayStatus.outsideWindow,
         _ => SpotlightDayStatus.other,
       },
+      bookedBy: _booker(map['booked_by']),
     );
   }
 }

@@ -42,9 +42,8 @@ final class ChatsLoaded extends ChatsState {
   const ChatsLoaded({
     required this.items,
     required this.search,
-    required this.currentPage,
-    required this.lastPage,
     required this.total,
+    required this.hasMore,
     this.unreadOnly = false,
     this.loadingMore = false,
     this.loadMoreFailure,
@@ -52,16 +51,15 @@ final class ChatsLoaded extends ChatsState {
 
   final List<ChatConversation> items;
   final String search;
-  final int currentPage;
-  final int lastPage;
   final int total;
+
+  /// The server has pages after the loaded ones.
+  final bool hasMore;
   final bool unreadOnly;
   final bool loadingMore;
 
-  /// The last "load more" failed (the button stays to retry).
+  /// The last next-page load failed; auto-load waits for "Try again".
   final Failure? loadMoreFailure;
-
-  bool get hasMore => currentPage < lastPage;
 
   /// Unread messages in the conversations held.
   int get unreadTotal =>
@@ -79,9 +77,8 @@ final class ChatsLoaded extends ChatsState {
   List<Object?> get props => [
     items,
     search,
-    currentPage,
-    lastPage,
     total,
+    hasMore,
     unreadOnly,
     loadingMore,
     loadMoreFailure,

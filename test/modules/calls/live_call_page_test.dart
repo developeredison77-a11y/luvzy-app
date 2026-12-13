@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/api/media_auth.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
+import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_outcomes.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_event.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -19,6 +20,7 @@ import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call
 import 'package:luvzy_app/modules/calls/incoming/presentation/widgets/incoming_call_host.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/call_pip_bloc.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/pages/live_call_page.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/widgets/call_visuals.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/widgets/live_call_sections.dart';
@@ -386,6 +388,7 @@ Future<ScriptedIncomingCallBloc> _pumpScriptedRing(
         providers: [
           BlocProvider<ActiveCallBloc>.value(value: h.bloc),
           BlocProvider<IncomingCallBloc>.value(value: incoming),
+          BlocProvider<CallPipBloc>.value(value: h.pipBloc),
         ],
         child: MaterialApp.router(
           theme: AppTheme.dark,
@@ -575,13 +578,17 @@ Future<(ScriptedActiveCallBloc, GoRouter)> _pumpRouted(
   addTearDown(tester.view.reset);
   final h = CallHarness();
   final bloc = ScriptedActiveCallBloc(h, state);
+  final summary = callSummaryBlocFor(h.repository);
   final router = GoRouter(
     initialLocation: '/home',
     routes: [
       GoRoute(path: '/home', builder: (_, _) => const Text('home')),
       GoRoute(
         path: AppRoutes.liveCall,
-        builder: (_, _) => const LiveCallPage(),
+        builder: (_, _) => BlocProvider<CallSummaryBloc>.value(
+          value: summary,
+          child: const LiveCallPage(),
+        ),
       ),
       GoRoute(path: AppRoutes.wallet, builder: (_, _) => const Text('wallet')),
     ],
@@ -589,13 +596,17 @@ Future<(ScriptedActiveCallBloc, GoRouter)> _pumpRouted(
   addTearDown(() {
     router.dispose();
     bloc.close();
+    summary.close();
     h.dispose();
   });
   await tester.pumpWidget(
     RepositoryProvider<MediaAuth>.value(
       value: testMediaAuth(),
-      child: BlocProvider<ActiveCallBloc>.value(
-        value: bloc,
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<ActiveCallBloc>.value(value: bloc),
+          BlocProvider<CallPipBloc>.value(value: h.pipBloc),
+        ],
         child: MaterialApp.router(
           theme: AppTheme.dark,
           locale: const Locale('en'),
@@ -1033,7 +1044,7 @@ void main() {
           'POST',
           '/calls/5/end',
           200,
-          callBody(callJson(status: 'ended')),
+          callBody(callJson(status: 'ended', answered: true)),
         )
         ..hold('/calls/5/accept');
       final rig = await _ringingRig(tester, api);
@@ -1060,7 +1071,25 @@ void main() {
       expect(rig.bloc.state, isA<ActiveCallOngoing>());
       expect(find.byType(LiveCallPage), findsOneWidget);
 
+      rig.api.reply(
+        'GET',
+        '/calls/5',
+        200,
+        callBody(
+          callJson(
+            status: 'ended',
+            direction: 'incoming',
+            duration: 140,
+            answered: true,
+          ),
+        ),
+      );
       await tester.tap(find.byTooltip('End call'));
+      await tester.pumpAndSettle();
+      // An answered call ends on its summary until Done.
+      expect(find.byType(LiveCallPage), findsOneWidget);
+      expect(find.text('Talk time'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('call-summary-done')));
       await tester.pumpAndSettle();
       expect(find.byType(LiveCallPage), findsNothing);
       await rig.tearDown(tester);

@@ -169,6 +169,28 @@ void main() {
       expect(find.text(_en.storiesViewerStatusPending), findsOneWidget);
     });
 
+    testWidgets('a rejected story shows the admin reason', (tester) async {
+      replyMine([
+        storyJson(
+          3,
+          1,
+          'Me',
+          mine: true,
+          status: 'rejected',
+          caption: 'Nope',
+          rejectionReason: 'Blurry photo',
+        ),
+        storyJson(2, 1, 'Me', mine: true, status: 'rejected', caption: 'Bare'),
+      ]);
+      await pumpPage(tester);
+      expect(
+        find.text(_en.storiesViewerStatusRejectedReason('Blurry photo')),
+        findsOneWidget,
+      );
+      expect(find.text('Not approved · Blurry photo'), findsOneWidget);
+      expect(find.text(_en.storiesViewerStatusRejected), findsOneWidget);
+    });
+
     testWidgets('says honestly when there are no stories', (tester) async {
       replyMine([]);
       await pumpPage(tester);

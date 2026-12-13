@@ -58,6 +58,10 @@ abstract interface class AuthRepository {
   /// `POST /auth/logout`; the token is forgotten even when that fails.
   Future<void> signOut();
 
+  /// An opaque id of the current sign-in (new at every login or
+  /// registration, kept across app restarts), or null when unknown.
+  Future<String?> sessionId();
+
   /// Forgets the token without calling the server (for example after the
   /// account was deleted) and ends the session with [notice].
   Future<void> endSession({String? notice});

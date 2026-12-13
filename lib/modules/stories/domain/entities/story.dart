@@ -88,7 +88,9 @@ class Story extends Equatable {
     this.caption,
     this.publishedAt,
     this.expiresAt,
-    this.isFollowing = false,
+    this.approvedAt,
+    this.rejectionReason,
+    this.isFavourite = false,
     this.engagement = const StoryEngagement(),
   });
 
@@ -101,7 +103,13 @@ class Story extends Equatable {
   final bool isMine;
   final DateTime? publishedAt;
   final DateTime? expiresAt;
-  final bool isFollowing;
+
+  /// When an admin approved the story; the expiry counts from here.
+  final DateTime? approvedAt;
+
+  /// Why an admin rejected the story. Only sent for the member's own.
+  final String? rejectionReason;
+  final bool isFavourite;
   final StoryEngagement engagement;
 
   bool get isVideo => mediaType == StoryMedia.video;
@@ -122,7 +130,9 @@ class Story extends Equatable {
     isMine: isMine,
     publishedAt: publishedAt,
     expiresAt: expiresAt,
-    isFollowing: isFollowing,
+    approvedAt: approvedAt,
+    rejectionReason: rejectionReason,
+    isFavourite: isFavourite,
     engagement: next,
   );
 
@@ -137,7 +147,9 @@ class Story extends Equatable {
     isMine,
     publishedAt,
     expiresAt,
-    isFollowing,
+    approvedAt,
+    rejectionReason,
+    isFavourite,
     engagement,
   ];
 }

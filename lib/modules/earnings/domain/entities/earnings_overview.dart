@@ -9,6 +9,9 @@ class EarningsOverview extends Equatable {
     this.totalWithdrawn,
     this.reservedWithdrawals,
     this.minimumWithdrawal,
+    this.pendingEarnings,
+    this.pendingNextReleaseAt,
+    this.earningsHoldDays,
     this.canWithdraw = false,
     this.dataAvailable = true,
   });
@@ -18,6 +21,15 @@ class EarningsOverview extends Equatable {
   final String? totalWithdrawn;
   final String? reservedWithdrawals;
   final String? minimumWithdrawal;
+
+  /// Earnings still held back; not part of [withdrawableBalance].
+  final String? pendingEarnings;
+
+  /// When the next held earnings become withdrawable.
+  final DateTime? pendingNextReleaseAt;
+
+  /// Days new earnings are held before they are withdrawable.
+  final int? earningsHoldDays;
   final bool canWithdraw;
   final bool dataAvailable;
 
@@ -28,6 +40,9 @@ class EarningsOverview extends Equatable {
     totalWithdrawn,
     reservedWithdrawals,
     minimumWithdrawal,
+    pendingEarnings,
+    pendingNextReleaseAt,
+    earningsHoldDays,
     canWithdraw,
     dataAvailable,
   ];

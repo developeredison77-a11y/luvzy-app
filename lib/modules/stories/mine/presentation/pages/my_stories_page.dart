@@ -8,7 +8,7 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../../../shared/widgets/skeletons.dart';
@@ -44,9 +44,10 @@ class MyStoriesPage extends StatelessWidget {
           ? Padding(
               padding: const EdgeInsets.all(20),
               child: Center(
-                child: ErrorNote(
+                child: PageFailure(
+                  scrollable: true,
                   title: appText.storiesSectionUnavailableTitle,
-                  message: appText.failureMessage(state.failure),
+                  failure: state.failure,
                   onRetry: () =>
                       context.read<MineBloc>().add(const MineRetried()),
                 ),

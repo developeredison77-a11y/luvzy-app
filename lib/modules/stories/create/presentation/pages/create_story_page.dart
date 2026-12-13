@@ -2,16 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/app_dimens.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/glass/glass_icon_badge.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
-import '../../../domain/entities/story.dart';
 import '../../../domain/entities/story_media_check.dart';
 import '../../../domain/entities/story_media_file.dart';
 import '../../../domain/entities/story_settings.dart';
@@ -20,6 +22,9 @@ import '../bloc/create_story_event.dart';
 import '../bloc/create_story_state.dart';
 import '../widgets/story_media_preview.dart';
 
+/// Shares a story the Instagram / Facebook way: the gallery opens straight
+/// away, the chosen photo or video fills the screen, and Share sits under
+/// it (no caption). Backing out of the gallery closes the page.
 class CreateStoryPage extends StatefulWidget {
   const CreateStoryPage({super.key});
 
@@ -28,12 +33,12 @@ class CreateStoryPage extends StatefulWidget {
 }
 
 class _CreateStoryPageState extends State<CreateStoryPage> {
-  final caption = TextEditingController();
-
-  @override
-  void dispose() {
-    caption.dispose();
-    super.dispose();
+  void _leave(BuildContext context) {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(AppRoutes.home);
+    }
   }
 
   @override
@@ -47,237 +52,145 @@ class _CreateStoryPageState extends State<CreateStoryPage> {
                   ? appText.storiesAddSubmitted
                   : appText.storiesAddLive,
             );
-            context.pop();
+            _leave(context);
+          } else if (state is CreateStoryCancelled) {
+            _leave(context);
           } else if (state is CreateStoryForm && state.failure != null) {
-            AppToast.error(context, appText.failureMessage(state.failure!));
+            // A message about the file shows by the file.
+            if (!_hasFieldError(state)) {
+              AppToast.error(context, appText.failureMessage(state.failure!));
+            }
           }
         },
-        builder: (context, state) => Scaffold(
-          appBar: AppBar(title: Text(appText.storiesAddCaptionTitle)),
-          body: switch (state) {
-            CreateStoryFailure(:final failure) => Padding(
-              padding: const EdgeInsets.all(20),
-              child: Center(
-                child: ErrorNote(
-                  title: appText.storiesSectionUnavailableTitle,
-                  message: appText.failureMessage(failure),
-                  onRetry: () => context.read<CreateStoryBloc>().add(
-                    const CreateStoryRetried(),
+        builder: (context, state) {
+          void close() => _leave(context);
+          final uploading =
+              state is CreateStoryForm &&
+              state.phase == CreateStoryPhase.uploading;
+          // System back cannot leave mid-upload either (like Close).
+          return PopScope(
+            canPop: !uploading,
+            child: Scaffold(
+              backgroundColor: Palette.background,
+              body: SafeArea(
+                child: switch (state) {
+                  CreateStoryForm(:final media?) => _Composer(
+                    state: state,
+                    media: media,
+                    onClose: close,
                   ),
-                ),
+                  CreateStoryForm(phase: CreateStoryPhase.picking) => _Frame(
+                    onClose: close,
+                    child: const BusySpinner(size: 28, color: Palette.violet),
+                  ),
+                  CreateStoryForm() => _Frame(
+                    onClose: close,
+                    child: _ChooseCard(state: state),
+                  ),
+                  CreateStoryFailure(:final failure) => _Frame(
+                    onClose: close,
+                    child: ErrorNote(
+                      title: appText.storiesSectionUnavailableTitle,
+                      message: appText.failureMessage(failure),
+                      onRetry: () => context.read<CreateStoryBloc>().add(
+                        const CreateStoryRetried(),
+                      ),
+                    ),
+                  ),
+                  CreateStoryUnavailable() => _Frame(
+                    onClose: close,
+                    child: Text(
+                      appText.storiesAddUnavailable,
+                      textAlign: TextAlign.center,
+                      style: Styles.quicksand14.copyWith(
+                        color: AppColors.of(context).textMuted,
+                      ),
+                    ),
+                  ),
+                  _ => _Frame(
+                    onClose: close,
+                    child: const BusySpinner(size: 28, color: Palette.violet),
+                  ),
+                },
               ),
             ),
-            CreateStoryUnavailable() => Center(
-              child: Text(
-                appText.storiesAddUnavailable,
-                style: Styles.quicksand14.copyWith(
-                  color: AppColors.of(context).textMuted,
-                ),
-              ),
-            ),
-            CreateStoryForm() => _FormView(state: state, caption: caption),
-            _ => const Center(
-              child: BusySpinner(size: 28, color: Palette.violet),
-            ),
-          },
-        ),
+          );
+        },
       );
 }
 
-class _FormView extends StatelessWidget {
-  const _FormView({required this.state, required this.caption});
+/// The server refused the upload with a message about the file itself.
+bool _hasFieldError(CreateStoryForm state) =>
+    state.uploadFailed && state.failure?.fieldError('media') != null;
 
-  final CreateStoryForm state;
-  final TextEditingController caption;
+void _openGallery(BuildContext context) => context.read<CreateStoryBloc>().add(
+  const StoryMediaPickRequested(StoryMediaKind.any),
+);
 
-  bool get _uploading => state.phase == CreateStoryPhase.uploading;
+/// A dark full-screen frame with the close button, for every state without
+/// a chosen file.
+class _Frame extends StatelessWidget {
+  const _Frame({required this.onClose, required this.child});
 
-  void _pick(BuildContext context, StoryMediaKind kind) =>
-      context.read<CreateStoryBloc>().add(StoryMediaPickRequested(kind));
+  final VoidCallback onClose;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final media = state.media;
-    final issue = state.issue;
-    final failure = state.failure;
-    return Column(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.all(AppDimens.pagePadding),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppDimens.maxContentWidth,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: media == null
-                          ? _DropArea(
-                              key: const ValueKey('empty'),
-                              settings: state.settings,
-                              enabled: state.phase == CreateStoryPhase.idle,
-                              onPick: (kind) => _pick(context, kind),
-                            )
-                          : StoryMediaPreview(
-                              key: const ValueKey('preview'),
-                              media: media,
-                              enabled: state.phase == CreateStoryPhase.idle,
-                              onReplace: () => _pick(
-                                context,
-                                media.kind == StoryMedia.video
-                                    ? StoryMediaKind.video
-                                    : StoryMediaKind.photo,
-                              ),
-                              onRemove: () => context
-                                  .read<CreateStoryBloc>()
-                                  .add(const StoryMediaCleared()),
-                            ),
-                    ),
-                    if (issue != null) ...[
-                      const SizedBox(height: 12),
-                      _Notice(message: _issue(issue)),
-                    ],
-                    if (_uploading) ...[
-                      const SizedBox(height: 16),
-                      _UploadProgress(progress: state.uploadProgress),
-                    ],
-                    if (state.uploadFailed &&
-                        failure != null &&
-                        state.phase == CreateStoryPhase.idle) ...[
-                      const SizedBox(height: 12),
-                      _Notice(
-                        message: appText.failureMessage(failure),
-                        onRetry: () => context.read<CreateStoryBloc>().add(
-                          StorySubmitted(caption.text),
-                        ),
-                      ),
-                    ],
-                    if (media != null) ...[
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: caption,
-                        enabled: !_uploading,
-                        maxLength: storyCaptionLimit,
-                        minLines: 1,
-                        maxLines: 4,
-                        textCapitalization: TextCapitalization.sentences,
-                        style: Styles.quicksand15.copyWith(
-                          color: colors.textPrimary,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: appText.storiesAddCaptionHint,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.pagePadding,
+            64,
+            AppDimens.pagePadding,
+            AppDimens.pagePadding,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppDimens.maxContentWidth,
             ),
+            child: child,
           ),
         ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.background,
-            border: Border(top: BorderSide(color: colors.divider)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.all(
-                AppDimens.pagePadding,
-              ).copyWith(top: 12, bottom: 12),
-              child: Center(
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppDimens.maxContentWidth,
-                  ),
-                  child: GradientButton(
-                    label: appText.storiesAddShare,
-                    busy: _uploading,
-                    busyLabel: appText.storiesAddSharing,
-                    onPressed: state.canSubmit
-                        ? () => context.read<CreateStoryBloc>().add(
-                            StorySubmitted(caption.text),
-                          )
-                        : null,
-                  ),
-                ),
-              ),
-            ),
-          ),
+      ),
+      PositionedDirectional(
+        top: 8,
+        start: 8,
+        child: _GlassIconButton(
+          icon: Icons.close_rounded,
+          tooltip: appText.commonActionClose,
+          onPressed: onClose,
         ),
-      ],
-    );
-  }
-
-  String _issue(StoryMediaIssue issue) => switch (issue.problem) {
-    StoryMediaProblem.imageTooLarge => appText.storiesAddPhotoTooLarge,
-    StoryMediaProblem.videoTooLarge => appText.storiesAddVideoTooLarge,
-    _ => appText.errorsValidation,
-  };
+      ),
+    ],
+  );
 }
 
-/// The empty state: one large drop area with the two choices and what the
-/// server accepts.
-class _DropArea extends StatelessWidget {
-  const _DropArea({
-    required this.settings,
-    required this.enabled,
-    required this.onPick,
-    super.key,
-  });
+/// Shown when the gallery was closed after a refused file or an error: what
+/// the server accepts and one button back to the gallery.
+class _ChooseCard extends StatelessWidget {
+  const _ChooseCard({required this.state});
 
-  final StorySettings settings;
-  final bool enabled;
-  final ValueChanged<StoryMediaKind> onPick;
-
-  static String _megabytes(int bytes) {
-    final value = bytes / (1024 * 1024);
-    final text = value >= 10 || value == value.roundToDouble()
-        ? value.round().toString()
-        : value.toStringAsFixed(1);
-    return '$text MB';
-  }
+  final CreateStoryForm state;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final photo = settings.maxImageBytes;
-    final video = settings.maxVideoBytes;
-    final seconds = settings.maxVideoSeconds;
-    final limits = [
-      if (photo != null) appText.storiesAddLimitPhoto(_megabytes(photo)),
-      if (video != null) appText.storiesAddLimitVideo(_megabytes(video)),
-      if (seconds != null) appText.storiesAddLimitSeconds(seconds),
-    ];
+    final settings = state.settings;
+    final issue = state.issue;
+    final limits = _limits(settings);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(AppDimens.radius),
-        border: Border.all(color: colors.fieldBorder),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      decoration: Glass.decoration(radius: AppDimens.radius),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Palette.violet.withValues(alpha: .14),
-            ),
-            child: const Icon(
-              Icons.add_photo_alternate_outlined,
-              size: 34,
-              color: Palette.violet,
+          const Center(
+            child: GlassIconBadge(
+              icon: Icons.add_photo_alternate_outlined,
+              size: 72,
             ),
           ),
           const SizedBox(height: 16),
@@ -300,34 +213,276 @@ class _DropArea extends StatelessWidget {
               style: Styles.quicksand12.copyWith(color: colors.textDim),
             ),
           ],
+          if (issue != null) ...[
+            const SizedBox(height: 14),
+            _Notice(message: _issueText(issue)),
+          ],
           const SizedBox(height: 22),
-          Row(
-            children: [
-              Expanded(
-                child: AppOutlineButton(
-                  label: appText.storiesAddPhoto,
-                  icon: Icons.image_outlined,
-                  onPressed: enabled
-                      ? () => onPick(StoryMediaKind.photo)
-                      : null,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: AppOutlineButton(
-                  label: appText.storiesAddVideo,
-                  icon: Icons.videocam_outlined,
-                  onPressed: enabled
-                      ? () => onPick(StoryMediaKind.video)
-                      : null,
-                ),
-              ),
-            ],
+          GradientButton(
+            label: appText.storiesAddChooseGallery,
+            icon: Icons.photo_library_outlined,
+            onPressed: state.phase == CreateStoryPhase.idle
+                ? () => _openGallery(context)
+                : null,
           ),
         ],
       ),
     );
   }
+
+  static List<String> _limits(StorySettings settings) {
+    final photo = settings.maxImageBytes;
+    final video = settings.maxVideoBytes;
+    final seconds = settings.maxVideoSeconds;
+    return [
+      if (photo != null) appText.storiesAddLimitPhoto(_megabytes(photo)),
+      if (video != null) appText.storiesAddLimitVideo(_megabytes(video)),
+      if (seconds != null) appText.storiesAddLimitSeconds(seconds),
+    ];
+  }
+}
+
+/// A byte count as the server's limits read: "2 MB", "1.5 MB".
+String _megabytes(int bytes) {
+  final value = bytes / (1024 * 1024);
+  final text = value >= 10 || value == value.roundToDouble()
+      ? value.round().toString()
+      : value.toStringAsFixed(1);
+  return '$text MB';
+}
+
+/// Why a file was refused, with the server's own limit.
+String _issueText(StoryMediaIssue issue) {
+  final limit = issue.limit;
+  return switch (issue.problem) {
+    StoryMediaProblem.imageTooLarge when limit != null =>
+      appText.storiesAddPhotoTooLarge(_megabytes(limit)),
+    StoryMediaProblem.videoTooLarge when limit != null =>
+      appText.storiesAddVideoTooLarge(_megabytes(limit)),
+    _ => appText.errorsValidation,
+  };
+}
+
+/// The chosen file edge to edge with Close and Change over it, then Share.
+class _Composer extends StatelessWidget {
+  const _Composer({
+    required this.state,
+    required this.media,
+    required this.onClose,
+  });
+
+  final CreateStoryForm state;
+  final StoryMediaFile media;
+  final VoidCallback onClose;
+
+  bool get _uploading => state.phase == CreateStoryPhase.uploading;
+  bool get _idle => state.phase == CreateStoryPhase.idle;
+
+  void _share(BuildContext context) {
+    // Stories have no caption (as in Facebook stories).
+    context.read<CreateStoryBloc>().add(const StorySubmitted(''));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final failure = state.failure;
+    const radius = BorderRadius.all(Radius.circular(24));
+    return Column(
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+            // The glow sits outside the clip.
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                boxShadow: Glass.glow(alpha: .25, blur: 22),
+              ),
+              child: ClipRRect(
+                borderRadius: radius,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    StoryMediaPreview(media: media),
+                    // Keeps the buttons readable over a bright picture.
+                    IgnorePointer(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: Container(
+                          height: 110,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Palette.black.withValues(alpha: .5),
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    PositionedDirectional(
+                      top: 6,
+                      start: 6,
+                      child: _GlassIconButton(
+                        icon: Icons.close_rounded,
+                        tooltip: appText.commonActionClose,
+                        onPressed: _uploading ? null : onClose,
+                      ),
+                    ),
+                    PositionedDirectional(
+                      top: 10,
+                      end: 10,
+                      child: _GlassChip(
+                        icon: Icons.photo_library_outlined,
+                        label: appText.storiesAddChange,
+                        onTap: _idle ? () => _openGallery(context) : null,
+                      ),
+                    ),
+                    const IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: radius,
+                          border: Border.fromBorderSide(
+                            BorderSide(color: Glass.border),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppDimens.maxContentWidth,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (state.issue case final issue?) ...[
+                    _Notice(message: _issueText(issue)),
+                    const SizedBox(height: 10),
+                  ],
+                  if (_uploading) ...[
+                    _UploadProgress(progress: state.uploadProgress),
+                    const SizedBox(height: 12),
+                  ],
+                  if (state.uploadFailed && failure != null && _idle) ...[
+                    if (failure.fieldError('media') case final mediaError?)
+                      // The file itself was refused: change it to try again.
+                      _Notice(message: mediaError)
+                    else
+                      _Notice(
+                        message: appText.failureMessage(failure),
+                        onRetry: () => _share(context),
+                      ),
+                    const SizedBox(height: 10),
+                  ],
+                  GradientButton(
+                    label: appText.storiesAddShare,
+                    icon: Icons.send_rounded,
+                    busy: _uploading,
+                    busyLabel: appText.storiesAddSharing,
+                    onPressed: state.canSubmit ? () => _share(context) : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A round translucent icon button that stays readable over any picture.
+class _GlassIconButton extends StatelessWidget {
+  const _GlassIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    icon: Icon(icon, size: 22),
+    style: IconButton.styleFrom(
+      foregroundColor: Palette.white,
+      disabledForegroundColor: Palette.white.withValues(alpha: .4),
+      backgroundColor: Glass.pillFill,
+      disabledBackgroundColor: Glass.pillFill,
+      side: const BorderSide(color: Glass.border),
+      fixedSize: const Size.square(44),
+    ),
+  );
+}
+
+/// A small translucent pill button over the picture.
+class _GlassChip extends StatelessWidget {
+  const _GlassChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: onTap != null,
+    label: label,
+    excludeSemantics: true,
+    child: AnimatedOpacity(
+      opacity: onTap == null ? .5 : 1,
+      duration: const Duration(milliseconds: 180),
+      child: Material(
+        color: Glass.pillFill,
+        shape: const StadiumBorder(side: BorderSide(color: Glass.border)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 18, color: Palette.white),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: Styles.quicksand13Medium.copyWith(
+                      color: Palette.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Determinate while the file is sent, indeterminate once the server is
@@ -367,7 +522,7 @@ class _UploadProgress extends StatelessWidget {
   }
 }
 
-/// An inline problem under the preview, with Retry when there is one.
+/// An inline problem, with Retry when there is one.
 class _Notice extends StatelessWidget {
   const _Notice({required this.message, this.onRetry});
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
@@ -32,6 +34,11 @@ class AppNavigator {
 
   void go(String location, {Object? extra}) =>
       router.go(location, extra: extra);
+
+  /// Opens [location] on top of the current page.
+  void push(String location, {Object? extra}) {
+    unawaited(router.push<Object?>(location, extra: extra));
+  }
 
   /// Goes back one page, or to [fallback] when nothing is underneath.
   void back(BuildContext context, {String fallback = AppRoutes.home}) {

@@ -4,16 +4,22 @@
 //  - 'thread shows an error state with retry'
 //  - 'polling pauses while the app is in the background'
 //  - 'sending shows the server rejection under the field'
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/shared/widgets/member_avatar.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/chat/thread/presentation/bloc/thread_event.dart';
 import 'package:luvzy_app/modules/chat/thread/presentation/pages/thread_page.dart';
 import 'package:luvzy_app/modules/chat/thread/presentation/widgets/thread_composer.dart';
+import 'package:luvzy_app/shared/style/palette.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
+import 'package:luvzy_app/shared/widgets/pagination/pagination_footer.dart';
+import '../../fakes/core/fake_http_adapter.dart';
 
 import '../../fakes/chat/chat_kit.dart';
 import '../../fakes/support/module_test_kit.dart';
@@ -88,12 +94,38 @@ Future<_Page> _pump(
       stubRoute(AppRoutes.wallet, 'wallet screen'),
       stubRoute(AppRoutes.settings, 'settings screen'),
       stubRoute(AppRoutes.chats, 'page-chats'),
+      stubRoute(AppRoutes.memberProfileFull, 'member profile screen'),
     ],
   );
   return _Page(kit, router);
 }
 
 void main() {
+  testWidgets('the photo and name open the member profile on top', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byType(MemberAvatar),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('member profile screen'), findsOneWidget);
+  });
+
+  testWidgets('View profile in the menu opens the member profile on top', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(find.byIcon(Icons.more_vert_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('member profile screen'), findsOneWidget);
+  });
+
   testWidgets(
     'thread shows messages, read receipts and the low-message warning',
     (tester) async {
@@ -116,8 +148,15 @@ void main() {
       expect(find.text('Theirs'), findsOneWidget);
       expect(find.text('Mine'), findsOneWidget);
       // The server says the other side read up to message 2.
-      expect(find.textContaining('· ${_en.chatTickRead}'), findsOneWidget);
-      expect(find.textContaining('· ${_en.chatTickSent}'), findsNothing);
+      // Two blue ticks on the read message, and no single (sent) tick.
+      expect(find.byKey(const ValueKey('chat-tick-read')), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-tick-sent')), findsNothing);
+      final tick = tester.widget<Icon>(
+        find.byKey(const ValueKey('chat-tick-read')),
+      );
+      expect(tick.icon, Icons.done_all_rounded);
+      expect(tick.color, Palette.tickRead);
+      expect(find.bySemanticsLabel(_en.chatTickRead), findsOneWidget);
       expect(find.text(_en.chatBannerLowTitle), findsOneWidget);
       expect(find.text(_en.chatBannerLowMessage(2, 'Ananya')), findsOneWidget);
       expect(find.text(_en.chatThreadMessagesLeft(2)), findsOneWidget);
@@ -168,6 +207,121 @@ void main() {
       page.kit.adapter.sent('POST', '/chat/conversations/5/extensions'),
       isEmpty,
     );
+  });
+
+  testWidgets('a pack that the balance cannot complete asks for coins while '
+      'earlier messages stay open', (tester) async {
+    await _pump(
+      tester,
+      setup: (kit) => kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+        'data': chatConversationJson(
+          remaining: 9,
+          nextChargeCoins: 150,
+          messagesUntilCharge: 9,
+          canAffordNextCharge: false,
+        ),
+      }),
+    );
+    expect(find.text(_en.chatBannerRechargeTitle), findsOneWidget);
+    expect(
+      find.text(_en.chatBannerRechargeMessage(9, 150, 100, 'Ananya')),
+      findsOneWidget,
+    );
+    expect(find.text(_en.chatThreadMessagesLeft(9)), findsOneWidget);
+    // Only the completing message is blocked: the composer stays open.
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+    expect(find.text(_en.chatBannerAddCoins), findsOneWidget);
+    await tester.tap(find.text(_en.chatBannerAddCoins));
+    await tester.pumpAndSettle();
+    expect(find.text('wallet screen'), findsOneWidget);
+  });
+
+  testWidgets('when only the charging message is left and unaffordable the '
+      'composer closes with a recharge prompt', (tester) async {
+    await _pump(
+      tester,
+      setup: (kit) => kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+        'data': chatConversationJson(
+          remaining: 0,
+          limitReached: true,
+          nextChargeCoins: 150,
+          messagesUntilCharge: 0,
+          canAffordNextCharge: false,
+        ),
+      }),
+    );
+    expect(
+      find.text(_en.chatBannerRechargeNowMessage(150, 100, 'Ananya')),
+      findsOneWidget,
+    );
+    expect(find.text(_en.chatBannerLimitTitle), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    expect(find.text(_en.chatBannerAddCoins), findsOneWidget);
+  });
+
+  testWidgets('a paused account sees the pause note, not an Add coins prompt', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      setup: (kit) => kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+        'data': chatConversationJson(
+          remaining: 0,
+          limitReached: true,
+          nextChargeCoins: 150,
+          messagesUntilCharge: 0,
+          canAffordNextCharge: false,
+          spendingPaused: true,
+        ),
+      }),
+    );
+    expect(find.text(_en.chatBannerPausedTitle), findsOneWidget);
+    expect(find.text(_en.chatBannerPausedMessage), findsOneWidget);
+    expect(find.text(_en.chatBannerAddCoins), findsNothing);
+    expect(find.text(_en.chatBannerRechargeTitle), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+  });
+
+  testWidgets('a blocked pack start shows the pause note and no composer', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      setup: (kit) => kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+        'data': chatConversationJson(
+          remaining: 0,
+          limitReached: true,
+          packStartBlocked: true,
+          extension: {
+            'messages': 20,
+            'coins': 10,
+            'plan_name': 'Chat pack',
+            'wallet_balance': 100,
+          },
+        ),
+      }),
+    );
+    expect(find.text(_en.chatBannerPausedTitle), findsOneWidget);
+    expect(find.text(_en.chatBannerPausedMessage), findsOneWidget);
+    expect(find.text(_en.chatBannerAddCoins), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+  });
+
+  testWidgets('an affordable pack shows no recharge prompt', (tester) async {
+    await _pump(
+      tester,
+      setup: (kit) => kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+        'data': chatConversationJson(
+          remaining: 40,
+          nextChargeCoins: 10,
+          messagesUntilCharge: 19,
+          canAffordNextCharge: true,
+        ),
+      }),
+    );
+    expect(find.text(_en.chatBannerRechargeTitle), findsNothing);
+    expect(find.text(_en.chatBannerLowTitle), findsNothing);
+    expect(find.text(_en.chatThreadMessagesLeft(40)), findsOneWidget);
   });
 
   testWidgets('a refused package purchase asks for a top-up and shows the '
@@ -379,5 +533,117 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(_contactRule), findsNothing);
     expect(find.text(_en.chatThreadSafetyNote), findsOneWidget);
+  });
+
+  group('older messages load by themselves', () {
+    int olderCalls(_Page page) => page.kit.adapter
+        .sent('GET', '/chat/conversations/5/messages')
+        .where((r) => r.uri.queryParameters.containsKey('before_id'))
+        .length;
+
+    void serve(
+      ModuleTestKit kit,
+      FutureOr<FakeResponse> Function(RecordedRequest r) older,
+    ) {
+      kit.adapter.on('GET', '/chat/conversations/5/messages', (r) {
+        if (r.uri.queryParameters.containsKey('before_id')) return older(r);
+        return FakeResponse.json(
+          200,
+          chatMessagesJson(
+            [chatMessageJson(8, 'Newest'), chatMessageJson(9, 'Latest')],
+            hasMore: true,
+            before: 8,
+          ),
+        );
+      });
+    }
+
+    testWidgets('loads the older page near the top, with no button', (
+      tester,
+    ) async {
+      final page = await _pump(
+        tester,
+        setup: (kit) => serve(
+          kit,
+          (r) => FakeResponse.json(
+            200,
+            chatMessagesJson([
+              chatMessageJson(6, 'Old six'),
+              chatMessageJson(7, 'Old seven'),
+              chatMessageJson(8, 'Newest'),
+            ]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(olderCalls(page), 1);
+      expect(
+        page.kit.adapter
+            .sent('GET', '/chat/conversations/5/messages')
+            .last
+            .uri
+            .queryParameters['before_id'],
+        '8',
+      );
+      expect(find.text('Old six'), findsOneWidget);
+      expect(find.text('Old seven'), findsOneWidget);
+      // Deduped: the overlapping id 8 shows once.
+      expect(find.text('Newest'), findsOneWidget);
+      expect(find.text('Load earlier messages'), findsNothing);
+      expect(find.byType(PaginationFooter), findsNothing);
+    });
+
+    testWidgets('shows a skeleton while loading, one request in flight', (
+      tester,
+    ) async {
+      final gate = Completer<FakeResponse>();
+      final page = await _pump(
+        tester,
+        setup: (kit) => serve(kit, (r) => gate.future),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(PaginationFooter), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, 300));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(olderCalls(page), 1);
+      gate.complete(
+        FakeResponse.json(200, chatMessagesJson([chatMessageJson(7, 'Old')])),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Old'), findsOneWidget);
+      expect(olderCalls(page), 1);
+    });
+
+    testWidgets('a failure pauses loading and Try again resumes it', (
+      tester,
+    ) async {
+      var fail = true;
+      final page = await _pump(
+        tester,
+        setup: (kit) => serve(
+          kit,
+          (r) => fail
+              ? const FakeResponse(500, '{"message":"boom"}')
+              : FakeResponse.json(
+                  200,
+                  chatMessagesJson([chatMessageJson(7, 'Old seven')]),
+                ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(olderCalls(page), 1);
+      expect(find.text(_en.discoveryListTryAgain), findsOneWidget);
+      // No toast and no new request while paused.
+      await tester.drag(find.byType(ListView), const Offset(0, 300));
+      await tester.pumpAndSettle();
+      expect(olderCalls(page), 1);
+      fail = false;
+      await tester.tap(find.text(_en.discoveryListTryAgain));
+      await tester.pumpAndSettle();
+      expect(olderCalls(page), 2);
+      expect(find.text('Old seven'), findsOneWidget);
+      expect(find.text(_en.discoveryListTryAgain), findsNothing);
+    });
   });
 }

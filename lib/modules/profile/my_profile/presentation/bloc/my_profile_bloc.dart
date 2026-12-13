@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
 import '../../../../auth/domain/usecases/sign_out.dart';
+import '../../../../ratings/domain/entities/host_rating.dart';
+import '../../../../ratings/domain/usecases/get_host_ratings.dart';
 import '../../../../calls/domain/entities/call_activity.dart';
 import '../../../../calls/domain/usecases/watch_call_activity.dart';
 import '../../../domain/entities/profile_photo.dart';
@@ -23,6 +25,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
   MyProfileBloc({
     required GetMyProfile getMyProfile,
     required GetProfilePhotoStatus getPhotoStatus,
+    required GetHostRatings getRatings,
     required SetPresence setPresence,
     required SignOut signOut,
     required WatchProfileChanges watchChanges,
@@ -30,6 +33,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
     required WatchCallActivity watchCallActivity,
   }) : _getMyProfile = getMyProfile,
        _getPhotoStatus = getPhotoStatus,
+       _getRatings = getRatings,
        _setPresence = setPresence,
        _signOut = signOut,
        _watchChanges = watchChanges,
@@ -46,6 +50,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
 
   final GetMyProfile _getMyProfile;
   final GetProfilePhotoStatus _getPhotoStatus;
+  final GetHostRatings _getRatings;
   final SetPresence _setPresence;
   final SignOut _signOut;
   final WatchProfileChanges _watchChanges;
@@ -107,12 +112,24 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
         final current = state;
         if (current is MyProfileLoaded) review = current.photoReview;
       }
+      // Hosts only: the totals the server counts for the ratings page.
+      RatingsSummary? ratings;
+      if (profile.isGirl) {
+        try {
+          ratings = (await _getRatings()).summary;
+        } on Failure {
+          // A detail like the review state; keep what is on screen.
+          final current = state;
+          if (current is MyProfileLoaded) ratings = current.ratings;
+        }
+      }
       if (generation != _generation) return;
       emit(
         MyProfileLoaded(
           profile: profile,
           photoReview: review,
           online: profile.online,
+          ratings: ratings,
         ),
       );
     } on Failure catch (failure) {
@@ -133,6 +150,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
         profile: start.profile,
         photoReview: start.photoReview,
         online: event.online,
+        ratings: start.ratings,
         presenceBusy: true,
       ),
     );
@@ -141,10 +159,11 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
       final current = state;
       if (current is! MyProfileLoaded) return;
       emit(
-        MyProfileLoaded(
+        MyProfilePresenceSaved(
           profile: current.profile,
           photoReview: current.photoReview,
           online: applied,
+          ratings: current.ratings,
         ),
       );
     } on Failure catch (failure) {
@@ -156,6 +175,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
           profile: current.profile,
           photoReview: current.photoReview,
           online: start.online,
+          ratings: current.ratings,
         ),
       );
     }
@@ -174,6 +194,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
         profile: current.profile,
         photoReview: current.photoReview,
         online: event.online,
+        ratings: current.ratings,
         signingOut: current.signingOut,
       ),
     );
@@ -190,6 +211,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
         profile: start.profile,
         photoReview: start.photoReview,
         online: start.online,
+        ratings: start.ratings,
         signingOut: true,
       ),
     );

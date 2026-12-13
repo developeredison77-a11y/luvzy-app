@@ -1,38 +1,8 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/push/notification_links.dart';
 import '../../../domain/entities/app_notification.dart';
-
-/// One page of the inbox as the screen holds it.
-sealed class InboxPageSlot extends Equatable {
-  const InboxPageSlot();
-
-  @override
-  List<Object?> get props => [];
-}
-
-final class InboxPageLoading extends InboxPageSlot {
-  const InboxPageLoading();
-}
-
-final class InboxPageLoaded extends InboxPageSlot {
-  const InboxPageLoaded(this.page);
-
-  final NotificationPage page;
-
-  @override
-  List<Object?> get props => [page];
-}
-
-/// This page failed; it can be retried on its own.
-final class InboxPageFailed extends InboxPageSlot {
-  const InboxPageFailed(this.failure);
-
-  final Failure failure;
-
-  @override
-  List<Object?> get props => [failure];
-}
 
 sealed class InboxState extends Equatable {
   const InboxState(this.category);
@@ -64,69 +34,92 @@ final class InboxFailure extends InboxState {
 class InboxLoaded extends InboxState {
   const InboxLoaded(
     super.category, {
-    required this.pages,
+    required this.items,
+    required this.unreadCount,
+    required this.hasMore,
+    this.loadingMore = false,
+    this.loadMoreFailure,
     this.actionInProgress = false,
   });
 
-  /// Pages 1..n, in order.
-  final List<InboxPageSlot> pages;
+  /// Every loaded notification, newest first, each once.
+  final List<AppNotification> items;
+
+  /// Unread notifications in the whole inbox.
+  final int unreadCount;
+
+  /// The server may have older pages.
+  final bool hasMore;
+
+  /// The next page is on its way.
+  final bool loadingMore;
+
+  /// Why the next page failed; auto-load waits for Retry.
+  final Failure? loadMoreFailure;
 
   /// Marking read is in flight (no double submissions).
   final bool actionInProgress;
 
-  /// Every loaded page's notifications in order; a notification that moved
-  /// to the next page while paging is shown once.
-  List<AppNotification> get items {
-    final seen = <int>{};
-    return [
-      for (final slot in pages)
-        if (slot is InboxPageLoaded)
-          for (final item in slot.page.items)
-            if (seen.add(item.id)) item,
-    ];
-  }
-
-  NotificationPage? get _firstPage => switch (pages.firstOrNull) {
-    InboxPageLoaded(:final page) => page,
-    _ => null,
-  };
-
-  /// Unread notifications in the whole inbox.
-  int get unreadCount =>
-      _firstPage?.unreadCount ?? items.where((item) => item.isUnread).length;
-
-  /// The last page the server has, from the newest answer held.
-  int get lastPage {
-    for (final slot in pages.reversed) {
-      if (slot is InboxPageLoaded) return slot.page.lastPage;
-    }
-    return 1;
-  }
-
-  bool get isLoadingPage => pages.any((slot) => slot is InboxPageLoading);
-
-  bool get hasFailedPage => pages.any((slot) => slot is InboxPageFailed);
-
-  bool get canLoadMore =>
-      !isLoadingPage && !hasFailedPage && pages.length < lastPage;
-
-  bool get isEmpty => items.isEmpty && !isLoadingPage && !hasFailedPage;
+  bool get isEmpty => items.isEmpty && !hasMore;
 
   @override
-  List<Object?> get props => [category, pages, actionInProgress];
+  List<Object?> get props => [
+    category,
+    items,
+    unreadCount,
+    hasMore,
+    loadingMore,
+    loadMoreFailure,
+    actionInProgress,
+  ];
 }
 
 /// Everything was marked read (shown once as a toast).
 final class InboxAllMarkedRead extends InboxLoaded {
-  const InboxAllMarkedRead(super.category, {required super.pages});
+  const InboxAllMarkedRead(
+    super.category, {
+    required super.items,
+    required super.unreadCount,
+    required super.hasMore,
+    super.loadingMore,
+    super.loadMoreFailure,
+  });
+}
+
+/// The member tapped a notification with a known link: the page opens
+/// [destination] once.
+final class InboxNavigationRequested extends InboxLoaded {
+  const InboxNavigationRequested(
+    super.category, {
+    required super.items,
+    required super.unreadCount,
+    required super.hasMore,
+    required this.destination,
+    super.loadingMore,
+    super.loadMoreFailure,
+    super.actionInProgress,
+  });
+
+  final NotificationDestination destination;
+
+  @override
+  List<Object?> get props => [
+    ...super.props,
+    destination.path,
+    destination.parent,
+  ];
 }
 
 /// Marking read failed (shown once as a toast).
 final class InboxActionFailed extends InboxLoaded {
   const InboxActionFailed(
     super.category, {
-    required super.pages,
+    required super.items,
+    required super.unreadCount,
+    required super.hasMore,
     required this.failure,
+    super.loadingMore,
+    super.loadMoreFailure,
   });
 
   final Failure failure;

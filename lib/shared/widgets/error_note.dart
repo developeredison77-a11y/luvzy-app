@@ -4,10 +4,11 @@ import '../../core/text/text.dart';
 import '../style/app_colors.dart';
 import '../style/palette.dart';
 import '../style/text_styles.dart';
-import 'app_card.dart';
 import 'gradient_button.dart';
+import 'glass/glass_card.dart';
+import 'glass/glass_icon_badge.dart';
 
-/// A card with an icon, a title and a message.
+/// A glass card with a glowing icon, a title and a message.
 class StateNote extends StatelessWidget {
   const StateNote({
     required this.icon,
@@ -23,11 +24,11 @@ class StateNote extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => AppCard(
+  Widget build(BuildContext context) => GlassCard(
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: color),
+        GlassIconBadge(icon: icon, color: color),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

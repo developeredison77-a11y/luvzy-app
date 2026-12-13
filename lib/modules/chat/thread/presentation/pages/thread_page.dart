@@ -9,8 +9,10 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/confirm_dialog.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
+import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
+import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../../../../calls/domain/entities/call_record.dart';
 import '../../../../calls/domain/entities/call_target.dart';
@@ -262,51 +264,58 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         icon: const Icon(Icons.arrow_back_rounded),
         onPressed: _back,
       ),
-      title: Row(
-        children: [
-          MemberAvatar(name: name, photoUrl: photo, size: 38),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Styles.quicksand16Bold,
-                ),
-                if (allowance != null &&
-                    allowance.isMetered &&
-                    allowance.blocked == null &&
-                    allowance.chatOff == null &&
-                    allowance.remaining != null)
+      // The photo and name open the member's profile.
+      title: InkWell(
+        onTap: participant == null ? null : () => _openProfile(participant.id),
+        borderRadius: BorderRadius.circular(12),
+        child: Row(
+          children: [
+            MemberAvatar(name: name, photoUrl: photo, size: 38),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   Text(
-                    allowance.locked
-                        ? l10n.chatThreadLimitReached
-                        : l10n.chatThreadMessagesLeft(allowance.remaining!),
+                    name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Styles.quicksand11.copyWith(color: colors.textMuted),
+                    style: Styles.quicksand16Bold,
                   ),
-                if (allowance != null &&
-                    allowance.package != null &&
-                    allowance.blocked == null &&
-                    allowance.chatOff == null)
-                  Text(
-                    l10n.chatAllowancePackage(
-                      allowance.package!.coins,
-                      allowance.package!.messages,
+                  if (allowance != null &&
+                      allowance.isMetered &&
+                      allowance.blocked == null &&
+                      allowance.chatOff == null &&
+                      allowance.remaining != null)
+                    Text(
+                      allowance.locked
+                          ? l10n.chatThreadLimitReached
+                          : l10n.chatThreadMessagesLeft(allowance.remaining!),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Styles.quicksand11.copyWith(
+                        color: colors.textMuted,
+                      ),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Styles.quicksand11.copyWith(color: colors.textDim),
-                  ),
-              ],
+                  if (allowance != null &&
+                      allowance.package != null &&
+                      allowance.blocked == null &&
+                      allowance.chatOff == null)
+                    Text(
+                      l10n.chatAllowancePackage(
+                        allowance.package!.coins,
+                        allowance.package!.messages,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Styles.quicksand11.copyWith(color: colors.textDim),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       actions: [
         if (conversation != null &&
@@ -331,6 +340,10 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     );
   }
 
+  /// Full screen on top of this conversation; Back returns here.
+  void _openProfile(int memberId) =>
+      context.push(AppRoutes.memberProfileFullFor(memberId));
+
   Widget _menu(BuildContext context, ThreadReady state) {
     final l10n = appText;
     final conversation = state.conversation;
@@ -341,9 +354,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       onSelected: (value) {
         switch (value) {
           case _Menu.profile:
-            context.push(
-              AppRoutes.memberProfileFor(conversation.participant.id),
-            );
+            _openProfile(conversation.participant.id);
           case _Menu.report:
             _report(state);
           case _Menu.block:
@@ -390,9 +401,10 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         return Center(
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: ErrorNote(
+            child: PageFailure(
+              scrollable: true,
               title: l10n.chatThreadUnavailableTitle,
-              message: l10n.failureMessage(failure),
+              failure: failure,
               onRetry: () =>
                   context.read<ThreadBloc>().add(const ThreadRetried()),
             ),
@@ -412,13 +424,19 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     final blocked = allowance.blocked != null;
     final chatOff = allowance.chatOff != null;
     final showBanner =
-        !blocked && !chatOff && (allowance.locked || allowance.lowOnMessages);
+        !blocked &&
+        !chatOff &&
+        (allowance.locked ||
+            allowance.startBlocked ||
+            allowance.lowOnMessages ||
+            allowance.needsRecharge ||
+            (allowance.chargePaused && allowance.limitReached));
     final failure = state.failure;
     final colors = AppColors.of(context);
     final String hint;
     if (allowance.locked) {
       final offer = allowance.extension;
-      hint = offer != null && !offer.affordable
+      hint = (offer != null && !offer.affordable) || allowance.needsRecharge
           ? l10n.chatThreadLimitReached
           : l10n.chatThreadLimitUnavailable;
     } else {
@@ -489,7 +507,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                 ThreadComposer(
                   controller: _input,
                   hint: hint,
-                  enabled: !allowance.locked,
+                  enabled: !allowance.locked && !allowance.startBlocked,
                   sending: state.busy == ThreadBusy.sending,
                   onChanged: () => bloc.add(const ThreadDraftChanged()),
                   onSend: () => bloc.add(ThreadSendRequested(_input.text)),
@@ -527,53 +545,58 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     }
     final readThrough = state.conversation.readThroughId ?? 0;
     final deliveredThrough = state.conversation.deliveredThroughId ?? 0;
-    final count = messages.length + (state.hasOlder ? 1 : 0);
-    // Newest at the bottom: the list is reversed, so "load earlier" is the
-    // last item.
-    return ListView.builder(
+    // The top row (the last item of the reversed list) shows the older page
+    // loading or its failure; otherwise older messages load by themselves.
+    final topRow = state.loadingOlder || state.olderFailure != null;
+    final count = messages.length + (topRow ? 1 : 0);
+    // Newest at the bottom: the list is reversed, so the top row is the last
+    // item and `extentAfter` is the distance to the older messages.
+    return LoadMoreTrigger(
       controller: _scroll,
-      reverse: true,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      itemCount: count,
-      itemBuilder: (context, index) {
-        if (index == messages.length) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Center(
-              child: TextButton(
-                onPressed: state.loadingOlder
-                    ? null
-                    : () => context.read<ThreadBloc>().add(
-                        const ThreadOlderRequested(),
-                      ),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                child: Text(
-                  state.loadingOlder
-                      ? l10n.commonLoading
-                      : l10n.chatThreadLoadEarlier,
+      enabled:
+          state.hasOlder && !state.loadingOlder && state.olderFailure == null,
+      itemCount: messages.length,
+      onLoadMore: () =>
+          context.read<ThreadBloc>().add(const ThreadOlderRequested()),
+      child: ListView.builder(
+        controller: _scroll,
+        reverse: true,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        itemCount: count,
+        itemBuilder: (context, index) {
+          if (index == messages.length) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: PaginationFooter(
+                hasMore: state.hasOlder,
+                loading: state.loadingOlder,
+                failure: state.olderFailure,
+                onRetry: () => context.read<ThreadBloc>().add(
+                  const ThreadOlderRequested(),
                 ),
+                skeleton: const _OlderSkeleton(),
               ),
-            ),
+            );
+          }
+          final message = messages[messages.length - 1 - index];
+          final older = index + 1 < messages.length
+              ? messages[messages.length - 2 - index]
+              : null;
+          final status = messageStatusOf(
+            message,
+            readThroughId: readThrough,
+            deliveredThroughId: deliveredThrough,
           );
-        }
-        final message = messages[messages.length - 1 - index];
-        final older = index + 1 < messages.length
-            ? messages[messages.length - 2 - index]
-            : null;
-        final status = message.readAt != null || message.id <= readThrough
-            ? MessageStatus.read
-            : message.deliveredAt != null || message.id <= deliveredThrough
-            ? MessageStatus.delivered
-            : MessageStatus.sent;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (older == null || !_sameDay(older, message))
-              DayDivider(date: message.createdAt),
-            MessageBubble(message: message, status: status),
-          ],
-        );
-      },
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (older == null || !_sameDay(older, message))
+                DayDivider(date: message.createdAt),
+              MessageBubble(message: message, status: status),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -633,6 +656,38 @@ class _ThreadSkeleton extends StatelessWidget {
           ),
         ),
       ),
+    ),
+  );
+}
+
+/// Two bubble bones above the oldest loaded message while an older page
+/// loads (same look as the first-load [_ThreadSkeleton]).
+class _OlderSkeleton extends StatelessWidget {
+  const _OlderSkeleton();
+
+  static const _bubbles = <(bool, double, double)>[
+    (false, .55, 44),
+    (true, .45, 44),
+  ];
+
+  @override
+  Widget build(BuildContext context) => SkeletonShimmer(
+    child: Column(
+      children: [
+        for (final (mine, factor, height) in _bubbles)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Align(
+              alignment: mine
+                  ? AlignmentDirectional.centerEnd
+                  : AlignmentDirectional.centerStart,
+              child: FractionallySizedBox(
+                widthFactor: factor,
+                child: LoadingSkeleton(height: height, radius: 20),
+              ),
+            ),
+          ),
+      ],
     ),
   );
 }

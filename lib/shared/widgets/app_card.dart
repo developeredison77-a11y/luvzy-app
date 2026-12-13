@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../style/app_colors.dart';
-import '../style/app_dimens.dart';
+import 'glass/glass_card.dart';
 
-/// Rounded surface card with a hairline border; tappable when [onTap] is set.
+/// Translucent glass card with a violet outline; tappable when [onTap] is set.
+/// A non-null [gradient] replaces the default glass fill.
 class AppCard extends StatelessWidget {
   const AppCard({
     required this.child,
@@ -19,25 +19,10 @@ class AppCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final radius = BorderRadius.circular(AppDimens.radius);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: radius,
-        child: Ink(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: gradient == null ? colors.surface : null,
-            gradient: gradient,
-            borderRadius: radius,
-            border: Border.all(color: colors.divider),
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => GlassCard(
+    padding: padding,
+    gradient: gradient,
+    onTap: onTap,
+    child: child,
+  );
 }

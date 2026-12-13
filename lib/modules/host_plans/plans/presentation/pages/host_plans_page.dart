@@ -9,10 +9,12 @@ import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
-import '../../../../../shared/widgets/app_card.dart';
+import '../../../../../shared/style/glass.dart';
+import '../../../../../shared/widgets/glass/glass_card.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
@@ -198,9 +200,9 @@ class HostPlansPage extends StatelessWidget {
         ];
       case HostPlansFailure(:final failure):
         return [
-          ErrorNote(
+          PageFailure(
             title: l10n.hostPlansUnavailableTitle,
-            message: l10n.failureMessage(failure),
+            failure: failure,
             onRetry: () => bloc.add(const HostPlansRetried()),
           ),
         ];
@@ -217,10 +219,10 @@ class HostPlansPage extends StatelessWidget {
     final next = current.nextChangeAt;
     final currentId = current.plan?.id;
     return [
-      AppCard(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF472475), Color(0xFF201A3E)],
-        ),
+      GlassCard(
+        glow: true,
+        borderColor: Glass.borderStrong,
+        gradient: Glass.heroFill,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

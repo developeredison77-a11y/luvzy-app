@@ -29,7 +29,7 @@ final class StoriesRailRefreshRequested extends StoriesRailEvent {
   final Completer<void>? done;
 }
 
-/// The member picked the All Stories or Following chip: reload the feed from
+/// The member picked the All Stories or Favourites chip: reload the feed from
 /// the first page with that filter.
 final class StoriesRailFilterChanged extends StoriesRailEvent {
   const StoriesRailFilterChanged(this.filter);

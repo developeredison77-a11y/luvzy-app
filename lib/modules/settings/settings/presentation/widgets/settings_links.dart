@@ -29,6 +29,12 @@ class SettingsLinks extends StatelessWidget {
           AppRoutes.earnings,
         ),
         (
+          Icons.star_outline_rounded,
+          l10n.ratingsTitle,
+          l10n.ratingsLinkSubtitle,
+          AppRoutes.ratings,
+        ),
+        (
           Icons.workspace_premium_outlined,
           l10n.hostPlansTitle,
           l10n.settingsLinkHostPlansSubtitle,

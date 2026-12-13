@@ -6,6 +6,7 @@ import 'package:luvzy_app/core/api/api_upload.dart';
 import 'package:luvzy_app/core/api/dio_api_client.dart';
 import 'package:luvzy_app/core/realtime/realtime_hub.dart';
 import 'package:luvzy_app/modules/stories/data/datasources/stories_remote_data_source.dart';
+import 'package:luvzy_app/modules/stories/data/models/stories_models.dart';
 import 'package:luvzy_app/modules/stories/data/repositories/stories_repository_impl.dart';
 import 'package:luvzy_app/modules/stories/domain/entities/stories_page.dart';
 import 'package:luvzy_app/modules/stories/domain/entities/story.dart';
@@ -87,7 +88,7 @@ void main() {
       });
       expect(page.nextCursor, 'next');
       expect(page.items.single.isVideo, isTrue);
-      expect(page.items.single.isFollowing, isTrue);
+      expect(page.items.single.isFavourite, isTrue);
       expect(page.items.single.viewed, isTrue);
       expect(
         page.items.single.mediaUrl,
@@ -248,6 +249,39 @@ void main() {
         expect(result.story.status, StoryStatus.pending);
       },
     );
+
+    test('the parser reads rejection_reason and approved_at, else null', () {
+      final rejected = StoriesModels.story(
+        storyJson(
+          1,
+          1,
+          'Me',
+          mine: true,
+          status: 'rejected',
+          rejectionReason: 'Blurry',
+          approvedAt: '2026-11-19T09:00:00+00:00',
+        ),
+      );
+      expect(rejected.rejectionReason, 'Blurry');
+      expect(
+        rejected.approvedAt,
+        DateTime.parse('2026-11-19T09:00:00+00:00').toLocal(),
+      );
+      final plain = StoriesModels.story(storyJson(2, 1, 'Me', mine: true));
+      expect(plain.rejectionReason, isNull);
+      expect(plain.approvedAt, isNull);
+      final blank = StoriesModels.story({
+        ...storyJson(3, 1, 'Me', mine: true),
+        'rejection_reason': '  ',
+        'approved_at': 'not a date',
+      });
+      expect(blank.rejectionReason, isNull);
+      expect(blank.approvedAt, isNull);
+      final missing = {...storyJson(4, 1, 'Me')}
+        ..remove('approved_at')
+        ..remove('rejection_reason');
+      expect(StoriesModels.story(missing).rejectionReason, isNull);
+    });
 
     test('an empty caption sends no caption field', () async {
       final file = pickedFile('clip.mp4', [9]);

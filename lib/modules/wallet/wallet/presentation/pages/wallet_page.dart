@@ -12,9 +12,14 @@ import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/luvzy_tabs.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_sliver_scroll.dart';
+import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/skeletons.dart';
+import '../../../domain/entities/coin_order.dart';
 import '../../../domain/entities/coin_package.dart';
+import '../../../domain/entities/wallet_transaction.dart';
 import '../../../domain/entities/wallet_summary.dart';
 import '../../../purchase/presentation/bloc/purchase_bloc.dart';
 import '../../../purchase/presentation/bloc/purchase_event.dart';
@@ -36,10 +41,50 @@ import '../widgets/transaction_tile.dart';
 /// Buying stays off in the app: [checkoutEnabled] is the `.env` lock
 /// (`LUVZY_RAZORPAY_CHECKOUT`, default off) and the server may withhold
 /// purchases for this platform too.
-class WalletPage extends StatelessWidget {
+class WalletPage extends StatefulWidget {
   const WalletPage({required this.checkoutEnabled, super.key});
 
   final bool checkoutEnabled;
+
+  @override
+  State<WalletPage> createState() => _WalletPageState();
+}
+
+enum _Tab { history, orders }
+
+class _WalletPageState extends State<WalletPage> {
+  bool get checkoutEnabled => widget.checkoutEnabled;
+
+  /// One scroll position per tab; the key keeps it while the other is shown.
+  final _historyScroll = ScrollController();
+  ScrollController? _ordersScroll;
+  _Tab _tab = _Tab.history;
+
+  ScrollController get _scroll =>
+      _tab == _Tab.history ? _historyScroll : _ordersScroll!;
+
+  @override
+  void dispose() {
+    _historyScroll.dispose();
+    _ordersScroll?.dispose();
+    super.dispose();
+  }
+
+  void _selectTab(_Tab tab) {
+    if (tab == _tab) return;
+    // Orders opened for the first time starts at the offset History is at, so
+    // the tab switch stays where it was. Later it comes back at its own saved
+    // offset (the page storage key).
+    final offset = _historyScroll.hasClients ? _historyScroll.offset : 0.0;
+    setState(() {
+      _tab = tab;
+      _ordersScroll ??= ScrollController(initialScrollOffset: offset);
+    });
+    // The first page of Orders loads on its first open.
+    if (tab == _Tab.orders) {
+      context.read<WalletBloc>().add(const WalletOrdersOpened());
+    }
+  }
 
   Future<void> _buy(
     BuildContext context,
@@ -141,65 +186,106 @@ class WalletPage extends StatelessWidget {
       SectionLoaded<WalletSummary>(:final data) => data,
       _ => null,
     };
-    return PageScroll(
-      onRefresh: () {
-        final done = Completer<void>();
-        wallet.add(WalletRefreshRequested(includePackages: true, done: done));
-        return done.future;
-      },
-      children: [
-        PageHeading(
-          eyebrow: l10n.walletScreenEyebrow,
-          title: l10n.walletScreenTitle,
-          subtitle: l10n.walletScreenSubtitle,
+    final history = _tab == _Tab.history;
+    final view = history ? state.transactions : state.orders;
+    final slivers = history
+        ? HistorySection<WalletTransaction>(
+            history: state.transactions,
+            itemBuilder: (context, item) => TransactionTile(entry: item),
+            idOf: (item) => 'tx-${item.id}',
+            emptyIcon: Icons.receipt_long_outlined,
+            emptyTitle: l10n.walletHistoryEmptyTitle,
+            emptyMessage: l10n.walletHistoryEmptyMessage,
+            unavailableTitle: l10n.walletHistoryUnavailableTitle,
+            onRetry: () => wallet.add(const WalletTransactionsRetried()),
+            onRetryMore: () =>
+                wallet.add(const WalletMoreTransactionsRetried()),
+          ).slivers(context)
+        : HistorySection<CoinOrder>(
+            history: state.orders,
+            itemBuilder: (context, item) => OrderTile(order: item),
+            idOf: (item) => 'order-${item.id}',
+            emptyIcon: Icons.payments_outlined,
+            emptyTitle: l10n.walletOrdersEmptyTitle,
+            emptyMessage: l10n.walletOrdersEmptyMessage,
+            unavailableTitle: l10n.walletOrdersUnavailableTitle,
+            onRetry: () => wallet.add(const WalletOrdersRetried()),
+            onRetryMore: () => wallet.add(const WalletMoreOrdersRetried()),
+          ).slivers(context);
+    return LoadMoreTrigger(
+      controller: _scroll,
+      enabled: view.canLoadMore,
+      itemCount: view.items.length,
+      onLoadMore: () => wallet.add(
+        history
+            ? const WalletMoreTransactionsRequested()
+            : const WalletMoreOrdersRequested(),
+      ),
+      child: PageSliverScroll(
+        controller: _scroll,
+        storageKey: PageStorageKey<String>(
+          history ? 'wallet-history' : 'wallet-orders',
         ),
-        BalanceCard(balance: summary?.balance),
-        ..._availability(context, state, summary),
-        const SizedBox(height: 20),
-        Semantics(
-          header: true,
-          child: Text(
-            l10n.walletPacksHeading,
-            style: Styles.quicksand18Bold.copyWith(
-              color: AppColors.of(context).textPrimary,
+        onRefresh: () {
+          final done = Completer<void>();
+          wallet.add(WalletRefreshRequested(includePackages: true, done: done));
+          return done.future;
+        },
+        header: [
+          PageHeading(
+            eyebrow: l10n.walletScreenEyebrow,
+            title: l10n.walletScreenTitle,
+            subtitle: l10n.walletScreenSubtitle,
+          ),
+          BalanceCard(balance: summary?.balance),
+          ..._availability(context, state, summary),
+          const SizedBox(height: 20),
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.walletPacksHeading,
+              style: Styles.quicksand18Bold.copyWith(
+                color: AppColors.of(context).textPrimary,
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 10),
-        ..._packs(context, state, summary),
-        const SizedBox(height: 15),
-        _checkoutNote(context, summary),
-        const SizedBox(height: 18),
-        HistorySection(
-          heading: l10n.walletHistoryHeading,
-          history: state.transactions,
-          itemBuilder: (context, item) => TransactionTile(entry: item),
-          emptyIcon: Icons.receipt_long_outlined,
-          emptyTitle: l10n.walletHistoryEmptyTitle,
-          emptyMessage: l10n.walletHistoryEmptyMessage,
-          unavailableTitle: l10n.walletHistoryUnavailableTitle,
-          onRetry: () => wallet.add(const WalletTransactionsRetried()),
-          onLoadMore: () => wallet.add(const WalletMoreTransactionsRequested()),
-        ),
-        const SizedBox(height: 18),
-        HistorySection(
-          heading: l10n.walletOrdersHeading,
-          history: state.orders,
-          itemBuilder: (context, item) => OrderTile(order: item),
-          emptyIcon: Icons.payments_outlined,
-          emptyTitle: l10n.walletOrdersEmptyTitle,
-          emptyMessage: l10n.walletOrdersEmptyMessage,
-          unavailableTitle: l10n.walletOrdersUnavailableTitle,
-          onRetry: () => wallet.add(const WalletOrdersRetried()),
-          onLoadMore: () => wallet.add(const WalletMoreOrdersRequested()),
-        ),
-        const SizedBox(height: 15),
-        StateNote(
-          icon: Icons.shield_outlined,
-          title: l10n.walletCoinsInfoTitle,
-          message: l10n.walletCoinsInfoMessage,
-        ),
-      ],
+          const SizedBox(height: 10),
+          ..._packs(context, state, summary),
+          const SizedBox(height: 15),
+          _checkoutNote(context, summary),
+          const SizedBox(height: 18),
+          LuvzyTabs<_Tab>(
+            items: [
+              LuvzyTab(
+                value: _Tab.history,
+                icon: Icons.receipt_long_outlined,
+                label: l10n.walletHistoryHeading,
+              ),
+              LuvzyTab(
+                value: _Tab.orders,
+                icon: Icons.payments_outlined,
+                label: l10n.walletOrdersHeading,
+              ),
+            ],
+            selected: _tab,
+            onSelected: _selectTab,
+          ),
+          const SizedBox(height: 12),
+        ],
+        body: (context, width) => [
+          ...slivers,
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 15),
+              child: StateNote(
+                icon: Icons.shield_outlined,
+                title: l10n.walletCoinsInfoTitle,
+                message: l10n.walletCoinsInfoMessage,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

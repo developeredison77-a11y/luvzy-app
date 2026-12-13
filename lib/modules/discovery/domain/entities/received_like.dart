@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/pagination/paged.dart';
 import 'member_profile.dart';
 
 /// Why a member is listed on the liked-you page.
@@ -50,7 +51,7 @@ class ReceivedLike extends Equatable {
   ];
 }
 
-class ReceivedLikesPage extends Equatable {
+class ReceivedLikesPage extends Equatable implements Paged<ReceivedLike> {
   const ReceivedLikesPage({
     required this.items,
     required this.currentPage,
@@ -58,9 +59,13 @@ class ReceivedLikesPage extends Equatable {
     required this.total,
   });
 
+  @override
   final List<ReceivedLike> items;
+  @override
   final int currentPage;
+  @override
   final int lastPage;
+  @override
   final int total;
 
   bool get hasMore => currentPage < lastPage;

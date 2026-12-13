@@ -9,6 +9,7 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/edited_fields.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
@@ -47,10 +48,11 @@ class RegisterPage extends StatefulWidget {
 class _RegisterPageState extends State<RegisterPage> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _city = TextEditingController();
-  String _accountType = Account.roleBoy;
+  final _city = TextEditingController(text: Account.defaultCity);
+  final _fields = EditedFields();
+  String _accountType = Account.roleGirl;
   bool _adultConsent = false;
-  bool _notifications = false;
+  bool _notifications = true;
 
   @override
   void dispose() {
@@ -59,11 +61,14 @@ class _RegisterPageState extends State<RegisterPage> {
     super.dispose();
   }
 
-  void _edited(String field) =>
-      context.read<RegisterBloc>().add(RegisterFieldEdited(field));
+  void _edited(String field) {
+    _fields.edited(field);
+    context.read<RegisterBloc>().add(RegisterFieldEdited(field));
+  }
 
   void _submit() {
     FocusScope.of(context).unfocus();
+    _fields.reset();
     if (!(_form.currentState?.validate() ?? false)) return;
     context.read<RegisterBloc>().add(
       RegisterSubmitted(
@@ -122,6 +127,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       TextFormField(
+                        key: _fields.key('name'),
                         controller: _name,
                         enabled: !busy,
                         textCapitalization: TextCapitalization.words,
@@ -131,16 +137,17 @@ class _RegisterPageState extends State<RegisterPage> {
                           labelText: l10n.registrationFormFullName,
                           errorText: error('name'),
                         ),
-                        validator: (value) {
+                        validator: _fields.guard('name', (value) {
                           final problem = validateName(value ?? '');
                           return problem == null
                               ? null
                               : l10n.nameError(problem);
-                        },
+                        }),
                         onChanged: (_) => _edited('name'),
                       ),
                       const SizedBox(height: 14),
                       TextFormField(
+                        key: _fields.key('city'),
                         controller: _city,
                         enabled: !busy,
                         textCapitalization: TextCapitalization.words,
@@ -150,9 +157,12 @@ class _RegisterPageState extends State<RegisterPage> {
                           labelText: l10n.registrationFormCity,
                           errorText: error('city'),
                         ),
-                        validator: (value) => (value ?? '').trim().length < 2
-                            ? l10n.registrationFormCityRequired
-                            : null,
+                        validator: _fields.guard(
+                          'city',
+                          (value) => (value ?? '').trim().length < 2
+                              ? l10n.registrationFormCityRequired
+                              : null,
+                        ),
                         onChanged: (_) => _edited('city'),
                       ),
                       const SizedBox(height: 18),
@@ -185,6 +195,26 @@ class _RegisterPageState extends State<RegisterPage> {
                       if (error('account_type') case final message?)
                         _FieldError(message),
                       const SizedBox(height: 12),
+                      // Read the Terms and the Privacy Policy first; both
+                      // checkboxes then sit together below them.
+                      Wrap(
+                        children: [
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: () => context.push(AppRoutes.terms),
+                            child: Text(l10n.registrationFormReadTerms),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: () => context.push(AppRoutes.privacy),
+                            child: Text(l10n.registrationFormReadPrivacy),
+                          ),
+                        ],
+                      ),
                       CheckboxListTile(
                         value: _adultConsent,
                         contentPadding: EdgeInsets.zero,
@@ -198,27 +228,6 @@ class _RegisterPageState extends State<RegisterPage> {
                         title: Text(
                           l10n.registrationFormAdultConsent,
                           style: Styles.quicksand13,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 40),
-                        child: Wrap(
-                          children: [
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                              ),
-                              onPressed: () => context.push(AppRoutes.terms),
-                              child: Text(l10n.registrationFormReadTerms),
-                            ),
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                              ),
-                              onPressed: () => context.push(AppRoutes.privacy),
-                              child: Text(l10n.registrationFormReadPrivacy),
-                            ),
-                          ],
                         ),
                       ),
                       if (error('adult_consent') case final message?)

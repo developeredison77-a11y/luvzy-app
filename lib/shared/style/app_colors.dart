@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
 import 'palette.dart';
 
 /// Text and surface colors that depend on the theme. Read them with
@@ -52,9 +53,9 @@ class AppColors extends ThemeExtension<AppColors> {
     surface: Palette.surface,
     surfaceRaised: Palette.surface2,
     surfaceHigh: Palette.surface3,
-    fieldFill: Palette.surface2,
-    fieldBorder: Palette.line,
-    divider: Palette.line,
+    fieldFill: Glass.fieldFill,
+    fieldBorder: Glass.fieldBorder,
+    divider: Glass.hairline,
   );
 
   static AppColors of(BuildContext context) =>

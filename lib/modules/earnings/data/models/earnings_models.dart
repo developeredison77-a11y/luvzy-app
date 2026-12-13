@@ -13,6 +13,9 @@ class EarningsOverviewModel extends EarningsOverview {
     super.totalWithdrawn,
     super.reservedWithdrawals,
     super.minimumWithdrawal,
+    super.pendingEarnings,
+    super.pendingNextReleaseAt,
+    super.earningsHoldDays,
     super.canWithdraw,
     super.dataAvailable,
   });
@@ -26,6 +29,9 @@ class EarningsOverviewModel extends EarningsOverview {
       totalWithdrawn: asStringOrNull(data['total_withdrawn']),
       reservedWithdrawals: asStringOrNull(data['reserved_withdrawals']),
       minimumWithdrawal: asStringOrNull(withdrawal['minimum_amount']),
+      pendingEarnings: asStringOrNull(data['pending_earnings']),
+      pendingNextReleaseAt: asDate(data['pending_next_release_at']),
+      earningsHoldDays: asIntOrNull(data['earnings_hold_days']),
       canWithdraw: asBool(withdrawal['is_eligible']),
       dataAvailable: data['earnings_data_available'] != false,
     );
@@ -80,6 +86,9 @@ class WithdrawalEligibilityModel extends WithdrawalEligibility {
     super.minimum,
     super.maximum,
     super.withdrawable,
+    super.pendingBalance,
+    super.pendingNextReleaseAt,
+    super.earningsHoldDays,
     super.checks,
     super.blockingReasons,
   });
@@ -91,6 +100,9 @@ class WithdrawalEligibilityModel extends WithdrawalEligibility {
       minimum: asStringOrNull(data['minimum_withdrawal']),
       maximum: asStringOrNull(data['maximum_withdrawal']),
       withdrawable: asStringOrNull(data['withdrawable_balance']),
+      pendingBalance: asStringOrNull(data['pending_balance']),
+      pendingNextReleaseAt: asDate(data['pending_next_release_at']),
+      earningsHoldDays: asIntOrNull(data['earnings_hold_days']),
       checks: [
         for (final raw in asList(data['checks']))
           EligibilityCheck(
@@ -160,6 +172,8 @@ class WithdrawalRecordModel extends WithdrawalRecord {
     super.bankName,
     super.maskedAccount,
     super.rejectionReason,
+    super.completedAt,
+    super.settlementReference,
   });
 
   factory WithdrawalRecordModel.fromJson(Object? json) {
@@ -174,6 +188,8 @@ class WithdrawalRecordModel extends WithdrawalRecord {
       bankName: asStringOrNull(method['bank_name']),
       maskedAccount: asStringOrNull(method['masked_account_number']),
       rejectionReason: asStringOrNull(map['rejection_reason']),
+      completedAt: asDate(map['completed_at']),
+      settlementReference: asStringOrNull(map['settlement_reference']),
     );
   }
 }

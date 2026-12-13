@@ -28,37 +28,37 @@ final List<ShellTab> shellTabs = [
     label: (text) => text.commonNavHome,
   ),
   ShellTab(
-    route: AppRoutes.discover,
+    route: AppRoutes.explore,
     icon: Icons.explore_outlined,
     label: (text) => text.commonNavDiscover,
   ),
   ShellTab(
     route: AppRoutes.calls,
-    icon: Icons.videocam_outlined,
+    icon: Icons.videocam_rounded,
     label: (text) => text.commonNavCalls,
   ),
   ShellTab(
     route: AppRoutes.chats,
-    icon: Icons.chat_bubble_outline_rounded,
+    icon: Icons.forum_rounded,
     label: (text) => text.commonNavChats,
     badgesChats: true,
   ),
   ShellTab(
     route: AppRoutes.earnings,
-    icon: Icons.star_border_rounded,
+    icon: Icons.star_rounded,
     label: (text) => text.commonNavEarnings,
   ),
 ];
 
 /// The index of the tab [location] belongs to, or -1 when none does. A
-/// member profile (`/profile/7`) belongs to Discover and a conversation
+/// member profile (`/profile/7`) belongs to Discover (Explore) and a conversation
 /// (`/chats/9`) to Chats.
 int selectedShellTab(String location) {
   for (var i = 0; i < shellTabs.length; i++) {
     final route = shellTabs[i].route;
     if (location == route ||
         location.startsWith('$route/') ||
-        (route == AppRoutes.discover && location.startsWith('/profile/'))) {
+        (route == AppRoutes.explore && location.startsWith('/profile/'))) {
       return i;
     }
   }

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../style/app_colors.dart';
-import '../style/palette.dart';
 import '../style/text_styles.dart';
+import 'glass/glass_icon_badge.dart';
 
-/// Nothing to show yet: an icon, a title, a message and an optional action.
+/// Nothing to show yet: a glowing icon, a title, a message and an optional action.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     required this.icon,
@@ -28,7 +28,7 @@ class EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 42, color: Palette.violet),
+          GlassIconBadge(icon: icon, size: 72),
           const SizedBox(height: 12),
           Text(
             title,

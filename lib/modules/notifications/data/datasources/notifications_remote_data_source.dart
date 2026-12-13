@@ -22,6 +22,28 @@ class NotificationsRemoteDataSource {
   Future<Map<String, Object?>> markAllRead() =>
       _api.patch(ApiSupport.notificationsReadAll);
 
+  /// `POST /notifications/{id}/engagement {event, source}`.
+  Future<Map<String, Object?>> reportEngagement(
+    int id, {
+    required String event,
+    required String source,
+  }) => _api.post(
+    ApiSupport.notificationEngagement(id),
+    body: {'event': event, 'source': source},
+  );
+
+  /// `GET /notification-preferences`.
+  Future<Map<String, Object?>> preferences() =>
+      _api.get(ApiSupport.notificationPreferences);
+
+  /// `PATCH /notification-preferences {promotional_notifications_enabled}`;
+  /// never carries `notifications_enabled`.
+  Future<Map<String, Object?>> setPromotionalEnabled(bool enabled) =>
+      _api.patch(
+        ApiSupport.notificationPreferences,
+        body: {'promotional_notifications_enabled': enabled},
+      );
+
   /// `PATCH /notification-preferences {notifications_enabled}`.
   Future<Map<String, Object?>> setEnabled(bool enabled) => _api.patch(
     ApiSupport.notificationPreferences,

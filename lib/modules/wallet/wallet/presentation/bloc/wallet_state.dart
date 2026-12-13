@@ -3,7 +3,6 @@ import 'package:equatable/equatable.dart';
 import '../../../../../core/errors/failure.dart';
 import '../../../domain/entities/coin_order.dart';
 import '../../../domain/entities/coin_package.dart';
-import '../../../domain/entities/paged_result.dart';
 import '../../../domain/entities/wallet_summary.dart';
 import '../../../domain/entities/wallet_transaction.dart';
 
@@ -41,27 +40,42 @@ final class SectionFailed<T> extends WalletSection<T> {
 class HistoryView<T> extends Equatable {
   const HistoryView({
     this.items = const [],
-    this.page = const PageInfo(currentPage: 0, lastPage: 1),
     this.loading = false,
     this.loadingMore = false,
+    this.hasMore = false,
     this.failure,
+    this.moreFailure,
   });
 
   final List<T> items;
-  final PageInfo page;
 
-  /// The first page is loading and there is nothing to show yet.
+  /// The first page is loading (or not asked for yet) and there is nothing
+  /// to show.
   final bool loading;
   final bool loadingMore;
+  final bool hasMore;
 
-  /// The latest failed load; the items already shown stay.
+  /// The first page failed; there are no rows.
   final Failure? failure;
 
-  bool get hasMore => page.hasMore;
+  /// The next page failed; the rows already shown stay.
+  final Failure? moreFailure;
+
   bool get isEmpty => !loading && failure == null && items.isEmpty;
 
+  /// Whether scrolling near the end may ask for the next page.
+  bool get canLoadMore =>
+      !loading && hasMore && !loadingMore && moreFailure == null;
+
   @override
-  List<Object?> get props => [items, page, loading, loadingMore, failure];
+  List<Object?> get props => [
+    items,
+    loading,
+    loadingMore,
+    hasMore,
+    failure,
+    moreFailure,
+  ];
 }
 
 sealed class WalletState extends Equatable {

@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
-import '../../../../../shared/widgets/member_avatar.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/profile_card/profile_card.dart';
+import '../../../../../shared/widgets/profile_card/profile_card_grid.dart';
+import '../../../../../shared/widgets/profile_card/profile_card_skeleton.dart';
 import '../../../../discovery/domain/entities/received_like.dart';
 import '../bloc/home_state.dart';
+import 'home_skeleton_style.dart';
+import 'home_skeletons.dart';
 
 /// "Liked you": the newest few members who liked the member or showed
 /// interest, in a two column grid, with its own loading, error and empty
@@ -79,13 +83,18 @@ class HomeLikedSection extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (section is HomeSectionLoading<ReceivedLikesPage>)
-              const LoadingSkeleton(width: 90, height: 28, radius: 14)
+              HomeSkeletonStyle.group(
+                HomePillRowSkeleton(
+                  pillLabel: text.homeLikedCount(0),
+                  linkLabel: text.homeLikedViewAll,
+                ),
+              )
             else if (total != null)
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: colors.divider),
+                  color: Glass.pillFill,
+                  borderRadius: BorderRadius.circular(Glass.pillRadius),
+                  border: Border.all(color: Glass.border),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -126,56 +135,19 @@ class HomeLikedSection extends StatelessWidget {
 
   Widget _grid(BuildContext context, ReceivedLikesPage page) {
     final items = page.items;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < items.length; i += 2) ...[
-          if (i > 0) const SizedBox(height: 12),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _LikedCard(
-                    like: items[i],
-                    onTap: () => onOpen(items[i]),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: i + 1 < items.length
-                      ? _LikedCard(
-                          like: items[i + 1],
-                          onTap: () => onOpen(items[i + 1]),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
+    return ProfileCardGrid(
+      columns: 2,
+      count: items.length,
+      builder: (context, i) =>
+          _LikedCard(like: items[i], onTap: () => onOpen(items[i])),
     );
   }
 
-  Widget _loading(BuildContext context) => Semantics(
+  Widget _loading(BuildContext context) => ProfileCardGridSkeleton(
+    columns: 2,
+    details: homeLikedSkeletonDetails,
     label: appText.homeLikedLoading,
-    child: SkeletonShimmer(
-      child: Column(
-        children: [
-          for (var row = 0; row < 2; row++) ...[
-            if (row > 0) const SizedBox(height: 12),
-            const Row(
-              children: [
-                Expanded(child: _LikedCardSkeleton()),
-                SizedBox(width: 12),
-                Expanded(child: _LikedCardSkeleton()),
-              ],
-            ),
-          ],
-        ],
-      ),
-    ),
+    boneColor: HomeSkeletonStyle.bone,
   );
 
   Widget _error(BuildContext context) {
@@ -234,13 +206,13 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.divider),
+        gradient: Glass.fill,
+        borderRadius: BorderRadius.circular(Glass.cardRadius),
+        border: Border.all(color: Glass.border),
+        boxShadow: Glass.glow(),
       ),
       child: child,
     );
@@ -266,7 +238,6 @@ class _LikedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = appText;
-    final colors = AppColors.of(context);
     final member = like.profile;
     final reason = switch (like.reason) {
       LikeReason.mutualLike => '♥ ${text.discoveryLikesReasonMutualLike}',
@@ -281,151 +252,25 @@ class _LikedCard extends StatelessWidget {
     final title = age == null ? member.name : '${member.name}, $age';
     final ago = likedAgo(text, like.receivedAt);
     final detail = [if (member.city.isNotEmpty) member.city, ago].join(' · ');
-    return Semantics(
-      button: true,
-      label: text.homeLikedCardLabel(title, reason),
-      excludeSemantics: true,
-      child: Material(
-        color: colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: colors.divider),
+    return ProfileCard(
+      name: member.name,
+      title: title,
+      age: age,
+      photoUrl: member.photoUrl,
+      verified: member.verified,
+      online: member.online,
+      onOpen: onTap,
+      openLabel: text.homeLikedCardLabel(title, reason),
+      details: [
+        ProfileCardDetail(
+          reason,
+          color: like.likedYou
+              ? ProfileCardTokens.heart
+              : ProfileCardTokens.verified,
+          emphasis: true,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AspectRatio(
-                aspectRatio: 1,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    MemberPhoto(name: member.name, photoUrl: member.photoUrl),
-                    if (member.online)
-                      PositionedDirectional(
-                        start: 8,
-                        top: 8,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: const Color(0xCC211839),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const SizedBox.square(
-                                  dimension: 8,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: Palette.good,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  text.discoveryOnlineBadge,
-                                  style: Styles.quicksand10.copyWith(
-                                    color: Palette.white,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      reason,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Styles.quicksand11Bold.copyWith(
-                        color: like.likedYou ? Palette.pink : Palette.violet,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(text: title),
-                          if (member.verified) const TextSpan(text: ' ✓'),
-                        ],
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Styles.quicksand14Bold.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      detail,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Styles.quicksand11.copyWith(
-                        color: colors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LikedCardSkeleton extends StatelessWidget {
-  const _LikedCardSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.divider),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: LoadingSkeleton(height: 0, radius: 0),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(10, 10, 10, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SkeletonLine(width: 80, height: 10),
-                SizedBox(height: 8),
-                SkeletonLine(width: 110),
-                SizedBox(height: 8),
-                SkeletonLine(width: 90, height: 10),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ProfileCardDetail(detail),
+      ],
     );
   }
 }

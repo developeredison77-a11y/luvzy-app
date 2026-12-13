@@ -338,7 +338,10 @@ void main() {
         initial: LoginPage.registerLocation,
       );
       expect(find.text('Verify your mobile number'), findsOneWidget);
+      // Owner decision: secure registration offers neither "Create an account"
+      // nor "Link an existing account".
       expect(find.text('New to LUVZY? Create an account'), findsNothing);
+      expect(find.text('First time? Link an existing account'), findsNothing);
     });
   });
 

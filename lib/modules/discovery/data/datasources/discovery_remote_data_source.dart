@@ -36,15 +36,6 @@ class DiscoveryRemoteDataSource {
     body: {'type': type, 'active': active},
   );
 
-  /// `PUT /home/active-profiles/{key}/interest`.
-  Future<Map<String, Object?>> setActiveProfileInterest(
-    String key,
-    bool active,
-  ) => _api.put(
-    ApiSupport.activeProfileInterest(Uri.encodeComponent(key)),
-    body: {'active': active},
-  );
-
   /// `PUT /home/active-profiles/{key}/like`.
   Future<Map<String, Object?>> setActiveProfileLike(String key, bool active) =>
       _api.put(

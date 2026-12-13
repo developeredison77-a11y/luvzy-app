@@ -36,6 +36,8 @@ class SettingsLoaded extends SettingsState {
     required this.isGirl,
     required this.notificationsEnabled,
     required this.online,
+    this.promotionalEnabled = true,
+    this.promotionalBusy = false,
     this.notificationsBusy = false,
     this.communication = const CommunicationSettings(),
     this.presenceBusy = false,
@@ -46,6 +48,13 @@ class SettingsLoaded extends SettingsState {
   final bool isGirl;
   final bool notificationsEnabled;
   final bool online;
+
+  /// Promotional notifications (offers and campaigns); essential ones follow
+  /// [notificationsEnabled] only.
+  final bool promotionalEnabled;
+
+  /// The promotional switch is being saved.
+  final bool promotionalBusy;
   final CommunicationSettings communication;
   final bool notificationsBusy;
   final bool presenceBusy;
@@ -59,6 +68,8 @@ class SettingsLoaded extends SettingsState {
     isGirl,
     notificationsEnabled,
     online,
+    promotionalEnabled,
+    promotionalBusy,
     communication,
     notificationsBusy,
     presenceBusy,
@@ -68,14 +79,22 @@ class SettingsLoaded extends SettingsState {
 }
 
 /// Which setting a [SettingsSaved] or [SettingsActionFailed] is about.
-enum SettingsItem { notifications, presence, communication, signOut }
+enum SettingsItem {
+  notifications,
+  promotional,
+  presence,
+  communication,
+  signOut,
+}
 
 /// The server saved [item]; the values are the ones it returned.
 final class SettingsSaved extends SettingsLoaded {
-  SettingsSaved({required SettingsLoaded from, required this.item})
+  SettingsSaved({required SettingsLoaded from, required this.item, this.kind})
     : super(
         isGirl: from.isGirl,
         notificationsEnabled: from.notificationsEnabled,
+        promotionalEnabled: from.promotionalEnabled,
+        promotionalBusy: from.promotionalBusy,
         online: from.online,
         communication: from.communication,
         notificationsBusy: from.notificationsBusy,
@@ -86,8 +105,11 @@ final class SettingsSaved extends SettingsLoaded {
 
   final SettingsItem item;
 
+  /// Which way of being reached changed, for [SettingsItem.communication].
+  final CommunicationKind? kind;
+
   @override
-  List<Object?> get props => [...super.props, item];
+  List<Object?> get props => [...super.props, item, kind];
 }
 
 /// The server refused [action]; the values are back where they were.
@@ -99,6 +121,8 @@ final class SettingsActionFailed extends SettingsLoaded {
   }) : super(
          isGirl: from.isGirl,
          notificationsEnabled: from.notificationsEnabled,
+         promotionalEnabled: from.promotionalEnabled,
+         promotionalBusy: from.promotionalBusy,
          online: from.online,
          communication: from.communication,
          notificationsBusy: from.notificationsBusy,

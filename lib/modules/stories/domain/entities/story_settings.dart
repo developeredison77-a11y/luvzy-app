@@ -10,6 +10,7 @@ class StorySettings extends Equatable {
     this.maxImageBytes,
     this.maxVideoBytes,
     this.maxVideoSeconds,
+    this.remainingToday,
   });
 
   /// Stories are switched on.
@@ -26,7 +27,15 @@ class StorySettings extends Equatable {
   final int? maxVideoBytes;
   final int? maxVideoSeconds;
 
+  /// Uploads left under today's daily cap (null when the server did not
+  /// say).
+  final int? remainingToday;
+
   bool get usable => enabled && eligible;
+
+  /// The member may add another story today: hide "Add story" once the
+  /// daily cap is used up.
+  bool get canAddToday => (remainingToday ?? 1) > 0;
 
   @override
   List<Object?> get props => [
@@ -37,5 +46,6 @@ class StorySettings extends Equatable {
     maxImageBytes,
     maxVideoBytes,
     maxVideoSeconds,
+    remainingToday,
   ];
 }

@@ -4,23 +4,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/text/text.dart';
-import '../../../../../shared/style/app_colors.dart';
-import '../../../../../shared/style/palette.dart';
-import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/empty_state.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_sliver_scroll.dart';
+import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
+import '../../../../../shared/widgets/pagination/pagination_footer.dart';
+import '../../../../../shared/widgets/profile_card/profile_card_grid.dart';
+import '../../../../../shared/widgets/profile_card/profile_card_skeleton.dart';
 import '../../../domain/entities/explore.dart';
 import '../../../domain/entities/profile_incomplete.dart';
 import '../../../presentation/widgets/complete_profile_note.dart';
-import '../../../presentation/widgets/load_more_footer.dart';
-import '../../../presentation/widgets/discovery_skeletons.dart';
+import '../../../online/presentation/widgets/online_card.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../bloc/explore_bloc.dart';
 import '../bloc/explore_event.dart';
 import '../bloc/explore_state.dart';
-import '../widgets/explore_tile.dart';
+import '../widgets/interest_changed_toast.dart';
+import '../widgets/explore_filter_bar.dart';
 
 /// Explore: search profiles, filter by city and interest, and switch to the
 /// members who are online now.
@@ -35,12 +37,14 @@ class _ExplorePageState extends State<ExplorePage> {
   static const _searchDelay = Duration(milliseconds: 400);
 
   final _search = TextEditingController();
+  final _scroll = ScrollController();
   Timer? _debounce;
 
   @override
   void dispose() {
     _debounce?.cancel();
     _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -52,22 +56,16 @@ class _ExplorePageState extends State<ExplorePage> {
   void _onSearch(String value) {
     _debounce?.cancel();
     _debounce = Timer(_searchDelay, () {
-      if (mounted) _filters((f) => _with(f, query: value));
+      if (mounted) _filters((f) => exploreFiltersWith(f, query: value));
     });
   }
 
-  static ExploreFilters _with(
-    ExploreFilters f, {
-    String? query,
-    String? city,
-    String? interest,
-  }) => ExploreFilters(
-    query: query ?? f.query,
-    city: city ?? f.city,
-    interest: interest ?? f.interest,
-    ageRange: f.ageRange,
-    actions: f.actions,
-  );
+  /// Resets search, filters and "Online now" in one request; the sort stays.
+  void _clearAll() {
+    _debounce?.cancel();
+    _search.clear();
+    _bloc.add(const ExploreFiltersCleared());
+  }
 
   Future<void> _refresh() {
     final done = Completer<void>();
@@ -87,10 +85,19 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget build(BuildContext context) {
     final l10n = appText;
     return BlocConsumer<ExploreBloc, ExploreState>(
-      listenWhen: (previous, current) => current is ExploreActionFailed,
+      listenWhen: (previous, current) =>
+          current is ExploreActionFailed ||
+          current is ExploreInterestChanged ||
+          previous.filters != current.filters ||
+          previous.scope != current.scope,
       listener: (context, state) {
         if (state is ExploreActionFailed) {
           AppToast.error(context, l10n.failureMessage(state.failure));
+        } else if (state is ExploreInterestChanged) {
+          showInterestChangedToast(context, state);
+        } else if (_scroll.hasClients) {
+          // A new search, filter or scope starts a new list at the top.
+          _scroll.jumpTo(0);
         }
       },
       builder: (context, state) {
@@ -101,72 +108,48 @@ class _ExplorePageState extends State<ExplorePage> {
           state.filters.interest,
         );
         final onlineOnly = state.scope == ExploreScope.online;
-        return PageScroll(
-          onRefresh: _refresh,
-          children: [
-            PageHeading(
-              eyebrow: l10n.discoveryExploreEyebrow,
-              title: l10n.commonNavExplorePeople,
-              subtitle: l10n.discoveryExploreSubtitle,
-            ),
-            TextField(
-              controller: _search,
-              onChanged: _onSearch,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                hintText: l10n.discoveryExploreSearchHint,
+        return LoadMoreTrigger(
+          controller: _scroll,
+          enabled: loaded?.canLoadMore ?? false,
+          itemCount: loaded?.items.length ?? 0,
+          onLoadMore: () => _bloc.add(const ExploreLoadMoreRequested()),
+          child: PageSliverScroll(
+            controller: _scroll,
+            onRefresh: _refresh,
+            header: [
+              PageHeading(
+                eyebrow: l10n.discoveryExploreEyebrow,
+                title: l10n.commonNavExplorePeople,
+                subtitle: l10n.discoveryExploreSubtitle,
               ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _FilterDropdown(
-                    label: l10n.discoveryExploreCity,
-                    value: state.filters.city,
-                    options: cities,
-                    allLabel: l10n.discoveryExploreFilterAll,
-                    onChanged: (v) => _filters((f) => _with(f, city: v)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _FilterDropdown(
-                    label: l10n.discoveryExploreInterest,
-                    value: state.filters.interest,
-                    options: interests,
-                    allLabel: l10n.discoveryExploreFilterAll,
-                    onChanged: (v) => _filters((f) => _with(f, interest: v)),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilterChip(
-                avatar: const Icon(Icons.bolt, size: 16),
-                label: Text(l10n.discoveryExploreOnlineNow),
-                tooltip: l10n.discoveryExploreOnlineTooltip,
-                selected: onlineOnly,
-                materialTapTargetSize: MaterialTapTargetSize.padded,
-                onSelected: (value) => _bloc.add(
+              ExploreFilterBar(
+                searchController: _search,
+                onSearchChanged: _onSearch,
+                filters: state.filters,
+                onlineOnly: onlineOnly,
+                cities: cities,
+                interests: interests,
+                total: loaded?.total,
+                countLoading:
+                    state is ExploreInitial || state is ExploreLoading,
+                onFiltersChanged: (f) => _bloc.add(ExploreFiltersChanged(f)),
+                onOnlineChanged: (value) => _bloc.add(
                   ExploreScopeChanged(
                     value ? ExploreScope.online : ExploreScope.all,
                   ),
                 ),
+                onClearAll: _clearAll,
+                showMoreFilters: !state.viewerIsGirl,
               ),
-            ),
-            if (loaded?.refreshing ?? false)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: LinearProgressIndicator(minHeight: 2),
-              ),
-            const SizedBox(height: 7),
-            ..._body(context, state, onlineOnly),
-          ],
+              if (loaded?.refreshing ?? false)
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: LinearProgressIndicator(minHeight: 2),
+                ),
+              const SizedBox(height: 7),
+            ],
+            body: (context, width) => _body(context, state, onlineOnly, width),
+          ),
         );
       },
     );
@@ -176,121 +159,85 @@ class _ExplorePageState extends State<ExplorePage> {
     BuildContext context,
     ExploreState state,
     bool onlineOnly,
+    double contentWidth,
   ) {
     final l10n = appText;
+    final columns = ProfileCardGrid.columnsFor(contentWidth);
+    Widget box(List<Widget> children) => SliverToBoxAdapter(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
     return switch (state) {
-      ExploreInitial() || ExploreLoading() => const [MemberGridSkeleton()],
-      ExploreFailure(:final failure) when failure.profileIncomplete => const [
-        CompleteProfileNote(),
+      ExploreInitial() || ExploreLoading() => [
+        box([
+          ProfileCardGridSkeleton(columns: columns, rows: 2, actionCount: 3),
+        ]),
+      ],
+      ExploreFailure(:final failure) when failure.profileIncomplete => [
+        box(const [CompleteProfileNote()]),
       ],
       ExploreFailure(:final failure) => [
-        ErrorNote(
-          title: l10n.discoveryDiscoverProfilesUnavailable,
-          message: l10n.failureMessage(failure),
-          onRetry: () => _bloc.add(const ExploreRetried()),
-        ),
+        box([
+          PageFailure(
+            title: l10n.discoveryDiscoverProfilesUnavailable,
+            failure: failure,
+            onRetry: () => _bloc.add(const ExploreRetried()),
+          ),
+        ]),
       ],
       ExploreLoaded(:final items) when items.isEmpty => [
-        if (onlineOnly && state.filters.query.trim().isEmpty)
-          EmptyState(
-            icon: Icons.bolt,
-            title: l10n.discoveryExploreOnlineEmptyTitle,
-            message: l10n.discoveryExploreOnlineEmptyMessage,
-          )
-        else
-          EmptyState(
-            icon: Icons.search_off,
-            title: l10n.discoveryExploreEmptyTitle,
-            message: l10n.discoveryExploreEmptyMessage,
-          ),
+        box([
+          if (onlineOnly && state.filters.query.trim().isEmpty)
+            EmptyState(
+              icon: Icons.bolt,
+              title: l10n.discoveryExploreOnlineEmptyTitle,
+              message: l10n.discoveryExploreOnlineEmptyMessage,
+            )
+          else
+            EmptyState(
+              icon: Icons.search_off,
+              title: l10n.discoveryExploreEmptyTitle,
+              message: l10n.discoveryExploreEmptyMessage,
+            ),
+        ]),
       ],
       ExploreLoaded() => [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final columns = constraints.maxWidth > 580 ? 3 : 2;
-            return GridView.builder(
-              // PageScroll already pads for the shell's floating button.
-              padding: EdgeInsets.zero,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: state.items.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: .72,
+        SliverProfileCardGrid(
+          columns: columns,
+          count: state.items.length,
+          builder: (context, i) {
+            final member = state.items[i];
+            return OnlineCard(
+              key: ValueKey('explore-${member.id}'),
+              member: member,
+              online: member.online,
+              busy: state.pending.contains(member.id),
+              onOpen: () => openMemberProfile(
+                context,
+                member,
+                onBlocked: () => _bloc.add(ExploreMemberRemoved(member.id)),
               ),
-              itemBuilder: (context, i) {
-                final member = state.items[i];
-                return ExploreTile(
-                  key: ValueKey('explore-${member.id}'),
-                  member: member,
-                  onTap: () => openMemberProfile(
-                    context,
-                    member,
-                    onBlocked: () => _bloc.add(ExploreMemberRemoved(member.id)),
-                  ),
-                );
-              },
+              onToggleInterest: () => _bloc.add(ExploreInterestToggled(member)),
             );
           },
         ),
-        const SizedBox(height: 12),
-        LoadMoreFooter(
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        SliverPaginationFooter(
+          hasMore: state.hasMore,
+          loading: state.loadingMore,
+          failure: state.loadMoreFailure,
+          onRetry: () => _bloc.add(const ExploreLoadMoreRetried()),
+          skeleton: ProfileCardGridSkeleton(
+            columns: columns,
+            rows: 1,
+            actionCount: 3,
+          ),
           shown: state.items.length,
           total: state.total,
-          hasMore: state.hasMore,
-          loadingMore: state.loadingMore,
-          failure: state.loadMoreFailure,
-          onLoadMore: () => _bloc.add(const ExploreLoadMoreRequested()),
-        ),
-        const SizedBox(height: 15),
-        Text(
-          state.viewerIsGirl
-              ? l10n.discoveryExploreTotalBoys(state.total)
-              : l10n.discoveryExploreTotalProfiles(state.total),
-          style: Styles.quicksand12.copyWith(
-            color: AppColors.of(context).textMuted,
-          ),
         ),
       ],
     };
   }
-}
-
-class _FilterDropdown extends StatelessWidget {
-  const _FilterDropdown({
-    required this.label,
-    required this.value,
-    required this.options,
-    required this.allLabel,
-    required this.onChanged,
-  });
-
-  final String label;
-  final String value;
-  final List<String> options;
-  final String allLabel;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) => DropdownButtonFormField<String>(
-    value: value,
-    isExpanded: true,
-    decoration: InputDecoration(labelText: label),
-    dropdownColor: AppColors.of(context).surfaceRaised,
-    iconEnabledColor: Palette.violet,
-    items: [
-      for (final option in options)
-        DropdownMenuItem(
-          value: option,
-          child: Text(
-            option == ExploreFilters.none ? allLabel : option,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-    ],
-    onChanged: (v) => onChanged(v ?? ExploreFilters.none),
-  );
 }

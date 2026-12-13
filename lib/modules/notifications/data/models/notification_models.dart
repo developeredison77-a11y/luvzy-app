@@ -10,6 +10,10 @@ class AppNotificationModel extends AppNotification {
     super.type,
     super.category,
     super.person,
+    super.image,
+    super.link,
+    super.templateKey,
+    super.expiresAt,
     super.readAt,
     super.createdAt,
   });
@@ -23,9 +27,18 @@ class AppNotificationModel extends AppNotification {
       type: asStringOrNull(map['type']),
       category: NotificationCategory.fromWire(map['category']),
       person: _person(map['person']),
+      image: _image(map['image']),
+      link: asStringOrNull(map['link']),
+      templateKey: asStringOrNull(map['template_key']),
+      expiresAt: asDate(map['expires_at']),
       readAt: asDate(map['read_at']),
       createdAt: asDate(map['created_at']),
     );
+  }
+
+  static String? _image(Object? json) {
+    final url = asStringOrNull(json);
+    return url == null || url.isEmpty ? null : ApiSupport.resolveMediaUrl(url);
   }
 
   static NotificationPerson? _person(Object? json) {

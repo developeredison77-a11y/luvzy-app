@@ -42,6 +42,19 @@ const verificationPendingRoutes = {
   ..._gatedCommonRoutes,
 };
 
+/// Pages a deactivated account may open: support (create, list, thread),
+/// help and the documents. No deletion and no Host Terms.
+const deactivatedRoutes = {
+  AppRoutes.accountDeactivated,
+  AppRoutes.help,
+  AppRoutes.supportRequests,
+  AppRoutes.newSupportRequest,
+  ..._legalRoutes,
+};
+
+/// Pages a member whose verification was removed may open.
+const unverifiedRoutes = {AppRoutes.accountUnverified, ..._gatedCommonRoutes};
+
 /// Pages a host who must accept the Host Terms may open: also her earnings,
 /// payout account and withdrawals (the backend leaves those open).
 const hostTermsRoutes = {
@@ -63,6 +76,14 @@ String? gateRedirect(AuthGateState state, String location) {
       return _allowed(verificationPendingRoutes, location)
           ? null
           : AppRoutes.verificationPending;
+    case AuthGateDeactivated():
+      return _allowed(deactivatedRoutes, location)
+          ? null
+          : AppRoutes.accountDeactivated;
+    case AuthGateVerificationRemoved():
+      return _allowed(unverifiedRoutes, location)
+          ? null
+          : AppRoutes.accountUnverified;
     case AuthGateHostTermsRequired():
       return _allowed(hostTermsRoutes, location) ? null : AppRoutes.hostTerms;
     case AuthGateActive():
@@ -70,6 +91,8 @@ String? gateRedirect(AuthGateState state, String location) {
       if (location == AppRoutes.register) return AppRoutes.setup;
       if (_authRoutes.contains(location) ||
           location == AppRoutes.verificationPending ||
+          location == AppRoutes.accountDeactivated ||
+          location == AppRoutes.accountUnverified ||
           location == AppRoutes.hostTerms) {
         return AppRoutes.home;
       }

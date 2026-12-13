@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/pagination/paged.dart';
 import 'call_gift.dart';
 
 enum CallType { audio, video }
@@ -83,6 +84,24 @@ class CallBilling extends Equatable {
   ];
 }
 
+/// What the server says about the caller's rating of a finished call. Only
+/// callers (boys) get one; for the receiving host the call carries none.
+class CallRating extends Equatable {
+  const CallRating({this.canRate = false, this.stars, this.skipped = false});
+
+  /// The call is finished, was answered and is still open for a rating.
+  final bool canRate;
+
+  /// The stars already given (1-5), when rated.
+  final int? stars;
+
+  /// The caller chose to skip the rating.
+  final bool skipped;
+
+  @override
+  List<Object?> get props => [canRate, stars, skipped];
+}
+
 /// One call as the server describes it.
 class CallRecord extends Equatable {
   const CallRecord({
@@ -108,6 +127,7 @@ class CallRecord extends Equatable {
     this.gifts,
     this.giftOptions,
     this.giftRequest,
+    this.rating,
   });
 
   final int id;
@@ -145,6 +165,10 @@ class CallRecord extends Equatable {
   /// The pending gift request, if any.
   final CallGiftRequest? giftRequest;
 
+  /// The caller's rating state; null for the receiving host and for servers
+  /// that send none.
+  final CallRating? rating;
+
   bool get isIncoming => direction == 'incoming';
   bool get isVideo => type == CallType.video;
 
@@ -172,6 +196,7 @@ class CallRecord extends Equatable {
     gifts,
     giftOptions,
     giftRequest,
+    rating,
   ];
 }
 
@@ -193,6 +218,11 @@ class RtcCredentials extends Equatable {
   /// When [token] stops working; null when the server did not say.
   final DateTime? expiresAt;
 
+  /// False when the server sent no credentials, as for a paid call that is
+  /// still ringing: the caller may join only after the callee accepts.
+  bool get isUsable =>
+      appId.isNotEmpty && channel.isNotEmpty && token.isNotEmpty;
+
   @override
   List<Object?> get props => [appId, channel, uid, token, expiresAt];
 }
@@ -209,16 +239,23 @@ class CallSession extends Equatable {
 }
 
 /// One page of the member's call history.
-class CallsPage extends Equatable {
+class CallsPage extends Equatable implements Paged<CallRecord> {
   const CallsPage({
     required this.items,
     required this.currentPage,
     required this.lastPage,
   });
 
+  @override
   final List<CallRecord> items;
+  @override
   final int currentPage;
+  @override
   final int lastPage;
+
+  /// The history endpoint does not report a total.
+  @override
+  int? get total => null;
 
   bool get hasMore => currentPage < lastPage;
 

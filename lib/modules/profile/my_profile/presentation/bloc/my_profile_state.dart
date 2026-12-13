@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../ratings/domain/entities/host_rating.dart';
 import '../../../domain/entities/my_profile.dart';
 import '../../../domain/entities/profile_photo.dart';
 
@@ -35,6 +36,7 @@ final class MyProfileLoaded extends MyProfileState {
     required this.profile,
     required this.photoReview,
     required this.online,
+    this.ratings,
     this.presenceBusy = false,
     this.signingOut = false,
   });
@@ -42,6 +44,10 @@ final class MyProfileLoaded extends MyProfileState {
   final MyProfile profile;
   final PhotoReview photoReview;
   final bool online;
+
+  /// The host's rating totals from the server; null for members who are not
+  /// hosts or while they could not be loaded.
+  final RatingsSummary? ratings;
   final bool presenceBusy;
   final bool signingOut;
 
@@ -50,9 +56,20 @@ final class MyProfileLoaded extends MyProfileState {
     profile,
     photoReview,
     online,
+    ratings,
     presenceBusy,
     signingOut,
   ];
+}
+
+/// The server applied a presence change (shown once as a toast).
+final class MyProfilePresenceSaved extends MyProfileLoaded {
+  const MyProfilePresenceSaved({
+    required super.profile,
+    required super.photoReview,
+    required super.online,
+    super.ratings,
+  });
 }
 
 /// The server refused a presence change; the switch is back where it was.
@@ -62,6 +79,7 @@ final class MyProfilePresenceFailed extends MyProfileLoaded {
     required super.profile,
     required super.photoReview,
     required super.online,
+    super.ratings,
   });
 
   final Failure failure;

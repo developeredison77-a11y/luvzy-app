@@ -10,12 +10,15 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/edited_fields.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../../../earnings/presentation/widgets/earnings_skeletons.dart';
 import '../../../earnings/presentation/format/rupee_format.dart';
+import '../../../earnings/presentation/widgets/pending_earnings_note.dart';
 import '../bloc/withdraw_bloc.dart';
 import '../bloc/withdraw_event.dart';
 import '../bloc/withdraw_state.dart';
@@ -31,6 +34,7 @@ class WithdrawPage extends StatefulWidget {
 
 class _WithdrawPageState extends State<WithdrawPage> {
   final _amount = TextEditingController();
+  final _fields = EditedFields();
 
   @override
   void dispose() {
@@ -40,7 +44,13 @@ class _WithdrawPageState extends State<WithdrawPage> {
 
   void _submit() {
     FocusScope.of(context).unfocus();
+    setState(_fields.reset);
     context.read<WithdrawBloc>().add(WithdrawSubmitted(_amount.text));
+  }
+
+  /// Hides the amount message as soon as the member edits the amount.
+  void _edited() {
+    if (_fields.edited('amount')) setState(() {});
   }
 
   @override
@@ -102,9 +112,9 @@ class _WithdrawPageState extends State<WithdrawPage> {
         return const [EarningsFormSkeleton()];
       case WithdrawLoadFailed(:final failure):
         return [
-          ErrorNote(
+          PageFailure(
             title: l10n.earningsUnavailableTitle,
-            message: l10n.failureMessage(failure),
+            failure: failure,
             onRetry: () =>
                 context.read<WithdrawBloc>().add(const WithdrawRetried()),
           ),
@@ -140,10 +150,17 @@ class _WithdrawPageState extends State<WithdrawPage> {
             ),
             style: Styles.quicksand13.copyWith(color: colors.textMuted),
           ),
+          PendingEarningsNote(
+            pending: eligibility.pendingBalance,
+            nextReleaseAt: eligibility.pendingNextReleaseAt,
+            holdDays: eligibility.earningsHoldDays,
+            color: colors.textMuted,
+          ),
           const SizedBox(height: 14),
           TextField(
             controller: _amount,
             enabled: !busy && form.canSubmit,
+            onChanged: (_) => _edited(),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
               FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
@@ -152,7 +169,7 @@ class _WithdrawPageState extends State<WithdrawPage> {
               labelText: l10n.earningsWithdrawSheetAmountLabel(
                 formatRupees(locale, eligibility.minimum),
               ),
-              errorText: error,
+              errorText: _fields.visible('amount', error),
               errorMaxLines: 3,
             ),
           ),

@@ -23,11 +23,23 @@ final class SessionExpired extends SessionSignal {
 }
 
 /// A 403 that locks the account behind a gate; the token is kept.
-/// [code] is [verificationPending] or [hostTermsRequired].
+/// [code] is [verificationPending], [hostTermsRequired], [accountDeactivated]
+/// or [accountUnverified].
 final class AccessGated extends SessionSignal {
   const AccessGated({required String super.code, super.serverMessage});
 
   static const verificationPending = 'verification_pending';
   static const hostTermsRequired = 'host_terms_required';
-  static const codes = {verificationPending, hostTermsRequired};
+
+  /// A suspended or self-closed account signed in again (lock session).
+  static const accountDeactivated = 'account_deactivated';
+
+  /// An admin removed the member's verification (lock session).
+  static const accountUnverified = 'account_unverified';
+  static const codes = {
+    verificationPending,
+    hostTermsRequired,
+    accountDeactivated,
+    accountUnverified,
+  };
 }

@@ -3,6 +3,7 @@ import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/account.dart';
 import 'package:luvzy_app/modules/auth/gate/presentation/bloc/auth_gate_state.dart';
 import 'package:luvzy_app/modules/earnings/earnings_module.dart';
+import 'package:luvzy_app/modules/ratings/ratings_module.dart';
 
 const _boy = Account(id: 1, name: 'Aarav', role: Account.roleBoy);
 const _girl = Account(id: 2, name: 'Ananya', role: Account.roleGirl);
@@ -52,6 +53,30 @@ void main() {
       );
       expect(
         earningsRedirect(const AuthGateActive(account: _boy), AppRoutes.home),
+        isNull,
+      );
+    });
+  });
+
+  group('ratingsRedirect', () {
+    test('sends a boy home, leaves a host and other pages alone', () {
+      expect(
+        ratingsRedirect(const AuthGateActive(account: _boy), AppRoutes.ratings),
+        AppRoutes.home,
+      );
+      expect(
+        ratingsRedirect(
+          const AuthGateActive(account: _girl),
+          AppRoutes.ratings,
+        ),
+        isNull,
+      );
+      expect(
+        ratingsRedirect(const AuthGateActive(), AppRoutes.ratings),
+        isNull,
+      );
+      expect(
+        ratingsRedirect(const AuthGateActive(account: _boy), AppRoutes.home),
         isNull,
       );
     });

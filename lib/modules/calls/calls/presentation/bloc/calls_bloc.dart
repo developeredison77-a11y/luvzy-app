@@ -3,32 +3,29 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/pagination/paginator.dart';
 import '../../../domain/entities/call_activity.dart';
 import '../../../domain/entities/call_record.dart';
-import '../../../domain/entities/callable_profile.dart';
 import '../../../domain/usecases/get_call_config.dart';
 import '../../../domain/usecases/get_call_history.dart';
 import '../../../domain/usecases/get_call_member_role.dart';
-import '../../../domain/usecases/get_random_call_profiles.dart';
 import '../../../domain/usecases/hide_call.dart';
 import '../../../domain/usecases/watch_call_activity.dart';
 import '../../../domain/usecases/watch_call_changes.dart';
 import 'calls_event.dart';
 import 'calls_state.dart';
 
-/// The Calls page: calling availability, hosts online now (callers) and the
-/// call log with swipe-to-remove.
+/// The Calls page: calling availability and the call log (paged, newest
+/// first) with swipe-to-remove.
 class CallsBloc extends Bloc<CallsEvent, CallsState> {
   CallsBloc({
     required GetCallConfig getConfig,
-    required GetRandomCallProfiles getRandomCallProfiles,
     required GetCallHistory getHistory,
     required HideCall hideCall,
     required GetCallMemberRole getMemberRole,
     required WatchCallChanges watchChanges,
     required WatchCallActivity watchActivity,
   }) : _getConfig = getConfig,
-       _getProfiles = getRandomCallProfiles,
        _getHistory = getHistory,
        _hideCall = hideCall,
        _getMemberRole = getMemberRole,
@@ -37,14 +34,14 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
        super(const CallsInitial()) {
     on<CallsStarted>(_onStarted);
     on<CallsRefreshRequested>(_onRefresh);
-    on<CallableProfilesRetried>(_onProfilesRetried);
     on<CallHistoryRetried>(_onHistoryRetried);
+    on<CallHistoryMoreRequested>(_onMore);
+    on<CallHistoryMoreRetried>(_onMoreRetried);
     on<CallHideRequested>(_onHide);
     on<CallHistoryChanged>(_onHistoryChanged);
   }
 
   final GetCallConfig _getConfig;
-  final GetRandomCallProfiles _getProfiles;
   final GetCallHistory _getHistory;
   final HideCall _hideCall;
   final GetCallMemberRole _getMemberRole;
@@ -52,12 +49,19 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
   final WatchCallActivity _watchActivity;
   final List<StreamSubscription<Object?>> _subscriptions = [];
   int _hideFailures = 0;
+  int _hidden = 0;
+
+  /// The server's page size for `GET /calls` (its default).
+  static const _perPage = 20;
 
   // The page model; every emit builds a new state from it.
   bool _receivesCalls = false;
   CallsAvailability _availability = CallsAvailability.checking;
-  CallsSection<List<CallableProfile>> _profiles = const CallsSectionLoading();
   CallsSection<List<CallRecord>> _history = const CallsSectionLoading();
+  final Paginator<CallRecord, int> _paginator = Paginator(
+    keyOf: (call) => call.id,
+    perPage: _perPage,
+  );
   Set<int> _hiding = const {};
   Map<int, int> _restores = const {};
   CallHideFailure? _hideFailure;
@@ -66,13 +70,24 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
     CallsLoaded(
       receivesCalls: _receivesCalls,
       availability: _availability,
-      profiles: _profiles,
       history: _history,
+      historyHasMore: _paginator.hasMore,
+      historyLoadingMore: _paginator.loadingMore,
+      historyMoreFailure: _moreFailure,
       hiding: _hiding,
       restores: _restores,
       hideFailure: _hideFailure,
+      hiddenCount: _hidden,
     ),
   );
+
+  Failure? get _moreFailure {
+    final failure = _paginator.failure;
+    return _paginator.failureKind == PaginationFailureKind.nextPage &&
+            failure is Failure
+        ? failure
+        : null;
+  }
 
   Future<void> _onStarted(CallsStarted event, Emitter<CallsState> emit) async {
     if (_subscriptions.isEmpty) {
@@ -101,14 +116,10 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
 
   Future<void> _loadAll(Emitter<CallsState> emit) async {
     _availability = CallsAvailability.checking;
-    _profiles = const CallsSectionLoading();
     _history = const CallsSectionLoading();
+    final generation = _paginator.reset();
     _emit(emit);
-    await Future.wait([
-      _loadConfig(emit),
-      if (!_receivesCalls) _loadProfiles(emit),
-      _loadHistory(emit),
-    ]);
+    await Future.wait([_loadConfig(emit), _loadHistory(emit, generation)]);
   }
 
   /// Re-checked on every visit that calling is on; errors (including 503)
@@ -125,31 +136,18 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
     if (!isClosed) _emit(emit);
   }
 
-  Future<void> _loadProfiles(Emitter<CallsState> emit) async {
+  /// Loads page 1 for the [generation] a reset started; an older answer is
+  /// dropped.
+  Future<void> _loadHistory(Emitter<CallsState> emit, int generation) async {
     try {
-      _profiles = CallsSectionReady(await _getProfiles());
+      final page = await _getHistory();
+      if (!_paginator.applyFirst(generation, page)) return;
+      _history = CallsSectionReady(_paginator.items);
     } on Failure catch (failure) {
-      _profiles = CallsSectionFailed(failure);
-    }
-    if (!isClosed) _emit(emit);
-  }
-
-  Future<void> _loadHistory(Emitter<CallsState> emit) async {
-    try {
-      _history = CallsSectionReady((await _getHistory()).items);
-    } on Failure catch (failure) {
+      if (generation != _paginator.generation) return;
       _history = CallsSectionFailed(failure);
     }
     if (!isClosed) _emit(emit);
-  }
-
-  Future<void> _onProfilesRetried(
-    CallableProfilesRetried event,
-    Emitter<CallsState> emit,
-  ) async {
-    _profiles = const CallsSectionLoading();
-    _emit(emit);
-    await _loadProfiles(emit);
   }
 
   Future<void> _onHistoryRetried(
@@ -157,15 +155,67 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
     Emitter<CallsState> emit,
   ) async {
     _history = const CallsSectionLoading();
+    final generation = _paginator.reset();
     _emit(emit);
-    await _loadHistory(emit);
+    await _loadHistory(emit, generation);
   }
 
-  /// Quietly reloads the log, keeping the rows on screen meanwhile.
+  Future<void> _onMore(
+    CallHistoryMoreRequested event,
+    Emitter<CallsState> emit,
+  ) => _loadMore(emit, retry: false);
+
+  Future<void> _onMoreRetried(
+    CallHistoryMoreRetried event,
+    Emitter<CallsState> emit,
+  ) => _loadMore(emit, retry: true);
+
+  /// Appends the next page. One request at a time; a failure pauses loading
+  /// until the member retries.
+  Future<void> _loadMore(
+    Emitter<CallsState> emit, {
+    required bool retry,
+  }) async {
+    if (_history is! CallsSectionReady) return;
+    final request = _paginator.beginNext(retry: retry);
+    if (request == null) return;
+    _emit(emit);
+    try {
+      final page = await _getHistory(page: request.page);
+      if (!_paginator.completeNext(request, page)) return;
+    } on Failure catch (failure) {
+      if (!_paginator.failNext(request, failure)) return;
+    }
+    _history = CallsSectionReady(_paginator.items);
+    if (!isClosed) _emit(emit);
+  }
+
+  /// Quietly merges the newest page into the loaded rows, keeping them on
+  /// screen meanwhile.
   Future<void> _onHistoryChanged(
     CallHistoryChanged event,
     Emitter<CallsState> emit,
-  ) => _loadHistory(emit);
+  ) async {
+    switch (_history) {
+      case CallsSectionLoading():
+        return;
+      case CallsSectionFailed():
+        await _onHistoryRetried(const CallHistoryRetried(), emit);
+        return;
+      case CallsSectionReady():
+        break;
+    }
+    final request = _paginator.beginHead();
+    try {
+      final page = await _getHistory();
+      if (!_paginator.completeHead(request, page)) return;
+    } on Failure {
+      _paginator.failHead(request);
+      return;
+    }
+    _history = CallsSectionReady(_paginator.items);
+    if (!isClosed) _emit(emit);
+  }
 
   /// Removes the call from the log at once, then hides it on the server. A
   /// refusal or network failure brings the row back and reports why.
@@ -185,9 +235,13 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
       _emit(emit);
       return;
     }
-    // Reload so the hidden call stays gone, keeping the row out meanwhile.
-    await _loadHistory(emit);
+    // Gone on the server too: later pages shift up, so no reload is needed.
+    _paginator.removeWhere((call) => call.id == id);
+    if (_history is CallsSectionReady) {
+      _history = CallsSectionReady(_paginator.items);
+    }
     _hiding = {..._hiding}..remove(id);
+    _hidden++;
     _emit(emit);
   }
 

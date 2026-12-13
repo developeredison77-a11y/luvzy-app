@@ -12,7 +12,6 @@ import 'package:luvzy_app/modules/stories/viewer/presentation/bloc/viewer_event.
 import 'package:luvzy_app/modules/stories/viewer/presentation/pages/story_viewer_page.dart';
 import 'package:luvzy_app/shared/style/app_theme.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
-import 'package:luvzy_app/shared/widgets/busy_spinner.dart';
 import 'package:luvzy_app/shared/widgets/gradient_button.dart';
 
 import '../../fakes/stories/stories_kit.dart';
@@ -115,12 +114,56 @@ void main() {
     stories.replyStories();
     kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
     await openViewer(tester);
-    expect(find.text('Golden hour'), findsOneWidget);
+    expect(find.textContaining('Ana'), findsOneWidget);
+    // No description over the story, as in Facebook stories.
+    expect(find.text('Golden hour'), findsNothing);
     expect(find.byTooltip(_en.storiesViewerReportTooltip), findsOneWidget);
     expect(find.byTooltip(_en.storiesViewerCommentsTooltip), findsOneWidget);
     expect(kit.adapter.sent('POST', '/home/stories/11/view'), hasLength(1));
     await closeViewer(tester);
     expect(find.text('home'), findsOneWidget);
+  });
+
+  testWidgets('several own stories: one bar each, a tap plays the next', (
+    tester,
+  ) async {
+    stories.replyStories(
+      mine: [
+        storyJson(5, 1, 'Test', mine: true, caption: 'Second'),
+        storyJson(4, 1, 'Test', mine: true, caption: 'First'),
+      ],
+    );
+    await openViewer(tester, id: 4);
+    Finder position(int index) => find.byWidgetPredicate(
+      (w) =>
+          w is Semantics &&
+          w.properties.label == _en.storiesViewerPosition(index, 2),
+    );
+    double? bar(int i) => tester
+        .widget<LinearProgressIndicator>(find.byKey(ValueKey('story-bar-$i')))
+        .value;
+    expect(find.text('First'), findsNothing);
+    expect(bar(0), greaterThan(0));
+    expect(bar(1), 0);
+    expect(position(1), findsOne);
+
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    await tester.tapAt(Offset(size.width * .8, size.height / 2));
+    await settle(tester);
+    expect(find.text('Second'), findsNothing);
+    expect(bar(0), 1);
+    expect(bar(1), lessThan(1));
+    expect(position(2), findsOne);
+    await closeViewer(tester);
+  });
+
+  testWidgets('the viewer has no share option', (tester) async {
+    stories.replyStories();
+    kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
+    await openViewer(tester);
+    expect(find.byIcon(Icons.share_outlined), findsNothing);
+    expect(find.byIcon(Icons.share), findsNothing);
+    await closeViewer(tester);
   });
 
   testWidgets('opens a story, reacts and closes', (tester) async {
@@ -144,7 +187,7 @@ void main() {
     await closeViewer(tester);
     AppToast.dismiss();
     await tester.pump();
-    expect(find.text('Golden hour'), findsNothing);
+    expect(find.textContaining('Ana'), findsNothing);
   });
 
   Future<void> reportAs(WidgetTester tester, String option) async {
@@ -364,7 +407,7 @@ void main() {
     kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
     await tester.tap(find.text(_en.commonActionRetry));
     await settle(tester);
-    expect(find.text('Golden hour'), findsOneWidget);
+    expect(find.textContaining('Ana'), findsOneWidget);
     await closeViewer(tester);
   });
 
@@ -373,10 +416,17 @@ void main() {
     (tester) async {
       stories.replyStories(feed: [], mine: [storyJson(4, 1, 'Me', mine: true)]);
       await openViewer(tester, id: 4);
-      expect(find.text(_en.storiesViewerOwnLabel), findsOneWidget);
+      expect(find.text(_en.storiesViewerStats(2, 1, 3)), findsOneWidget);
       expect(find.byTooltip(_en.storiesViewerReportTooltip), findsNothing);
       expect(find.byTooltip(_en.storiesViewerReactTooltip('🔥')), findsNothing);
-      expect(find.text(_en.storiesDeleteConfirm), findsOneWidget);
+      // Delete is in the "more" menu at the top, not a button at the bottom.
+      expect(find.text(_en.storiesDeleteMenuItem), findsNothing);
+      await tester.tap(find.byTooltip(_en.storiesViewerMoreTooltip));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(_en.storiesDeleteMenuItem), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump(const Duration(milliseconds: 400));
       await closeViewer(tester);
     },
   );
@@ -395,17 +445,18 @@ void main() {
       ..reply('DELETE', '/home/stories/4', 200, {'message': 'ok'})
       ..reply('DELETE', '/home/stories/5', 200, {'message': 'ok'});
     await openViewer(tester, id: 4);
-    final spinner = find.descendant(
-      of: find.byType(AppOutlineButton),
-      matching: find.byType(BusySpinner),
-    );
+    final menu = find.byKey(const ValueKey('story-more-menu'));
     final confirm = find.descendant(
       of: find.byType(AlertDialog),
       matching: find.byType(GradientButton),
     );
     Future<void> deleteShown() async {
-      await tester.tap(find.byType(AppOutlineButton));
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byTooltip(_en.storiesViewerMoreTooltip));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text(_en.storiesDeleteMenuItem));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(confirm);
       await settle(tester);
       await tester.pump(const Duration(milliseconds: 300));
@@ -413,9 +464,8 @@ void main() {
 
     await deleteShown();
     expect(kit.adapter.sent('DELETE', '/home/stories/4'), hasLength(1));
-    // The next own story is shown with a usable Delete button.
-    expect(find.byType(AppOutlineButton), findsOneWidget);
-    expect(spinner, findsNothing);
+    // The next own story is shown with a usable "more" menu (no spinner).
+    expect(menu, findsOneWidget);
     await deleteShown();
     expect(kit.adapter.sent('DELETE', '/home/stories/5'), hasLength(1));
     await tester.pump(const Duration(milliseconds: 400));

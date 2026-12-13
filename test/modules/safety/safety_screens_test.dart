@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:luvzy_app/core/api/session_signal.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/modules/safety/block/presentation/widgets/block_member_sheet.dart';
 import 'package:luvzy_app/modules/safety/blocked/presentation/bloc/blocked_bloc.dart';
@@ -16,6 +19,7 @@ import 'package:luvzy_app/modules/safety/safety_center/presentation/pages/safety
 import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/safety/safety_kit.dart';
 import '../../fakes/support/module_test_kit.dart';
+import '../../helpers/field_error_finders.dart';
 import '../../helpers/pump_app.dart';
 
 void main() {
@@ -103,7 +107,9 @@ void main() {
       expect(find.text('Blocked profiles unavailable'), findsNothing);
     });
 
-    testWidgets('pages with Load more', (tester) async {
+    testWidgets('loads the next page while scrolling, with no Load more', (
+      tester,
+    ) async {
       kit.adapter.on('GET', '/safety/blocked', (request) {
         return request.uri.queryParameters['page'] == '2'
             ? FakeResponse.json(
@@ -121,12 +127,17 @@ void main() {
               );
       });
       await pumpBlocked(tester);
-      await tester.scrollUntilVisible(find.text('Load more'), 300);
-      await tester.tap(find.text('Load more'));
-      await tester.pumpAndSettle();
+      expect(find.text('Load more'), findsNothing);
       await tester.scrollUntilVisible(find.text('Last one, 27 · blocked'), 300);
+      await tester.pumpAndSettle();
       expect(find.text('Last one, 27 · blocked'), findsOneWidget);
       expect(find.text('Load more'), findsNothing);
+      expect(
+        kit.adapter
+            .sent('GET', '/safety/blocked')
+            .map((r) => r.uri.queryParameters['page']),
+        ['1', '2'],
+      );
     });
 
     testWidgets('a messages-only block is labelled and unblocked as such', (
@@ -306,6 +317,57 @@ void main() {
       );
       expect(find.text('Report this profile'), findsOneWidget);
       expect(outcome, isNull);
+      await settleToasts(tester);
+    });
+
+    testWidgets('a 422 on details shows under the field, editing clears it', (
+      tester,
+    ) async {
+      kit.adapter.reply('POST', '/safety/reports', 422, {
+        'message': 'The given data was invalid.',
+        'errors': {
+          'details': ['The details field must not be greater than 1000.'],
+        },
+      });
+      await openSheet(tester);
+      await tester.tap(find.text('Spam'));
+      await tester.pump();
+      await tester.tap(find.text('Send report'));
+      await tester.pumpAndSettle();
+
+      final details = find.widgetWithText(TextField, 'Details (optional)');
+      const message = 'The details field must not be greater than 1000.';
+      // One match: under the field, not also as a toast.
+      expect(find.text(message), findsOneWidget);
+      expect(fieldErrorText(tester, details), message);
+      expect(find.text('Report this profile'), findsOneWidget);
+
+      await tester.enterText(details, 'shorter');
+      await tester.pump();
+      expect(find.text(message), findsNothing);
+      expect(fieldErrorText(tester, details), isNull);
+      await settleToasts(tester);
+    });
+
+    testWidgets('a 422 on category shows under the reasons, not a toast', (
+      tester,
+    ) async {
+      kit.adapter.reply('POST', '/safety/reports', 422, {
+        'message': 'The given data was invalid.',
+        'errors': {
+          'category': ['Choose a reason for your report.'],
+        },
+      });
+      await openSheet(tester);
+      await tester.tap(find.text('Spam'));
+      await tester.pump();
+      await tester.tap(find.text('Send report'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a reason for your report.'), findsOneWidget);
+
+      await tester.tap(find.text('Harassment'));
+      await tester.pump();
+      expect(find.text('Choose a reason for your report.'), findsNothing);
       await settleToasts(tester);
     });
 
@@ -494,6 +556,34 @@ void main() {
       await settleToasts(tester);
     });
 
+    testWidgets('its own pushed session end does not cut the page short', (
+      tester,
+    ) async {
+      final signals = <SessionSignal>[];
+      final subscription = kit.api.sessionSignals.listen(signals.add);
+      addTearDown(subscription.cancel);
+      kit.adapter.on('POST', '/account/deletion', (_) {
+        unawaited(kit.api.expireSession(code: 'account_inactive'));
+        return FakeResponse.json(200, {
+          'message': 'Your account has been closed.',
+        });
+      });
+      await pumpDelete(tester);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Type DELETE to confirm'),
+        'DELETE',
+      );
+      await tester.pump();
+      await tester.tap(confirm());
+      await tester.pumpAndSettle();
+
+      expect(signals, isEmpty);
+      expect(handler.notices, ['Your account has been closed.']);
+      expect(find.text('welcome page'), findsOneWidget);
+      expect(find.text('Your account has been closed.'), findsOneWidget);
+      await settleToasts(tester);
+    });
+
     testWidgets('shows the 422 message and stays signed in', (tester) async {
       kit.adapter.reply('POST', '/account/deletion', 422, {
         'message': 'The given data was invalid.',
@@ -517,6 +607,60 @@ void main() {
       expect(tester.widget<FilledButton>(confirm()).onPressed, isNotNull);
       expect(kit.tokens.token, 'test-token');
       expect(handler.notices, isEmpty);
+    });
+
+    testWidgets('editing the confirmation clears the message about it', (
+      tester,
+    ) async {
+      kit.adapter.reply('POST', '/account/deletion', 422, {
+        'message': 'The given data was invalid.',
+        'errors': {
+          'confirmation': ['Type DELETE exactly.'],
+        },
+      });
+      await pumpDelete(tester);
+      final confirmation = find.widgetWithText(
+        TextField,
+        'Type DELETE to confirm',
+      );
+      await tester.enterText(confirmation, 'DELETE');
+      await tester.pump();
+      await tester.tap(confirm());
+      await tester.pumpAndSettle();
+      expect(find.text('Type DELETE exactly.'), findsOneWidget);
+
+      await tester.enterText(confirmation, 'DELETE ');
+      await tester.pump();
+      expect(find.text('Type DELETE exactly.'), findsNothing);
+      expect(fieldErrorText(tester, confirmation), isNull);
+    });
+
+    testWidgets('a reason edit keeps the message about the account', (
+      tester,
+    ) async {
+      kit.adapter.reply('POST', '/account/deletion', 422, {
+        'message': 'The given data was invalid.',
+        'errors': {
+          'account': ['Finish your call before closing your account.'],
+        },
+      });
+      await pumpDelete(tester);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Type DELETE to confirm'),
+        'DELETE',
+      );
+      await tester.pump();
+      await tester.tap(confirm());
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Reason (optional)'),
+        'Moving on',
+      );
+      await tester.pump();
+      expect(
+        find.text('Finish your call before closing your account.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('cancel leaves the account alone', (tester) async {

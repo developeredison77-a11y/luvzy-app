@@ -3,7 +3,6 @@ import '../../../../core/utils/json_read.dart';
 import '../../domain/entities/call_config.dart';
 import '../../domain/entities/call_gift.dart';
 import '../../domain/entities/call_record.dart';
-import '../../domain/entities/callable_profile.dart';
 
 /// Maps `/calls` JSON to domain entities. Media URLs are re-rooted on the
 /// API origin so authenticated photos reach the same host as the API.
@@ -70,6 +69,11 @@ abstract final class CallModels {
       maxSendable: asInt(map['max_sendable']),
       reserveCoins: asInt(map['reserve_coins']),
       maxCoins: asInt(map['max_coins']),
+      manualMax: switch (asIntOrNull(map['manual_max'])) {
+        final int value when value >= callGiftMinManualMax => value,
+        final int _ => callGiftMinManualMax,
+        _ => callGiftDefaultManualMax,
+      },
       packages: asList(
         map['packages'],
       ).map(asIntOrNull).whereType<int>().toList(growable: false),
@@ -103,6 +107,16 @@ abstract final class CallModels {
     );
   }
 
+  static CallRating? rating(Object? json) {
+    if (json is! Map) return null;
+    final map = asMap(json);
+    return CallRating(
+      canRate: asBool(map['can_rate']),
+      stars: asIntOrNull(map['stars']),
+      skipped: asBool(map['skipped']),
+    );
+  }
+
   static CallRecord call(Object? json) {
     final map = asMap(json);
     final earnings = map['earnings'];
@@ -133,6 +147,7 @@ abstract final class CallModels {
       gifts: giftSummary(map['gifts']),
       giftOptions: giftOptions(map['gift_options']),
       giftRequest: giftRequest(map['gift_request']),
+      rating: rating(map['rating']),
     );
   }
 
@@ -169,40 +184,4 @@ abstract final class CallModels {
       lastPage: asInt(meta['last_page'], 1),
     );
   }
-
-  /// One `GET /home/random-call-profiles?mode=…` list. A profile is
-  /// available for the [video] or audio mode it was listed under.
-  static List<CallableProfile> profiles(
-    Map<String, Object?> response, {
-    required bool video,
-  }) => asList(response['data'])
-      .whereType<Map>()
-      .map((raw) {
-        final item = Map<String, Object?>.from(raw);
-        return CallableProfile(
-          profileKey: asString(item['profile_key']),
-          name: asString(item['name']),
-          age: asIntOrNull(item['age']),
-          photo: _photo(item['photo']),
-          videoRate: video ? asIntOrNull(item['coins_per_minute_video']) : null,
-          audioRate: video ? null : asIntOrNull(item['coins_per_minute_audio']),
-          videoAvailable: video,
-          audioAvailable: !video,
-        );
-      })
-      .where((profile) => profile.profileKey.isNotEmpty)
-      .toList(growable: false);
-
-  /// [first] with the gaps filled from [other] (same host in both lists).
-  static CallableProfile merge(CallableProfile first, CallableProfile other) =>
-      CallableProfile(
-        profileKey: first.profileKey,
-        name: first.name,
-        age: first.age ?? other.age,
-        photo: first.photo ?? other.photo,
-        videoRate: first.videoRate ?? other.videoRate,
-        audioRate: first.audioRate ?? other.audioRate,
-        videoAvailable: first.videoAvailable || other.videoAvailable,
-        audioAvailable: first.audioAvailable || other.audioAvailable,
-      );
 }

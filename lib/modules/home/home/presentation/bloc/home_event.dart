@@ -53,6 +53,12 @@ final class HomeSpotlightRefreshRequested extends HomeEvent {
   const HomeSpotlightRefreshRequested();
 }
 
+/// A like or interest changed elsewhere (a listing, a profile page, another
+/// device): read the featured member's interest state again.
+final class HomeFeaturedInterestRefreshRequested extends HomeEvent {
+  const HomeFeaturedInterestRefreshRequested();
+}
+
 final class HomeProfileRefreshRequested extends HomeEvent {
   const HomeProfileRefreshRequested();
 }

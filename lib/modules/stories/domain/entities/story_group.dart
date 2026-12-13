@@ -7,7 +7,7 @@ import 'story_author.dart';
 class StoryGroup extends Equatable {
   const StoryGroup({required this.author, required this.stories});
 
-  /// Other members' stories grouped by author in play order. Followed
+  /// Other members' stories grouped by author in play order. Favourite
   /// members come first; the server already puts unseen stories before
   /// seen ones. The member's own stories are left out.
   static List<StoryGroup> fromFeed(Iterable<Story> feed) {
@@ -21,8 +21,8 @@ class StoryGroup extends Equatable {
         StoryGroup(author: stories.first.author, stories: stories),
     ];
     return [
-      ...groups.where((group) => group.following),
-      ...groups.where((group) => !group.following),
+      ...groups.where((group) => group.favourite),
+      ...groups.where((group) => !group.favourite),
     ];
   }
 
@@ -43,10 +43,15 @@ class StoryGroup extends Equatable {
   final StoryAuthor author;
   final List<Story> stories;
 
+  /// Where playing starts, like Instagram: the first story not seen yet,
+  /// or the first one when all were seen.
+  Story get firstUnseen =>
+      stories.firstWhere((story) => !story.viewed, orElse: () => stories.first);
+
   /// Every story of the group has been seen.
   bool get viewed => stories.every((story) => story.viewed);
 
-  bool get following => stories.any((story) => story.isFollowing);
+  bool get favourite => stories.any((story) => story.isFavourite);
 
   @override
   List<Object?> get props => [author, stories];

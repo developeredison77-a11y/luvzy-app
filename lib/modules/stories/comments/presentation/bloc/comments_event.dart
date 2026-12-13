@@ -22,11 +22,18 @@ final class CommentsRetried extends CommentsEvent {
   const CommentsRetried();
 }
 
+/// The next page of comments (older ones). Ignored while one is in flight or
+/// after a failure, unless [retry] is set.
 final class CommentsLoadMoreRequested extends CommentsEvent {
-  const CommentsLoadMoreRequested();
+  const CommentsLoadMoreRequested({this.retry = false});
+
+  final bool retry;
+
+  @override
+  List<Object?> get props => [retry];
 }
 
-/// Show the replies of [commentId] (all of them, page by page).
+/// Show the first page of replies of [commentId].
 final class CommentRepliesRequested extends CommentsEvent {
   const CommentRepliesRequested(this.commentId);
 
@@ -34,6 +41,18 @@ final class CommentRepliesRequested extends CommentsEvent {
 
   @override
   List<Object?> get props => [commentId];
+}
+
+/// The next page of replies of [commentId]. Ignored while one is in flight or
+/// after a failure, unless [retry] is set.
+final class CommentRepliesMoreRequested extends CommentsEvent {
+  const CommentRepliesMoreRequested(this.commentId, {this.retry = false});
+
+  final int commentId;
+  final bool retry;
+
+  @override
+  List<Object?> get props => [commentId, retry];
 }
 
 /// Post [text] as a comment, or as a reply to [parentId].

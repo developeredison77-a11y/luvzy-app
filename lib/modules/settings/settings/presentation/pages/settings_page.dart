@@ -7,8 +7,10 @@ import 'package:go_router/go_router.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/widgets/app_card.dart';
+import '../../../../auth/domain/entities/communication_settings.dart';
+import '../../../../notification_permission/settings_entry/presentation/widgets/notification_permission_tile.dart';
 import '../../../../../shared/widgets/app_toast.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
@@ -44,10 +46,13 @@ class SettingsPage extends StatelessWidget {
       body: SafeArea(
         top: false,
         child: BlocConsumer<SettingsBloc, SettingsState>(
-          listenWhen: (previous, current) => current is SettingsActionFailed,
+          listenWhen: (previous, current) =>
+              current is SettingsActionFailed || current is SettingsSaved,
           listener: (context, state) {
             if (state is SettingsActionFailed) {
               AppToast.error(context, l10n.failureMessage(state.failure));
+            } else if (state is SettingsSaved) {
+              _toastSaved(context, state);
             }
           },
           builder: (context, state) => PageScroll(
@@ -62,9 +67,9 @@ class SettingsPage extends StatelessWidget {
                 SettingsInitial() ||
                 SettingsLoading() => const [_SettingsSkeleton()],
                 SettingsFailure(:final failure) => [
-                  ErrorNote(
+                  PageFailure(
                     title: l10n.settingsScreenUnavailable,
-                    message: l10n.failureMessage(failure),
+                    failure: failure,
                     onRetry: () => context.read<SettingsBloc>().add(
                       const SettingsRetried(),
                     ),
@@ -77,6 +82,37 @@ class SettingsPage extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  void _toastSaved(BuildContext context, SettingsSaved state) {
+    final l10n = appText;
+    String turned(String setting, bool on) => on
+        ? l10n.settingsToastTurnedOn(setting)
+        : l10n.settingsToastTurnedOff(setting);
+    final message = switch (state.item) {
+      SettingsItem.notifications => turned(
+        l10n.commonNavNotifications,
+        state.notificationsEnabled,
+      ),
+      SettingsItem.promotional => turned(
+        l10n.settingsScreenPromotionalTitle,
+        state.promotionalEnabled,
+      ),
+      SettingsItem.presence =>
+        state.online
+            ? l10n.commonToastPresenceOnline
+            : l10n.commonToastPresenceOffline,
+      SettingsItem.communication => switch (state.kind) {
+        null => null,
+        final kind => turned(switch (kind) {
+          CommunicationKind.videoCall => l10n.settingsCommunicationVideoTitle,
+          CommunicationKind.audioCall => l10n.settingsCommunicationAudioTitle,
+          CommunicationKind.chat => l10n.settingsCommunicationChatTitle,
+        }, state.communication.isOn(kind)),
+      },
+      SettingsItem.signOut => null,
+    };
+    if (message != null) AppToast.success(context, message);
   }
 
   List<Widget> _loaded(BuildContext context, SettingsLoaded state) {
@@ -95,6 +131,14 @@ class SettingsPage extends StatelessWidget {
                   ? null
                   : (value) => bloc.add(SettingsNotificationsToggled(value)),
             ),
+            SettingsToggleTile(
+              title: l10n.settingsScreenPromotionalTitle,
+              description: l10n.settingsScreenPromotionalDescription,
+              value: state.promotionalEnabled,
+              onChanged: state.promotionalBusy || state.signingOut
+                  ? null
+                  : (value) => bloc.add(SettingsPromotionalToggled(value)),
+            ),
             if (state.isGirl)
               SettingsToggleTile(
                 title: l10n.settingsScreenOnlineTitle,
@@ -107,6 +151,8 @@ class SettingsPage extends StatelessWidget {
           ],
         ),
       ),
+      const SizedBox(height: 14),
+      const NotificationPermissionTile(),
       if (state.isGirl) ...[
         const SizedBox(height: 14),
         CommunicationSection(

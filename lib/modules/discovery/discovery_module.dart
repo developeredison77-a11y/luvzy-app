@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
@@ -5,12 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/composition/app_module.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
-import 'active_members/presentation/bloc/active_members_bloc.dart';
 import 'data/datasources/discovery_remote_data_source.dart';
 import 'data/repositories/discovery_repository_impl.dart';
-import 'discover/presentation/bloc/discover_bloc.dart';
-import 'discover/presentation/bloc/discover_event.dart';
-import 'discover/presentation/pages/discover_page.dart';
 import 'domain/entities/explore.dart';
 import 'domain/entities/member_profile.dart';
 import 'domain/repositories/discovery_repository.dart';
@@ -18,11 +15,11 @@ import 'domain/usecases/explore_members.dart';
 import 'domain/usecases/get_active_profiles.dart';
 import 'domain/usecases/get_likes_received.dart';
 import 'domain/usecases/get_member_detail.dart';
-import 'domain/usecases/set_active_profile_interest.dart';
 import 'domain/usecases/set_active_profile_like.dart';
 import 'domain/usecases/set_interaction.dart';
 import 'domain/usecases/set_member_interested.dart';
 import 'domain/usecases/watch_discovery_changes.dart';
+import 'domain/usecases/watch_member_presence.dart';
 import 'explore/presentation/bloc/explore_bloc.dart';
 import 'explore/presentation/bloc/explore_event.dart';
 import 'explore/presentation/pages/explore_page.dart';
@@ -35,19 +32,15 @@ import 'member_profile/presentation/bloc/member_profile_event.dart';
 import 'member_profile/presentation/pages/member_profile_page.dart';
 import 'online/presentation/pages/online_page.dart';
 
-export 'active_members/presentation/widgets/active_members_section.dart';
-
-/// Discovery module: Discover deck, Explore (filters, online now), the
-/// Online now page, member
-/// profiles (like, interest, follow, message, call, report, block), liked
-/// you, matches, and the online-members section of the girls' Calls page
-/// ([ActiveMembersSection], exported above).
+/// Discovery module: Explore (all profiles, filters, online now; also the
+/// Discover tab, with `/discover` redirecting to it), the Online now page,
+/// member profiles (like, interest, message, call, report, block), liked
+/// you and matches.
 ///
 /// Exports for other modules: the use cases [ExploreMembers],
 /// [GetLikesReceived], [GetActiveProfiles] (the Home strip),
 /// [GetMemberDetail], [SetInteraction], [SetMemberInterested],
-/// [SetActiveProfileInterest], [SetActiveProfileLike] and
-/// [WatchDiscoveryChanges].
+/// [SetActiveProfileLike], [WatchDiscoveryChanges] and [WatchMemberPresence].
 class DiscoveryModule extends AppModule {
   const DiscoveryModule();
 
@@ -64,28 +57,25 @@ class DiscoveryModule extends AppModule {
       ..registerLazySingleton(() => GetMemberDetail(sl()))
       ..registerLazySingleton(() => SetInteraction(sl()))
       ..registerLazySingleton(() => SetMemberInterested(sl()))
-      ..registerLazySingleton(() => SetActiveProfileInterest(sl()))
       ..registerLazySingleton(() => SetActiveProfileLike(sl()))
       ..registerLazySingleton(() => WatchDiscoveryChanges(sl()))
-      ..registerFactory(
-        () => DiscoverBloc(
-          exploreMembers: sl(),
-          setInteraction: sl(),
-          getCurrentAccount: sl(),
-          watchChanges: sl(),
-        ),
-      )
+      ..registerLazySingleton(() => WatchMemberPresence(sl()))
       ..registerFactoryParam<ExploreBloc, ExploreScope, void>(
         (scope, _) => ExploreBloc(
           scope: scope,
           exploreMembers: sl(),
           setInterested: sl(),
-          getCurrentAccount: sl(),
           watchChanges: sl(),
+          watchPresence: sl(),
+          getCurrentAccount: sl(),
         ),
       )
       ..registerFactory(
-        () => LikesBloc(getLikesReceived: sl(), watchChanges: sl()),
+        () => LikesBloc(
+          getLikesReceived: sl(),
+          watchChanges: sl(),
+          watchPresence: sl(),
+        ),
       )
       ..registerFactoryParam<MemberProfileBloc, int, MemberProfile?>(
         (id, seed) => MemberProfileBloc(
@@ -96,24 +86,15 @@ class DiscoveryModule extends AppModule {
           getCurrentAccount: sl(),
           watchChanges: sl(),
         ),
-      )
-      ..registerFactory(
-        () => ActiveMembersBloc(
-          getActiveProfiles: sl(),
-          setInterest: sl(),
-          watchChanges: sl(),
-        ),
       );
   }
 
   @override
   List<RouteBase> shellRoutes() => [
+    // Legacy: Discover is the Explore page, as on the website.
     GoRoute(
       path: AppRoutes.discover,
-      builder: (context, state) => BlocProvider(
-        create: (_) => sl<DiscoverBloc>()..add(const DiscoverStarted()),
-        child: const DiscoverPage(),
-      ),
+      redirect: (context, state) => AppRoutes.explore,
     ),
     GoRoute(
       path: AppRoutes.explore,
@@ -145,19 +126,38 @@ class DiscoveryModule extends AppModule {
       builder: (context, state) =>
           MatchesPage(createBloc: (scope) => sl<ExploreBloc>(param1: scope)),
     ),
+    GoRoute(path: AppRoutes.memberProfile, builder: _memberProfile),
+  ];
+
+  /// Full-screen member profile, opened from full-screen pages (a chat
+  /// conversation); Back returns to them.
+  @override
+  List<RouteBase> routes() => [
     GoRoute(
-      path: AppRoutes.memberProfile,
-      builder: (context, state) {
-        final id = int.tryParse(state.pathParameters[AppRoutes.idParam] ?? '');
-        final seed = state.extra;
-        return BlocProvider(
-          create: (_) => sl<MemberProfileBloc>(
-            param1: id ?? 0,
-            param2: seed is MemberProfile ? seed : null,
-          )..add(const MemberProfileStarted()),
-          child: const MemberProfilePage(),
-        );
-      },
+      path: AppRoutes.memberProfileFull,
+      // Outside the shell there is no Scaffold: give the page one (Material
+      // text styles, no yellow underlines) and a back arrow to the chat.
+      builder: (context, state) => Scaffold(
+        appBar: AppBar(
+          leading: BackButton(
+            onPressed: () =>
+                context.canPop() ? context.pop() : context.go(AppRoutes.home),
+          ),
+        ),
+        body: SafeArea(top: false, child: _memberProfile(context, state)),
+      ),
     ),
   ];
+}
+
+Widget _memberProfile(BuildContext context, GoRouterState state) {
+  final id = int.tryParse(state.pathParameters[AppRoutes.idParam] ?? '');
+  final seed = state.extra;
+  return BlocProvider(
+    create: (_) => sl<MemberProfileBloc>(
+      param1: id ?? 0,
+      param2: seed is MemberProfile ? seed : null,
+    )..add(const MemberProfileStarted()),
+    child: const MemberProfilePage(),
+  );
 }

@@ -4,8 +4,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
+import 'package:luvzy_app/modules/auth/domain/entities/communication_settings.dart';
 import 'package:luvzy_app/modules/profile/domain/entities/profile_photo.dart';
 import 'package:luvzy_app/modules/profile/domain/entities/profile_update.dart';
+import 'package:luvzy_app/modules/profile/domain/entities/stale_communication_settings.dart';
 
 import '../../fakes/profile/profile_kit.dart';
 import '../../fakes/support/module_test_kit.dart';
@@ -199,6 +201,82 @@ void main() {
           length: 5 * 1024 * 1024 + 1,
         ).tooLarge,
         isTrue,
+      );
+    });
+  });
+
+  group('SetCommunicationSettings', () {
+    Map<String, Object?> flags(bool v, bool a, bool c) => {
+      'video_call_enabled': v,
+      'audio_call_enabled': a,
+      'chat_enabled': c,
+    };
+
+    test('sends the loaded values as expected', () async {
+      kit.adapter.reply('PATCH', '/home/communication', 200, {
+        'communication': flags(false, true, true),
+      });
+      final saved = await profile.repository.setCommunication(
+        const CommunicationSettings(videoCall: false),
+        expected: const CommunicationSettings(),
+      );
+      expect(saved, const CommunicationSettings(videoCall: false));
+      expect(kit.adapter.sent('PATCH', '/home/communication').single.json, {
+        ...flags(false, true, true),
+        'expected': flags(true, true, true),
+      });
+    });
+
+    test('without expected the body is unchanged', () async {
+      kit.adapter.reply('PATCH', '/home/communication', 200, {
+        'communication': flags(true, true, false),
+      });
+      await profile.repository.setCommunication(
+        const CommunicationSettings(chat: false),
+      );
+      expect(
+        kit.adapter.sent('PATCH', '/home/communication').single.json,
+        flags(true, true, false),
+      );
+    });
+
+    test('409 stale_settings carries the current settings', () async {
+      kit.adapter.reply('PATCH', '/home/communication', 409, {
+        'message': 'Changed elsewhere.',
+        'code': 'stale_settings',
+        'changed': false,
+        'toast': {'type': 'warning', 'message': 'x'},
+        'communication': flags(true, false, true),
+      });
+      await expectLater(
+        profile.repository.setCommunication(
+          const CommunicationSettings(chat: false),
+          expected: const CommunicationSettings(),
+        ),
+        throwsA(
+          isA<StaleCommunicationSettings>()
+              .having(
+                (e) => e.current,
+                'current',
+                const CommunicationSettings(audioCall: false),
+              )
+              .having((e) => e.serverMessage, 'message', 'Changed elsewhere.')
+              .having((e) => e.kind, 'kind', FailureKind.conflict),
+        ),
+      );
+    });
+
+    test('another 409 stays a plain conflict failure', () async {
+      kit.adapter.reply('PATCH', '/home/communication', 409, {
+        'message': 'Nope.',
+      });
+      await expectLater(
+        profile.repository.setCommunication(const CommunicationSettings()),
+        throwsA(
+          isA<Failure>()
+              .having((e) => e is StaleCommunicationSettings, 'stale', false)
+              .having((e) => e.kind, 'kind', FailureKind.conflict),
+        ),
       );
     });
   });

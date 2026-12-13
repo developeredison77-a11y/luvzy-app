@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/pagination/paged.dart';
+
 /// How far a block goes: [chat] stops messages only, [all] blocks the member
 /// on LUVZY (hidden from discovery both ways).
 enum BlockScope {
@@ -46,7 +48,7 @@ class BlockedMember extends Equatable {
 }
 
 /// One page of `GET /safety/blocked`.
-class BlockedMembersPage extends Equatable {
+class BlockedMembersPage extends Equatable implements Paged<BlockedMember> {
   const BlockedMembersPage({
     required this.items,
     required this.currentPage,
@@ -54,9 +56,13 @@ class BlockedMembersPage extends Equatable {
     required this.total,
   });
 
+  @override
   final List<BlockedMember> items;
+  @override
   final int currentPage;
+  @override
   final int lastPage;
+  @override
   final int total;
 
   @override

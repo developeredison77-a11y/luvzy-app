@@ -16,13 +16,23 @@ enum CallEndReason {
 
   /// Blocked or not eligible.
   notConnected,
+
+  /// The member she called stopped being reachable while it rang (the
+  /// server's `ineligible`, e.g. she went offline).
+  peerUnavailable,
   failed,
   generic,
   peerLeft,
 
+  /// The other side ended an answered call (the server's `hangup`).
+  peerEnded,
+
   /// Joining the media channel failed.
   connectFailed,
   sessionExpired,
+
+  /// An admin ended the call (the server's `admin_ended`).
+  adminEnded,
 }
 
 /// Why a call could not be started or accepted.

@@ -82,6 +82,59 @@ void main() {
     expect((await repository.conversation(5)).messaging.chatOff, isNull);
   });
 
+  test('pay-on-completion fields parse and drive needsRecharge', () async {
+    final base = conversation(remaining: 9);
+    final messaging = Map<String, Object?>.from(
+      base['messaging']! as Map<String, Object?>,
+    );
+    messaging
+      ..['next_charge_coins'] = 150
+      ..['messages_until_charge'] = 9
+      ..['can_afford_next_charge'] = false;
+    kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+      'data': {...base, 'messaging': messaging},
+    });
+    var allowance = (await repository.conversation(5)).messaging;
+    expect(allowance.nextChargeCoins, 150);
+    expect(allowance.messagesUntilCharge, 9);
+    expect(allowance.canAffordNextCharge, isFalse);
+    expect(allowance.needsRecharge, isTrue);
+    expect(allowance.locked, isFalse);
+
+    messaging['can_afford_next_charge'] = true;
+    kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+      'data': {...base, 'messaging': messaging},
+    });
+    allowance = (await repository.conversation(5)).messaging;
+    expect(allowance.needsRecharge, isFalse);
+
+    messaging
+      ..['spending_paused'] = true
+      ..['can_afford_next_charge'] = false;
+    kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+      'data': {...base, 'messaging': messaging},
+    });
+    allowance = (await repository.conversation(5)).messaging;
+    expect(allowance.spendingPaused, isTrue);
+    expect(allowance.needsRecharge, isFalse);
+    expect(allowance.chargePaused, isTrue);
+
+    messaging['pack_start_blocked'] = true;
+    kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+      'data': {...base, 'messaging': messaging},
+    });
+    allowance = (await repository.conversation(5)).messaging;
+    expect(allowance.packStartBlocked, isTrue);
+
+    // An older API without the fields never asks for a recharge.
+    kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+      'data': conversation(),
+    });
+    allowance = (await repository.conversation(5)).messaging;
+    expect(allowance.nextChargeCoins, isNull);
+    expect(allowance.needsRecharge, isFalse);
+  });
+
   test('conversation search and open preserve server allowance', () async {
     kit.adapter
       ..reply('GET', '/chat/conversations', 200, {

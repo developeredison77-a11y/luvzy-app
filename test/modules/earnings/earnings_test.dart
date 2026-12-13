@@ -161,7 +161,7 @@ void main() {
       bloc.add(const EarningsStarted());
       final first = await loaded as EarningsLoaded;
       expect(first.transactions.items.map((t) => t.type), ['video']);
-      expect(first.transactions.page.hasMore, isTrue);
+      expect(first.transactions.hasMore, isTrue);
 
       final more = bloc.stream.firstWhere(
         (s) => s is EarningsLoaded && s.transactions.items.length == 2,
@@ -169,8 +169,8 @@ void main() {
       bloc.add(const EarningsMoreTransactionsRequested());
       final state = await more as EarningsLoaded;
       expect(state.transactions.items.map((t) => t.type), ['video', 'chat']);
-      expect(state.transactions.page.hasMore, isFalse);
-      expect(state.loadingMoreTransactions, isFalse);
+      expect(state.transactions.hasMore, isFalse);
+      expect(state.transactions.loadingMore, isFalse);
       expect(
         rig.adapter
             .sent('GET', '/host/earnings/transactions')
@@ -197,12 +197,12 @@ void main() {
           (_) => FakeResponse.json(500, {'message': 'Later.'}),
         );
         final failed = bloc.stream.firstWhere(
-          (s) => s is EarningsLoaded && s.transactionsFailure != null,
+          (s) => s is EarningsLoaded && s.transactions.moreFailure != null,
         );
         bloc.add(const EarningsMoreTransactionsRequested());
         final state = await failed as EarningsLoaded;
         expect(state.transactions.items, hasLength(1));
-        expect(state.transactionsFailure?.serverMessage, 'Later.');
+        expect(state.transactions.moreFailure?.serverMessage, 'Later.');
       },
     );
   });

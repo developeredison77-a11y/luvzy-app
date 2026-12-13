@@ -7,12 +7,21 @@ enum AccountGate {
   /// Past every gate.
   active,
 
+  /// Suspended or self-closed; signed in again into a restricted session.
+  deactivated,
+
+  /// An admin removed the verification (boy or girl).
+  unverified,
+
   /// A girl waiting for the LUVZY team's verification.
   verificationPending,
 
   /// A verified girl who has not accepted the current Host Terms.
   hostTermsRequired,
 }
+
+/// The server's `account_lock`: why the session is restricted, if it is.
+enum AccountLock { none, deactivated, unverified }
 
 /// A host's Host Terms & Conditions acceptance, as the server reports it.
 class HostTermsStatus extends Equatable {
@@ -54,12 +63,16 @@ class Account extends Equatable {
     this.dateOfBirth,
     this.notificationsEnabled = false,
     this.verificationPending = false,
+    this.lock = AccountLock.none,
     this.hostTerms,
     this.communication,
   });
 
   static const roleBoy = 'boy';
   static const roleGirl = 'girl';
+
+  /// The city a new account starts with; the member can change it.
+  static const defaultCity = 'Kochi';
 
   final int id;
   final String name;
@@ -76,6 +89,9 @@ class Account extends Equatable {
   /// A girl waiting for the team's verification.
   final bool verificationPending;
 
+  /// Why the session is restricted ([AccountLock.none] when it is not).
+  final AccountLock lock;
+
   /// Hosts only; null for boys.
   final HostTermsStatus? hostTerms;
 
@@ -90,8 +106,11 @@ class Account extends Equatable {
     return terms != null && !terms.accepted;
   }
 
-  /// The gate that applies; verification comes first, like the backend.
+  /// The gate that applies, in the backend's order: deactivated, unverified,
+  /// waiting for verification, Host Terms.
   AccountGate get gate {
+    if (lock == AccountLock.deactivated) return AccountGate.deactivated;
+    if (lock == AccountLock.unverified) return AccountGate.unverified;
     if (verificationPending) return AccountGate.verificationPending;
     if (hostTermsRequired) return AccountGate.hostTermsRequired;
     return AccountGate.active;
@@ -108,6 +127,7 @@ class Account extends Equatable {
     dateOfBirth,
     notificationsEnabled,
     verificationPending,
+    lock,
     hostTerms,
     communication,
   ];

@@ -23,9 +23,9 @@ import 'package:luvzy_app/modules/calls/domain/usecases/get_call_config.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call_history.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call_member_role.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_incoming_call.dart';
-import 'package:luvzy_app/modules/calls/domain/usecases/get_random_call_profiles.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/hide_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/open_call_permission_settings.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/rate_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/reject_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/renew_call_token.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/request_call_gift.dart';
@@ -34,15 +34,18 @@ import 'package:luvzy_app/modules/calls/domain/usecases/report_call_activity.dar
 import 'package:luvzy_app/modules/calls/domain/usecases/request_call_permissions.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/send_call_gift.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/send_call_heartbeat.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/skip_call_rating.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/start_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_activity.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_changes.dart';
+import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'package:luvzy_app/modules/calls/calls/presentation/bloc/calls_bloc.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_event.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_event.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/call_pip_bloc.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/widgets/call_messages.dart';
 
 import '../core/fake_http_adapter.dart';
@@ -63,6 +66,10 @@ Map<String, Object?> callJson({
   Map<String, Object?>? gifts,
   Map<String, Object?>? giftOptions,
   Map<String, Object?>? giftRequest,
+  Map<String, Object?>? rating,
+  bool answered = false,
+  int billedMinutes = 0,
+  int coinsCharged = 0,
 }) => {
   'id': id,
   'type': type,
@@ -72,12 +79,14 @@ Map<String, Object?> callJson({
   'peer': {'id': 9, 'name': 'Ananya', 'age': 24, 'photo': null, 'role': 'girl'},
   'rate_coins_per_minute': 40,
   'is_billable': billable,
-  'billed_minutes': 0,
-  'coins_charged': 0,
+  'billed_minutes': billedMinutes,
+  'coins_charged': coinsCharged,
   'created_at': '2026-11-19T10:00:00+00:00',
   'ring_expires_at': '2026-11-19T10:00:45+00:00',
-  'answered_at': status == 'ongoing' ? '2026-11-19T10:00:05+00:00' : null,
-  'ended_at': null,
+  'answered_at': status == 'ongoing' || answered
+      ? '2026-11-19T10:00:05+00:00'
+      : null,
+  'ended_at': status == 'ended' ? '2026-11-19T10:02:20+00:00' : null,
   'duration_seconds': duration,
   'end_reason': endReason,
   'billing': billing,
@@ -85,6 +94,7 @@ Map<String, Object?> callJson({
   if (gifts != null) 'gifts': gifts,
   if (giftOptions != null) 'gift_options': giftOptions,
   if (giftRequest != null) 'gift_request': giftRequest,
+  if (rating != null) 'rating': rating,
 };
 
 Map<String, Object?> rtcJson([String token = 'tok1']) => {
@@ -154,11 +164,13 @@ class CallHarness {
     GatedHttpAdapter? adapter,
     FakeRtc? rtcEngine,
     FakeBackgroundService? backgroundService,
+    FakeOngoingCallControls? ongoingControls,
     Map<String, Object?>? config,
     DateTime Function()? now,
   }) : api = adapter ?? GatedHttpAdapter(),
        rtc = rtcEngine ?? FakeRtc(),
        background = backgroundService ?? FakeBackgroundService(),
+       systemControls = ongoingControls ?? FakeOngoingCallControls(),
        permissions = FakePermissions(permission) {
     ApiSupport.configure(const AppEnv(apiBaseUrl: testApiBase));
     api.reply(
@@ -195,6 +207,9 @@ class CallHarness {
       openPermissionSettings: OpenCallPermissionSettings(permissions),
       engineFactory: () => rtc,
       backgroundService: background,
+      systemControls: systemControls,
+      pictureInPicture: pip,
+      ringback: ringback,
       sendGift: SendCallGift(repository),
       requestGift: RequestCallGift(repository),
       respondToGiftRequest: RespondToCallGiftRequest(repository),
@@ -207,6 +222,8 @@ class CallHarness {
       rejectCall: RejectCall(repository),
       watchChanges: WatchCallChanges(repository),
       reportActivity: ReportCallActivity(repository),
+      getCall: GetCall(repository),
+      systemUi: systemUi,
     )..add(const IncomingCallStarted());
   }
 
@@ -221,7 +238,12 @@ class CallHarness {
   final GatedHttpAdapter api;
   final FakeRtc rtc;
   final FakeBackgroundService background;
+  final FakeOngoingCallControls systemControls;
+  final pip = FakeCallPictureInPicture();
+  late final pipBloc = CallPipBloc(pictureInPicture: pip);
+  final ringback = FakeRingback();
   final FakePermissions permissions;
+  final systemUi = FakeIncomingCallSystemUi();
   final tokens = MemoryTokenStore('test-token');
   final reverb = FakeReverbClient();
   final _signals = StreamController<SessionSignal>.broadcast();
@@ -312,6 +334,8 @@ class CallHarness {
     await _coordination?.cancel();
     await bloc.close();
     await incoming.close();
+    await pipBloc.close();
+    await pip.dispose();
     await _activity.cancel();
     await hub.dispose();
     await repository.dispose();
@@ -319,10 +343,17 @@ class CallHarness {
   }
 }
 
+/// The call summary bloc over [repository].
+CallSummaryBloc callSummaryBlocFor(CallRepositoryImpl repository) =>
+    CallSummaryBloc(
+      getCall: GetCall(repository),
+      rateCall: RateCall(repository),
+      skipRating: SkipCallRating(repository),
+    );
+
 /// Use cases for a [CallsBloc] over [repository].
 CallsBloc callsBlocFor(CallRepositoryImpl repository) => CallsBloc(
   getConfig: GetCallConfig(repository),
-  getRandomCallProfiles: GetRandomCallProfiles(repository),
   getHistory: GetCallHistory(repository),
   hideCall: HideCall(repository),
   getMemberRole: GetCallMemberRole(repository),

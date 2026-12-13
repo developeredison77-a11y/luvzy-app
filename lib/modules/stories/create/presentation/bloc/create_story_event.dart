@@ -9,9 +9,15 @@ sealed class CreateStoryEvent extends Equatable {
   List<Object?> get props => [];
 }
 
-/// The page opened: load what the server allows.
+/// The page opened: load what the server allows. With [openGallery] the
+/// gallery opens straight away (backing out of it closes the page).
 final class CreateStoryStarted extends CreateStoryEvent {
-  const CreateStoryStarted();
+  const CreateStoryStarted({this.openGallery = false});
+
+  final bool openGallery;
+
+  @override
+  List<Object?> get props => [openGallery];
 }
 
 final class CreateStoryRetried extends CreateStoryEvent {
@@ -26,11 +32,6 @@ final class StoryMediaPickRequested extends CreateStoryEvent {
 
   @override
   List<Object?> get props => [kind];
-}
-
-/// Drop the chosen file.
-final class StoryMediaCleared extends CreateStoryEvent {
-  const StoryMediaCleared();
 }
 
 /// Share the chosen file with [caption]. Sent again after a failure it is

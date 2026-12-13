@@ -17,6 +17,7 @@ import 'package:luvzy_app/modules/chat/thread/presentation/bloc/thread_bloc.dart
 import 'package:luvzy_app/modules/chat/thread/presentation/bloc/thread_event.dart';
 import 'package:luvzy_app/modules/chat/thread/presentation/bloc/thread_state.dart';
 
+import '../../fakes/chat/chat_kit.dart' show chatConversationJson;
 import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/support/module_test_kit.dart';
 import 'chat_repository_test.dart' as fixtures;
@@ -117,6 +118,34 @@ void main() {
         kit.adapter.sent('POST', '/chat/conversations/5/messages'),
         hasLength(1),
       );
+    },
+  );
+
+  test(
+    'a blocked completing message reloads the thread into the recharge state',
+    () async {
+      kit.adapter.reply('POST', '/chat/conversations/5/messages', 409, {
+        'message': 'You need 150 coins to send more messages to this host.',
+      });
+      await start();
+      kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+        'data': chatConversationJson(
+          remaining: 0,
+          limitReached: true,
+          nextChargeCoins: 150,
+          messagesUntilCharge: 0,
+          canAffordNextCharge: false,
+        ),
+      });
+      final reloaded = bloc.stream.firstWhere(
+        (s) => s is ThreadReady && s.conversation.messaging.needsRecharge,
+      );
+      bloc.add(const ThreadSendRequested('Hello'));
+      final messaging =
+          ((await reloaded) as ThreadReady).conversation.messaging;
+      expect(messaging.needsRecharge, isTrue);
+      expect(messaging.locked, isTrue);
+      expect(messaging.nextChargeCoins, 150);
     },
   );
 

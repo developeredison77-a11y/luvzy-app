@@ -5,12 +5,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/modules/discovery/explore/presentation/bloc/explore_event.dart';
 import 'package:luvzy_app/modules/discovery/explore/presentation/pages/explore_page.dart';
-import 'package:luvzy_app/modules/discovery/presentation/widgets/discovery_skeletons.dart';
+import 'package:luvzy_app/shared/widgets/profile_card/profile_card_skeleton.dart';
 
 import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/discovery/discovery_kit.dart';
 import '../../fakes/support/module_test_kit.dart';
 import '../../helpers/pump_app.dart';
+import '../../helpers/profile_title.dart';
 
 void main() {
   testWidgets('first load shows a grid skeleton; a refresh keeps the cards', (
@@ -40,17 +41,17 @@ void main() {
       mediaAuth: discovery.mediaAuth,
     );
     await tester.pumpAndSettle();
-    expect(find.byType(MemberCardSkeleton), findsWidgets);
+    expect(find.byType(ProfileCardSkeleton), findsWidgets);
 
     gates[0].complete();
     await tester.pumpAndSettle();
-    expect(find.byType(MemberCardSkeleton), findsNothing);
-    expect(find.text('Mira, 26'), findsOneWidget);
+    expect(find.byType(ProfileCardSkeleton), findsNothing);
+    expect(findProfileTitle('Mira', 26), findsOneWidget);
 
     kit.pushUpdate(['explore']);
     await letRealtimeArrive(tester);
-    expect(find.byType(MemberCardSkeleton), findsNothing);
-    expect(find.text('Mira, 26'), findsOneWidget);
+    expect(find.byType(ProfileCardSkeleton), findsNothing);
+    expect(findProfileTitle('Mira', 26), findsOneWidget);
     gates[1].complete();
     await tester.pumpAndSettle();
   });

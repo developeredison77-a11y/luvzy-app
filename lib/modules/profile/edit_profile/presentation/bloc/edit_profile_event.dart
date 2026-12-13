@@ -38,6 +38,18 @@ final class EditProfileSubmitted extends EditProfileEvent {
   List<Object?> get props => [dateOfBirth, city, bio, occupation, interests];
 }
 
+/// The member changed one form field: its error message goes away. [field]
+/// is the server's field name (`date_of_birth`, `city`, `occupation`, `bio`,
+/// `interests`).
+final class EditProfileFieldEdited extends EditProfileEvent {
+  const EditProfileFieldEdited(this.field);
+
+  final String field;
+
+  @override
+  List<Object?> get props => [field];
+}
+
 /// A photo was picked on the device.
 final class EditProfilePhotoPicked extends EditProfileEvent {
   const EditProfilePhotoPicked(this.file);

@@ -101,16 +101,15 @@ void main() {
     await resetServiceLocator();
   });
 
-  testWidgets('a revoked token: welcome page with the server notice', (
-    tester,
-  ) async {
+  testWidgets('a revoked token: welcome page, without a toast', (tester) async {
     adapter.reply('GET', '/auth/me', 401, {
       'message': 'Your account is not active.',
       'code': 'account_inactive',
     });
     await boot(tester, token: 'revoked');
     expect(find.text('Find your kind of spark.'), findsOneWidget);
-    expect(find.text('Your account is not active.'), findsOneWidget);
+    // An admin suspended the account: admin changes never toast the member.
+    expect(find.text('Your account is not active.'), findsNothing);
     expect(await tester.runAsync(() => sl<TokenStore>().read()), isNull);
     await finish(tester);
   });

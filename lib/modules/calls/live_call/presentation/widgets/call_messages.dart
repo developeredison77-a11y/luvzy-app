@@ -17,11 +17,14 @@ extension CallMessages on AppText {
       CallEndReason.declined => callsEndDeclined(name),
       CallEndReason.cancelled => callsSessionCancelledMine,
       CallEndReason.notConnected => callsEndNotConnected,
+      CallEndReason.peerUnavailable => callsEndPeerUnavailable(name),
       CallEndReason.failed => callsEndFailed,
       CallEndReason.generic => callsEndGeneric,
       CallEndReason.peerLeft => callsSessionEndedByPeerLeft,
+      CallEndReason.peerEnded => callsEndPeerEnded(name),
       CallEndReason.connectFailed => callsErrorConnectFailed,
       CallEndReason.sessionExpired => callsErrorSessionExpired,
+      CallEndReason.adminEnded => callsEndAdminEnded,
     };
   }
 }

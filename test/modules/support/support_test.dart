@@ -16,10 +16,12 @@ import 'package:luvzy_app/modules/support/thread/presentation/bloc/support_threa
 import 'package:luvzy_app/modules/support/thread/presentation/bloc/support_thread_event.dart';
 import 'package:luvzy_app/modules/support/thread/presentation/bloc/support_thread_state.dart';
 import 'package:luvzy_app/modules/support/thread/presentation/pages/support_thread_page.dart';
+import 'package:luvzy_app/shared/widgets/luvzy_tabs.dart';
 
 import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/support/module_test_kit.dart';
 import '../../fakes/support/support_kit.dart';
+import '../../helpers/field_error_finders.dart';
 
 void main() {
   late ModuleTestKit kit;
@@ -109,7 +111,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('How do I report someone?'), findsOneWidget);
       expect(find.text('Who can use LUVZY?'), findsNothing);
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Account & login'));
+      await tester.tap(find.widgetWithText(LuvzyTabPill, 'Account & login'));
       await tester.pumpAndSettle();
       expect(find.text('No matching questions'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '');
@@ -294,7 +296,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Enter a subject.'), findsOneWidget);
       expect(find.text('Enter your message.'), findsOneWidget);
+      // Editing a field takes its message away at once.
       await fill(tester, 'Hi', 'Too short');
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a subject.'), findsNothing);
+      expect(find.text('Enter your message.'), findsNothing);
+      // Sending again checks both fields again.
+      await tester.tap(find.text('Send request'));
       await tester.pumpAndSettle();
       expect(
         find.text('Use at least 3 characters for the subject.'),
@@ -305,6 +313,54 @@ void main() {
         findsOneWidget,
       );
       expect(kit.adapter.sent('POST', '/support/requests'), isEmpty);
+    });
+
+    testWidgets('editing a field clears only its own message', (tester) async {
+      await open(tester, AppRoutes.newSupportRequest);
+      final subject = find.widgetWithText(TextField, 'Subject');
+      final message = find.widgetWithText(TextField, 'Message');
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+      expect(fieldErrorText(tester, subject), 'Enter a subject.');
+      expect(fieldErrorText(tester, message), 'Enter your message.');
+
+      await tester.enterText(subject, 'C');
+      await tester.pump();
+      expect(fieldErrorText(tester, subject), isNull);
+      expect(fieldErrorText(tester, message), 'Enter your message.');
+
+      await tester.enterText(message, 'M');
+      await tester.pump();
+      expect(fieldErrorText(tester, message), isNull);
+    });
+
+    testWidgets('editing a field clears the server message for it only', (
+      tester,
+    ) async {
+      kit.adapter.reply('POST', '/support/requests', 422, {
+        'message': 'Invalid.',
+        'errors': {
+          'subject': ['Subject is not allowed.'],
+          'message': ['Message is not allowed.'],
+        },
+      });
+      await open(tester, AppRoutes.newSupportRequest);
+      await fill(tester, 'Coins missing', 'My coins did not arrive.');
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+      final subject = find.widgetWithText(TextField, 'Subject');
+      final message = find.widgetWithText(TextField, 'Message');
+      expect(fieldErrorText(tester, subject), 'Subject is not allowed.');
+      expect(fieldErrorText(tester, message), 'Message is not allowed.');
+
+      await tester.enterText(subject, 'Coins missing now');
+      await tester.pump();
+      expect(fieldErrorText(tester, subject), isNull);
+      expect(fieldErrorText(tester, message), 'Message is not allowed.');
+
+      await tester.enterText(message, 'My coins did not arrive yet.');
+      await tester.pump();
+      expect(fieldErrorText(tester, message), isNull);
     });
 
     testWidgets('sends topic, subject and message, then opens the chat', (
@@ -344,6 +400,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('You already have 3 open requests.'), findsOneWidget);
     });
+
+    testWidgets(
+      'a 422 on the topic shows under the topics until one is picked',
+      (tester) async {
+        kit.adapter.reply('POST', '/support/requests', 422, {
+          'message': 'Invalid.',
+          'errors': {
+            'topic': ['Choose a topic for your request.'],
+          },
+        });
+        await open(tester, AppRoutes.newSupportRequest);
+        await fill(tester, 'Coins missing', 'My coins did not arrive.');
+        await tester.tap(find.text('Send request'));
+        await tester.pumpAndSettle();
+        // One match: under the topics, not also as a toast.
+        expect(find.text('Choose a topic for your request.'), findsOneWidget);
+
+        await tester.tap(find.text('Coins'));
+        await tester.pump();
+        expect(find.text('Choose a topic for your request.'), findsNothing);
+        await settleToasts(tester);
+      },
+    );
 
     testWidgets('a rate limit (429) says to wait and keeps the text', (
       tester,
@@ -421,6 +500,8 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).controller?.text,
         isEmpty,
       );
+      expect(find.text('Message sent to support.'), findsOneWidget);
+      await settleToasts(tester);
     });
 
     testWidgets('a refused reply keeps the text and says why', (tester) async {
@@ -436,11 +517,21 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Hello again');
       await tester.tap(find.byTooltip('Send reply'));
       await tester.pumpAndSettle();
+      // One match: under the field, not also as a toast.
       expect(find.text('Please wait for our reply.'), findsOneWidget);
+      expect(
+        fieldErrorText(tester, find.byType(TextField)),
+        'Please wait for our reply.',
+      );
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller?.text,
         'Hello again',
       );
+
+      await tester.enterText(find.byType(TextField), 'Hello again!');
+      await tester.pump();
+      expect(find.text('Please wait for our reply.'), findsNothing);
+      expect(fieldErrorText(tester, find.byType(TextField)), isNull);
       await settleToasts(tester);
     });
 

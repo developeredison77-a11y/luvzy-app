@@ -22,6 +22,7 @@ const _callerOptions = {
   'min_coins': 50,
   'max_sendable': 400,
   'reserve_coins': 100,
+  'manual_max': 100000,
   'packages': [100, 300, 500],
 };
 const _poorCallerOptions = {
@@ -35,6 +36,7 @@ const _calleeOptions = {
   'can_request': true,
   'min_coins': 50,
   'max_coins': 100000,
+  'manual_max': 100000,
   'packages': [100, 300, 500],
   'cooldown_until': null,
 };
@@ -385,6 +387,153 @@ Future<void> main() async {
         findsOneWidget,
       );
       expect(find.text('Send a gift'), findsOneWidget);
+      await _end(tester);
+    });
+  });
+
+  group('manual maximum', () {
+    const sendCapped = {
+      'can_send': true,
+      'min_coins': 50,
+      'max_sendable': 400,
+      'reserve_coins': 100,
+      'manual_max': 150,
+      'packages': [100, 300, 500],
+    };
+    const askCapped = {
+      'can_request': true,
+      'min_coins': 50,
+      'max_coins': 100000,
+      'manual_max': 150,
+      'packages': [100, 300, 500],
+      'cooldown_until': null,
+    };
+
+    testWidgets('a typed amount above it is refused; packages stay usable', (
+      tester,
+    ) async {
+      await _pump(tester, _call(options: sendCapped));
+      await _openGiftSheet(tester, 'Gift');
+      expect(find.text('Max 150 coins'), findsOneWidget);
+
+      await tester.enterText(_field, '151');
+      await tester.pump();
+      expect(
+        find.text('You can send or request at most 150 coins.'),
+        findsOneWidget,
+      );
+      expect(find.text('Send gift'), findsOneWidget);
+
+      await tester.enterText(_field, '150');
+      await tester.pump();
+      expect(find.text('Send 150 coins'), findsOneWidget);
+
+      // Packages above the manual maximum are hidden; those within stay.
+      expect(find.text('300'), findsNothing);
+      expect(find.text('500'), findsNothing);
+      await tester.tap(find.text('100'));
+      await tester.pump();
+      expect(find.text('Send 100 coins'), findsOneWidget);
+      await _end(tester);
+    });
+
+    testWidgets('max 1000 accepts 1000 and rejects 1001', (tester) async {
+      await _pump(
+        tester,
+        _call(
+          options: const {
+            'can_send': true,
+            'min_coins': 50,
+            'max_sendable': 5000,
+            'reserve_coins': 100,
+            'manual_max': 1000,
+            'packages': [100, 300, 500],
+          },
+        ),
+      );
+      await _openGiftSheet(tester, 'Gift');
+      await tester.enterText(_field, '1001');
+      await tester.pump();
+      expect(
+        find.text('You can send or request at most 1000 coins.'),
+        findsOneWidget,
+      );
+      expect(find.text('Send gift'), findsOneWidget);
+      await tester.enterText(_field, '1000');
+      await tester.pump();
+      expect(find.text('Send 1000 coins'), findsOneWidget);
+      await _end(tester);
+    });
+
+    testWidgets('max 300 hides the 500 package', (tester) async {
+      await _pump(
+        tester,
+        _call(
+          options: const {
+            'can_send': true,
+            'min_coins': 50,
+            'max_sendable': 5000,
+            'reserve_coins': 100,
+            'manual_max': 300,
+            'packages': [100, 300, 500],
+          },
+        ),
+      );
+      await _openGiftSheet(tester, 'Gift');
+      expect(find.text('100'), findsOneWidget);
+      expect(find.text('300'), findsOneWidget);
+      expect(find.text('500'), findsNothing);
+      await _end(tester);
+    });
+
+    testWidgets('the request sheet is limited the same way', (tester) async {
+      final call = _call(callee: true, options: askCapped);
+      final bloc = await _pump(tester, call);
+      await _openGiftSheet(tester, 'Ask gift');
+      expect(find.text('Max 150 coins'), findsOneWidget);
+
+      await tester.enterText(_field, '200');
+      await tester.pump();
+      expect(
+        find.text('You can send or request at most 150 coins.'),
+        findsOneWidget,
+      );
+      await tester.enterText(_field, '120');
+      await tester.pump();
+      await tester.tap(find.text('Ask for 120 coins'));
+      await tester.pump();
+      expect(bloc.events, contains(const CallGiftRequestSubmitted(120)));
+      await _end(tester);
+    });
+
+    testWidgets('the server 422 message shows inline, not as a toast', (
+      tester,
+    ) async {
+      final call = _call(options: sendCapped);
+      final bloc = await _pump(tester, call);
+      await _openGiftSheet(tester, 'Gift');
+      await tester.enterText(_field, '120');
+      await tester.pump();
+
+      bloc.show(
+        _state(
+          call,
+          panel: _panel(
+            call,
+            failureMessage: 'The amount may not exceed 100 coins.',
+            failureSeq: 1,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('The amount may not exceed 100 coins.'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+
+      // Editing the amount clears the stale server message.
+      await tester.enterText(_field, '110');
+      await tester.pump();
+      expect(find.text('The amount may not exceed 100 coins.'), findsNothing);
       await _end(tester);
     });
   });
@@ -870,6 +1019,36 @@ Future<void> main() async {
       await tester.pump();
       await tester.pump();
       expect(find.text('Your request expired'), findsOneWidget);
+
+      bloc.show(
+        _state(
+          call,
+          panel: _panel(call, notice: CallGiftNotice.requested, noticeSeq: 4),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Gift request sent.'), findsOneWidget);
+
+      bloc.show(
+        _state(
+          call,
+          panel: _panel(call, notice: CallGiftNotice.cancelled, noticeSeq: 5),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Gift request cancelled.'), findsOneWidget);
+
+      bloc.show(
+        _state(
+          call,
+          panel: _panel(call, notice: CallGiftNotice.youDeclined, noticeSeq: 6),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Gift request declined.'), findsOneWidget);
       await _end(tester);
     });
 

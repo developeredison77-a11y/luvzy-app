@@ -9,7 +9,9 @@ import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/luvzy_tabs.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../bloc/help_bloc.dart';
@@ -71,9 +73,9 @@ class HelpPage extends StatelessWidget {
         return const [SkeletonList(count: 4, itemHeight: 56, radius: 18)];
       case HelpFailure(:final failure):
         return [
-          ErrorNote(
+          PageFailure(
             title: l10n.helpFaqUnavailable,
-            message: l10n.failureMessage(failure),
+            failure: failure,
             onRetry: () => bloc.add(const HelpRetried()),
           ),
         ];
@@ -89,26 +91,17 @@ class HelpPage extends StatelessWidget {
             onChanged: (query) => bloc.add(HelpQueryChanged(query)),
           ),
           const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _TopicChip(
-                  label: l10n.helpTopicAll,
-                  selected: state.categoryId == null,
-                  onSelected: () => bloc.add(const HelpCategorySelected(null)),
-                ),
-                for (final category in state.document.categories)
-                  _TopicChip(
-                    label: category.label,
-                    selected: state.categoryId == category.id,
-                    onSelected: () =>
-                        bloc.add(HelpCategorySelected(category.id)),
-                  ),
-              ],
-            ),
+          LuvzyTabs<String?>(
+            expand: false,
+            items: [
+              LuvzyTab(value: null, label: l10n.helpTopicAll),
+              for (final category in state.document.categories)
+                LuvzyTab(value: category.id, label: category.label),
+            ],
+            selected: state.categoryId,
+            onSelected: (id) => bloc.add(HelpCategorySelected(id)),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 2),
           if (items.isEmpty)
             EmptyState(
               icon: Icons.search_off_rounded,
@@ -129,29 +122,6 @@ class HelpPage extends StatelessWidget {
         ];
     }
   }
-}
-
-class _TopicChip extends StatelessWidget {
-  const _TopicChip({
-    required this.label,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onSelected;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: ChoiceChip(
-      materialTapTargetSize: MaterialTapTargetSize.padded,
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onSelected(),
-    ),
-  );
 }
 
 class _ContactCard extends StatelessWidget {

@@ -1,10 +1,11 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/pagination/paged.dart';
 import 'chat_conversation.dart';
 import 'chat_message.dart';
 
 /// One page of `GET /chat/conversations`.
-class ConversationsPage extends Equatable {
+class ConversationsPage extends Equatable implements Paged<ChatConversation> {
   const ConversationsPage({
     required this.items,
     required this.currentPage,
@@ -12,9 +13,13 @@ class ConversationsPage extends Equatable {
     required this.total,
   });
 
+  @override
   final List<ChatConversation> items;
+  @override
   final int currentPage;
+  @override
   final int lastPage;
+  @override
   final int total;
 
   bool get hasMore => currentPage < lastPage;

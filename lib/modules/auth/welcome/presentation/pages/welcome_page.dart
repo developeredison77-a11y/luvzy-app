@@ -114,9 +114,11 @@ class _Poster extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
+          // Same hero as the website (main-model); keep the face in frame.
           Image.asset(
-            'assets/images/welcome_poster.jpg',
+            'assets/images/main-model.webp',
             fit: BoxFit.cover,
+            alignment: const Alignment(0, -0.4),
             excludeFromSemantics: true,
           ),
           const DecoratedBox(

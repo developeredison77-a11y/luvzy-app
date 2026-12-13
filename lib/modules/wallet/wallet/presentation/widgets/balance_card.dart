@@ -4,7 +4,8 @@ import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
-import '../../../../../shared/widgets/app_card.dart';
+import '../../../../../shared/style/glass.dart';
+import '../../../../../shared/widgets/glass/glass_card.dart';
 import '../format/coin_formats.dart';
 
 /// The member's coin balance, exactly as the server reports it.
@@ -24,10 +25,10 @@ class BalanceCard extends StatelessWidget {
       container: true,
       label: '${l10n.walletBalanceLabel}: $value',
       child: ExcludeSemantics(
-        child: AppCard(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF472475), Color(0xFF201A3E)],
-          ),
+        child: GlassCard(
+          glow: true,
+          borderColor: Glass.borderStrong,
+          gradient: Glass.heroFill,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

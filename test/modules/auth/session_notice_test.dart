@@ -144,7 +144,9 @@ void main() {
     });
   });
 
-  testWidgets('the sign-in screen shows the notice once', (tester) async {
+  testWidgets('the sign-in screen clears the notice without a toast', (
+    tester,
+  ) async {
     final repository = FakeAuthRepository()
       ..onRestore = () async =>
           const SessionRejected(notice: 'Your account is not active.');
@@ -174,7 +176,8 @@ void main() {
       ],
     );
     await tester.pump();
-    expect(find.text('Your account is not active.'), findsOneWidget);
+    // An admin suspended or closed the account: admin changes never toast the member.
+    expect(find.text('Your account is not active.'), findsNothing);
     expect(gate.state, const AuthGateSignedOut());
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();

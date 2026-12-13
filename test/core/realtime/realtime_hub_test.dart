@@ -88,6 +88,40 @@ void main() {
     });
   });
 
+  test(
+    'member.session.ended on the user channel reports the server text',
+    () async {
+      final ended = <(String?, String?)>[];
+      final endingHub = RealtimeHub(
+        client: client,
+        sessionSignals: signals.stream,
+        onSessionEnded: ({code, message}) async => ended.add((code, message)),
+      );
+      await endingHub.start(userId: 7, role: 'girl', membersChannel: true);
+      ReverbEvent ending(String channel) => ReverbEvent(
+        channel: channel,
+        event: 'member.session.ended',
+        data: const {
+          'code': 'verification_removed',
+          'message':
+              'Your account is no longer verified. Please sign in again.',
+        },
+      );
+      client.eventController.add(ending('private-App.Members.girl'));
+      await Future<void>.delayed(Duration.zero);
+      expect(ended, isEmpty, reason: 'only the member\x27s own channel counts');
+      client.eventController.add(ending(_user));
+      await Future<void>.delayed(Duration.zero);
+      expect(ended, [
+        (
+          'verification_removed',
+          'Your account is no longer verified. Please sign in again.',
+        ),
+      ]);
+      await endingHub.dispose();
+    },
+  );
+
   test('changesOf fires for watched resources and after a reconnect', () {
     fakeAsync((async) {
       final client = FakeReverbClient();
@@ -108,6 +142,184 @@ void main() {
       subscription.cancel();
       hub.dispose();
       async.flushMicrotasks();
+    });
+  });
+
+  group('presence', () {
+    ReverbEvent withMembers(
+      Object? members, {
+      List<String>? resources,
+      String event = 'member.page.updated',
+    }) => ReverbEvent(
+      channel: _user,
+      event: event,
+      data: {
+        if (resources != null) 'resources': resources,
+        if (members != null) 'members': members,
+      },
+    );
+
+    test('valid members are parsed and arrive before the resources', () {
+      fakeAsync((async) {
+        final client = FakeReverbClient();
+        final hub = RealtimeHub(client: client, sessionSignals: signals.stream);
+        final log = <Object>[];
+        hub.presence.listen(log.add);
+        hub.updates.listen(log.add);
+        client.eventController.add(
+          withMembers(
+            [
+              {'id': 4, 'online': true},
+              {'id': 9, 'online': false},
+            ],
+            resources: ['home'],
+          ),
+        );
+        async.elapse(const Duration(milliseconds: 300));
+        expect(log, [
+          {4: true, 9: false},
+          {RealtimeResource.home},
+        ]);
+        hub.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('malformed entries are skipped without throwing', () {
+      fakeAsync((async) {
+        final client = FakeReverbClient();
+        final hub = RealtimeHub(client: client, sessionSignals: signals.stream);
+        final batches = <Map<int, bool>>[];
+        hub.presence.listen(batches.add);
+        client.eventController.add(
+          withMembers([
+            {'id': 1, 'online': true},
+            {'id': '2', 'online': true},
+            {'id': 3, 'online': 'yes'},
+            {'id': 0, 'online': true},
+            {'id': -5, 'online': true},
+            {'id': 1.5, 'online': true},
+            {'id': 6},
+            {'online': true},
+            'junk',
+            42,
+            null,
+          ]),
+        );
+        async.elapse(const Duration(milliseconds: 300));
+        expect(batches, [
+          {1: true},
+        ]);
+        client.eventController
+          ..add(withMembers('not-a-list'))
+          ..add(withMembers({'id': 1, 'online': true}))
+          ..add(
+            withMembers([
+              {'id': 'x'},
+            ]),
+          );
+        async.elapse(const Duration(seconds: 1));
+        expect(batches, hasLength(1));
+        hub.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('a missing field emits no presence but resources still arrive', () {
+      fakeAsync((async) {
+        final client = FakeReverbClient();
+        final hub = RealtimeHub(client: client, sessionSignals: signals.stream);
+        final presence = <Map<int, bool>>[];
+        final batches = <Set<RealtimeResource>>[];
+        hub.presence.listen(presence.add);
+        hub.updates.listen(batches.add);
+        client.eventController.add(_update(['chat']));
+        async.elapse(const Duration(milliseconds: 300));
+        expect(presence, isEmpty);
+        expect(batches, [
+          {RealtimeResource.chat},
+        ]);
+        hub.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('presence without resources still flushes', () {
+      fakeAsync((async) {
+        final client = FakeReverbClient();
+        final hub = RealtimeHub(client: client, sessionSignals: signals.stream);
+        final presence = <Map<int, bool>>[];
+        final batches = <Set<RealtimeResource>>[];
+        hub.presence.listen(presence.add);
+        hub.updates.listen(batches.add);
+        client.eventController.add(
+          withMembers([
+            {'id': 3, 'online': true},
+          ]),
+        );
+        async.elapse(const Duration(milliseconds: 300));
+        expect(presence, [
+          {3: true},
+        ]);
+        expect(batches, isEmpty);
+        hub.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('the last value per member wins within a batch', () {
+      fakeAsync((async) {
+        final client = FakeReverbClient();
+        final hub = RealtimeHub(client: client, sessionSignals: signals.stream);
+        final presence = <Map<int, bool>>[];
+        hub.presence.listen(presence.add);
+        client.eventController
+          ..add(
+            withMembers([
+              {'id': 5, 'online': true},
+              {'id': 6, 'online': true},
+              {'id': 5, 'online': false},
+            ]),
+          )
+          ..add(
+            withMembers([
+              {'id': 6, 'online': false},
+              {'id': 5, 'online': true},
+            ]),
+          );
+        async.elapse(const Duration(milliseconds: 300));
+        expect(presence, [
+          {5: true, 6: false},
+        ]);
+        hub.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('members on another event are ignored', () {
+      fakeAsync((async) {
+        final client = FakeReverbClient();
+        final hub = RealtimeHub(client: client, sessionSignals: signals.stream);
+        final presence = <Map<int, bool>>[];
+        hub.presence.listen(presence.add);
+        client.eventController.add(
+          withMembers([
+            {'id': 5, 'online': true},
+          ], event: 'something.else'),
+        );
+        async.elapse(const Duration(seconds: 1));
+        expect(presence, isEmpty);
+        hub.dispose();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('dispose closes the presence stream', () async {
+      var done = false;
+      hub.presence.listen((_) {}, onDone: () => done = true);
+      await hub.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(done, isTrue);
     });
   });
 

@@ -117,16 +117,12 @@ class MemberDetail extends Equatable {
     required this.profile,
     required this.liked,
     required this.interestSent,
-    this.following,
   });
 
   final MemberProfile profile;
   final bool liked;
   final bool interestSent;
 
-  /// Null means an older server did not provide follow state.
-  final bool? following;
-
   @override
-  List<Object?> get props => [profile, liked, interestSent, following];
+  List<Object?> get props => [profile, liked, interestSent];
 }

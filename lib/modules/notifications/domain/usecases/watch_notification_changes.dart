@@ -6,5 +6,6 @@ class WatchNotificationChanges {
 
   final NotificationsRepository _repository;
 
-  Stream<void> call() => _repository.watchChanges();
+  Stream<void> call({bool includeLocalReads = false}) =>
+      _repository.watchChanges(includeLocalReads: includeLocalReads);
 }

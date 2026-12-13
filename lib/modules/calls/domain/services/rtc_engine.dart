@@ -68,9 +68,46 @@ class RtcFailure extends RtcEvent {
   final String code;
 }
 
+/// The peer's camera went off (or back on).
+class RtcRemoteVideoChanged extends RtcEvent {
+  const RtcRemoteVideoChanged(this.uid, {required this.off});
+
+  final int uid;
+  final bool off;
+}
+
+/// The peer muted (or unmuted) their microphone.
+class RtcRemoteAudioChanged extends RtcEvent {
+  const RtcRemoteAudioChanged(this.uid, {required this.muted});
+
+  final int uid;
+  final bool muted;
+}
+
+/// The OS moved the audio to another output (a headset was plugged in,
+/// Bluetooth connected, ...). [speaker] is true for the loudspeaker.
+class RtcAudioRouteChanged extends RtcEvent {
+  const RtcAudioRouteChanged({required this.speaker});
+
+  final bool speaker;
+}
+
+/// The microphone state that is really being sent, when it differs from what
+/// the member asked for (the engine refused the change after the join).
+class RtcMuteStateChanged extends RtcEvent {
+  const RtcMuteStateChanged({required this.muted});
+
+  final bool muted;
+}
+
 /// Seam over the RTC SDK. One instance serves exactly one call.
 abstract class RtcEngineGateway {
   Stream<RtcEvent> get events;
+
+  /// Starts the local camera preview before any join (an outgoing video call
+  /// while it rings). Needs only the public app id: no token, no channel, and
+  /// nothing is sent. A later [join] reuses the same engine.
+  Future<void> startPreview({required String appId, bool cameraOff = false});
 
   Future<void> join({
     required String appId,
@@ -78,7 +115,14 @@ abstract class RtcEngineGateway {
     required String channel,
     required int uid,
     required bool video,
+    bool muted = false,
+    bool cameraOff = false,
+    bool speakerOn = false,
   });
+
+  /// The media toggles below throw when the engine refuses; the caller
+  /// reverts its state. Before the join completes they only remember the
+  /// wish, which is applied as soon as the channel is joined.
   Future<void> setMuted(bool muted);
   Future<void> setCameraOff(bool off);
 

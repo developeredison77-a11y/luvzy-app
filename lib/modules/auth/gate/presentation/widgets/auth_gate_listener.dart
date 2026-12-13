@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/navigation/app_navigator.dart';
-import '../../../../../shared/widgets/app_toast.dart';
 import '../bloc/auth_gate_bloc.dart';
 import '../bloc/auth_gate_event.dart';
 import '../bloc/auth_gate_state.dart';
@@ -27,10 +26,12 @@ class AuthGateListener extends StatelessWidget {
       );
 }
 
-/// Shows the signed-out notice (for example "Your account is not active.")
-/// once, as a toast over the page it wraps. Used by the signed-out landing
-/// page, which the gate always opens after a session ends; it must sit
-/// under the navigator so the toast has an overlay.
+/// Clears the signed-out notice (for example "Your account is not active.")
+/// once the signed-out landing page it wraps is shown. The notice is not
+/// shown as a toast: a forced sign-out comes from an admin action
+/// (suspension, removed verification, ended sessions) or the server, and
+/// admin changes never toast the member. Signing out by the member's own
+/// action (account deletion) shows its own toast on that page.
 class SessionNoticeListener extends StatefulWidget {
   const SessionNoticeListener({required this.child, super.key});
 
@@ -51,8 +52,7 @@ class _SessionNoticeListenerState extends State<SessionNoticeListener> {
   }
 
   void _show(AuthGateState state) {
-    if (state case AuthGateSignedOut(:final notice?)) {
-      AppToast.info(context, notice);
+    if (state case AuthGateSignedOut(notice: _?)) {
       context.read<AuthGateBloc>().add(const AuthGateNoticeShown());
     }
   }

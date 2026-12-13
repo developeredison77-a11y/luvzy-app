@@ -1,7 +1,9 @@
+import 'glass.dart';
+
 /// Shared spacing and radii.
 abstract final class AppDimens {
   static const radius = 22.0;
-  static const fieldRadius = 15.0;
+  static const fieldRadius = Glass.fieldRadius;
   static const buttonRadius = 16.0;
   static const pagePadding = 20.0;
   static const cardPadding = 18.0;

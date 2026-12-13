@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="incoming_call_channel_name">Incoming calls</string>
+    <string name="incoming_call_channel_description">Rings when someone calls you on LUVZY.</string>
+    <string name="incoming_call_fallback_caller">LUVZY member</string>
+    <string name="incoming_call_public">Incoming LUVZY call</string>
+    <string name="incoming_call_audio">Incoming voice call</string>
+    <string name="incoming_call_video">Incoming video call</string>
+    <string name="incoming_call_answer">Answer</string>
+    <string name="incoming_call_decline">Decline</string>
+    <string name="call_ongoing_title_fallback">LUVZY call</string>
+    <string name="call_ongoing_ringing">Calling\u2026</string>
+    <string name="call_ongoing_audio">Voice call in progress</string>
+    <string name="call_ongoing_video">Video call in progress</string>
+    <string name="call_ongoing_public">LUVZY call in progress</string>
+    <string name="call_action_hang_up">End call</string>
+    <string name="call_action_mute">Mute</string>
+    <string name="call_action_unmute">Unmute</string>
+    <string name="call_action_camera_off">Camera off</string>
+    <string name="call_action_camera_on">Camera on</string>
+    <string name="notif_channel_messages">Messages</string>
+    <string name="notif_channel_messages_description">New messages from LUVZY members.</string>
+    <string name="notif_channel_missed_calls">Missed calls</string>
+    <string name="notif_channel_missed_calls_description">Calls you did not answer.</string>
+    <string name="notif_channel_account">Account updates</string>
+    <string name="notif_channel_account_description">Wallet, withdrawal and verification updates.</string>
+    <string name="notif_channel_offers">Offers and announcements</string>
+    <string name="notif_channel_offers_description">Special offers and news from LUVZY.</string>
+    <string name="notif_fallback_title">LUVZY</string>
+    <string name="notif_public_title">New LUVZY notification</string>
+</resources>

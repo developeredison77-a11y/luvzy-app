@@ -68,6 +68,7 @@ class _Wallet implements WalletRepository {
 const pageInfo = PageInfo(currentPage: 1, lastPage: 1);
 
 void main() {
+  ledgerTests();
   test(
     'call balance is retained when an older wallet refresh finishes later',
     () async {
@@ -115,4 +116,117 @@ void main() {
       );
     },
   );
+}
+
+/// A ledger the test can change between reads: 3 pages of 2 rows, ids
+/// descending from [top].
+class _Ledger extends _Wallet {
+  int top = 6;
+  final asked = <int>[];
+  final ordersAsked = <int>[];
+
+  PagedResult<WalletTransaction> _page(int page) => PagedResult(
+    items: [
+      for (var i = 0; i < 2; i++)
+        WalletTransaction(
+          id: '${top - (page - 1) * 2 - i}',
+          direction: 'credit',
+          coins: 1,
+          balanceAfter: 1,
+          type: 'purchase',
+          description: 'Entry',
+        ),
+    ],
+    page: PageInfo(currentPage: page, lastPage: 3),
+  );
+
+  @override
+  Future<PagedResult<WalletTransaction>> transactions({
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    asked.add(page);
+    return _page(page);
+  }
+
+  @override
+  Future<PagedResult<CoinOrder>> orders({
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    ordersAsked.add(page);
+    return const PagedResult(items: [], page: pageInfo);
+  }
+}
+
+WalletBloc _bloc(_Wallet repo, _Calls calls) => WalletBloc(
+  getSummary: GetWalletSummary(repo),
+  getPackages: GetCoinPackages(repo),
+  getTransactions: GetWalletTransactions(repo),
+  getOrders: GetWalletOrders(repo),
+  watchChanges: WatchWalletChanges(repo),
+  watchCallActivity: WatchCallActivity(calls),
+);
+
+List<String> _ids(WalletBloc bloc) => [
+  for (final t in (bloc.state as WalletReady).transactions.items) t.id,
+];
+
+void ledgerTests() {
+  test(
+    'a realtime refresh keeps the pages already loaded and loses no row',
+    () async {
+      final repo = _Ledger();
+      final calls = _Calls();
+      final bloc = _bloc(repo, calls);
+      addTearDown(() async {
+        await bloc.close();
+        await repo.updates.close();
+        await calls.events.close();
+      });
+      bloc.add(const WalletStarted());
+      await bloc.stream.firstWhere(
+        (s) => s is WalletReady && !s.transactions.loading,
+      );
+      bloc.add(const WalletMoreTransactionsRequested());
+      await bloc.stream.firstWhere(
+        (s) => s is WalletReady && s.transactions.items.length == 4,
+      );
+      expect(repo.asked, [1, 2], reason: 'one request per page');
+      expect(repo.ordersAsked, isEmpty, reason: 'Orders waits for its tab');
+
+      repo.top = 7;
+      repo.updates.add(null);
+      await bloc.stream.firstWhere(
+        (s) => s is WalletReady && s.transactions.items.length == 5,
+      );
+      expect(_ids(bloc), ['7', '6', '5', '4', '3']);
+      expect(repo.asked, [1, 2, 1]);
+      expect(
+        (bloc.state as WalletReady).transactions.hasMore,
+        isTrue,
+        reason: 'page 3 is still to come',
+      );
+    },
+  );
+
+  test('Orders asks for its first page once, on the first open', () async {
+    final repo = _Ledger();
+    final calls = _Calls();
+    final bloc = _bloc(repo, calls);
+    addTearDown(() async {
+      await bloc.close();
+      await repo.updates.close();
+      await calls.events.close();
+    });
+    bloc.add(const WalletStarted());
+    await bloc.stream.firstWhere(
+      (s) => s is WalletReady && !s.transactions.loading,
+    );
+    expect((bloc.state as WalletReady).orders.loading, isTrue);
+    bloc.add(const WalletOrdersOpened());
+    bloc.add(const WalletOrdersOpened());
+    await bloc.stream.firstWhere((s) => s is WalletReady && s.orders.isEmpty);
+    expect(repo.ordersAsked, [1]);
+  });
 }

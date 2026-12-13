@@ -181,6 +181,33 @@ void main() {
       ]);
     });
 
+    test('403 account_deactivated locks, then the re-read keeps it', () async {
+      await startWith(
+        const SessionRestored(
+          Account(id: 4, name: 'Kiran Das', role: Account.roleBoy),
+        ),
+      );
+      repository.onRefresh = () async => testDeactivatedBoy;
+      repository.emit(const SessionLocked(AccessLock.deactivated));
+      await settle();
+      expect(gate.state, const AuthGateDeactivated(testDeactivatedBoy));
+      expect(repository.refreshCalls, 1);
+      expect(hooks.started.last.isActive, isFalse);
+    });
+
+    test('403 account_unverified locks, then the re-read keeps it', () async {
+      await startWith(
+        const SessionRestored(
+          Account(id: 5, name: 'Divya Menon', role: Account.roleGirl),
+        ),
+      );
+      repository.onRefresh = () async => testUnverifiedGirl;
+      repository.emit(const SessionLocked(AccessLock.unverified));
+      await settle();
+      expect(gate.state, const AuthGateVerificationRemoved(testUnverifiedGirl));
+      expect(hooks.started.last.isActive, isFalse);
+    });
+
     test('a lock while offline-started only re-reads the account', () async {
       await startWith(const SessionRestoredOffline());
       repository.onRefresh = () async => testPendingGirl;
@@ -245,6 +272,54 @@ void main() {
       repository.accountChanged();
       await settle();
       expect(gate.state, const AuthGateActive(account: verified));
+    });
+
+    test(
+      'a restored lock session opens the lock page, no active hooks',
+      () async {
+        await startWith(const SessionRestored(testDeactivatedBoy));
+        expect(gate.state, const AuthGateDeactivated(testDeactivatedBoy));
+        expect(hooks.started.single.isActive, isFalse);
+      },
+    );
+
+    test('sign-in into a lock session opens the matching page', () async {
+      await startWith(const SessionNotFound());
+      repository.emit(const SessionSignedIn(testUnverifiedGirl));
+      await settle();
+      expect(gate.state, const AuthGateVerificationRemoved(testUnverifiedGirl));
+      expect(hooks.started.single.isActive, isFalse);
+    });
+
+    test(
+      'the lock clears: realtime account hint moves her to active',
+      () async {
+        await startWith(const SessionRestored(testDeactivatedBoy));
+        const cleared = Account(
+          id: 4,
+          name: 'Kiran Das',
+          role: Account.roleBoy,
+        );
+        repository.onRefresh = () async => cleared;
+        repository.accountChanged();
+        await settle();
+        expect(gate.state, const AuthGateActive(account: cleared));
+        expect(hooks.started.last.isActive, isTrue);
+      },
+    );
+
+    test('deactivated turns into unverified on the next read', () async {
+      await startWith(const SessionRestored(testDeactivatedBoy));
+      const unverified = Account(
+        id: 4,
+        name: 'Kiran Das',
+        role: Account.roleBoy,
+        lock: AccountLock.unverified,
+      );
+      repository.onRefresh = () async => unverified;
+      gate.add(const AuthGateRefreshRequested());
+      await settle();
+      expect(gate.state, const AuthGateVerificationRemoved(unverified));
     });
 
     test('account changes while signed out are ignored', () async {

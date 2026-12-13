@@ -60,4 +60,39 @@ void main() {
       isEmpty,
     );
   });
+
+  testWidgets(
+    'MemberAvatar loads the new versioned URL when an approved photo replaces the old one',
+    (tester) async {
+      const v1 = '$apiPhoto?v=aaaaaaaaaaaa';
+      const v2 = '$apiPhoto?v=bbbbbbbbbbbb';
+      final photoUrl = ValueNotifier<String>(v1);
+      addTearDown(photoUrl.dispose);
+
+      await pumpApp(
+        tester,
+        SizedBox(
+          width: 80,
+          height: 80,
+          child: ValueListenableBuilder<String>(
+            valueListenable: photoUrl,
+            builder: (_, url, _) => MemberAvatar(name: 'A', photoUrl: url),
+          ),
+        ),
+        mediaAuth: testMediaAuth(token: 'tok'),
+      );
+      await tester.pump();
+      await tester.pump();
+      String shownUrl() =>
+          (tester.widget<Image>(find.byType(Image)).image as NetworkImage).url;
+      expect(shownUrl(), v1);
+
+      // The realtime refresh delivers the approved picture's new URL.
+      photoUrl.value = v2;
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(shownUrl(), v2);
+    },
+  );
 }

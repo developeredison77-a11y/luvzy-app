@@ -7,14 +7,15 @@ import 'package:go_router/go_router.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
-import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
-import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../../../shared/widgets/empty_state.dart';
-import '../../../../../shared/widgets/error_note.dart';
-import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/entrance_animation.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_sliver_scroll.dart';
+import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
+import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../bloc/blocked_bloc.dart';
 import '../bloc/blocked_event.dart';
@@ -23,8 +24,21 @@ import '../widgets/blocked_member_tile.dart';
 
 /// Members the signed-in member blocked (on LUVZY or for messages only),
 /// with Unblock. Website: Safety center "Blocked profiles".
-class BlockedPage extends StatelessWidget {
+class BlockedPage extends StatefulWidget {
   const BlockedPage({super.key});
+
+  @override
+  State<BlockedPage> createState() => _BlockedPageState();
+}
+
+class _BlockedPageState extends State<BlockedPage> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,23 +73,39 @@ class BlockedPage extends StatelessWidget {
                 break;
             }
           },
-          builder: (context, state) => PageScroll(
-            onRefresh: () {
-              final done = Completer<void>();
-              context.read<BlockedBloc>().add(
-                BlockedRefreshRequested(done: done),
-              );
-              return done.future;
-            },
-            children: [
-              PageHeading(
-                eyebrow: l10n.safetyCenterEyebrow,
-                title: l10n.safetyBlockedTitle,
-                subtitle: l10n.safetyBlockedSubtitle,
+          builder: (context, state) {
+            final loaded = state is BlockedLoaded ? state : null;
+            return LoadMoreTrigger(
+              controller: _scroll,
+              enabled:
+                  loaded != null &&
+                  loaded.hasMore &&
+                  !loaded.loadingMore &&
+                  loaded.loadMoreFailure == null,
+              itemCount: loaded?.items.length ?? 0,
+              onLoadMore: () => context.read<BlockedBloc>().add(
+                const BlockedLoadMoreRequested(),
               ),
-              ..._body(context, state),
-            ],
-          ),
+              child: PageSliverScroll(
+                controller: _scroll,
+                onRefresh: () {
+                  final done = Completer<void>();
+                  context.read<BlockedBloc>().add(
+                    BlockedRefreshRequested(done: done),
+                  );
+                  return done.future;
+                },
+                header: [
+                  PageHeading(
+                    eyebrow: l10n.safetyCenterEyebrow,
+                    title: l10n.safetyBlockedTitle,
+                    subtitle: l10n.safetyBlockedSubtitle,
+                  ),
+                ],
+                body: (context, contentWidth) => _body(context, state),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -86,69 +116,68 @@ class BlockedPage extends StatelessWidget {
     final bloc = context.read<BlockedBloc>();
     switch (state) {
       case BlockedInitial() || BlockedLoading():
-        return const [SkeletonTileList(count: 6)];
+        return const [SliverToBoxAdapter(child: SkeletonTileList(count: 6))];
       case BlockedFailure(:final failure):
         return [
-          ErrorNote(
-            title: l10n.safetyBlockedUnavailable,
-            message: l10n.failureMessage(failure),
-            onRetry: () => bloc.add(const BlockedRetried()),
+          SliverToBoxAdapter(
+            child: PageFailure(
+              title: l10n.safetyBlockedUnavailable,
+              failure: failure,
+              onRetry: () => bloc.add(const BlockedRetried()),
+            ),
           ),
         ];
       case BlockedLoaded():
         if (state.isEmpty && !state.hasMore) {
           return [
-            EmptyState(
-              icon: Icons.shield_outlined,
-              title: l10n.safetyBlockedEmptyTitle,
-              message: l10n.safetyBlockedEmptyMessage,
+            SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.shield_outlined,
+                title: l10n.safetyBlockedEmptyTitle,
+                message: l10n.safetyBlockedEmptyMessage,
+              ),
             ),
           ];
         }
-        final loadMoreFailure = state.loadMoreFailure;
         return [
-          for (final member in state.items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: BlockedMemberTile(
-                key: ValueKey(member.key),
-                member: member,
-                unblocking: state.unblocking.contains(member.key),
-                onUnblock: () => bloc.add(BlockedUnblockRequested(member)),
-              ),
-            ),
-          if (loadMoreFailure != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  l10n.failureMessage(loadMoreFailure),
-                  style: Styles.quicksand12.copyWith(color: Palette.danger),
+          SliverList.builder(
+            itemCount: state.items.length,
+            itemBuilder: (context, i) {
+              final member = state.items[i];
+              return EntranceAnimation(
+                id: member.key,
+                index: i,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: BlockedMemberTile(
+                    key: ValueKey(member.key),
+                    member: member,
+                    unblocking: state.unblocking.contains(member.key),
+                    onUnblock: () => bloc.add(BlockedUnblockRequested(member)),
+                  ),
                 ),
-              ),
-            ),
-          if (state.loadingMore)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(
-                child: Semantics(
-                  label: l10n.commonLoading,
-                  child: const BusySpinner(color: Palette.violet),
+              );
+            },
+          ),
+          SliverPaginationFooter(
+            hasMore: state.hasMore,
+            loading: state.loadingMore,
+            failure: state.loadMoreFailure,
+            onRetry: () => bloc.add(const BlockedLoadMoreRetried()),
+            skeleton: const SkeletonTileList(count: 2),
+          ),
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 8),
+                Text(
+                  l10n.safetyBlockedFooter,
+                  style: Styles.quicksand12.copyWith(
+                    color: AppColors.of(context).textDim,
+                  ),
                 ),
-              ),
-            )
-          else if (state.hasMore)
-            AppOutlineButton(
-              label: l10n.commonLoadMore,
-              icon: Icons.expand_more_rounded,
-              onPressed: () => bloc.add(const BlockedLoadMoreRequested()),
-            ),
-          const SizedBox(height: 8),
-          Text(
-            l10n.safetyBlockedFooter,
-            style: Styles.quicksand12.copyWith(
-              color: AppColors.of(context).textDim,
+              ],
             ),
           ),
         ];

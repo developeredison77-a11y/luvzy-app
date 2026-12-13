@@ -30,8 +30,20 @@ final class BlockedRefreshRequested extends BlockedEvent {
   final Completer<void>? done;
 }
 
+/// The reader scrolled near the end of the list: load the next page.
 final class BlockedLoadMoreRequested extends BlockedEvent {
   const BlockedLoadMoreRequested();
+}
+
+/// "Try again" under the list after a failed next page.
+final class BlockedLoadMoreRetried extends BlockedEvent {
+  const BlockedLoadMoreRetried();
+}
+
+/// The server said the blocked list changed: merge a fresh page one into the
+/// top and keep the rows loaded below it.
+final class BlockedChangesArrived extends BlockedEvent {
+  const BlockedChangesArrived();
 }
 
 final class BlockedUnblockRequested extends BlockedEvent {

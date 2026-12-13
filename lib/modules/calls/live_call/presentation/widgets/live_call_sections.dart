@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
@@ -28,6 +29,7 @@ class CallTopBar extends StatelessWidget {
     required this.subtitle,
     required this.chip,
     required this.chipColor,
+    this.onMinimize,
     super.key,
   });
 
@@ -38,6 +40,9 @@ class CallTopBar extends StatelessWidget {
   final String subtitle;
   final String chip;
   final Color chipColor;
+
+  /// Shown as a minimize button when the call can go to Picture-in-Picture.
+  final VoidCallback? onMinimize;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +88,20 @@ class CallTopBar extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           _StatusChip(label: chip, color: chipColor),
+          if (onMinimize != null) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              key: const ValueKey('call-minimize'),
+              onPressed: onMinimize,
+              tooltip: l10n.callsPipMinimizeSemantic,
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(
+                Icons.picture_in_picture_alt_rounded,
+                color: Palette.white,
+                size: 22,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -99,7 +118,7 @@ class _StatusChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
     decoration: BoxDecoration(
-      color: Palette.black.withValues(alpha: 0.35),
+      color: Glass.pillFill,
       borderRadius: BorderRadius.circular(20),
       border: Border.all(color: color.withValues(alpha: 0.7)),
     ),
@@ -143,7 +162,7 @@ class CoinPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final border = low ? Palette.gold : Palette.white.withValues(alpha: 0.2);
+    final border = low ? Palette.gold : Glass.border;
     final onAddCoins = this.onAddCoins;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
@@ -157,9 +176,10 @@ class CoinPill extends StatelessWidget {
             end: onAddCoins == null ? 14 : 2,
           ),
           decoration: BoxDecoration(
-            color: Palette.black.withValues(alpha: 0.35),
+            color: Glass.pillFill,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: border),
+            boxShadow: low ? null : Glass.glow(alpha: .25, blur: 14),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -188,6 +208,57 @@ class CoinPill extends StatelessWidget {
                   tooltip: appText.callsLiveAddCoins,
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small "muted" badge for the other person's microphone.
+class PeerMutedPill extends StatelessWidget {
+  const PeerMutedPill({required this.name, super.key});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = appText.callsLivePeerMuted(name);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Semantics(
+          liveRegion: true,
+          container: true,
+          label: text,
+          excludeSemantics: true,
+          child: Container(
+            key: const ValueKey('peer-muted-pill'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: Glass.pillFill,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Glass.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.mic_off, color: Palette.white, size: 16),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Styles.quicksandDynamic(
+                      size: 12,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -459,7 +530,9 @@ class CallControls extends StatelessWidget {
   final VoidCallback onMute;
   final VoidCallback onSpeaker;
   final VoidCallback onCamera;
-  final VoidCallback onFlip;
+
+  /// Null (dimmed, inert) while there is no camera to flip.
+  final VoidCallback? onFlip;
   final VoidCallback onEnd;
 
   /// The gift button's caption ("Gift" or "Ask gift"); null hides it.
@@ -771,17 +844,8 @@ class _DraggablePreviewState extends State<DraggablePreview> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: Palette.white.withValues(alpha: 0.35),
-                width: 1.5,
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x88000000),
-                  blurRadius: 18,
-                  offset: Offset(0, 8),
-                ),
-              ],
+              border: Border.all(color: Glass.border, width: 1.5),
+              boxShadow: Glass.glow(alpha: .45, blur: 18),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16.5),

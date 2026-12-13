@@ -4,36 +4,59 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
-import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/app_dimens.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_header_base.dart';
+import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
+import '../../../../../shared/widgets/skeletons.dart';
 import '../bloc/shell_bloc.dart';
 import '../bloc/shell_event.dart';
 import '../bloc/shell_state.dart';
 
 /// The header of every shell page: the wordmark, then the girl's presence
-/// dot or the boy's coin balance, the notifications bell with its unread
+/// switch or the boy's coin balance, the notifications bell with its unread
 /// count and the member's avatar.
 class ShellHeader extends StatelessWidget {
-  const ShellHeader({required this.state, super.key});
+  const ShellHeader({
+    required this.state,
+    this.homeStyle = false,
+    this.placeholderRole,
+    super.key,
+  });
 
   final ShellState state;
+
+  /// The boy Home look: the balance becomes a compact surface pill and the
+  /// actions are evenly spaced. Text and destinations are unchanged.
+  final bool homeStyle;
+
+  /// The role (`boy` or `girl`) to draw bone placeholders for while the
+  /// profile is still loading: the balance pill or the presence dot, and the
+  /// avatar. Null shows only what needs no profile.
+  final String? placeholderRole;
 
   @override
   Widget build(BuildContext context) {
     final text = appText;
     final current = state;
     final ready = current is ShellReady ? current : null;
+    final bones = current is ShellInitial ? placeholderRole : null;
     final unread = switch (current) {
       ShellReady() => current.unreadNotifications,
       ShellInitial() => current.unreadNotifications,
     };
-    return AppHeaderBase(
+    final header = AppHeaderBase(
       onLogoTap: () => context.go(AppRoutes.home),
       actions: [
+        if (bones == 'girl')
+          const _PresenceDotPlaceholder(
+            key: ValueKey('shell-presence-placeholder'),
+          ),
+        if (bones == 'boy')
+          const _BalancePlaceholder(key: ValueKey('shell-balance-placeholder')),
         if (ready != null && ready.isGirl)
           _PresenceDot(
             online: ready.online,
@@ -46,6 +69,7 @@ class ShellHeader extends StatelessWidget {
           _BalanceChip(
             balance: ready.balance,
             onTap: () => context.push(AppRoutes.wallet),
+            pill: homeStyle,
           ),
         IconButton(
           onPressed: () => context.push(AppRoutes.notifications),
@@ -69,19 +93,33 @@ class ShellHeader extends StatelessWidget {
             borderRadius: BorderRadius.circular(30),
             child: Padding(
               padding: const EdgeInsets.all(6),
-              child: MemberAvatar(
-                name: ready?.name ?? '',
-                photoUrl: ready?.photoUrl,
-                size: 36,
-              ),
+              child: bones != null
+                  ? const SkeletonBones(
+                      key: ValueKey('shell-avatar-placeholder'),
+                      color: Skeletons.raisedBone,
+                      child: SkeletonCircle(size: 36),
+                    )
+                  : MemberAvatar(
+                      name: ready?.name ?? '',
+                      photoUrl: ready?.photoUrl,
+                      size: 36,
+                    ),
             ),
           ),
         ),
       ],
     );
+    if (!homeStyle) return header;
+    // Keep the pill and icons on one line at large text sizes.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: header,
+    );
   }
 }
 
+/// The girl's presence toggle: a small switch, like the website header. A
+/// tap asks to confirm ("Go online?" / "Go offline?") before it changes.
 class _PresenceDot extends StatelessWidget {
   const _PresenceDot({
     required this.online,
@@ -93,51 +131,266 @@ class _PresenceDot extends StatelessWidget {
   final bool busy;
   final VoidCallback onToggle;
 
+  Future<void> _confirm(BuildContext context) async {
+    final text = appText;
+    final goingOnline = !online;
+    final ok = await showConfirmDialog(
+      context,
+      title: goingOnline
+          ? text.presenceConfirmOnlineTitle
+          : text.presenceConfirmOfflineTitle,
+      message: goingOnline
+          ? text.presenceConfirmOnlineMessage
+          : text.presenceConfirmOfflineMessage,
+      confirm: goingOnline
+          ? text.presenceConfirmOnlineAction
+          : text.presenceConfirmOfflineAction,
+    );
+    if (ok == true) onToggle();
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = appText;
-    return IconButton(
-      onPressed: busy ? null : onToggle,
-      tooltip: online ? text.commonPresenceOnline : text.commonPresenceOffline,
-      icon: Icon(
-        Icons.circle,
-        size: 12,
-        color: online ? Palette.good : AppColors.of(context).textDim,
+    final label = online
+        ? text.commonPresenceOnline
+        : text.commonPresenceOffline;
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        toggled: online,
+        enabled: !busy,
+        label: text.commonPresenceOnline,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: busy ? null : () => _confirm(context),
+          customBorder: const StadiumBorder(),
+          child: SizedBox(
+            width: AppDimens.minTapTarget,
+            height: AppDimens.minTapTarget,
+            child: Center(
+              child: _MiniSwitch(on: online, dim: busy),
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-class _BalanceChip extends StatelessWidget {
-  const _BalanceChip({required this.balance, required this.onTap});
+/// The small presence switch: green track with the knob on
+/// the end side when online, muted track with the knob on the start side
+/// when offline.
+class _MiniSwitch extends StatelessWidget {
+  const _MiniSwitch({required this.on, required this.dim});
 
-  /// Null while the server's balance is unknown.
-  final int? balance;
-  final VoidCallback onTap;
+  final bool on;
+  final bool dim;
 
   @override
   Widget build(BuildContext context) {
-    final shown = balance == null ? '—' : '$balance';
-    return Semantics(
-      button: true,
-      label: '${appText.homeBalanceTitle}: $shown',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: AppDimens.minTapTarget),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Center(
-              child: Text(
-                '🪙 $shown',
-                style: Styles.quicksand13Bold.copyWith(color: Palette.gold),
+    const width = 34.0;
+    const height = 20.0;
+    const knob = 14.0;
+    final track = on ? Palette.good : Palette.violet.withValues(alpha: .35);
+    return Opacity(
+      opacity: dim ? .55 : 1,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: width,
+        height: height,
+        padding: const EdgeInsets.all((height - knob) / 2),
+        decoration: BoxDecoration(
+          color: track,
+          borderRadius: BorderRadius.circular(height / 2),
+        ),
+        child: AnimatedAlign(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          alignment: on
+              ? AlignmentDirectional.centerEnd
+              : AlignmentDirectional.centerStart,
+          child: Container(
+            width: knob,
+            height: knob,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The girl's presence dot while the profile loads: a 12 dp bone in the same
+/// 48 dp box as the real button.
+class _PresenceDotPlaceholder extends StatelessWidget {
+  const _PresenceDotPlaceholder({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ExcludeSemantics(
+    child: IgnorePointer(
+      child: SizedBox.square(
+        dimension: AppDimens.minTapTarget,
+        child: Center(
+          child: SkeletonBones(
+            color: Skeletons.raisedBone,
+            child: SkeletonCircle(size: 12),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The boy's balance pill while the profile loads: the same pill, with a
+/// bone for the coin and one for the amount. Not tappable.
+class _BalancePlaceholder extends StatelessWidget {
+  const _BalancePlaceholder({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Text(
+      '🪙 —',
+      maxLines: 1,
+      style: Styles.quicksand13Bold.copyWith(color: Palette.gold),
+    );
+    return Flexible(
+      flex: 1000,
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: ExcludeSemantics(
+          child: IgnorePointer(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppDimens.minTapTarget,
+                minWidth: AppDimens.minTapTarget,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Center(
+                  widthFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Glass.fieldFill,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Glass.border),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 7,
+                      ),
+                      // The real label sets the height; the bones sit on it.
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 40),
+                        child: Stack(
+                          children: [
+                            Opacity(opacity: 0, child: label),
+                            const Positioned.fill(
+                              child: SkeletonBones(
+                                color: Skeletons.raisedBone,
+                                child: Row(
+                                  children: [
+                                    SkeletonCircle(size: 14),
+                                    SizedBox(width: 6),
+                                    Expanded(
+                                      child: Center(
+                                        child: SkeletonLine(height: 8),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+class _BalanceChip extends StatelessWidget {
+  const _BalanceChip({
+    required this.balance,
+    required this.onTap,
+    this.pill = false,
+  });
+
+  /// Null while the server's balance is unknown.
+  final int? balance;
+  final VoidCallback onTap;
+
+  /// Boy Home look: dark rounded surface behind the coin and amount.
+  final bool pill;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = balance == null ? '—' : '$balance';
+    final label = Text(
+      '🪙 $shown',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Styles.quicksand13Bold.copyWith(color: Palette.gold),
+    );
+    final chip = Semantics(
+      button: true,
+      label: '${appText.homeBalanceTitle}: $shown',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(pill ? 24 : 18),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: AppDimens.minTapTarget,
+            minWidth: pill ? AppDimens.minTapTarget : 0,
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: pill ? 4 : 8),
+            child: Center(
+              // In the pill look the chip hugs its content, so the slot's
+              // Align can place it next to the bell.
+              widthFactor: pill ? 1 : null,
+              child: pill
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Glass.fieldFill,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: Glass.border),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 7,
+                        ),
+                        child: label,
+                      ),
+                    )
+                  : label,
+            ),
+          ),
+        ),
+      ),
+    );
+    // The pill may shrink (ellipsis) rather than overflow the header row.
+    // A large flex so the header's Spacer does not take half the room.
+    // Right-aligned inside its slot, next to the bell.
+    return pill
+        ? Flexible(
+            flex: 1000,
+            child: Align(alignment: Alignment.centerRight, child: chip),
+          )
+        : chip;
   }
 }

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 
+import '../../../domain/entities/member_presence.dart';
+
 sealed class LikesEvent extends Equatable {
   const LikesEvent();
 
@@ -33,8 +35,20 @@ final class LikesQueryChanged extends LikesEvent {
   List<Object?> get props => [query];
 }
 
+/// The reader scrolled near the end of the list: load the next page.
 final class LikesLoadMoreRequested extends LikesEvent {
   const LikesLoadMoreRequested();
+}
+
+/// "Try again" under the list: retries the page (or reload) that failed.
+final class LikesLoadMoreRetried extends LikesEvent {
+  const LikesLoadMoreRetried();
+}
+
+/// The server said likes changed: merge a fresh page one into the top of the
+/// list and keep the rows loaded below it.
+final class LikesChangesArrived extends LikesEvent {
+  const LikesChangesArrived();
 }
 
 /// A member was blocked on their profile: drop them from the list.
@@ -45,4 +59,15 @@ final class LikesMemberRemoved extends LikesEvent {
 
   @override
   List<Object?> get props => [memberId];
+}
+
+/// Members' presence changed: patch the loaded rows. Members who are not
+/// loaded are ignored.
+final class LikesPresenceArrived extends LikesEvent {
+  const LikesPresenceArrived(this.changes);
+
+  final List<MemberPresence> changes;
+
+  @override
+  List<Object?> get props => [changes];
 }

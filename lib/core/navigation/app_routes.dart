@@ -19,6 +19,8 @@ abstract final class AppRoutes {
   static const register = '/register';
   static const setup = '/setup';
   static const verificationPending = '/verification-pending';
+  static const accountDeactivated = '/account-deactivated';
+  static const accountUnverified = '/account-unverified';
 
   // ---- Legal (public; the website's paths) ----
   static const terms = '/terms';
@@ -32,6 +34,11 @@ abstract final class AppRoutes {
   static const explore = '/explore';
   static const memberProfile = '/profile/:$idParam';
   static String memberProfileFor(Object id) => '/profile/$id';
+
+  /// The same member profile as a full-screen page, for full-screen pages
+  /// such as a chat conversation (a shell route would open underneath them).
+  static const memberProfileFull = '/member/:$idParam';
+  static String memberProfileFullFor(Object id) => '/member/$id';
   static const likes = '/likes';
   static const matches = '/matches';
   // W4 online
@@ -68,11 +75,16 @@ abstract final class AppRoutes {
   static const earnings = '/earnings';
   static const withdraw = '/earnings/withdraw';
   static const payoutAccount = '/earnings/payout-account';
+  static const ratings = '/ratings';
   static const hostPlans = '/host-plans';
   static const spotlight = '/spotlight';
 
   // ---- Notifications ----
   static const notifications = '/notifications';
+
+  /// The branded permissions page (everything still off), opened once per
+  /// login or registration on top of Home.
+  static const permissionsPrompt = '/enable-permissions';
 
   // ---- Safety ----
   static const safety = '/safety';

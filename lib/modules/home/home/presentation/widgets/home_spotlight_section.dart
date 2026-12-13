@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
 import '../../../../spotlight/domain/entities/featured_member.dart';
 import '../../../domain/entities/home_spotlight.dart';
 import '../bloc/home_state.dart';
+import 'home_skeleton_style.dart';
+import 'home_skeletons.dart';
 
 /// The Spotlight area of Home: today's featured member, then the member's
 /// own booking status, or an invitation for boys to book. A part whose data
@@ -93,21 +96,10 @@ class HomeSpotlightSection extends StatelessWidget {
   }
 }
 
-BoxDecoration _cardDecoration(BuildContext context, {bool highlight = false}) {
-  final colors = AppColors.of(context);
-  return BoxDecoration(
-    color: highlight ? null : colors.surface,
-    gradient: highlight
-        ? const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF311C60), Color(0xFF1E1B3B), Color(0xFF27162F)],
-          )
-        : null,
-    borderRadius: BorderRadius.circular(22),
-    border: Border.all(color: colors.divider),
-  );
-}
+BoxDecoration _cardDecoration(BuildContext context, {bool highlight = false}) =>
+    Glass.decoration(
+      borderColor: highlight ? Glass.borderStrong : Glass.border,
+    ).copyWith(boxShadow: Glass.glow());
 
 class _FeaturedCard extends StatelessWidget {
   const _FeaturedCard({
@@ -166,8 +158,9 @@ class _FeaturedCard extends StatelessWidget {
                       excludeSemantics: true,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: const Color(0xCC211839),
+                          color: Glass.sheetFill,
                           borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Glass.border),
                         ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -328,8 +321,11 @@ class _FeaturedCard extends StatelessWidget {
                       for (final interest in member.interests.take(3))
                         DecoratedBox(
                           decoration: BoxDecoration(
-                            color: colors.surfaceHigh,
-                            borderRadius: BorderRadius.circular(14),
+                            color: Glass.pillFill,
+                            borderRadius: BorderRadius.circular(
+                              Glass.pillRadius,
+                            ),
+                            border: Border.all(color: Glass.border),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -369,7 +365,7 @@ class _FeaturedCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 AppOutlineButton(
                   label: text.homeSpotlightChatNow,
-                  icon: Icons.chat_bubble_outline_rounded,
+                  icon: LucideIcons.messageCircle,
                   onPressed: onChat,
                 ),
                 if (invite)
@@ -534,33 +530,6 @@ class _Skeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     label: appText.homeSpotlightLoading,
-    child: SkeletonShimmer(
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: _cardDecoration(context),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Row(
-              children: [
-                SkeletonCircle(size: 24),
-                SizedBox(width: 8),
-                SkeletonLine(width: 130),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const SkeletonLine(width: 220, height: 18),
-            const SizedBox(height: 10),
-            const SkeletonLine(),
-            const SizedBox(height: 6),
-            const FractionallySizedBox(widthFactor: .7, child: SkeletonLine()),
-            if (canBook) ...[
-              const SizedBox(height: 14),
-              const LoadingSkeleton(height: 48, radius: 16),
-            ],
-          ],
-        ),
-      ),
-    ),
+    child: HomeSkeletonStyle.group(HomeSpotlightSkeleton(canBook: canBook)),
   );
 }

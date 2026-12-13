@@ -62,7 +62,16 @@ final class SessionEnded extends SessionChange {
 }
 
 /// Why a request was locked out with a 403 (the token is kept).
-enum AccessLock { verificationPending, hostTermsRequired }
+enum AccessLock {
+  verificationPending,
+  hostTermsRequired,
+
+  /// A suspended or closed account signed in again.
+  deactivated,
+
+  /// An admin removed the verification.
+  unverified,
+}
 
 /// A request was refused because the account is behind a gate.
 final class SessionLocked extends SessionChange {

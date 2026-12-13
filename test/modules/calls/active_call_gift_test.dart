@@ -210,7 +210,7 @@ void main() {
       await rig.h.close(tester);
     });
 
-    testWidgets('decline: posts, clears the request, no notice', (
+    testWidgets('decline: posts, clears the request, confirms it once', (
       tester,
     ) async {
       final rig = await _caller(
@@ -234,7 +234,8 @@ void main() {
       );
       expect(rig.gift.request, isNull);
       expect(rig.gift.busy, CallGiftBusy.none);
-      expect(rig.gift.noticeSeq, seq);
+      expect(rig.gift.notice, CallGiftNotice.youDeclined);
+      expect(rig.gift.noticeSeq, seq + 1);
       await rig.h.close(tester);
     });
 
@@ -319,7 +320,9 @@ void main() {
       });
       expect(rig.gift.request?.mine, isTrue);
       expect(rig.gift.busy, CallGiftBusy.none);
-      expect(rig.gift.noticeSeq, 0);
+      // The accepted request is confirmed once.
+      expect(rig.gift.notice, CallGiftNotice.requested);
+      expect(rig.gift.noticeSeq, 1);
 
       rig.h.api.reply(
         'POST',
@@ -331,7 +334,9 @@ void main() {
       await _settle(tester);
 
       expect(rig.gift.request, isNull);
-      expect(rig.gift.noticeSeq, 0);
+      // Her own cancel is confirmed, never reported as declined or expired.
+      expect(rig.gift.notice, CallGiftNotice.cancelled);
+      expect(rig.gift.noticeSeq, 2);
       await rig.h.close(tester);
     });
 
@@ -362,6 +367,28 @@ void main() {
       await rig.serverChanges(tester, _json(callee: true, received: 400));
       expect(rig.gift.noticeCoins, 100);
       expect(rig.gift.noticeSeq, 2);
+      await rig.h.close(tester);
+    });
+
+    testWidgets('the action notice wins over one raised by the same update', (
+      tester,
+    ) async {
+      final rig = await _callee(tester);
+      // The answer to her request also carries a gift she received.
+      rig.h.api.reply(
+        'POST',
+        '/calls/5/gift-requests',
+        201,
+        callBody(
+          _json(callee: true, request: _request(mine: true), received: 300),
+        ),
+      );
+      rig.h.bloc.add(const CallGiftRequestSubmitted(300));
+      await _settle(tester);
+
+      expect(rig.gift.notice, CallGiftNotice.requested);
+      // The gift itself still shows in the summary.
+      expect(rig.gift.summary?.coinsReceived, 300);
       await rig.h.close(tester);
     });
 
@@ -936,8 +963,9 @@ void main() {
       rig.h.api.release('/calls/5/gift-requests/7/cancel');
       await _settle(tester);
 
-      expect(rig.gift.noticeSeq, seq);
-      expect(rig.gift.notice, CallGiftNotice.none);
+      // Only the cancel's own confirmation, no declined or expired notice.
+      expect(rig.gift.noticeSeq, seq + 1);
+      expect(rig.gift.notice, CallGiftNotice.cancelled);
       await rig.h.close(tester);
     });
 

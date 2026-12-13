@@ -8,6 +8,9 @@ import '../../core/composition/session_hooks.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
+import 'call_alerts/presentation/bloc/call_alerts_bloc.dart';
+import 'call_alerts/presentation/bloc/call_alerts_event.dart';
+import 'call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'calls/presentation/bloc/calls_bloc.dart';
 import 'calls/presentation/bloc/calls_event.dart';
 import 'calls/presentation/pages/calls_page.dart';
@@ -15,11 +18,23 @@ import 'data/datasources/call_remote_data_source.dart';
 import 'data/repositories/call_repository_impl.dart';
 import 'data/services/agora_rtc_engine_gateway.dart';
 import 'data/services/method_channel_call_background_service.dart';
+import 'data/services/method_channel_call_picture_in_picture.dart';
+import 'data/services/method_channel_call_ringback.dart';
+import 'data/services/method_channel_incoming_call_system_ui.dart';
+import 'data/services/method_channel_ongoing_call_controls.dart';
+import 'data/services/plugin_call_alerts_permission.dart';
 import 'data/services/plugin_call_permissions.dart';
+import 'data/services/secure_call_alerts_preferences.dart';
 import 'domain/repositories/call_repository.dart';
 import 'domain/services/call_device_services.dart';
 import 'domain/services/rtc_engine.dart';
 import 'domain/usecases/accept_call.dart';
+import 'domain/usecases/claim_call_alerts_auto_prompt.dart';
+import 'domain/usecases/get_call_alerts_readiness.dart';
+import 'domain/usecases/has_explained_call_alerts.dart';
+import 'domain/usecases/mark_call_alerts_explained.dart';
+import 'domain/usecases/open_call_alerts_settings.dart';
+import 'domain/usecases/request_call_alerts_permission.dart';
 import 'domain/usecases/cancel_call.dart';
 import 'domain/usecases/end_call.dart';
 import 'domain/usecases/cancel_call_gift_request.dart';
@@ -28,9 +43,9 @@ import 'domain/usecases/get_call_config.dart';
 import 'domain/usecases/get_call_history.dart';
 import 'domain/usecases/get_call_member_role.dart';
 import 'domain/usecases/get_incoming_call.dart';
-import 'domain/usecases/get_random_call_profiles.dart';
 import 'domain/usecases/hide_call.dart';
 import 'domain/usecases/open_call_permission_settings.dart';
+import 'domain/usecases/rate_call.dart';
 import 'domain/usecases/reject_call.dart';
 import 'domain/usecases/request_call_gift.dart';
 import 'domain/usecases/respond_to_call_gift_request.dart';
@@ -39,6 +54,7 @@ import 'domain/usecases/report_call_activity.dart';
 import 'domain/usecases/request_call_permissions.dart';
 import 'domain/usecases/send_call_gift.dart';
 import 'domain/usecases/send_call_heartbeat.dart';
+import 'domain/usecases/skip_call_rating.dart';
 import 'domain/usecases/start_call.dart';
 import 'domain/usecases/watch_call_activity.dart';
 import 'domain/usecases/watch_call_changes.dart';
@@ -47,9 +63,12 @@ import 'incoming/presentation/bloc/incoming_call_event.dart';
 import 'incoming/presentation/widgets/incoming_call_host.dart';
 import 'live_call/presentation/bloc/active_call_bloc.dart';
 import 'live_call/presentation/bloc/active_call_event.dart';
+import 'live_call/presentation/bloc/call_pip_bloc.dart';
+import 'live_call/presentation/bloc/call_pip_event.dart';
 import 'live_call/presentation/pages/live_call_page.dart';
 
-/// Calls module: the Calls page (log, hosts online), the live call screen,
+/// Calls module: the Calls page (log, hosts online), the live call screen
+/// (with the summary and the caller's rating after an answered call),
 /// the incoming ring over every screen, and the app-scoped call itself
 /// (`ActiveCallBloc`, Agora, the Android foreground service on channel
 /// `luvzy/call_service`).
@@ -58,7 +77,7 @@ import 'live_call/presentation/pages/live_call_page.dart';
 /// `random/presentation/` is the one random-call control; `startCall(context,
 /// StartCallRequest…)` in
 /// `live_call/presentation/start_call.dart` places a call; the use cases
-/// `StartCall`, `GetRandomCallProfiles` and `WatchCallActivity` are
+/// `StartCall` and `WatchCallActivity` are
 /// registered here.
 class CallsModule extends AppModule {
   const CallsModule();
@@ -78,6 +97,22 @@ class CallsModule extends AppModule {
       ..registerLazySingleton<CallBackgroundService>(
         MethodChannelCallBackgroundService.new,
       )
+      ..registerLazySingleton<OngoingCallControls>(
+        MethodChannelOngoingCallControls.new,
+      )
+      ..registerLazySingleton<CallPictureInPicture>(
+        MethodChannelCallPictureInPicture.new,
+      )
+      ..registerLazySingleton<CallRingback>(MethodChannelCallRingback.new)
+      ..registerLazySingleton<IncomingCallSystemUi>(
+        MethodChannelIncomingCallSystemUi.new,
+      )
+      ..registerLazySingleton<CallAlertsPermission>(
+        PluginCallAlertsPermission.new,
+      )
+      ..registerLazySingleton<CallAlertsPreferences>(
+        () => SecureCallAlertsPreferences(sl()),
+      )
       ..registerLazySingleton<RtcEngineGatewayFactory>(
         () => AgoraRtcEngineGateway.new,
       )
@@ -89,6 +124,8 @@ class CallsModule extends AppModule {
       ..registerLazySingleton(() => CancelCall(sl()))
       ..registerLazySingleton(() => EndCall(sl()))
       ..registerLazySingleton(() => GetCall(sl()))
+      ..registerLazySingleton(() => RateCall(sl()))
+      ..registerLazySingleton(() => SkipCallRating(sl()))
       ..registerLazySingleton(() => SendCallHeartbeat(sl()))
       ..registerLazySingleton(() => RenewCallToken(sl()))
       ..registerLazySingleton(() => SendCallGift(sl()))
@@ -98,13 +135,18 @@ class CallsModule extends AppModule {
       ..registerLazySingleton(() => GetIncomingCall(sl()))
       ..registerLazySingleton(() => GetCallHistory(sl()))
       ..registerLazySingleton(() => HideCall(sl()))
-      ..registerLazySingleton(() => GetRandomCallProfiles(sl()))
       ..registerLazySingleton(() => WatchCallChanges(sl()))
       ..registerLazySingleton(() => WatchCallActivity(sl()))
       ..registerLazySingleton(() => ReportCallActivity(sl()))
       ..registerLazySingleton(() => GetCallMemberRole(sl()))
       ..registerLazySingleton(() => RequestCallPermissions(sl()))
       ..registerLazySingleton(() => OpenCallPermissionSettings(sl()))
+      ..registerLazySingleton(() => GetCallAlertsReadiness(sl()))
+      ..registerLazySingleton(() => RequestCallAlertsPermission(sl()))
+      ..registerLazySingleton(() => OpenCallAlertsSettings(sl()))
+      ..registerLazySingleton(() => ClaimCallAlertsAutoPrompt(sl()))
+      ..registerLazySingleton(() => HasExplainedCallAlerts(sl()))
+      ..registerLazySingleton(() => MarkCallAlertsExplained(sl()))
       // App-scoped: one call and one incoming ring for the whole app.
       ..registerLazySingleton(
         () => ActiveCallBloc(
@@ -122,6 +164,9 @@ class CallsModule extends AppModule {
           openPermissionSettings: sl(),
           engineFactory: sl(),
           backgroundService: sl(),
+          systemControls: sl(),
+          pictureInPicture: sl(),
+          ringback: sl(),
           sendGift: sl(),
           requestGift: sl(),
           respondToGiftRequest: sl(),
@@ -130,19 +175,39 @@ class CallsModule extends AppModule {
         dispose: (bloc) => bloc.close(),
       )
       ..registerLazySingleton(
+        () => CallPipBloc(pictureInPicture: sl()),
+        dispose: (bloc) => bloc.close(),
+      )
+      ..registerLazySingleton(
         () => IncomingCallBloc(
           getIncomingCall: sl(),
           rejectCall: sl(),
           watchChanges: sl(),
           reportActivity: sl(),
+          getCall: sl(),
+          systemUi: sl(),
         ),
         dispose: (bloc) => bloc.close(),
       )
       // Screen blocs.
       ..registerFactory(
+        () => CallAlertsBloc(
+          getMemberRole: sl(),
+          getReadiness: sl(),
+          requestPermission: sl(),
+          openSettings: sl(),
+          claimAutoPrompt: sl(),
+          hasExplained: sl(),
+          markExplained: sl(),
+          autoPrompt: false,
+        ),
+      )
+      ..registerFactory(
+        () => CallSummaryBloc(getCall: sl(), rateCall: sl(), skipRating: sl()),
+      )
+      ..registerFactory(
         () => CallsBloc(
           getConfig: sl(),
-          getRandomCallProfiles: sl(),
           getHistory: sl(),
           hideCall: sl(),
           getMemberRole: sl(),
@@ -156,7 +221,10 @@ class CallsModule extends AppModule {
   List<RouteBase> routes() => [
     GoRoute(
       path: AppRoutes.liveCall,
-      builder: (context, state) => const LiveCallPage(),
+      builder: (context, state) => BlocProvider(
+        create: (_) => sl<CallSummaryBloc>(),
+        child: const LiveCallPage(),
+      ),
     ),
   ];
 
@@ -164,8 +232,15 @@ class CallsModule extends AppModule {
   List<RouteBase> shellRoutes() => [
     GoRoute(
       path: AppRoutes.calls,
-      builder: (context, state) => BlocProvider(
-        create: (_) => sl<CallsBloc>()..add(const CallsStarted()),
+      builder: (context, state) => MultiBlocProvider(
+        providers: [
+          BlocProvider(
+            create: (_) => sl<CallsBloc>()..add(const CallsStarted()),
+          ),
+          BlocProvider(
+            create: (_) => sl<CallAlertsBloc>()..add(const CallAlertsStarted()),
+          ),
+        ],
         child: const CallsPage(),
       ),
     ),
@@ -175,6 +250,9 @@ class CallsModule extends AppModule {
   List<BlocProvider> rootProviders() => [
     BlocProvider<ActiveCallBloc>.value(
       value: sl<ActiveCallBloc>()..add(const ActiveCallStarted()),
+    ),
+    BlocProvider<CallPipBloc>.value(
+      value: sl<CallPipBloc>()..add(const CallPipStarted()),
     ),
     BlocProvider<IncomingCallBloc>.value(
       value: sl<IncomingCallBloc>()..add(const IncomingCallStarted()),

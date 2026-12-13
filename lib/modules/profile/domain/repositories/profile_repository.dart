@@ -1,5 +1,6 @@
 import '../../../auth/domain/entities/communication_settings.dart';
 import '../entities/my_profile.dart';
+import '../entities/stale_communication_settings.dart';
 import '../entities/profile_photo.dart';
 import '../entities/profile_update.dart';
 
@@ -16,10 +17,13 @@ abstract interface class ProfileRepository {
   Future<bool> setPresence(bool online);
 
   /// `PATCH /home/communication` (girls). Returns the settings the server
-  /// saved.
+  /// saved. [expected] is what the app last loaded: when the server holds
+  /// other values it writes nothing and this throws a
+  /// [StaleCommunicationSettings].
   Future<CommunicationSettings> setCommunication(
-    CommunicationSettings settings,
-  );
+    CommunicationSettings settings, {
+    CommunicationSettings? expected,
+  });
 
   /// `GET /home/profile/photo/status`.
   Future<ProfilePhotoStatus> photoStatus();

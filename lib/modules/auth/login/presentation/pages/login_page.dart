@@ -7,6 +7,7 @@ import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/validation/validators.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/edited_fields.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../gate/presentation/widgets/auth_gate_listener.dart';
@@ -44,6 +45,7 @@ class _LoginPageState extends State<LoginPage> {
   final _phone = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _fields = EditedFields();
 
   @override
   void dispose() {
@@ -55,6 +57,7 @@ class _LoginPageState extends State<LoginPage> {
 
   void _submit() {
     FocusScope.of(context).unfocus();
+    _fields.reset();
     if (!(_form.currentState?.validate() ?? false)) return;
     context.read<LoginBloc>().add(
       LoginCodeRequested(
@@ -132,6 +135,7 @@ class _LoginPageState extends State<LoginPage> {
                         children: [
                           if (link) ...[
                             TextFormField(
+                              key: _fields.key('email'),
                               controller: _email,
                               enabled: !busy,
                               keyboardType: TextInputType.emailAddress,
@@ -141,15 +145,22 @@ class _LoginPageState extends State<LoginPage> {
                                 labelText: l10n.authFieldEmail,
                                 errorText: _first(errors, 'email'),
                               ),
-                              validator: (value) => (value ?? '').trim().isEmpty
-                                  ? l10n.authFieldEmailRequired
-                                  : null,
-                              onChanged: (_) => context.read<LoginBloc>().add(
-                                const LoginFieldEdited('email'),
+                              validator: _fields.guard(
+                                'email',
+                                (value) => (value ?? '').trim().isEmpty
+                                    ? l10n.authFieldEmailRequired
+                                    : null,
                               ),
+                              onChanged: (_) {
+                                _fields.edited('email');
+                                context.read<LoginBloc>().add(
+                                  const LoginFieldEdited('email'),
+                                );
+                              },
                             ),
                             const SizedBox(height: 16),
                             TextFormField(
+                              key: _fields.key('password'),
                               controller: _password,
                               enabled: !busy,
                               obscureText: true,
@@ -159,16 +170,23 @@ class _LoginPageState extends State<LoginPage> {
                                 labelText: l10n.authFieldPassword,
                                 errorText: _first(errors, 'password'),
                               ),
-                              validator: (value) => (value ?? '').isEmpty
-                                  ? l10n.authFieldPasswordRequired
-                                  : null,
-                              onChanged: (_) => context.read<LoginBloc>().add(
-                                const LoginFieldEdited('password'),
+                              validator: _fields.guard(
+                                'password',
+                                (value) => (value ?? '').isEmpty
+                                    ? l10n.authFieldPasswordRequired
+                                    : null,
                               ),
+                              onChanged: (_) {
+                                _fields.edited('password');
+                                context.read<LoginBloc>().add(
+                                  const LoginFieldEdited('password'),
+                                );
+                              },
                             ),
                             const SizedBox(height: 16),
                           ],
                           TextFormField(
+                            key: _fields.key('phone'),
                             controller: _phone,
                             enabled: !busy,
                             keyboardType: TextInputType.phone,
@@ -183,15 +201,18 @@ class _LoginPageState extends State<LoginPage> {
                               prefixText: '+91 ',
                               errorText: _first(errors, 'phone'),
                             ),
-                            validator: (value) {
+                            validator: _fields.guard('phone', (value) {
                               final error = validateIndianPhone(value ?? '');
                               return error == null
                                   ? null
                                   : l10n.phoneError(error);
+                            }),
+                            onChanged: (_) {
+                              _fields.edited('phone');
+                              context.read<LoginBloc>().add(
+                                const LoginFieldEdited('phone'),
+                              );
                             },
-                            onChanged: (_) => context.read<LoginBloc>().add(
-                              const LoginFieldEdited('phone'),
-                            ),
                             onFieldSubmitted: (_) => busy ? null : _submit(),
                           ),
                           const SizedBox(height: 20),
@@ -207,22 +228,23 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Center(
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                      ),
-                      onPressed: busy
-                          ? null
-                          : () => link
-                                ? context.pop()
-                                : context.push(AppRoutes.phoneLink),
-                      child: Text(
-                        link ? l10n.authLinkBack : l10n.authLoginLinkExisting,
-                        textAlign: TextAlign.center,
+                  // Only the link page offers "Back"; sign-in and register no
+                  // longer offer "Link an existing account" (owner decision).
+                  if (link)
+                    Center(
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: busy ? null : () => context.pop(),
+                        child: Text(
+                          l10n.authLinkBack,
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
-                  ),
+                  // Sign-in only: secure registration offers no "Create an account"
+                  // and no "Link an existing account" (owner decision).
                   if (!link && !widget.registration)
                     Center(
                       child: TextButton(

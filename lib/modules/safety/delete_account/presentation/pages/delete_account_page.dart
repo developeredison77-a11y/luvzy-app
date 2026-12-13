@@ -12,6 +12,7 @@ import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/busy_spinner.dart';
+import '../../../../../shared/widgets/edited_fields.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../domain/entities/account_closure.dart';
 import '../bloc/delete_account_bloc.dart';
@@ -32,12 +33,18 @@ class DeleteAccountPage extends StatefulWidget {
 class _DeleteAccountPageState extends State<DeleteAccountPage> {
   final _confirmation = TextEditingController();
   final _reason = TextEditingController();
+  final _fields = EditedFields();
 
   @override
   void dispose() {
     _confirmation.dispose();
     _reason.dispose();
     super.dispose();
+  }
+
+  /// Hides a refusal that named this field once the member edits it.
+  void _edited(String field) {
+    if (_fields.edited(field)) setState(() {});
   }
 
   void _back() =>
@@ -78,6 +85,9 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
             final failure = state is DeleteAccountFailure
                 ? state.failure
                 : null;
+            final refusal = failure == null
+                ? null
+                : _failureText(l10n, failure);
             return PageScroll(
               children: [
                 PageHeading(
@@ -103,14 +113,18 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                           helperText: l10n.safetyDeleteAccountConfirmHelp,
                           counterText: '',
                         ),
-                        onChanged: (text) => context
-                            .read<DeleteAccountBloc>()
-                            .add(DeleteAccountConfirmationChanged(text)),
+                        onChanged: (text) {
+                          _edited('confirmation');
+                          context.read<DeleteAccountBloc>().add(
+                            DeleteAccountConfirmationChanged(text),
+                          );
+                        },
                       ),
                       const SizedBox(height: 14),
                       TextField(
                         controller: _reason,
                         enabled: !busy,
+                        onChanged: (_) => _edited('reason'),
                         maxLength: AccountClosure.reasonMaxLength,
                         minLines: 2,
                         maxLines: 4,
@@ -119,12 +133,14 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                           hintText: l10n.safetyDeleteAccountReasonHint,
                         ),
                       ),
-                      if (failure != null) ...[
+                      if (refusal != null &&
+                          _fields.visible(refusal.field ?? '', refusal.text) !=
+                              null) ...[
                         const SizedBox(height: 8),
                         Semantics(
                           liveRegion: true,
                           child: Text(
-                            _failureText(l10n, failure),
+                            refusal.text,
                             style: Styles.quicksand13SemiBold.copyWith(
                               color: Palette.danger,
                             ),
@@ -146,9 +162,12 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                           ),
                         ),
                         onPressed: state.canSubmit && !busy
-                            ? () => context.read<DeleteAccountBloc>().add(
-                                DeleteAccountSubmitted(reason: _reason.text),
-                              )
+                            ? () {
+                                setState(_fields.reset);
+                                context.read<DeleteAccountBloc>().add(
+                                  DeleteAccountSubmitted(reason: _reason.text),
+                                );
+                              }
                             : null,
                         child: BusyContent(
                           busy: busy,
@@ -188,17 +207,25 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
 
   /// The server's reason for a refusal (`errors.account` and friends)
   /// before its general message.
-  static String _failureText(AppText l10n, Failure failure) {
+  /// [field] is the form field the message is about, when it names one.
+  static ({String? field, String text}) _failureText(
+    AppText l10n,
+    Failure failure,
+  ) {
     for (final field in const ['account', 'confirmation', 'reason']) {
       final message = failure.fieldError(field);
-      if (message != null && message.trim().isNotEmpty) return message;
-    }
-    for (final messages in failure.fieldErrors.values) {
-      if (messages.isNotEmpty && messages.first.trim().isNotEmpty) {
-        return messages.first;
+      if (message != null && message.trim().isNotEmpty) {
+        return (field: field, text: message);
       }
     }
-    if (failure.kind == FailureKind.rateLimited) return l10n.errorsRateLimited;
-    return l10n.failureMessage(failure);
+    for (final entry in failure.fieldErrors.entries) {
+      if (entry.value.isNotEmpty && entry.value.first.trim().isNotEmpty) {
+        return (field: entry.key, text: entry.value.first);
+      }
+    }
+    if (failure.kind == FailureKind.rateLimited) {
+      return (field: null, text: l10n.errorsRateLimited);
+    }
+    return (field: null, text: l10n.failureMessage(failure));
   }
 }

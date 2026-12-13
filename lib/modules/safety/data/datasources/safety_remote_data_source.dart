@@ -39,6 +39,11 @@ class SafetyRemoteDataSource {
   Future<Map<String, Object?>> closeAccount(Map<String, Object?> body) =>
       _api.post(ApiSupport.accountDeletion, body: body);
 
+  /// Runs [action] without reporting this device's own session end (see
+  /// [DioApiClient.holdSessionEnd]).
+  Future<T> holdSessionEnd<T>(Future<T> Function() action) =>
+      _api.holdSessionEnd(action);
+
   /// Forgets the local token on purpose (the server already revoked it).
   Future<void> clearToken() => _api.clearToken();
 }

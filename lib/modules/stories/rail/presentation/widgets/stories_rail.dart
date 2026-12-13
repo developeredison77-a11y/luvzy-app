@@ -8,19 +8,37 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/luvzy_tabs.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../../../domain/entities/stories_page.dart';
+import '../../../domain/entities/story_group.dart';
 import '../bloc/stories_rail_bloc.dart';
 import '../bloc/stories_rail_event.dart';
 import '../bloc/stories_rail_state.dart';
+import 'stories_empty_view.dart';
 import 'story_ring_tile.dart';
 
-enum _OwnChoice { view, add }
+/// How the rail looks. Logic, states and events are the same in both.
+enum StoriesRailLook {
+  /// Chips and a ring list (girl home, default).
+  standard,
 
-/// Stories strip of the home page: the member's own tile, then everyone
+  /// Large title, two-segment control and a compact empty row (boy home).
+  segmented,
+}
+
+/// Stories strip of the home page, the Facebook / Instagram way: Add story
+/// (straight to the gallery), the member's own live story, then everyone
 /// else's. Needs a [StoriesRailBloc] above it. Website: home stories strip.
 class StoriesRail extends StatefulWidget {
-  const StoriesRail({required this.ownName, this.ownPhotoUrl, super.key});
+  const StoriesRail({
+    required this.ownName,
+    this.ownPhotoUrl,
+    this.look = StoriesRailLook.standard,
+    super.key,
+  });
+
+  final StoriesRailLook look;
 
   /// The signed-in member's name (initial when there is no photo).
   final String ownName;
@@ -57,61 +75,33 @@ class _StoriesRailState extends State<StoriesRail> {
     }
   }
 
-  Future<void> _onOwnTap(StoriesRailLoaded state) async {
+  /// Add story: straight to the gallery (the create page opens it).
+  Future<void> _onAdd(StoriesRailLoaded state) async {
     if (!state.settings.usable) {
       AppToast.info(context, appText.storiesAddUnavailable);
       return;
     }
-    final own = state.own;
-    if (own == null) {
-      await context.push(AppRoutes.createStory);
-      return;
-    }
-    final choice = await showModalBottomSheet<_OwnChoice>(
-      context: context,
-      backgroundColor: AppColors.of(context).surface,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.play_circle_outline),
-              title: Text(appText.storiesOwnView),
-              onTap: () => Navigator.pop(context, _OwnChoice.view),
-            ),
-            ListTile(
-              leading: const Icon(Icons.add_photo_alternate_outlined),
-              title: Text(appText.storiesOwnAddAnother),
-              onTap: () => Navigator.pop(context, _OwnChoice.add),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted) return;
-    switch (choice) {
-      case _OwnChoice.view:
-        // Played oldest first, like everyone else's stories.
-        await context.push(AppRoutes.storyViewerFor(own.stories.first.id));
-      case _OwnChoice.add:
-        await context.push(AppRoutes.createStory);
-      case null:
-        break;
-    }
+    await context.push(AppRoutes.createStory);
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final segmented = widget.look == StoriesRailLook.segmented;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(appText.storiesSectionTitle, style: Styles.quicksand18Bold),
+        Text(
+          appText.storiesSectionTitle,
+          style: segmented ? Styles.quicksand24Bold : Styles.quicksand18Bold,
+        ),
         Text(
           appText.storiesSectionSubtitle,
-          style: Styles.quicksand11.copyWith(color: colors.textMuted),
+          style: (segmented ? Styles.quicksand13 : Styles.quicksand11).copyWith(
+            color: colors.textMuted,
+          ),
         ),
-        const SizedBox(height: 11),
+        SizedBox(height: segmented ? 12 : 11),
         BlocBuilder<StoriesRailBloc, StoriesRailState>(
           buildWhen: (a, b) => _filterOf(a) != _filterOf(b),
           builder: (context, state) => _chips(context, state),
@@ -120,7 +110,20 @@ class _StoriesRailState extends State<StoriesRail> {
           builder: (context, state) => switch (state) {
             StoriesRailInitial() || StoriesRailLoading() => Semantics(
               label: appText.commonLoading,
-              child: const LoadingSkeleton(height: 100, radius: 22),
+              // As tall as the loaded rail (strip, gap and note line), so the
+              // page does not jump when the stories arrive.
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const StoryStripSkeleton(),
+                  const SizedBox(height: 6),
+                  SkeletonText(
+                    appText.storiesSectionReviewNote,
+                    style: Styles.quicksand11,
+                    barFactor: .7,
+                  ),
+                ],
+              ),
             ),
             StoriesRailFailure(:final failure) => ErrorNote(
               title: appText.storiesSectionUnavailableTitle,
@@ -145,24 +148,114 @@ class _StoriesRailState extends State<StoriesRail> {
   Widget _chips(BuildContext context, StoriesRailState state) {
     final selected = _filterOf(state);
     if (selected == null) return const SizedBox.shrink();
-    Widget chip(StoryFilter filter, String label) => Semantics(
-      button: true,
-      selected: selected == filter,
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected == filter,
-        onSelected: (_) => context.read<StoriesRailBloc>().add(
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: widget.look == StoriesRailLook.segmented ? 12 : 10,
+      ),
+      child: LuvzyTabs<StoryFilter>(
+        items: [
+          LuvzyTab(value: StoryFilter.all, label: appText.storiesFilterAll),
+          LuvzyTab(
+            value: StoryFilter.following,
+            label: appText.storiesFilterFavourites,
+          ),
+        ],
+        selected: selected,
+        onSelected: (filter) => context.read<StoriesRailBloc>().add(
           StoriesRailFilterChanged(filter),
         ),
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Wrap(
-        spacing: 8,
+  }
+
+  /// The member's own live stories as the rail shows them: under All only.
+  /// Favourites lists favourite members, never the member themself.
+  static StoryGroup? _shownOwn(StoriesRailLoaded state) =>
+      state.filter == StoryFilter.following ? null : state.own;
+
+  /// Add story first (only while today's upload cap has room), then the
+  /// member's own live story when there is one.
+  List<Widget> _ownTiles(StoriesRailLoaded state) {
+    final own = _shownOwn(state);
+    return [
+      if (state.settings.canAddToday)
+        StoryRingTile(
+          label: appText.storiesTileAdd,
+          memberName: widget.ownName,
+          photoUrl: widget.ownPhotoUrl,
+          viewed: true,
+          addBadge: true,
+          onTap: () => _onAdd(state),
+        ),
+      if (own != null)
+        StoryRingTile(
+          label: appText.storiesTileYours,
+          memberName: widget.ownName,
+          photoUrl: widget.ownPhotoUrl,
+          segments: own.stories.length,
+          // Played oldest first, like everyone else's stories.
+          onTap: () =>
+              context.push(AppRoutes.storyViewerFor(own.stories.first.id)),
+        ),
+    ];
+  }
+
+  /// No stories to show (All or Favourites): the folder illustration with
+  /// "No Stories Yet", next to Add story when the member can still add one.
+  Widget _emptyResult(BuildContext context, StoriesRailLoaded state) {
+    final tiles = _ownTiles(state);
+    final view = StoriesEmptyView(message: appText.storiesSectionEmpty);
+    if (tiles.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Center(child: view),
+      );
+    }
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          chip(StoryFilter.all, appText.storiesFilterAll),
-          chip(StoryFilter.following, appText.storiesFilterFollowing),
+          ...tiles,
+          Container(
+            width: 1,
+            margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+            color: AppColors.of(context).divider,
+          ),
+          Expanded(child: Center(child: view)),
+        ],
+      ),
+    );
+  }
+
+  /// Segmented look with no stories: own tile, a divider and the note.
+  Widget _compactEmpty(
+    BuildContext context,
+    StoriesRailLoaded state,
+    String note,
+  ) {
+    final colors = AppColors.of(context);
+    final tiles = _ownTiles(state);
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...tiles,
+          // No divider when there is no tile (today's upload cap used up).
+          if (tiles.isNotEmpty)
+            Container(
+              width: 1,
+              margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+              color: colors.divider,
+            ),
+          Expanded(
+            child: Center(
+              child: Text(
+                note,
+                textAlign: TextAlign.center,
+                style: Styles.quicksand14.copyWith(color: colors.textPrimary),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -172,15 +265,21 @@ class _StoriesRailState extends State<StoriesRail> {
     final colors = AppColors.of(context);
     final groups = state.groups;
     final failure = state.feedFailure;
+    // The member's own story counts as a story: no "No Stories Yet" then.
+    final empty = groups.isEmpty && _shownOwn(state) == null;
+    // An empty result (not a refusal or an error): the illustrated state.
+    if (empty && !state.profileIncomplete && failure == null) {
+      return _emptyResult(context, state);
+    }
     final note = state.profileIncomplete
         ? appText.storiesSectionProfileIncomplete
         : failure != null
         ? appText.failureMessage(failure)
-        : groups.isEmpty
-        ? (state.filter == StoryFilter.following
-              ? appText.storiesSectionEmptyFollowing
-              : appText.storiesSectionEmpty)
         : appText.storiesSectionReviewNote;
+    if (widget.look == StoriesRailLook.segmented && empty) {
+      return _compactEmpty(context, state, note);
+    }
+    final ownTiles = _ownTiles(state);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -189,26 +288,21 @@ class _StoriesRailState extends State<StoriesRail> {
           child: ListView.builder(
             controller: _scroll,
             scrollDirection: Axis.horizontal,
-            itemCount: groups.length + 1,
+            itemCount: groups.length + ownTiles.length,
             itemBuilder: (context, index) {
-              if (index == 0) {
-                return StoryRingTile(
-                  label: state.own == null
-                      ? appText.storiesTileAdd
-                      : appText.storiesTileYours,
-                  memberName: widget.ownName,
-                  photoUrl: widget.ownPhotoUrl,
-                  onTap: () => _onOwnTap(state),
-                );
+              if (index < ownTiles.length) {
+                return ownTiles[index];
               }
-              final group = groups[index - 1];
+              final group = groups[index - ownTiles.length];
               return StoryRingTile(
                 label: group.author.name,
                 memberName: group.author.name,
                 photoUrl: group.author.photoUrl,
                 viewed: group.viewed,
+                segments: group.stories.length,
+                // Like Instagram: carry on from the first story not seen.
                 onTap: () => context.push(
-                  AppRoutes.storyViewerFor(group.stories.first.id),
+                  AppRoutes.storyViewerFor(group.firstUnseen.id),
                 ),
               );
             },

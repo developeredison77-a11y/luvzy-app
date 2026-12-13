@@ -121,6 +121,12 @@ class FakeAuthRepository implements AuthRepository {
     return onCompleteSetup(setup);
   }
 
+  /// The answer of [sessionId].
+  String? currentSessionId = 'session-1';
+
+  @override
+  Future<String?> sessionId() async => currentSessionId;
+
   @override
   Future<void> signOut() async {
     signOutCalls++;
@@ -135,6 +141,21 @@ class FakeAuthRepository implements AuthRepository {
 }
 
 const testBoy = Account(id: 1, name: 'Ravi Kumar', role: Account.roleBoy);
+
+const testDeactivatedBoy = Account(
+  id: 4,
+  name: 'Kiran Das',
+  role: Account.roleBoy,
+  lock: AccountLock.deactivated,
+);
+
+const testUnverifiedGirl = Account(
+  id: 5,
+  name: 'Divya Menon',
+  role: Account.roleGirl,
+  lock: AccountLock.unverified,
+  hostTerms: HostTermsStatus(accepted: true, currentVersion: '2026-11-24'),
+);
 
 const testPendingGirl = Account(
   id: 2,
@@ -173,6 +194,7 @@ Map<String, Object?> userJson({
   String profileType = 'girl',
   String? city = 'Kochi',
   String verification = 'verified',
+  String? accountLock,
   Map<String, Object?>? hostTerms,
 }) => {
   'id': id,
@@ -184,6 +206,7 @@ Map<String, Object?> userJson({
   'notifications_enabled': true,
   'explore_visible': true,
   'verification_status': verification,
+  'account_lock': accountLock,
   'host_terms': hostTerms,
 };
 

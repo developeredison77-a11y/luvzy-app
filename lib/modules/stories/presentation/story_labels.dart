@@ -28,7 +28,10 @@ String commentAgo(AppText l10n, DateTime? at, {DateTime? now}) {
 String storyStatusLabel(AppText l10n, Story story, {DateTime? now}) =>
     switch (story.status) {
       StoryStatus.pending => l10n.storiesViewerStatusPending,
-      StoryStatus.rejected => l10n.storiesViewerStatusRejected,
+      StoryStatus.rejected =>
+        story.rejectionReason == null
+            ? l10n.storiesViewerStatusRejected
+            : l10n.storiesViewerStatusRejectedReason(story.rejectionReason!),
       StoryStatus.expired => l10n.storiesViewerStatusExpired,
       StoryStatus.removed => l10n.storiesStatusRemoved,
       StoryStatus.hidden => l10n.storiesStatusHidden,

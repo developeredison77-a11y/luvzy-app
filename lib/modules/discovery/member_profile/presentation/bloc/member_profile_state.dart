@@ -28,15 +28,13 @@ final class MemberProfileFailure extends MemberProfileState {
   List<Object?> get props => [failure];
 }
 
-/// The profile is on screen. [liked], [interested] and [following] are the
-/// viewer's state as reported by the server, or locally toggled when an older
-/// server omits follow state. [pending] are the requests in flight.
+/// The profile is on screen. [liked] and [interested] are the viewer's state
+/// as reported by the server. [pending] are the requests in flight.
 final class MemberProfileLoaded extends MemberProfileState {
   const MemberProfileLoaded({
     required this.member,
     required this.liked,
     required this.interested,
-    required this.following,
     required this.viewerIsGirl,
     this.pending = const {},
   });
@@ -44,29 +42,14 @@ final class MemberProfileLoaded extends MemberProfileState {
   final MemberProfile member;
   final bool liked;
   final bool interested;
-  final bool following;
   final bool viewerIsGirl;
   final Set<InteractionType> pending;
 
   @override
-  List<Object?> get props => [
-    member,
-    liked,
-    interested,
-    following,
-    viewerIsGirl,
-    pending,
-  ];
+  List<Object?> get props => [member, liked, interested, viewerIsGirl, pending];
 }
 
-enum MemberProfileNoticeKind {
-  liked,
-  unliked,
-  interestSent,
-  interestWithdrawn,
-  followed,
-  unfollowed,
-}
+enum MemberProfileNoticeKind { liked, unliked, interestSent, interestWithdrawn }
 
 /// An action went through (shown once as a toast).
 final class MemberProfileNotice extends MemberProfileLoaded {
@@ -75,7 +58,6 @@ final class MemberProfileNotice extends MemberProfileLoaded {
         member: base.member,
         liked: base.liked,
         interested: base.interested,
-        following: base.following,
         viewerIsGirl: base.viewerIsGirl,
         pending: base.pending,
       );
@@ -93,7 +75,6 @@ final class MemberProfileActionFailed extends MemberProfileLoaded {
         member: base.member,
         liked: base.liked,
         interested: base.interested,
-        following: base.following,
         viewerIsGirl: base.viewerIsGirl,
         pending: base.pending,
       );

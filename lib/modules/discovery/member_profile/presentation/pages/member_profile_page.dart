@@ -1,18 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
-import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/app_toast.dart';
-import '../../../../../shared/widgets/error_note.dart';
-import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../calls/domain/entities/call_record.dart';
@@ -28,6 +28,8 @@ import '../../../presentation/widgets/member_title.dart';
 import '../bloc/member_profile_bloc.dart';
 import '../bloc/member_profile_event.dart';
 import '../bloc/member_profile_state.dart';
+import '../../../../../shared/widgets/glass/glass_card.dart';
+import '../../../../../shared/widgets/glass/glass_pill.dart';
 
 /// Opens the report sheet for a member (the safety module's sheet).
 typedef ReportSheet =
@@ -37,7 +39,7 @@ typedef ReportSheet =
 typedef BlockSheet =
     Future<BlockScope?> Function(BuildContext context, BlockTarget target);
 
-/// A member's profile: photo, about, interests; like or interest, follow,
+/// A member's profile: photo, about, interests; like or interest,
 /// message, call, report and block.
 class MemberProfilePage extends StatelessWidget {
   const MemberProfilePage({
@@ -63,19 +65,15 @@ class MemberProfilePage extends StatelessWidget {
     final l10n = appText;
     switch (state) {
       case MemberProfileNotice(:final kind, :final member):
-        AppToast.show(context, switch (kind) {
-          MemberProfileNoticeKind.liked => l10n.discoveryToastLiked,
+        AppToast.success(context, switch (kind) {
+          MemberProfileNoticeKind.liked => l10n.discoveryToastLiked(
+            member.name,
+          ),
           MemberProfileNoticeKind.unliked => l10n.discoveryToastUnliked,
           MemberProfileNoticeKind.interestSent =>
             l10n.discoveryToastInterestSent(member.name),
           MemberProfileNoticeKind.interestWithdrawn =>
             l10n.discoveryToastInterestWithdrawn,
-          MemberProfileNoticeKind.followed => l10n.discoveryToastFollowed(
-            member.name,
-          ),
-          MemberProfileNoticeKind.unfollowed => l10n.discoveryToastUnfollowed(
-            member.name,
-          ),
         });
       case MemberProfileActionFailed(:final failure):
         AppToast.error(context, l10n.failureMessage(failure));
@@ -91,7 +89,6 @@ class MemberProfilePage extends StatelessWidget {
     final l10n = appText;
     final action = await showModalBottomSheet<_SafetyAction>(
       context: context,
-      backgroundColor: AppColors.of(context).surfaceRaised,
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -142,7 +139,7 @@ class MemberProfilePage extends StatelessWidget {
         label: Text(l10n.discoveryProfileBack),
         style: TextButton.styleFrom(
           minimumSize: const Size(48, 48),
-          foregroundColor: AppColors.of(context).textMuted,
+          foregroundColor: AppColors.of(context).textPrimary,
         ),
       ),
     );
@@ -165,9 +162,9 @@ class MemberProfilePage extends StatelessWidget {
             MemberProfileInitial() ||
             MemberProfileLoading() => const [MemberProfileSkeleton()],
             MemberProfileFailure(:final failure) => [
-              ErrorNote(
+              PageFailure(
                 title: l10n.discoveryProfileUnavailable,
-                message: l10n.failureMessage(failure),
+                failure: failure,
                 onRetry: () => context.read<MemberProfileBloc>().add(
                   const MemberProfileRetried(),
                 ),
@@ -186,138 +183,157 @@ class MemberProfilePage extends StatelessWidget {
     final member = state.member;
     final bloc = context.read<MemberProfileBloc>();
     final girl = state.viewerIsGirl;
+    // A like or an interest both count, as on the website.
+    final shown = state.liked || state.interested;
     final title = memberTitle(l10n, member.name, member.age);
+    final muted = Styles.quicksand15.copyWith(color: colors.textMuted);
     return [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(23),
-        child: AspectRatio(
-          aspectRatio: 1.18,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              MemberPhoto(name: member.name, photoUrl: member.photoUrl),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0xDD090B18)],
+      // The glow sits outside the clip.
+      DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+              color: Palette.violet.withValues(alpha: .35),
+              blurRadius: 22,
+              spreadRadius: -2,
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: AspectRatio(
+            aspectRatio: 1.45,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                MemberPhoto(name: member.name, photoUrl: member.photoUrl),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Palette.background.withValues(alpha: .87),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              PositionedDirectional(
-                start: 18,
-                end: 18,
-                bottom: 18,
-                child: Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Styles.quicksand24.copyWith(
-                    color: Palette.white,
-                    fontWeight: FontWeight.w800,
+                PositionedDirectional(
+                  start: 18,
+                  end: 18,
+                  bottom: 18,
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Styles.quicksand24.copyWith(
+                      color: Palette.white,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
-              ),
-            ],
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: Palette.tintBorder, width: 1.5),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-      const SizedBox(height: 15),
-      Eyebrow(
-        member.verified
-            ? l10n.discoveryProfileVerified
-            : l10n.discoveryProfileMember,
+      const SizedBox(height: 16),
+      Row(
+        children: [
+          Icon(
+            member.verified ? Icons.verified_user : Icons.person_outline,
+            size: 22,
+            color: member.verified ? Palette.violet : colors.textMuted,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              member.verified
+                  ? l10n.discoveryProfileVerified
+                  : l10n.discoveryProfileMember,
+              style: Styles.quicksand16Bold.copyWith(
+                color: member.verified ? Palette.violet : colors.textMuted,
+              ),
+            ),
+          ),
+        ],
       ),
-      if (member.work.isNotEmpty)
-        Text(
-          member.work,
-          style: Styles.quicksand14.copyWith(color: colors.textMuted),
-        ),
-      if (member.city.isNotEmpty)
-        Text(
-          member.city,
-          style: Styles.quicksand14.copyWith(color: colors.textMuted),
-        ),
-      const SizedBox(height: 14),
-      AppCard(
+      const SizedBox(height: 4),
+      if (member.work.isNotEmpty) Text(member.work, style: muted),
+      if (member.city.isNotEmpty) Text(member.city, style: muted),
+      const SizedBox(height: 16),
+      GlassCard(
+        padding: const EdgeInsets.all(18),
+        borderColor: Glass.borderStrong,
         child: Text(
           member.bio.isEmpty ? l10n.discoveryProfileNoBio : member.bio,
           style: member.bio.isEmpty
-              ? Styles.quicksand14.copyWith(color: colors.textMuted)
-              : Styles.quicksand14,
+              ? Styles.quicksand16.copyWith(color: colors.textMuted)
+              : Styles.quicksand16.copyWith(color: colors.textPrimary),
         ),
       ),
       if (member.interests.isNotEmpty) ...[
-        const SizedBox(height: 13),
+        const SizedBox(height: 16),
         Wrap(
-          spacing: 7,
-          runSpacing: 6,
-          children: [
-            for (final value in member.interests)
-              Chip(
-                label: Text(value),
-                side: BorderSide(color: colors.divider),
-              ),
-          ],
+          spacing: 10,
+          runSpacing: 10,
+          children: [for (final value in member.interests) GlassTagPill(value)],
         ),
       ],
-      const SizedBox(height: 17),
-      Wrap(
-        spacing: 9,
-        runSpacing: 9,
+      const SizedBox(height: 20),
+      GlassPillGrid(
         children: [
           if (girl)
-            GradientButton(
-              compact: true,
-              label: state.interested
+            GlassPill(
+              primary: true,
+              label: shown
                   ? l10n.discoveryProfileUndoInterest
                   : l10n.discoveryProfileSendInterest,
-              icon: state.interested ? Icons.close : Icons.favorite_border,
+              icon: shown ? Icons.close : Icons.favorite_border,
               busy: state.pending.contains(InteractionType.interest),
               onPressed: () => bloc.add(const MemberProfileInterestToggled()),
             )
           else
-            GradientButton(
-              compact: true,
-              label: state.liked
+            GlassPill(
+              primary: true,
+              label: shown
                   ? l10n.discoveryProfileLiked
                   : l10n.discoveryProfileLike,
-              icon: state.liked ? Icons.favorite : Icons.favorite_border,
+              icon: shown ? Icons.favorite : Icons.favorite_border,
               busy: state.pending.contains(InteractionType.like),
               onPressed: () => bloc.add(const MemberProfileLikeToggled()),
             ),
           if (!girl && member.canVideo)
-            AppOutlineButton(
+            GlassPill(
               label: l10n.discoveryProfileVideoIntro,
               icon: Icons.videocam_outlined,
               onPressed: () => callMember(context, member, CallType.video),
             ),
           if (!girl && member.canAudio)
-            AppOutlineButton(
+            GlassPill(
               label: l10n.discoveryProfileAudioCall,
-              icon: Icons.call_outlined,
+              icon: Icons.call,
               onPressed: () => callMember(context, member, CallType.audio),
             ),
           if (member.canChat)
-            AppOutlineButton(
+            GlassPill(
               label: l10n.discoveryProfileMessage,
-              icon: Icons.chat_bubble_outline,
+              icon: LucideIcons.messageCircle,
               onPressed: () => openChatWith(context, member),
             ),
-          AppOutlineButton(
-            label: state.following
-                ? l10n.discoveryProfileFollowing
-                : l10n.discoveryProfileFollow,
-            icon: state.following ? Icons.check : Icons.person_add_alt,
-            onPressed: state.pending.contains(InteractionType.follow)
-                ? null
-                : () => bloc.add(const MemberProfileFollowToggled()),
-          ),
         ],
       ),
-      const SizedBox(height: 15),
-      AppOutlineButton(
+      const SizedBox(height: 12),
+      GlassPill(
         label: l10n.discoveryProfileReportOrBlock,
         icon: Icons.shield_outlined,
         onPressed: () => _reportOrBlock(context, member),

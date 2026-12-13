@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
-import '../../../../../shared/widgets/skeletons.dart';
 import '../../../../discovery/domain/entities/active_profile.dart';
 import '../bloc/home_state.dart';
 import 'active_member_tile.dart';
+import 'home_skeleton_style.dart';
+import 'home_skeletons.dart';
 
 /// "Active Girls" (shown to a boy) or "Active Boys" (shown to a girl): the
 /// members online now in a horizontal strip, with its own loading, error
@@ -98,7 +100,13 @@ class HomeActiveSection extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (section is HomeSectionLoading<ActiveProfiles>)
-              const LoadingSkeleton(width: 110, height: 28, radius: 14)
+              HomeSkeletonStyle.group(
+                HomePillRowSkeleton(
+                  pillLabel: text.homeActiveCount(0),
+                  linkLabel: text.homeViewAllOnline,
+                  dot: true,
+                ),
+              )
             else if (online != null)
               _CountBadge(
                 label: text.homeActiveCount(online),
@@ -130,18 +138,7 @@ class HomeActiveSection extends StatelessWidget {
 
   Widget _loading(BuildContext context) => Semantics(
     label: appText.homeActiveLoading,
-    child: SkeletonShimmer(
-      child: SizedBox(
-        height: ActiveStrip.height(context),
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: 3,
-          separatorBuilder: (_, _) => const SizedBox(width: ActiveStrip.gap),
-          itemBuilder: (_, _) => const ActiveMemberTileSkeleton(),
-        ),
-      ),
-    ),
+    child: HomeSkeletonStyle.group(HomeActiveStripSkeleton(forGirl: forGirl)),
   );
 
   Widget _strip(BuildContext context, ActiveProfiles value) => SizedBox(
@@ -244,13 +241,13 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.divider),
+        gradient: Glass.fill,
+        borderRadius: BorderRadius.circular(Glass.cardRadius),
+        border: Border.all(color: Glass.border),
+        boxShadow: Glass.glow(),
       ),
       child: child,
     );
@@ -268,9 +265,9 @@ class _CountBadge extends StatelessWidget {
     final colors = AppColors.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.divider),
+        color: Glass.pillFill,
+        borderRadius: BorderRadius.circular(Glass.pillRadius),
+        border: Border.all(color: Glass.border),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

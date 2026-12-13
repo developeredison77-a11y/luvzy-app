@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
@@ -158,7 +157,6 @@ class _StoryViewerPageState extends State<StoryViewerPage>
     hold(() => modal = true);
     final category = await showModalBottomSheet<StoryReportCategory>(
       context: context,
-      backgroundColor: Palette.surface,
       isScrollControlled: true,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
@@ -191,6 +189,24 @@ class _StoryViewerPageState extends State<StoryViewerPage>
     if (category != null) {
       context.read<ViewerBloc>().add(ViewerReportRequested(category));
     }
+  }
+
+  /// The own story's "more" sheet (Facebook style): Delete story.
+  Future<void> more() async {
+    hold(() => modal = true);
+    final chosen = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.delete_outline, color: Palette.danger),
+          title: Text(appText.storiesDeleteMenuItem),
+          onTap: () => Navigator.pop(context, true),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    hold(() => modal = false);
+    if (chosen == true) await delete();
   }
 
   Future<void> delete() async {
@@ -374,11 +390,10 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                       child: Row(
                         children: [
                           Expanded(
-                            child: LinearProgressIndicator(
-                              value: progress.clamp(0, 1),
-                              minHeight: 3,
-                              color: Colors.white,
-                              backgroundColor: Colors.white30,
+                            child: _StoryBars(
+                              count: state.group.stories.length,
+                              current: state.frame,
+                              progress: progress,
                             ),
                           ),
                           IconButton(
@@ -415,6 +430,26 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                               style: Styles.quicksand13Bold,
                             ),
                           ),
+                          // Own story: Delete sits in the "more" menu at the
+                          // top, as in Facebook stories.
+                          if (state.own)
+                            deleting
+                                ? const Padding(
+                                    padding: EdgeInsets.all(12),
+                                    child: SizedBox.square(
+                                      dimension: 24,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  )
+                                : IconButton(
+                                    key: const ValueKey('story-more-menu'),
+                                    tooltip: appText.storiesViewerMoreTooltip,
+                                    onPressed: more,
+                                    icon: const Icon(Icons.more_horiz),
+                                  ),
                           if (!state.own)
                             IconButton(
                               tooltip: appText.storiesViewerReportTooltip,
@@ -437,45 +472,22 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                       ),
                     ),
                     const Spacer(),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            state.own
-                                ? appText.storiesViewerOwnLabel
-                                : (story.author.city ?? '').toUpperCase(),
-                            style: Styles.quicksand10Bold.copyWith(
-                              color: const Color(0xFFE2B9FF),
-                              letterSpacing: 1.6,
-                            ),
+                    // No description block over the story (as in Facebook);
+                    // the owner still sees the activity counts.
+                    if (state.own)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+                        child: Text(
+                          appText.storiesViewerStats(
+                            story.engagement.commentCount,
+                            story.engagement.reactionCount,
+                            story.engagement.viewCount,
                           ),
-                          if (story.caption?.isNotEmpty == true)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: Text(
-                                story.caption!,
-                                style: Styles.quicksand28Bold.copyWith(
-                                  height: 1.15,
-                                ),
-                              ),
-                            ),
-                          if (state.own)
-                            Text(
-                              appText.storiesViewerStats(
-                                story.engagement.commentCount,
-                                story.engagement.reactionCount,
-                                story.engagement.viewCount,
-                              ),
-                              style: Styles.quicksand12.copyWith(
-                                color: Palette.muted,
-                              ),
-                            ),
-                          const SizedBox(height: 22),
-                        ],
+                          style: Styles.quicksand12.copyWith(
+                            color: Palette.muted,
+                          ),
+                        ),
                       ),
-                    ),
                     if (!state.own && state.settings.reactionsEnabled)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
@@ -506,35 +518,7 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                           ],
                         ),
                       ),
-                    if (state.own)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
-                        child: AppOutlineButton(
-                          onPressed: delete,
-                          icon: Icons.delete_outline,
-                          label: appText.storiesDeleteConfirm,
-                          busy: deleting,
-                        ),
-                      ),
                   ],
-                ),
-              ),
-              Positioned(
-                right: 12,
-                bottom: 72,
-                child: IconButton(
-                  tooltip: appText.storiesViewerShareTooltip,
-                  onPressed: () async {
-                    await Clipboard.setData(
-                      ClipboardData(
-                        text: appText.storiesViewerShareText(story.author.name),
-                      ),
-                    );
-                    if (context.mounted) {
-                      AppToast.info(context, appText.storiesViewerShareCopied);
-                    }
-                  },
-                  icon: const Icon(Icons.share_outlined),
                 ),
               ),
             ],
@@ -542,5 +526,48 @@ class _StoryViewerPageState extends State<StoryViewerPage>
         ),
       );
     },
+  );
+}
+
+/// One bar per story of the member on screen, like Instagram: stories
+/// already played are full, the current one fills up, the rest are empty.
+class _StoryBars extends StatelessWidget {
+  const _StoryBars({
+    required this.count,
+    required this.current,
+    required this.progress,
+  });
+
+  final int count;
+  final int current;
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: appText.storiesViewerPosition(current + 1, count),
+    excludeSemantics: true,
+    child: Row(
+      children: [
+        for (var i = 0; i < count; i++) ...[
+          if (i > 0) const SizedBox(width: 4),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                key: ValueKey('story-bar-$i'),
+                value: i < current
+                    ? 1
+                    : i == current
+                    ? progress.clamp(0, 1)
+                    : 0,
+                minHeight: 3,
+                color: Colors.white,
+                backgroundColor: Colors.white30,
+              ),
+            ),
+          ),
+        ],
+      ],
+    ),
   );
 }

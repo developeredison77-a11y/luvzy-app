@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/api/media_auth.dart';
 import '../../../../../core/text/text.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
@@ -427,7 +428,7 @@ class CallRoundButton extends StatelessWidget {
         background ??
         (active
             ? Palette.white.withValues(alpha: 0.92)
-            : Palette.white.withValues(alpha: 0.16));
+            : Palette.purple.withValues(alpha: 0.3));
     final Color iconColor = background == null && active
         ? Palette.background
         : Palette.white;
@@ -464,10 +465,12 @@ class CallRoundButton extends StatelessWidget {
                         color: gradient == null ? fill : null,
                         gradient: gradient,
                         border: Border.all(
-                          color: Palette.white.withValues(alpha: 0.18),
+                          color: background == null && gradient == null
+                              ? Glass.border
+                              : Palette.white.withValues(alpha: 0.18),
                         ),
                         boxShadow: background == null && gradient == null
-                            ? null
+                            ? Glass.glow(alpha: .3, blur: 14)
                             : [
                                 BoxShadow(
                                   color: (background ?? callAcceptGreen)

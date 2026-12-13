@@ -1,4 +1,13 @@
 import '../entities/app_notification.dart';
+import '../entities/notification_preferences.dart';
+
+/// What the member did with a notification.
+enum NotificationEngagement {
+  opened,
+  clicked;
+
+  String get wireName => name;
+}
 
 /// The member's in-app notifications. Throws `Failure`.
 abstract interface class NotificationsRepository {
@@ -17,6 +26,18 @@ abstract interface class NotificationsRepository {
   /// Turns notifications on or off; returns the saved value.
   Future<bool> setEnabled(bool enabled);
 
+  /// Turns promotional notifications on or off; returns the saved value.
+  Future<bool> setPromotionalEnabled(bool enabled);
+
+  /// `GET /notification-preferences`.
+  Future<NotificationPreferences> preferences();
+
+  /// `POST /notifications/{id}/engagement`.
+  Future<void> reportEngagement(int id, NotificationEngagement event);
+
   /// Fires when the inbox may have changed (realtime `notifications`).
-  Stream<void> watchChanges();
+  /// [includeLocalReads]: also fires right after this device marked
+  /// notifications read (the bell badge); the inbox page leaves it off so it
+  /// does not reload after its own reads.
+  Stream<void> watchChanges({bool includeLocalReads = false});
 }

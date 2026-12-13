@@ -7,6 +7,7 @@ import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/edited_fields.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../domain/entities/blocked_member.dart';
 import '../../../domain/entities/member_report.dart';
@@ -96,6 +97,9 @@ class _ReportMemberSheetState extends State<ReportMemberSheet> {
 
   final _details = TextEditingController();
 
+  /// Hides the server's details message once the member edits the details.
+  final _fields = EditedFields();
+
   @override
   void dispose() {
     _details.dispose();
@@ -104,6 +108,7 @@ class _ReportMemberSheetState extends State<ReportMemberSheet> {
 
   void _send() {
     final target = widget.target;
+    setState(_fields.reset);
     context.read<ReportMemberBloc>().add(
       ReportSubmitted(
         userId: target.userId,
@@ -140,7 +145,12 @@ class _ReportMemberSheetState extends State<ReportMemberSheet> {
               ),
             );
           case ReportFailed(:final failure):
-            AppToast.error(context, safetyFailureText(l10n, failure));
+            // A message about the category or details shows by that field.
+            if (failure.kind == FailureKind.rateLimited ||
+                (failure.fieldError('category') == null &&
+                    failure.fieldError('details') == null)) {
+              AppToast.error(context, safetyFailureText(l10n, failure));
+            }
           default:
             break;
         }
@@ -148,6 +158,12 @@ class _ReportMemberSheetState extends State<ReportMemberSheet> {
       builder: (context, state) {
         final sending = state is ReportSending;
         final bloc = context.read<ReportMemberBloc>();
+        final failure = state is ReportFailed ? state.failure : null;
+        final categoryError = failure?.fieldError('category');
+        final detailsError = _fields.visible(
+          'details',
+          failure?.fieldError('details'),
+        );
         return Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(context).bottom,
@@ -189,6 +205,14 @@ class _ReportMemberSheetState extends State<ReportMemberSheet> {
                     enabled: !sending,
                     onTap: () => bloc.add(ReportCategorySelected(category)),
                   ),
+                if (categoryError != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
+                    child: Text(
+                      categoryError,
+                      style: Styles.quicksand12.copyWith(color: Palette.danger),
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                   child: TextField(
@@ -197,9 +221,13 @@ class _ReportMemberSheetState extends State<ReportMemberSheet> {
                     maxLength: _detailsLimit,
                     minLines: 2,
                     maxLines: 4,
+                    onChanged: (_) {
+                      if (_fields.edited('details')) setState(() {});
+                    },
                     decoration: InputDecoration(
                       labelText: l10n.safetyReportDetailsLabel,
                       hintText: l10n.safetyReportDetailsHint,
+                      errorText: detailsError,
                     ),
                   ),
                 ),

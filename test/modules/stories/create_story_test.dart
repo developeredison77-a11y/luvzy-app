@@ -15,6 +15,7 @@ import 'package:luvzy_app/modules/stories/create/presentation/widgets/story_medi
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/shared/widgets/gradient_button.dart';
 import 'package:luvzy_app/modules/stories/data/models/stories_models.dart';
+import 'package:luvzy_app/modules/stories/data/services/image_picker_story_media_picker.dart';
 import 'package:luvzy_app/modules/stories/domain/entities/story.dart';
 import 'package:luvzy_app/modules/stories/domain/entities/story_activity.dart';
 import 'package:luvzy_app/modules/stories/domain/entities/story_media_check.dart';
@@ -217,8 +218,8 @@ void main() {
         (s) => s is CreateStoryForm && s.media != null,
       );
       kit.adapter.reply('POST', '/home/stories', 201, {
-        'data': storyJson(40, 1, 'Me', mine: true),
-        'moderation_status': 'approved',
+        'data': storyJson(40, 1, 'Me', mine: true, status: 'pending'),
+        'moderation_status': 'pending',
       });
       final seen = <CreateStoryState>[];
       final sub = bloc.stream.listen(seen.add);
@@ -231,6 +232,74 @@ void main() {
       expect(uploading.last.uploadProgress, 1);
     });
 
+    test('opened from the strip it goes straight to the gallery', () async {
+      stories.replyStories();
+      picker.file = mediaFile('moment.jpg', [1, 2, 3, 4]);
+      final form =
+          await after(
+                const CreateStoryStarted(openGallery: true),
+                (s) => s is CreateStoryForm && s.media != null,
+              )
+              as CreateStoryForm;
+      expect(picker.asked, [StoryMediaKind.any]);
+      expect(form.canSubmit, isTrue);
+    });
+
+    test('a refused Change keeps the file already chosen', () async {
+      stories.replyStories(settings: {'enabled': true, 'max_image_bytes': 4});
+      final good = mediaFile('good.jpg', [1, 2]);
+      picker.file = good;
+      await after(
+        const CreateStoryStarted(openGallery: true),
+        (s) => s is CreateStoryForm && s.media != null,
+      );
+      picker.file = mediaFile('big.jpg', [1, 2, 3, 4, 5]);
+      final form =
+          await after(
+                const StoryMediaPickRequested(StoryMediaKind.any),
+                (s) =>
+                    s is CreateStoryForm &&
+                    s.phase == CreateStoryPhase.idle &&
+                    s.issue != null,
+              )
+              as CreateStoryForm;
+      expect(form.issue!.problem, StoryMediaProblem.imageTooLarge);
+      expect(form.media, good);
+    });
+
+    test('Retry tapped twice opens one gallery', () async {
+      kit.adapter.reply('GET', '/home/stories/settings', 500, {
+        'message': 'Boom.',
+      });
+      await after(
+        const CreateStoryStarted(openGallery: true),
+        (s) => s is CreateStoryFailure,
+      );
+      stories.replyStories();
+      picker.file = mediaFile('moment.jpg', [1, 2]);
+      final next = bloc.stream.firstWhere(
+        (s) => s is CreateStoryForm && s.media != null,
+      );
+      bloc
+        ..add(const CreateStoryRetried())
+        ..add(const CreateStoryRetried());
+      await next;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(picker.asked, [StoryMediaKind.any]);
+    });
+
+    test('backing out of the first gallery closes the page', () async {
+      stories.replyStories();
+      picker.file = null;
+      expect(
+        await after(
+          const CreateStoryStarted(openGallery: true),
+          (s) => s is CreateStoryCancelled,
+        ),
+        isA<CreateStoryCancelled>(),
+      );
+    });
+
     test('sharing is ignored while nothing is chosen', () async {
       stories.replyStories();
       await after(const CreateStoryStarted(), (s) => s is CreateStoryForm);
@@ -241,13 +310,13 @@ void main() {
   });
 
   group('page', () {
-    Future<void> pumpPage(
+    Future<GoRouter> pumpPage(
       WidgetTester tester,
       FakeStoryMediaPicker picker, {
       FakeUploadStory? upload,
     }) async {
       useTallScreen(tester);
-      await pumpRouted(
+      final router = await pumpRouted(
         tester,
         mediaAuth: stories.mediaAuth,
         initial: '/home',
@@ -258,76 +327,96 @@ void main() {
             builder: (context, state) => BlocProvider(
               create: (_) =>
                   stories.createBloc(picker, upload: upload)
-                    ..add(const CreateStoryStarted()),
+                    ..add(const CreateStoryStarted(openGallery: true)),
               child: const CreateStoryPage(),
             ),
           ),
         ],
-      ).then((router) async {
-        // ignore: discarded_futures
-        router.push<void>('/create');
-        await tester.pumpAndSettle();
-      });
+      );
+      // ignore: discarded_futures
+      router.push<void>('/create');
+      await tester.pumpAndSettle();
+      return router;
     }
 
-    testWidgets('shares a photo with a caption and closes with a toast', (
-      tester,
-    ) async {
-      stories.replyStories();
-      final picker = FakeStoryMediaPicker(
-        mediaFile('moment.jpg', [1, 2, 3, 4]),
-      );
-      kit.adapter.reply('POST', '/home/stories', 201, {
-        'data': storyJson(40, 1, 'Me', mine: true),
-        'moderation_status': 'approved',
-      });
-      await pumpPage(tester, picker);
-      expect(find.text(_en.storiesAddCaptionTitle), findsOneWidget);
-      await tester.tap(find.text(_en.storiesAddPhoto));
-      await tester.pumpAndSettle();
-      expect(find.byType(StoryMediaPreview), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'Sunset');
-      await tester.tap(find.text(_en.storiesAddShare));
-      await tester.pump();
-      // The file is read from disk on the real clock (when the multipart
-      // body is built and again when it is sent): alternate real time and
-      // frames until the upload has finished, bounded.
-      for (
-        var i = 0;
-        i < 100 && find.text(_en.storiesAddLive).evaluate().isEmpty;
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    testWidgets(
+      'opens the gallery at once and shares the photo (no caption field)',
+      (tester) async {
+        stories.replyStories();
+        final picker = FakeStoryMediaPicker(
+          mediaFile('moment.jpg', [1, 2, 3, 4]),
         );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      await tester.pumpAndSettle();
-      expect(find.text(_en.storiesAddLive), findsOneWidget);
+        kit.adapter.reply('POST', '/home/stories', 201, {
+          'data': storyJson(40, 1, 'Me', mine: true, status: 'pending'),
+          'moderation_status': 'pending',
+        });
+        await pumpPage(tester, picker);
+        // No in-between page: one gallery with photos and videos.
+        expect(picker.asked, [StoryMediaKind.any]);
+        expect(find.byType(StoryMediaPreview), findsOneWidget);
+        expect(find.text(_en.storiesAddDropTitle), findsNothing);
+        // Stories have no caption, as in Facebook stories.
+        expect(find.byType(TextField), findsNothing);
+        await tester.tap(find.text(_en.storiesAddShare));
+        await tester.pump();
+        // The file is read from disk on the real clock (when the multipart
+        // body is built and again when it is sent): alternate real time and
+        // frames until the upload has finished, bounded.
+        for (
+          var i = 0;
+          i < 100 && find.text(_en.storiesAddSubmitted).evaluate().isEmpty;
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await tester.pumpAndSettle();
+        expect(find.text(_en.storiesAddSubmitted), findsOneWidget);
+        expect(find.text('home'), findsOneWidget);
+        await settleToasts(tester);
+      },
+    );
+
+    testWidgets('backing out of the gallery closes the page', (tester) async {
+      stories.replyStories();
+      final picker = FakeStoryMediaPicker();
+      await pumpPage(tester, picker);
+      expect(picker.asked, [StoryMediaKind.any]);
+      expect(find.byType(CreateStoryPage), findsNothing);
       expect(find.text('home'), findsOneWidget);
-      await settleToasts(tester);
     });
 
-    testWidgets('a picked photo shows a preview and Remove clears it', (
-      tester,
-    ) async {
+    testWidgets('Change reopens the gallery and Close leaves', (tester) async {
       stories.replyStories();
-      await pumpPage(
-        tester,
-        FakeStoryMediaPicker(mediaFile('moment.jpg', [1, 2, 3, 4])),
-      );
-      expect(find.text(_en.storiesAddDropTitle), findsOneWidget);
-      expect(find.byType(StoryMediaPreview), findsNothing);
-      expect(find.byType(TextField), findsNothing);
-      await tester.tap(find.text(_en.storiesAddPhoto));
-      await tester.pumpAndSettle();
+      final first = mediaFile('one.jpg', [1, 2, 3, 4]);
+      final picker = FakeStoryMediaPicker(first);
+      await pumpPage(tester, picker);
       expect(find.byType(StoryMediaPreview), findsOneWidget);
-      expect(find.text(_en.storiesAddReplace), findsOneWidget);
-      expect(find.byType(TextField), findsOneWidget);
-      await tester.tap(find.text(_en.storiesAddRemove));
+
+      // Backing out of a second pick keeps the first file.
+      picker.file = null;
+      await tester.tap(find.text(_en.storiesAddChange));
       await tester.pumpAndSettle();
-      expect(find.byType(StoryMediaPreview), findsNothing);
-      expect(find.text(_en.storiesAddDropTitle), findsOneWidget);
+      expect(picker.asked, [StoryMediaKind.any, StoryMediaKind.any]);
+      expect(
+        tester.widget<StoryMediaPreview>(find.byType(StoryMediaPreview)).media,
+        first,
+      );
+
+      final second = mediaFile('two.jpg', [5, 6, 7, 8]);
+      picker.file = second;
+      await tester.tap(find.text(_en.storiesAddChange));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<StoryMediaPreview>(find.byType(StoryMediaPreview)).media,
+        second,
+      );
+
+      await tester.tap(find.byTooltip(_en.commonActionClose));
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
     });
 
     testWidgets('shows upload progress, locks the form and retries a failure', (
@@ -336,10 +425,8 @@ void main() {
       stories.replyStories();
       final upload = FakeUploadStory();
       final media = mediaFile('moment.jpg', [1, 2, 3, 4]);
-      await pumpPage(tester, FakeStoryMediaPicker(media), upload: upload);
-      await tester.tap(find.text(_en.storiesAddPhoto));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Sunset');
+      final picker = FakeStoryMediaPicker(media);
+      await pumpPage(tester, picker, upload: upload);
       await tester.tap(find.text(_en.storiesAddShare));
       await tester.pump();
       expect(
@@ -360,12 +447,17 @@ void main() {
         .42,
       );
 
-      // Busy: taps on Share do nothing, editing and Replace are locked.
+      // Busy: Share, Change and Close do nothing.
       await tester.tap(find.byType(GradientButton), warnIfMissed: false);
-      await tester.tap(find.text(_en.storiesAddReplace), warnIfMissed: false);
+      await tester.tap(find.text(_en.storiesAddChange), warnIfMissed: false);
+      await tester.tap(
+        find.byTooltip(_en.commonActionClose),
+        warnIfMissed: false,
+      );
       await tester.pump();
       expect(upload.calls, hasLength(1));
-      expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+      expect(picker.asked, hasLength(1));
+      expect(find.byType(CreateStoryPage), findsOneWidget);
 
       upload.progress(1);
       await tester.pump();
@@ -388,7 +480,7 @@ void main() {
       await tester.pump();
       expect(upload.calls, hasLength(2));
       expect(upload.calls.last.media, media);
-      expect(upload.calls.last.caption, 'Sunset');
+      expect(upload.calls.last.caption, '');
 
       upload.finish(
         StoryUploadResult(
@@ -399,35 +491,98 @@ void main() {
       await settleToasts(tester);
     });
 
+    testWidgets('a 422 on the file shows near the picture, not as a toast', (
+      tester,
+    ) async {
+      stories.replyStories();
+      final upload = FakeUploadStory();
+      await pumpPage(
+        tester,
+        FakeStoryMediaPicker(mediaFile('moment.jpg', [1, 2, 3, 4])),
+        upload: upload,
+      );
+      await tester.tap(find.text(_en.storiesAddShare));
+      await tester.pump();
+      const message = 'The media field must be a file of type: jpeg, png.';
+      upload.fail(
+        const Failure(
+          FailureKind.validation,
+          fieldErrors: {
+            'media': [message],
+          },
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(message), findsOneWidget);
+      expect(find.byType(StoryMediaPreview), findsOneWidget);
+    });
+
     testWidgets('says stories are not available when switched off', (
       tester,
     ) async {
       stories.replyStories(settings: {'enabled': false});
-      await pumpPage(tester, FakeStoryMediaPicker());
+      final picker = FakeStoryMediaPicker();
+      await pumpPage(tester, picker);
       expect(find.text(_en.storiesAddUnavailable), findsOneWidget);
+      expect(picker.asked, isEmpty);
     });
 
-    testWidgets('shows a too-large photo message', (tester) async {
-      stories.replyStories(settings: {'enabled': true, 'max_image_bytes': 2});
-      await pumpPage(
-        tester,
-        FakeStoryMediaPicker(mediaFile('big.jpg', [1, 2, 3])),
+    testWidgets('a too-large file says why and offers the gallery again', (
+      tester,
+    ) async {
+      stories.replyStories(
+        settings: {'enabled': true, 'max_image_bytes': 2 * 1024 * 1024},
       );
-      await tester.tap(find.text(_en.storiesAddPhoto));
+      final picker = FakeStoryMediaPicker(
+        mediaFile('big.jpg', List.filled(2 * 1024 * 1024 + 1, 0)),
+      );
+      await pumpPage(tester, picker);
+      // The message carries the server's own limit.
+      expect(find.text(_en.storiesAddPhotoTooLarge('2 MB')), findsOneWidget);
+      expect(find.byType(StoryMediaPreview), findsNothing);
+
+      picker.file = mediaFile('small.jpg', [1]);
+      await tester.tap(find.text(_en.storiesAddChooseGallery));
       await tester.pumpAndSettle();
-      expect(find.text(_en.storiesAddPhotoTooLarge), findsOneWidget);
+      expect(find.byType(StoryMediaPreview), findsOneWidget);
+      expect(find.text(_en.storiesAddPhotoTooLarge('2 MB')), findsNothing);
     });
 
-    testWidgets('a failed settings load shows Retry', (tester) async {
+    testWidgets('a failed settings load shows Retry, then the gallery', (
+      tester,
+    ) async {
       kit.adapter.reply('GET', '/home/stories/settings', 500, {
         'message': 'Boom.',
       });
-      await pumpPage(tester, FakeStoryMediaPicker());
+      final picker = FakeStoryMediaPicker(mediaFile('moment.jpg', [1, 2]));
+      await pumpPage(tester, picker);
       expect(find.text('Boom.'), findsOneWidget);
+      expect(picker.asked, isEmpty);
       stories.replyStories();
       await tester.tap(find.text(_en.commonActionRetry));
       await tester.pumpAndSettle();
-      expect(find.text(_en.storiesAddPhoto), findsOneWidget);
+      expect(picker.asked, [StoryMediaKind.any]);
+      expect(find.byType(StoryMediaPreview), findsOneWidget);
+    });
+  });
+
+  group('gallery file type', () {
+    test('uses the MIME type when there is one', () {
+      expect(ImagePickerStoryMediaPicker.isVideoFile('video/mp4', 'a'), isTrue);
+      expect(
+        ImagePickerStoryMediaPicker.isVideoFile('image/jpeg', 'a.mp4'),
+        isFalse,
+      );
+    });
+
+    test('falls back to the extension', () {
+      for (final name in ['clip.MP4', 'clip.webm', 'clip.mov', 'c.3gp']) {
+        expect(ImagePickerStoryMediaPicker.isVideoFile(null, name), isTrue);
+      }
+      for (final name in ['photo.jpg', 'photo.webp', 'noextension']) {
+        expect(ImagePickerStoryMediaPicker.isVideoFile('', name), isFalse);
+      }
     });
   });
 }

@@ -18,6 +18,7 @@ abstract final class StoriesModels {
     maxImageBytes: asIntOrNull(json['max_image_bytes']),
     maxVideoBytes: asIntOrNull(json['max_video_bytes']),
     maxVideoSeconds: asIntOrNull(json['max_video_seconds']),
+    remainingToday: asIntOrNull(json['submissions_remaining_today']),
   );
 
   static StoryAuthor author(Object? json) {
@@ -30,6 +31,11 @@ abstract final class StoriesModels {
       city: asStringOrNull(map['city']),
       photoUrl: photo == null ? null : ApiSupport.resolveMediaUrl(photo),
     );
+  }
+
+  static String? _reason(Object? value) {
+    final text = asStringOrNull(value)?.trim();
+    return text == null || text.isEmpty ? null : text;
   }
 
   static Story story(Object? json) {
@@ -52,8 +58,11 @@ abstract final class StoriesModels {
       },
       publishedAt: asDate(map['published_at'])?.toLocal(),
       expiresAt: asDate(map['expires_at'])?.toLocal(),
+      approvedAt: asDate(map['approved_at'])?.toLocal(),
+      rejectionReason: _reason(map['rejection_reason']),
       isMine: asBool(map['is_mine']),
-      isFollowing: asBool(map['is_following']),
+      // The wire name stays: `is_following` means a favourite.
+      isFavourite: asBool(map['is_following']),
       engagement: StoryEngagement(
         viewed: asBool(map['viewed']),
         viewCount: asInt(map['view_count']),

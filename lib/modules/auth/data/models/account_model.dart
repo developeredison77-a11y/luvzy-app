@@ -20,6 +20,11 @@ abstract final class AccountModel {
       dateOfBirth: asDate(json['date_of_birth']),
       notificationsEnabled: asBool(json['notifications_enabled']),
       verificationPending: json['verification_status'] == 'pending',
+      lock: switch (json['account_lock']) {
+        'deactivated' => AccountLock.deactivated,
+        'unverified' => AccountLock.unverified,
+        _ => AccountLock.none,
+      },
       hostTerms: _hostTerms(json['host_terms']),
       // Older backends send nothing: a girl is then reachable every way.
       communication: role == Account.roleGirl
@@ -41,7 +46,18 @@ abstract final class AccountModel {
   }
 
   /// `PATCH /home/communication` body.
+  ///
+  /// [expected] is what the app last loaded from the server; the server
+  /// refuses the write (409 `stale_settings`) when its values moved on.
   static Map<String, Object?> communicationBody(
+    CommunicationSettings settings, {
+    CommunicationSettings? expected,
+  }) => {
+    ..._communicationFlags(settings),
+    if (expected != null) 'expected': _communicationFlags(expected),
+  };
+
+  static Map<String, Object?> _communicationFlags(
     CommunicationSettings settings,
   ) => {
     'video_call_enabled': settings.videoCall,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/text/text.dart';
 import '../style/app_colors.dart';
 import '../style/app_dimens.dart';
+import '../style/glass.dart';
 import '../style/palette.dart';
 import '../style/text_styles.dart';
 import 'busy_spinner.dart';
@@ -45,45 +46,54 @@ class GradientButton extends StatelessWidget {
       child: AnimatedOpacity(
         opacity: onPressed == null ? .5 : (busy ? .85 : 1),
         duration: const Duration(milliseconds: 180),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: enabled ? onPressed : null,
+        // The glow sits outside the Material, which clips its ink.
+        child: DecoratedBox(
+          decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppDimens.buttonRadius),
-            child: Ink(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 14 : 18,
-                vertical: compact ? 11 : 15,
-              ),
-              decoration: BoxDecoration(
-                gradient: Palette.gradient,
-                borderRadius: BorderRadius.circular(AppDimens.buttonRadius),
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: compact ? 0 : AppDimens.minTapTarget - 30,
+            boxShadow: onPressed == null ? null : Glass.buttonGlow,
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: enabled ? onPressed : null,
+              borderRadius: BorderRadius.circular(AppDimens.buttonRadius),
+              child: Ink(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 14 : 18,
+                  vertical: compact ? 11 : 15,
                 ),
-                child: BusyContent(
-                  busy: busy,
-                  busyLabel: busyLabel,
-                  style: style,
-                  spinnerColor: Palette.white,
-                  idle: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-                    children: [
-                      if (icon != null) ...[
-                        Icon(icon, size: 18, color: Palette.white),
-                        const SizedBox(width: 8),
-                      ],
-                      Flexible(
-                        child: Text(
-                          label,
-                          textAlign: TextAlign.center,
-                          style: style,
+                decoration: BoxDecoration(
+                  gradient: Palette.gradient,
+                  borderRadius: BorderRadius.circular(AppDimens.buttonRadius),
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: compact ? 0 : AppDimens.minTapTarget - 30,
+                  ),
+                  child: BusyContent(
+                    busy: busy,
+                    busyLabel: busyLabel,
+                    style: style,
+                    spinnerColor: Palette.white,
+                    idle: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: compact
+                          ? MainAxisSize.min
+                          : MainAxisSize.max,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, size: 18, color: Palette.white),
+                          const SizedBox(width: 8),
+                        ],
+                        Flexible(
+                          child: Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: style,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -95,7 +105,8 @@ class GradientButton extends StatelessWidget {
   }
 }
 
-/// The secondary action: outlined, theme text color. While [busy] it keeps its
+/// The secondary action: translucent glass fill, violet outline, theme text
+/// color. While [busy] it keeps its
 /// exact size, shows a spinner (plus [busyLabel] when it fits) and ignores
 /// taps.
 class AppOutlineButton extends StatelessWidget {
@@ -123,7 +134,8 @@ class AppOutlineButton extends StatelessWidget {
     final style = OutlinedButton.styleFrom(
       minimumSize: const Size(0, AppDimens.minTapTarget),
       foregroundColor: colors.textPrimary,
-      side: BorderSide(color: colors.fieldBorder),
+      backgroundColor: Glass.pillFill,
+      side: const BorderSide(color: Glass.borderStrong),
       textStyle: Styles.quicksand14SemiBold,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppDimens.fieldRadius),

@@ -5,7 +5,9 @@ import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
-import '../../../../../shared/widgets/app_card.dart';
+import '../../../../../shared/style/glass.dart';
+import '../../../../../shared/widgets/auth_network_image.dart';
+import '../../../../../shared/widgets/glass/glass_card.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../domain/entities/app_notification.dart';
 
@@ -28,11 +30,14 @@ class NotificationTile extends StatelessWidget {
     final person = notification.person;
     final created = notification.createdAt;
     final unread = notification.isUnread;
+    final image = notification.image;
     return Semantics(
       button: unread,
       label: unread ? l10n.notificationsUnreadLabel : null,
-      child: AppCard(
+      child: GlassCard(
         padding: const EdgeInsets.all(14),
+        glow: unread,
+        borderColor: unread ? Glass.borderStrong : Glass.border,
         onTap: onTap,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
@@ -83,6 +88,11 @@ class NotificationTile extends StatelessWidget {
                   ],
                 ),
               ),
+              if (image != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 10),
+                  child: _Thumbnail(url: image),
+                ),
               if (unread)
                 const Padding(
                   padding: EdgeInsets.only(left: 8, top: 4),
@@ -104,4 +114,34 @@ class NotificationTile extends StatelessWidget {
     NotificationCategory.calls => Icons.call_outlined,
     _ => Icons.notifications_none_rounded,
   };
+}
+
+/// The notification's picture. A failed or slow load shows a quiet icon box
+/// instead, so the row never breaks.
+class _Thumbnail extends StatelessWidget {
+  const _Thumbnail({required this.url});
+
+  final String url;
+
+  static const _size = 56.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final placeholder = ColoredBox(
+      color: colors.surfaceHigh,
+      child: const Center(
+        child: Icon(Icons.image_outlined, color: Palette.violet, size: 22),
+      ),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        key: const ValueKey('notification-image'),
+        width: _size,
+        height: _size,
+        child: AuthNetworkImage(url: url, fallback: placeholder),
+      ),
+    );
+  }
 }

@@ -10,6 +10,7 @@ import '../../../domain/entities/call_config.dart';
 import '../../../domain/entities/call_outcomes.dart';
 import '../../../domain/entities/call_record.dart';
 import '../../../domain/entities/call_target.dart';
+import '../../../domain/entities/ongoing_call_ui.dart';
 import '../../../domain/services/call_device_services.dart';
 import '../../../domain/services/rtc_engine.dart';
 import '../../../domain/usecases/accept_call.dart';
@@ -67,6 +68,9 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     required OpenCallPermissionSettings openPermissionSettings,
     required RtcEngineGatewayFactory engineFactory,
     required CallBackgroundService backgroundService,
+    required OngoingCallControls systemControls,
+    required CallPictureInPicture pictureInPicture,
+    required CallRingback ringback,
     required SendCallGift sendGift,
     required RequestCallGift requestGift,
     required RespondToCallGiftRequest respondToGiftRequest,
@@ -88,6 +92,9 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
        _openPermissionSettings = openPermissionSettings,
        _engineFactory = engineFactory,
        _background = backgroundService,
+       _systemControls = systemControls,
+       _pictureInPicture = pictureInPicture,
+       _ringback = ringback,
        _sendGift = sendGift,
        _requestGift = requestGift,
        _respondToGiftRequest = respondToGiftRequest,
@@ -140,6 +147,9 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   final OpenCallPermissionSettings _openPermissionSettings;
   final RtcEngineGatewayFactory _engineFactory;
   final CallBackgroundService _background;
+  final OngoingCallControls _systemControls;
+  final CallPictureInPicture _pictureInPicture;
+  final CallRingback _ringback;
   final SendCallGift _sendGift;
   final RequestCallGift _requestGift;
   final RespondToCallGiftRequest _respondToGiftRequest;
@@ -178,6 +188,10 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   bool _cameraOff = false;
   bool _speakerOn = false;
   int? _remoteUid;
+  bool _remoteCameraOff = false;
+  bool _remoteMuted = false;
+  CallControlIssue _controlIssue = CallControlIssue.none;
+  int _controlSeq = 0;
   bool _reconnecting = false;
   int _elapsed = 0;
   bool _lowBalance = false;
@@ -228,14 +242,28 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   // ---- Machinery ----
   StartCallRequest? _pending;
   RtcEngineGateway? _engine;
+
+  // Public Agora app id of the calls config (null when it has none) and the
+  // one the ringing preview engine was started with.
+  String? _configAppId;
+  String? _previewAppId;
+  Future<bool>? _previewTask;
   StreamSubscription<RtcEvent>? _engineEvents;
   StreamSubscription<void>? _serverChanges;
+  StreamSubscription<CallControlAction>? _controlActions;
+  StreamSubscription<CallPipChange>? _pipChanges;
+
+  // What the system side (notification, Picture-in-Picture) last got, and
+  // when the call was answered (for its chronometer).
+  OngoingCallSnapshot _systemSnapshot = OngoingCallSnapshot.none;
+  DateTime? _ongoingSince;
   Timer? _ringTimer;
   Timer? _heartbeatTimer;
   Timer? _tickTimer;
   Timer? _peerGraceTimer;
   Timer? _renewRetryTimer;
   bool _backgroundRunning = false;
+  bool _ringbackOn = false;
   bool _busy = false;
   bool _ending = false;
   bool _concluding = false;
@@ -283,6 +311,90 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _serverChanges ??= _watchChanges().listen(
       (_) => _dispatch(const ActiveCallServerChanged()),
     );
+    _controlActions ??= _systemControls.actions.listen(
+      _onSystemAction,
+      onError: (Object error) =>
+          debugPrint('Call control actions failed: $error'),
+    );
+    _pipChanges ??= _pictureInPicture.changes.listen(
+      _onPipChange,
+      onError: (Object error) => debugPrint('Call PiP changes failed: $error'),
+    );
+  }
+
+  /// The floating window was dismissed (or the app went to the background
+  /// without one): nobody sees the self-view any more, and before Android 12
+  /// there is no camera indicator, so a video call stops sending the camera.
+  /// Only the member turns it back on (screen, PiP or notification button).
+  void _onPipChange(CallPipChange change) {
+    if (!change.dismissed || !_active || _ending) return;
+    if (_video && !_cameraOff) _dispatch(const ActiveCallCameraToggled());
+  }
+
+  /// A notification or Picture-in-Picture action goes through the same
+  /// handlers as the on-screen buttons. Mute and camera are set-actions, so
+  /// one that matches the current state is ignored.
+  void _onSystemAction(CallControlAction action) {
+    switch (action) {
+      case CallControlAction.hangUp:
+        _dispatch(const ActiveCallHangUpRequested());
+      case CallControlAction.mute:
+        if (!_muted) _dispatch(const ActiveCallMuteToggled());
+      case CallControlAction.unmute:
+        if (_muted) _dispatch(const ActiveCallMuteToggled());
+      case CallControlAction.cameraOff:
+        if (_video && !_cameraOff) _dispatch(const ActiveCallCameraToggled());
+      case CallControlAction.cameraOn:
+        if (_video && _cameraOff) _dispatch(const ActiveCallCameraToggled());
+    }
+  }
+
+  @override
+  void onChange(Change<ActiveCallState> change) {
+    super.onChange(change);
+    _syncSystemControls(change.nextState);
+  }
+
+  /// Tells the system side what the call looks like, only when that differs
+  /// from what it last got (never per clock tick).
+  void _syncSystemControls(ActiveCallState next) {
+    final phase = switch (next) {
+      ActiveCallRinging() => OngoingCallPhase.ringing,
+      ActiveCallOngoing() => OngoingCallPhase.ongoing,
+      ActiveCallEnding() => OngoingCallPhase.ending,
+      _ => OngoingCallPhase.none,
+    };
+    final OngoingCallSnapshot snapshot;
+    if (next is ActiveCallLive && phase != OngoingCallPhase.none) {
+      if (next is ActiveCallOngoing) {
+        _ongoingSince ??= clock().subtract(
+          Duration(seconds: next.elapsedSeconds),
+        );
+      }
+      snapshot = OngoingCallSnapshot(
+        phase: phase,
+        video: next.call?.isVideo ?? _video,
+        muted: next.muted,
+        cameraOff: next.cameraOff,
+        peerName: next.call?.peer.name ?? '',
+        ongoingSince: _ongoingSince,
+      );
+    } else {
+      snapshot = OngoingCallSnapshot.none;
+    }
+    _pushSystemSnapshot(snapshot);
+  }
+
+  void _pushSystemSnapshot(OngoingCallSnapshot snapshot) {
+    if (snapshot == _systemSnapshot) return;
+    _systemSnapshot = snapshot;
+    unawaited(
+      Future<void>.sync(() => _systemControls.update(snapshot)).catchError((
+        Object error,
+      ) {
+        debugPrint('Call system controls failed to update: $error');
+      }),
+    );
   }
 
   Future<void> _onOutgoingRequested(
@@ -326,6 +438,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       );
       return;
     }
+    _configAppId = config.appId;
     emit(ActiveCallAwaitingConfirmation(request));
   }
 
@@ -366,7 +479,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     if (!await _permissionsGranted(video, emit)) return;
     _resetCall(video: video);
     _phase = _Phase.starting;
-    emit(ActiveCallStarting(video: video, speakerOn: _speakerOn));
+    emit(_starting());
     final CallSession session;
     try {
       session = await _startCall(type: request.type, target: request.target);
@@ -385,19 +498,39 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     if (isClosed) return;
     if (_phase != _Phase.starting) {
       // Hung up while the call was being created: withdraw it.
-      await _quietly(() => _cancelCall(session.call.id));
+      await _withdraw(session.call.id);
       return;
     }
     _reportBalance(session.call.billing?.balance);
     _call = session.call;
-    _rtc = session.rtc;
-    _tokenExpiresAt = session.rtc.expiresAt;
     _balance = session.call.billing?.balance;
-    _cameraOff = false;
-    _speakerOn = session.call.isVideo;
     _phase = _Phase.ringing;
     emit(_live());
-    await _joinChannel(session, emit);
+    _startRingback();
+    // The service starts while the app is still in front: Android refuses
+    // (12+) or mutes the microphone (14+) for one started from the
+    // background, and a paid call only joins after the answer.
+    await _startBackground(video: video);
+    if (_ending || !_active) {
+      // Hung up while the service was starting: its stop may have come first.
+      await _stopBackgroundNow();
+      return;
+    }
+    // Answered while the service was starting: the call goes on.
+    if (_phase != _Phase.ringing) return;
+    // The caller sees their own camera while it rings (free and paid): a
+    // local preview needs only the public app id. Nothing is sent before the
+    // channel is joined.
+    if (video) await _startRingingPreview(emit);
+    if (_ending || !_active || _phase != _Phase.ringing) return;
+    // A paid call gets no media credentials while it rings (nothing can be
+    // seen or heard before the callee accepts and the first minute is paid):
+    // the channel is joined once the call is answered (_joinAfterAnswer).
+    if (session.rtc.isUsable) {
+      _rtc = session.rtc;
+      _tokenExpiresAt = session.rtc.expiresAt;
+      await _joinChannel(session, emit);
+    }
     if (_phase == _Phase.ringing) _startRingPolling();
   }
 
@@ -419,7 +552,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       }
       _resetCall(video: video);
       _phase = _Phase.starting;
-      emit(ActiveCallStarting(video: video, speakerOn: _speakerOn));
+      emit(_starting());
       final CallSession session;
       try {
         session = await _acceptCall(incoming.id);
@@ -431,7 +564,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       if (isClosed) return;
       if (_phase != _Phase.starting) {
         // Hung up while the call was being accepted: end it.
-        await _quietly(() => _endCall(session.call.id));
+        await _withdraw(session.call.id);
         return;
       }
       _elapsed = session.call.durationSeconds;
@@ -440,7 +573,6 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       _rtc = session.rtc;
       _tokenExpiresAt = session.rtc.expiresAt;
       _balance = session.call.billing?.balance;
-      _speakerOn = session.call.isVideo;
       _phase = _Phase.ongoing;
       emit(_live());
       await _joinChannel(session, emit);
@@ -501,16 +633,86 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     );
   }
 
+  /// Shows the caller's own camera while an outgoing video call rings. Needs
+  /// only the public app id; no token, no channel, nothing is sent. Without an
+  /// app id (or when the engine refuses) the call goes on without a preview.
+  Future<void> _startRingingPreview(Emitter<ActiveCallState> emit) async {
+    final appId = _configAppId;
+    if (appId == null || appId.isEmpty || _engine != null) return;
+    final engine = _engineFactory();
+    _engine = engine;
+    _previewAppId = appId;
+    _engineEvents = engine.events.listen(
+      (event) => _dispatch(ActiveCallRtcEventReceived(event)),
+    );
+    final task = _runPreview(engine, appId);
+    _previewTask = task;
+    final started = await task;
+    if (!started || isClosed || !identical(_engine, engine)) return;
+    _engineRevision++;
+    _emitCurrent(emit);
+  }
+
+  Future<bool> _runPreview(RtcEngineGateway engine, String appId) async {
+    try {
+      await engine.startPreview(appId: appId, cameraOff: _cameraOff);
+      return true;
+    } on Object catch (error) {
+      debugPrint('Starting the camera preview failed: $error');
+      if (identical(_engine, engine)) _dropPreviewEngine();
+      return false;
+    }
+  }
+
+  /// Frees an engine that only ran the preview (never joined).
+  void _dropPreviewEngine() {
+    unawaited(_engineEvents?.cancel());
+    _engineEvents = null;
+    final engine = _engine;
+    _engine = null;
+    _previewAppId = null;
+    if (engine == null) return;
+    unawaited(
+      engine.release().timeout(_engineTeardownTimeout).catchError((
+        Object error,
+      ) {
+        debugPrint('Releasing the preview engine failed: $error');
+      }),
+    );
+  }
+
   Future<void> _joinChannel(
     CallSession session,
     Emitter<ActiveCallState> emit,
   ) async {
-    final engine = _engineFactory();
-    _engine = engine;
-    _engineEvents = engine.events.listen(
-      (event) => _dispatch(ActiveCallRtcEventReceived(event)),
-    );
-    await _startBackground(video: session.call.isVideo);
+    // The preview of the ringing call has to be settled before its engine is
+    // reused.
+    if (_previewTask != null) {
+      await _previewTask;
+      // Hung up while the preview was starting: the teardown already ran.
+      if (isClosed || _ending || !_active) return;
+    }
+    if (_engine != null && _previewAppId != session.rtc.appId) {
+      _dropPreviewEngine();
+    }
+    var engine = _engine;
+    if (engine == null) {
+      engine = _engineFactory();
+      _engine = engine;
+      _engineEvents = engine.events.listen(
+        (event) => _dispatch(ActiveCallRtcEventReceived(event)),
+      );
+    }
+    // Already running when the call rang (outgoing).
+    if (!_backgroundRunning) {
+      await _startBackground(video: session.call.isVideo);
+    }
+    if (!identical(_engine, engine) || _ending || !_active) {
+      // Hung up while the foreground service was starting: the teardown
+      // already ran and its stop may have come before the start finished.
+      await _stopBackgroundNow();
+      return;
+    }
     try {
       await engine.join(
         appId: session.rtc.appId,
@@ -518,9 +720,19 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         channel: session.rtc.channel,
         uid: session.rtc.uid,
         video: session.call.isVideo,
+        muted: _muted,
+        cameraOff: _cameraOff,
+        speakerOn: _speakerOn,
       );
     } catch (error) {
       debugPrint('Agora join failed: $error');
+      // A hang-up released the engine under the join: that is not a failure.
+      if (!identical(_engine, engine) ||
+          _ending ||
+          !_active ||
+          _phase == _Phase.ended) {
+        return;
+      }
       await _finish(
         emit,
         reason: CallEndReason.connectFailed,
@@ -569,8 +781,11 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     CallRecord latest,
     Emitter<ActiveCallState> emit, {
     bool giftQuiet = false,
+    CallGiftNotice? doneNotice,
   }) async {
     if (latest.status.isTerminal) {
+      // The ended screen shows the server's last word (answered or not).
+      _call = latest;
       await _finish(emit, reason: _endReason(latest), notifyServer: false);
       return;
     }
@@ -579,9 +794,13 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     final wasRinging = _phase == _Phase.ringing;
     final ongoing = latest.status == CallStatus.ongoing;
     _trackGifts(_call, latest, quiet: giftQuiet);
+    // The action's own confirmation wins the single notice slot; a gift
+    // received in the same update is still counted in the call summary.
+    if (doneNotice != null) _setNotice(doneNotice, 0);
     _call = latest;
     if (ongoing) {
       _phase = _Phase.ongoing;
+      _stopRingback();
       if (wasRinging) _elapsed = latest.durationSeconds;
     }
     if (billing != null) _balance = billing.balance;
@@ -598,7 +817,52 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     }
     _armExhaustionTimer(latest);
     _renewTokenIfNeeded(latest);
+    if (wasRinging && ongoing && _rtc == null) {
+      await _joinAfterAnswer(latest, emit);
+    }
   }
+
+  /// Joins the channel of a paid call that was answered while this caller
+  /// had no credentials yet (see [_placeOutgoing]). A failed fetch is tried
+  /// once more; after that the call cannot connect and is ended.
+  Future<void> _joinAfterAnswer(
+    CallRecord answered,
+    Emitter<ActiveCallState> emit,
+  ) async {
+    bool stillCurrent() =>
+        !isClosed &&
+        !_ending &&
+        _rtc == null &&
+        _phase == _Phase.ongoing &&
+        _call?.id == answered.id;
+    RtcCredentials? rtc;
+    for (var attempt = 0; attempt < 2 && rtc == null; attempt++) {
+      if (attempt > 0) await Future<void>.delayed(_joinRetryDelay);
+      if (!stillCurrent()) return;
+      try {
+        final fetched = await _renewCallToken(answered.id);
+        if (fetched.isUsable) rtc = fetched;
+      } on Object catch (error) {
+        debugPrint('Fetching the call credentials failed: $error');
+      }
+    }
+    if (!stillCurrent()) return;
+    if (rtc == null) {
+      // The server decides when it already ended the call (coins, hang-up).
+      await _concludeFromServer(
+        emit,
+        fallback: CallEndReason.connectFailed,
+        fallbackServerReason: 'hangup',
+      );
+      return;
+    }
+    _rtc = rtc;
+    _tokenExpiresAt = rtc.expiresAt;
+    await _joinChannel(CallSession(call: _call ?? answered, rtc: rtc), emit);
+  }
+
+  /// Pause before the second credentials fetch after an answer.
+  static const _joinRetryDelay = Duration(seconds: 1);
 
   /// Renews the RTC token when it would end before the paid time does. The
   /// server funds the next minute shortly before the current one ends (and
@@ -610,7 +874,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     final expires = _tokenExpiresAt;
     if (latest.status != CallStatus.ongoing ||
         _ending ||
-        _engine == null ||
+        _rtc == null ||
         _renewActive ||
         expires == null) {
       return;
@@ -806,6 +1070,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
           notifyServer: false,
         );
       }
+      debugPrint('Call heartbeat failed: ${failure.kind}');
       // Other failures: the next heartbeat retries; the server ends the call
       // itself if heartbeats stay missing.
     }
@@ -1067,6 +1332,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     Emitter<ActiveCallState> emit,
     Future<CallRecord> Function() action, {
     int? sentCoins,
+    CallGiftNotice? doneNotice,
     bool quiet = false,
   }) async {
     _giftBusy = busy;
@@ -1111,7 +1377,12 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
           (latest.gifts?.coinsSent ?? 0) - (_call?.gifts?.coinsSent ?? 0);
       _setNotice(CallGiftNotice.sent, delta > 0 ? delta : sentCoins);
     }
-    await _applyServerCall(latest, emit, giftQuiet: quiet);
+    await _applyServerCall(
+      latest,
+      emit,
+      giftQuiet: quiet,
+      doneNotice: doneNotice,
+    );
   }
 
   Future<void> _onGiftSend(
@@ -1165,6 +1436,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       CallGiftBusy.responding,
       emit,
       () => _respondToGiftRequest.decline(call.id, event.requestId),
+      doneNotice: CallGiftNotice.youDeclined,
       quiet: true,
     );
   }
@@ -1180,6 +1452,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       CallGiftBusy.requesting,
       emit,
       () => _requestGift(call.id, coins: event.coins),
+      doneNotice: CallGiftNotice.requested,
     );
   }
 
@@ -1194,6 +1467,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       CallGiftBusy.cancelling,
       emit,
       () => _cancelGiftRequest(call.id, event.requestId),
+      doneNotice: CallGiftNotice.cancelled,
       quiet: true,
     );
   }
@@ -1212,11 +1486,38 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         _emitCurrent(emit);
       case RtcRemoteJoined(:final uid):
         if (uid == _droppedPeerUid) _clearPeerDrop();
+        // A free call joins the channel while it rings: the callee is here,
+        // so the tone must not overlap their voice until the next poll.
+        if (_phase == _Phase.ringing) _stopRingback();
         _remoteUid = uid;
+        _remoteCameraOff = false;
+        _remoteMuted = false;
         _emitCurrent(emit);
         _syncReconnecting(emit);
+      case RtcRemoteVideoChanged(:final uid, :final off):
+        if (uid != _remoteUid || off == _remoteCameraOff) return;
+        _remoteCameraOff = off;
+        _emitCurrent(emit);
+      case RtcRemoteAudioChanged(:final uid, :final muted):
+        if (uid != _remoteUid || muted == _remoteMuted) return;
+        _remoteMuted = muted;
+        _emitCurrent(emit);
+      case RtcMuteStateChanged(:final muted):
+        // The engine could not apply the mute: show what is really sent.
+        if (muted == _muted) return;
+        _muted = muted;
+        _emitCurrent(emit);
+      case RtcAudioRouteChanged(:final speaker):
+        // A headset (un)plugged or a Bluetooth device connected: show the
+        // real output instead of what was last asked for.
+        if (speaker == _speakerOn) return;
+        _speakerOn = speaker;
+        _restartRingback();
+        _emitCurrent(emit);
       case RtcRemoteOffline(:final uid, :final dropped):
         _remoteUid = null;
+        _remoteCameraOff = false;
+        _remoteMuted = false;
         _emitCurrent(emit);
         if (_phase != _Phase.ongoing) return;
         if (dropped) {
@@ -1288,10 +1589,45 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     });
   }
 
+  /// Agora's own wait for the peer is over. The app never ends the call on
+  /// that alone: only the server decides a genuine connection loss (60 s
+  /// heartbeat silence or the Agora "left" webhook). A terminal server status
+  /// is shown with the server's reason; a call the server still runs (or a
+  /// server that cannot be reached) keeps the call screen, the heartbeat and
+  /// the realtime/poll flow going, and the check is repeated every grace.
   Future<void> _onPeerGraceExpired(
     ActiveCallPeerGraceExpired event,
     Emitter<ActiveCallState> emit,
-  ) => _concludeFromServer(emit);
+  ) async {
+    final call = _call;
+    if (_ending || _concluding || isClosed || call == null) return;
+    if (_droppedPeerUid == null || _phase != _Phase.ongoing) return;
+    _concluding = true;
+    try {
+      CallRecord? latest;
+      try {
+        latest = await _getCall(call.id);
+      } on Object {
+        // Unreachable server: stay in the call, ask again below.
+      }
+      if (_ending || isClosed || _call?.id != call.id) return;
+      if (latest != null && latest.status.isTerminal) {
+        _call = latest;
+        await _finish(emit, reason: _endReason(latest), notifyServer: false);
+        return;
+      }
+    } finally {
+      _concluding = false;
+    }
+    // Still ongoing on the server and the peer has not come back: keep
+    // waiting and ask again later.
+    if (!_ending && !isClosed && _droppedPeerUid != null) {
+      _peerGraceTimer ??= Timer(_peerGrace, () {
+        _peerGraceTimer = null;
+        _dispatch(const ActiveCallPeerGraceExpired());
+      });
+    }
+  }
 
   void _clearPeerDrop() {
     _peerGraceTimer?.cancel();
@@ -1325,13 +1661,18 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       // A local hang-up or another conclusion may have won while waiting.
       if (_ending || isClosed || _call?.id != call?.id) return;
       if (latest != null && latest.status.isTerminal) {
+        _call = latest;
         await _finish(emit, reason: _endReason(latest), notifyServer: false);
       } else {
+        // The server may settle the call a moment after the check above (for
+        // example at the funded horizon, when the media token also expires),
+        // so its answer to `end` decides the reason when it already had one.
         await _finish(
           emit,
           reason: fallback,
           notifyServer: true,
           serverReason: fallbackServerReason,
+          preferServerReason: true,
         );
       }
     } finally {
@@ -1400,40 +1741,116 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
 
   // ---- Controls ----
 
+  /// Raises a control failure for the screen to show once.
+  void _raiseControlIssue(
+    CallControlIssue issue,
+    Emitter<ActiveCallState> emit,
+  ) {
+    _controlIssue = issue;
+    _controlSeq++;
+    _emitCurrent(emit);
+  }
+
+  /// A refused turn-on of the microphone or camera may mean the access was
+  /// taken away since the call started: ask again (answered at once when it
+  /// is granted) and report the permission instead of a generic failure.
+  Future<CallControlIssue> _issueFor(
+    CallControlIssue generic, {
+    required bool camera,
+  }) async {
+    try {
+      final result = await _requestPermissions(video: camera);
+      if (result != CallPermissionResult.granted) {
+        return camera
+            ? CallControlIssue.cameraPermission
+            : CallControlIssue.microphonePermission;
+      }
+    } on Object {
+      // Fall through to the generic failure.
+    }
+    return generic;
+  }
+
   Future<void> _onMuteToggled(
     ActiveCallMuteToggled event,
     Emitter<ActiveCallState> emit,
   ) async {
-    if (!_active) return;
-    _muted = !_muted;
+    if (!_active || _ending) return;
+    final muted = !_muted;
+    _muted = muted;
     _emitCurrent(emit);
-    await _engine?.setMuted(_muted);
+    try {
+      await _engine?.setMuted(muted);
+    } on Object catch (error) {
+      debugPrint('Setting the microphone failed: $error');
+      if (isClosed || _muted != muted) return;
+      _muted = !muted;
+      _raiseControlIssue(
+        muted
+            ? CallControlIssue.microphone
+            : await _issueFor(CallControlIssue.microphone, camera: false),
+        emit,
+      );
+    }
   }
 
   Future<void> _onSpeakerToggled(
     ActiveCallSpeakerToggled event,
     Emitter<ActiveCallState> emit,
   ) async {
-    if (!_active) return;
-    _speakerOn = !_speakerOn;
+    if (!_active || _ending) return;
+    final on = !_speakerOn;
+    _speakerOn = on;
+    _restartRingback();
     _emitCurrent(emit);
-    await _engine?.setSpeakerphone(_speakerOn);
+    try {
+      await _engine?.setSpeakerphone(on);
+    } on Object catch (error) {
+      debugPrint('Setting the speaker failed: $error');
+      if (isClosed || _speakerOn != on) return;
+      _speakerOn = !on;
+      _raiseControlIssue(CallControlIssue.speaker, emit);
+    }
   }
 
   Future<void> _onCameraToggled(
     ActiveCallCameraToggled event,
     Emitter<ActiveCallState> emit,
   ) async {
-    if (!_active) return;
-    _cameraOff = !_cameraOff;
+    if (!_active || _ending || !_video) return;
+    final off = !_cameraOff;
+    _cameraOff = off;
     _emitCurrent(emit);
-    await _engine?.setCameraOff(_cameraOff);
+    try {
+      await _engine?.setCameraOff(off);
+    } on Object catch (error) {
+      debugPrint('Setting the camera failed: $error');
+      if (isClosed || _cameraOff != off) return;
+      _cameraOff = !off;
+      _raiseControlIssue(
+        off
+            ? CallControlIssue.camera
+            : await _issueFor(CallControlIssue.camera, camera: true),
+        emit,
+      );
+    }
   }
 
   Future<void> _onCameraSwitched(
     ActiveCallCameraSwitched event,
     Emitter<ActiveCallState> emit,
-  ) async => _engine?.switchCamera();
+  ) async {
+    final engine = _engine;
+    // Nothing to flip without a running camera.
+    if (engine == null || !_active || _ending || !_video || _cameraOff) return;
+    try {
+      await engine.switchCamera();
+    } on Object catch (error) {
+      debugPrint('Switching the camera failed: $error');
+      if (isClosed || _ending) return;
+      _raiseControlIssue(CallControlIssue.flip, emit);
+    }
+  }
 
   Future<void> _onHangUp(
     ActiveCallHangUpRequested event,
@@ -1470,37 +1887,95 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     CallEndReason? reason,
     required bool notifyServer,
     String serverReason = 'hangup',
+    bool preferServerReason = false,
   }) async {
-    if (_ending || isClosed) return;
+    if (_ending || isClosed || _phase == _Phase.ended) return;
     _ending = true;
     final call = _call;
     final phaseBefore = _phase;
     _phase = _Phase.ending;
     emit(_live());
+    _stopRingback();
     _cancelTimers();
     _ownReconnecting = _peerReconnecting = false;
     _droppedPeerUid = null;
-    if (notifyServer && call != null) {
-      // The server also ends calls by itself (timeout / stale heartbeat).
-      await _quietly(
-        () => phaseBefore == _Phase.ringing && !call.isIncoming
-            ? _cancelCall(call.id)
-            : _endCall(call.id, reason: serverReason),
-      );
+    try {
+      if (notifyServer && call != null) {
+        // `end` also cancels a ringing call (caller) and is safe when the
+        // call was answered a moment ago, where a cancel would be refused.
+        // The server also ends calls by itself (timeout / stale heartbeat).
+        await _quietly(() async {
+          try {
+            final ended = await _endCall(call.id, reason: serverReason);
+            // Keep the server's final call for the ended screen.
+            if (_call?.id == ended.id) _call = ended;
+            // The server ended the call on its own just before this request
+            // (coins ran out, the other side hung up): show its reason.
+            // Only for an answered call: ending a ringing call makes the
+            // server cancel it, which is this request's own doing.
+            if (preferServerReason &&
+                phaseBefore == _Phase.ongoing &&
+                ended.status.isTerminal &&
+                ended.endReason != null &&
+                ended.endReason != serverReason) {
+              reason = _endReason(ended);
+            }
+            return ended;
+          } on Failure {
+            if (phaseBefore == _Phase.ringing && !call.isIncoming) {
+              return _cancelCall(call.id);
+            }
+            rethrow;
+          }
+        });
+      }
+      await _releaseEngine();
+    } finally {
+      // Whatever went wrong above, the call screen must never stay stuck in
+      // "ending".
+      if (!isClosed) {
+        _reportActivity(const CallFinished());
+        _ending = false;
+        _phase = _Phase.ended;
+        emit(ActiveCallEnded(call: _call, reason: reason));
+      }
     }
-    await _releaseEngine();
-    if (isClosed) return;
-    _reportActivity(const CallFinished());
-    _ending = false;
-    _phase = _Phase.ended;
-    emit(ActiveCallEnded(call: _call, reason: reason));
   }
+
+  /// How long the server gets to answer a cancel or an end before the call
+  /// is torn down anyway; it settles the call by itself (stale heartbeat).
+  static const _serverEndTimeout = Duration(seconds: 6);
+
+  /// How long the media engine gets to leave and to release.
+  static const _engineTeardownTimeout = Duration(seconds: 3);
 
   Future<void> _quietly(Future<Object?> Function() request) async {
     try {
-      await request();
-    } on Failure {
+      await request().timeout(_serverEndTimeout);
+    } on Object catch (error) {
       // Nothing to show: the server settles the call on its own.
+      debugPrint('Telling the server the call ended failed: $error');
+    }
+  }
+
+  /// Takes back a call that was created or accepted after the member had
+  /// already hung up. Tries the right endpoint, then the other one (a call
+  /// answered meanwhile cannot be cancelled, only ended), and once more
+  /// after a pause.
+  Future<void> _withdraw(int id) async {
+    Future<Object?> first() => _endCall(id);
+    Future<Object?> second() => _cancelCall(id);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      for (final request in [first, second]) {
+        try {
+          await request().timeout(_serverEndTimeout);
+          return;
+        } on Object catch (error) {
+          debugPrint('Withdrawing the call failed: $error');
+        }
+      }
+      if (isClosed) return;
+      await Future<void>.delayed(const Duration(seconds: 1));
     }
   }
 
@@ -1509,20 +1984,80 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _engineEvents = null;
     final engine = _engine;
     _engine = null;
-    if (engine != null) {
-      await engine.leave();
-      await engine.release();
+    try {
+      if (engine != null) {
+        // A hung SDK call must not keep the call "ending".
+        try {
+          await engine.leave().timeout(_engineTeardownTimeout);
+        } on Object catch (error) {
+          debugPrint('Leaving the channel failed: $error');
+        }
+        try {
+          await engine.release().timeout(_engineTeardownTimeout);
+        } on Object catch (error) {
+          debugPrint('Releasing the engine failed: $error');
+        }
+      }
+    } finally {
+      _stopBackground();
     }
-    _stopBackground();
   }
 
   Future<void> _startBackground({required bool video}) async {
-    _backgroundRunning = true;
     try {
       await _background.start(video: video);
+      // Only a service that started counts as running, so a failed start is
+      // tried again at the join.
+      _backgroundRunning = true;
     } catch (error) {
       debugPrint('Call background service failed to start: $error');
     }
+  }
+
+  /// Stops the service even when a stop already ran while its start was
+  /// still in flight.
+  Future<void> _stopBackgroundNow() async {
+    _backgroundRunning = false;
+    try {
+      await _background.stop();
+    } catch (error) {
+      debugPrint('Call background service failed to stop: $error');
+    }
+  }
+
+  /// Plays the ringback while this caller waits for an answer; once per call.
+  void _startRingback() {
+    if (_ringbackOn) return;
+    _ringbackOn = true;
+    unawaited(
+      Future<void>.sync(() => _ringback.start(speaker: _speakerOn)).catchError((
+        Object error,
+      ) {
+        debugPrint('The ringback failed to start: $error');
+      }),
+    );
+  }
+
+  /// The route moved while the tone rings: replay it on the matching stream.
+  void _restartRingback() {
+    if (!_ringbackOn) return;
+    unawaited(
+      Future<void>.sync(
+        () => _ringback.restart(speaker: _speakerOn),
+      ).catchError((Object error) {
+        debugPrint('The ringback failed to restart: $error');
+      }),
+    );
+  }
+
+  void _stopRingback() {
+    if (!_ringbackOn) return;
+    _ringbackOn = false;
+    unawaited(
+      Future<void>.sync(_ringback.stop).catchError((Object error) {
+        debugPrint('The ringback failed to stop: $error');
+      }),
+    );
   }
 
   void _stopBackground() {
@@ -1547,8 +2082,13 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _cameraOff = false;
     _speakerOn = video;
     _remoteUid = null;
+    _remoteCameraOff = false;
+    _remoteMuted = false;
+    _controlIssue = CallControlIssue.none;
+    _controlSeq = 0;
     _reconnecting = false;
     _elapsed = 0;
+    _ongoingSince = null;
     _lowBalance = false;
     _secondsRemaining = null;
     _balance = null;
@@ -1557,6 +2097,8 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _alertedStage = CallTimeWarning.none;
     _alertSeq = 0;
     _engineRevision = 0;
+    _previewTask = null;
+    _previewAppId = null;
     _resetGifts();
     _ownReconnecting = false;
     _peerReconnecting = false;
@@ -1566,13 +2108,20 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   void _emitCurrent(Emitter<ActiveCallState> emit) {
     switch (_phase) {
       case _Phase.starting:
-        emit(ActiveCallStarting(video: _video, speakerOn: _speakerOn));
+        emit(_starting());
       case _Phase.ringing || _Phase.ongoing || _Phase.ending:
         emit(_live());
       case _Phase.idle || _Phase.ended:
         break;
     }
   }
+
+  ActiveCallStarting _starting() => ActiveCallStarting(
+    video: _video,
+    speakerOn: _speakerOn,
+    muted: _muted,
+    cameraOff: _cameraOff,
+  );
 
   ActiveCallLive _live() {
     final call = _call;
@@ -1584,6 +2133,10 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         cameraOff: _cameraOff,
         speakerOn: _speakerOn,
         remoteUid: _remoteUid,
+        remoteCameraOff: _remoteCameraOff,
+        remoteMuted: _remoteMuted,
+        controlIssue: _controlIssue,
+        controlSeq: _controlSeq,
         reconnecting: _reconnecting,
         elapsedSeconds: _elapsed,
         lowBalance: _lowBalance,
@@ -1604,6 +2157,10 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         cameraOff: _cameraOff,
         speakerOn: _speakerOn,
         remoteUid: _remoteUid,
+        remoteCameraOff: _remoteCameraOff,
+        remoteMuted: _remoteMuted,
+        controlIssue: _controlIssue,
+        controlSeq: _controlSeq,
         reconnecting: _reconnecting,
         elapsedSeconds: _elapsed,
         lowBalance: _lowBalance,
@@ -1623,6 +2180,10 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       cameraOff: _cameraOff,
       speakerOn: _speakerOn,
       remoteUid: _remoteUid,
+      remoteCameraOff: _remoteCameraOff,
+      remoteMuted: _remoteMuted,
+      controlIssue: _controlIssue,
+      controlSeq: _controlSeq,
       reconnecting: _reconnecting,
       elapsedSeconds: _elapsed,
       lowBalance: _lowBalance,
@@ -1640,22 +2201,41 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     if (balance != null) _reportActivity(CallBalanceReported(balance));
   }
 
-  static CallEndReason _endReason(CallRecord call) => switch (call.endReason) {
-    'insufficient_balance' =>
-      call.isIncoming ? CallEndReason.callEnded : CallEndReason.balanceRanOut,
-    'connection_lost' => CallEndReason.connectionLost,
-    'timeout' => CallEndReason.noAnswer,
-    'rejected' => CallEndReason.declined,
-    'cancelled' => CallEndReason.cancelled,
-    'blocked' || 'ineligible' => CallEndReason.notConnected,
-    _ => switch (call.status) {
-      CallStatus.missed => CallEndReason.noAnswer,
-      CallStatus.rejected => CallEndReason.declined,
-      CallStatus.cancelled => CallEndReason.cancelled,
-      CallStatus.failed => CallEndReason.failed,
-      _ => CallEndReason.generic,
-    },
-  };
+  /// Maps the server's `end_reason` (see the backend's CallService and
+  /// CallBillingService). `timeout` is only written for a ring that ran out
+  /// (status `missed`); a connected call lost for silence or a dead link is
+  /// `connection_lost`; `hangup` is the other side leaving on purpose.
+  @visibleForTesting
+  static CallEndReason endReasonOf(CallRecord call) => _endReason(call);
+
+  static CallEndReason _endReason(CallRecord call) {
+    final answered = call.answeredAt != null;
+    return switch (call.endReason) {
+      // Support ended it, whether it was ringing or running.
+      'admin_ended' => CallEndReason.adminEnded,
+      'insufficient_balance' =>
+        call.isIncoming ? CallEndReason.callEnded : CallEndReason.balanceRanOut,
+      'connection_lost' => CallEndReason.connectionLost,
+      // A call that was answered did not "time out" with nobody picking up.
+      'timeout' =>
+        answered ? CallEndReason.connectionLost : CallEndReason.noAnswer,
+      'rejected' => CallEndReason.declined,
+      'cancelled' => CallEndReason.cancelled,
+      'hangup' when answered => CallEndReason.peerEnded,
+      // The callee went offline while this caller's ring was out.
+      'ineligible' when !answered && !call.isIncoming =>
+        CallEndReason.peerUnavailable,
+      'blocked' || 'ineligible' =>
+        answered ? CallEndReason.callEnded : CallEndReason.notConnected,
+      _ => switch (call.status) {
+        CallStatus.missed => CallEndReason.noAnswer,
+        CallStatus.rejected => CallEndReason.declined,
+        CallStatus.cancelled => CallEndReason.cancelled,
+        CallStatus.failed => CallEndReason.failed,
+        _ => CallEndReason.generic,
+      },
+    };
+  }
 
   void _cancelTimers() {
     _ringTimer?.cancel();
@@ -1682,15 +2262,21 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   Future<void> close() async {
     // Torn down at once, as the old controller's dispose did; nothing here
     // waits on the media engine or the platform.
+    _stopRingback();
     _cancelTimers();
     unawaited(_engineEvents?.cancel());
     _engineEvents = null;
     unawaited(_serverChanges?.cancel());
     _serverChanges = null;
+    unawaited(_pipChanges?.cancel());
+    _pipChanges = null;
+    unawaited(_controlActions?.cancel());
+    _controlActions = null;
     final engine = _engine;
     _engine = null;
     if (engine != null) unawaited(engine.release());
     _stopBackground();
+    _pushSystemSnapshot(OngoingCallSnapshot.none);
     return super.close();
   }
 }

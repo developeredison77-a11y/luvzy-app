@@ -45,6 +45,16 @@ final class SpotlightDateRemoved extends SpotlightEvent {
   List<Object?> get props => [date];
 }
 
+/// A quick plan was tapped: choose the earliest [days] free days in a row.
+final class SpotlightPlanPicked extends SpotlightEvent {
+  const SpotlightPlanPicked(this.days);
+
+  final int days;
+
+  @override
+  List<Object?> get props => [days];
+}
+
 final class SpotlightDatesCleared extends SpotlightEvent {
   const SpotlightDatesCleared();
 }

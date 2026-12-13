@@ -59,29 +59,36 @@ void main() {
           });
         });
         await pumpInbox(tester);
-        await tester.tap(find.text('Load more'));
-        await tester.pumpAndSettle();
+        // The short first page chains the second without a button.
         expect(find.text('all page 2'), findsOneWidget);
+        expect(find.text('Load more'), findsNothing);
         await tester.tap(find.text('Chats'));
         await tester.pumpAndSettle();
         expect(find.text('chats page 1'), findsOneWidget);
         expect(find.text('all page 2'), findsNothing);
-        final requests = kit.adapter.sent('GET', '/notifications');
-        expect(requests.last.uri.queryParameters['category'], 'chats');
-        expect(requests.last.uri.queryParameters['page'], '1');
+        final requests = kit.adapter.sent('GET', '/notifications').toList();
+        final firstChats = requests.firstWhere(
+          (r) => r.uri.queryParameters['category'] == 'chats',
+        );
+        expect(firstChats.uri.queryParameters['page'], '1');
       },
     );
 
-    testWidgets('intermediate page failure remains retryable after refresh', (
+    testWidgets('mark all read patches loaded rows without reloading pages', (
       tester,
     ) async {
-      var failPageTwo = false;
+      var readAll = false;
+      var readAllCalls = 0;
       kit.adapter
-        ..reply('PATCH', '/notifications/read-all', 200, {})
+        ..on('PATCH', '/notifications/read-all', (_) {
+          // The automatic mark on open fails (silently); the button works.
+          if (++readAllCalls == 1) return FakeResponse.json(500, {});
+          readAll = true;
+          return FakeResponse.json(200, {});
+        })
         ..on('GET', '/notifications', (request) {
           final page =
               int.tryParse(request.uri.queryParameters['page'] ?? '') ?? 1;
-          if (page == 2 && failPageTwo) return FakeResponse.json(500, {});
           return FakeResponse.json(200, {
             'data': [
               {'id': page, 'title': 'Page $page', 'read_at': null},
@@ -90,30 +97,85 @@ void main() {
           });
         });
       await pumpInbox(tester);
-      await tester.tap(find.text('Load more'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Load more'));
-      await tester.pumpAndSettle();
-      failPageTwo = true;
+      expect(find.text('Page 3'), findsOneWidget);
+      expect(kit.adapter.sent('GET', '/notifications'), hasLength(3));
       await tester.tap(find.text('Mark all read'));
       await tester.pumpAndSettle();
+      expect(readAll, isTrue);
+      expect(find.text('Page 1'), findsOneWidget);
       expect(find.text('Page 3'), findsOneWidget);
-      expect(find.text('Retry page 2'), findsOneWidget);
-      failPageTwo = false;
-      await tester.tap(find.text('Retry page 2'));
-      await tester.pumpAndSettle();
-      expect(find.text('Page 2'), findsOneWidget);
-      expect(find.text('Retry page 2'), findsNothing);
+      // No page was fetched again.
+      expect(kit.adapter.sent('GET', '/notifications'), hasLength(3));
+      expect(find.text('All notifications marked as read.'), findsOneWidget);
       await settleToasts(tester);
     });
 
-    testWidgets('refreshes the first page and removes overlapping ids', (
+    testWidgets('opening the page marks everything read, without a toast', (
+      tester,
+    ) async {
+      var readAllCalls = 0;
+      kit.adapter
+        ..on('PATCH', '/notifications/read-all', (_) {
+          readAllCalls++;
+          return FakeResponse.json(200, {});
+        })
+        ..on('GET', '/notifications', (request) {
+          return FakeResponse.json(200, {
+            'data': [
+              {'id': 1, 'title': 'New like', 'read_at': null},
+              {'id': 2, 'title': 'New message', 'read_at': null},
+            ],
+            'meta': {'current_page': 1, 'last_page': 1, 'unread_count': 2},
+          });
+        });
+      await pumpInbox(tester);
+      expect(readAllCalls, 1);
+      final state = tester
+          .element(find.byType(InboxPage))
+          .read<InboxBloc>()
+          .state;
+      expect(state, isA<InboxLoaded>());
+      expect((state as InboxLoaded).unreadCount, 0);
+      expect(state.items.every((n) => !n.isUnread), isTrue);
+      // Silent: not the "Mark all read" toast.
+      expect(find.text('All notifications marked as read.'), findsNothing);
+      final markAll = tester.widget<ButtonStyleButton>(
+        find.ancestor(
+          of: find.text('Mark all read'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        ),
+      );
+      expect(markAll.onPressed, isNull);
+    });
+
+    testWidgets('opening a page with nothing unread sends no mark request', (
+      tester,
+    ) async {
+      var readAllCalls = 0;
+      kit.adapter
+        ..on('PATCH', '/notifications/read-all', (_) {
+          readAllCalls++;
+          return FakeResponse.json(200, {});
+        })
+        ..on('GET', '/notifications', (request) {
+          return FakeResponse.json(200, {
+            'data': [
+              {'id': 1, 'title': 'Old', 'read_at': '2026-01-01'},
+            ],
+            'meta': {'current_page': 1, 'last_page': 1, 'unread_count': 0},
+          });
+        });
+      await pumpInbox(tester);
+      expect(readAllCalls, 0);
+    });
+
+    testWidgets('a realtime change merges page one and keeps older rows', (
       tester,
     ) async {
       var inserted = false;
       kit.adapter.on('GET', '/notifications', (request) {
         final page = request.uri.queryParameters['page'];
-        final ids = page == '2' ? [2, 1] : (inserted ? [4, 3, 2] : [3, 2, 1]);
+        final ids = page == '2' ? [1] : (inserted ? [4, 3] : [3, 2]);
         return FakeResponse.json(200, {
           'data': [
             for (final id in ids)
@@ -127,64 +189,73 @@ void main() {
         });
       });
       await pumpInbox(tester);
+      expect(find.text('Item 1'), findsOneWidget);
+      expect(kit.adapter.sent('GET', '/notifications'), hasLength(2));
       inserted = true;
-      await tester.tap(find.text('Load more'));
-      await tester.pumpAndSettle();
+      kit.pushUpdate(['notifications']);
+      await letRealtimeArrive(tester);
       expect(find.text('Item 4'), findsOneWidget);
+      expect(find.text('Item 3'), findsOneWidget);
       expect(find.text('Item 2'), findsOneWidget);
       expect(find.text('Item 1'), findsOneWidget);
+      // One more request: page one. Page two is not fetched again.
+      expect(kit.adapter.sent('GET', '/notifications'), hasLength(3));
     });
 
-    testWidgets('loads older notifications and retries a failed page', (
-      tester,
-    ) async {
-      var pageTwoRequests = 0;
-      var readAll = false;
-      kit.adapter
-        ..on('PATCH', '/notifications/read-all', (_) {
-          readAll = true;
-          return FakeResponse.json(200, {});
-        })
-        ..on('GET', '/notifications', (request) {
-          final page = request.uri.queryParameters['page'];
-          if (page == '2' && ++pageTwoRequests == 1) {
-            return FakeResponse.json(500, {'message': 'Temporary error'});
-          }
-          return FakeResponse.json(200, {
-            'data': [
-              {
-                'id': page == '2' ? 2 : 1,
-                'title': page == '2' ? 'Older' : 'Newest',
-                'read_at': readAll ? '2026-01-01' : null,
+    testWidgets(
+      'a failed older page shows Try again and the retry appends it',
+      (tester) async {
+        var pageTwoRequests = 0;
+        var readAll = false;
+        var readAllCalls = 0;
+        kit.adapter
+          ..on('PATCH', '/notifications/read-all', (_) {
+            // The automatic mark on open fails (silently); the button works.
+            if (++readAllCalls == 1) return FakeResponse.json(500, {});
+            readAll = true;
+            return FakeResponse.json(200, {});
+          })
+          ..on('GET', '/notifications', (request) {
+            final page = request.uri.queryParameters['page'];
+            if (page == '2' && ++pageTwoRequests == 1) {
+              return FakeResponse.json(500, {'message': 'Temporary error'});
+            }
+            return FakeResponse.json(200, {
+              'data': [
+                {
+                  'id': page == '2' ? 2 : 1,
+                  'title': page == '2' ? 'Older' : 'Newest',
+                  'read_at': readAll ? '2026-01-01' : null,
+                },
+              ],
+              'meta': {
+                'current_page': page == '2' ? 2 : 1,
+                'last_page': 2,
+                'unread_count': readAll ? 0 : 2,
               },
-            ],
-            'meta': {
-              'current_page': page == '2' ? 2 : 1,
-              'last_page': 2,
-              'unread_count': readAll ? 0 : 2,
-            },
+            });
           });
-        });
-      await pumpInbox(tester);
-      expect(find.text('Newest'), findsOneWidget);
-      await tester.tap(find.text('Load more'));
-      await tester.pumpAndSettle();
-      expect(find.text('Newest'), findsOneWidget);
-      expect(find.text('Retry loading more'), findsOneWidget);
-      await tester.tap(find.text('Retry loading more'));
-      await tester.pumpAndSettle();
-      expect(find.text('Newest'), findsOneWidget);
-      expect(find.text('Older'), findsOneWidget);
-      expect(find.text('Load more'), findsNothing);
-      expect(pageTwoRequests, 2);
-      await tester.tap(find.text('Mark all read'));
-      await tester.pumpAndSettle();
-      expect(readAll, isTrue);
-      expect(find.text('Older'), findsOneWidget);
-      expect(pageTwoRequests, 3);
-      expect(find.text('All notifications marked as read.'), findsOneWidget);
-      await settleToasts(tester);
-    });
+        await pumpInbox(tester);
+        expect(find.text('Newest'), findsOneWidget);
+        expect(find.text('Try again'), findsOneWidget);
+        // Auto-load pauses while the failure shows.
+        expect(pageTwoRequests, 1);
+        await tester.tap(find.text('Try again'));
+        await tester.pumpAndSettle();
+        expect(find.text('Newest'), findsOneWidget);
+        expect(find.text('Older'), findsOneWidget);
+        expect(find.text('Try again'), findsNothing);
+        expect(find.text('Load more'), findsNothing);
+        expect(pageTwoRequests, 2);
+        await tester.tap(find.text('Mark all read'));
+        await tester.pumpAndSettle();
+        expect(readAll, isTrue);
+        expect(find.text('Older'), findsOneWidget);
+        expect(pageTwoRequests, 2);
+        expect(find.text('All notifications marked as read.'), findsOneWidget);
+        await settleToasts(tester);
+      },
+    );
 
     testWidgets('retry reloads the inbox after a temporary failure', (
       tester,
@@ -236,7 +307,8 @@ void main() {
       await tester.tap(find.text('Asha liked you'));
       await tester.pumpAndSettle();
       expect(kit.adapter.sent('PATCH', '/notifications/5/read'), hasLength(1));
-      expect(kit.adapter.sent('GET', '/notifications'), hasLength(2));
+      // The row is patched in place; the list is not fetched again.
+      expect(kit.adapter.sent('GET', '/notifications'), hasLength(1));
       // Nothing unread is left: "Mark all read" is off, a second tap is free.
       final markAll = tester.widget<ButtonStyleButton>(
         find.ancestor(
@@ -386,7 +458,7 @@ void main() {
       });
     });
 
-    test('the bloc keeps earlier pages while one page is retried', () async {
+    test('the bloc keeps loaded rows while the next page failed', () async {
       kit.adapter.on('GET', '/notifications', (request) {
         final page = request.uri.queryParameters['page'];
         return page == '2'
@@ -405,12 +477,46 @@ void main() {
       bloc.add(const InboxLoadMoreRequested());
       final state =
           await bloc.stream.firstWhere(
-                (s) => s is InboxLoaded && !s.isLoadingPage,
+                (s) => s is InboxLoaded && s.loadMoreFailure != null,
               )
               as InboxLoaded;
-      expect(state.pages[1], isA<InboxPageFailed>());
       expect(state.items.map((n) => n.title), ['One']);
-      expect(state.canLoadMore, isFalse);
+      expect(state.hasMore, isTrue);
+      expect(state.loadingMore, isFalse);
     });
+  });
+
+  test(
+    'a successful mark-read tells listeners at once (the bell resets without realtime)',
+    () async {
+      kit.adapter.on(
+        'PATCH',
+        '/notifications/read-all',
+        (_) => FakeResponse.json(200, {}),
+      );
+      var changes = 0;
+      final sub = notifications.repository
+          .watchChanges(includeLocalReads: true)
+          .listen((_) => changes++);
+      await notifications.repository.markAllRead();
+      await Future<void>.delayed(Duration.zero);
+      expect(changes, 1);
+      await sub.cancel();
+    },
+  );
+
+  test('a failed mark-read does not signal a change', () async {
+    kit.adapter.reply('PATCH', '/notifications/read-all', 500, {});
+    var changes = 0;
+    final sub = notifications.repository
+        .watchChanges(includeLocalReads: true)
+        .listen((_) => changes++);
+    await expectLater(
+      notifications.repository.markAllRead(),
+      throwsA(anything),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(changes, 0);
+    await sub.cancel();
   });
 }

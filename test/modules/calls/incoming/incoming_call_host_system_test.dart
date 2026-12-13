@@ -1,0 +1,113 @@
+// The ring host answers a call chosen in the system notification through
+// the same accept path as the Accept button.
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:luvzy_app/core/api/media_auth.dart';
+import 'package:luvzy_app/core/navigation/app_routes.dart';
+import 'package:luvzy_app/core/text/text.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/incoming_call_system_action.dart';
+import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
+import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_event.dart';
+import 'package:luvzy_app/modules/calls/incoming/presentation/widgets/incoming_call_host.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
+import 'package:luvzy_app/shared/style/app_theme.dart';
+
+import '../../../fakes/calls/call_fakes.dart';
+import '../../../fakes/calls/call_harness.dart';
+import '../../../helpers/pump_app.dart';
+
+Future<CallHarness> _pumpHost(WidgetTester tester, GatedHttpAdapter api) async {
+  final h = CallHarness(adapter: api, role: 'girl');
+  final navigatorKey = GlobalKey<NavigatorState>();
+  final router = GoRouter(
+    navigatorKey: navigatorKey,
+    routes: [
+      GoRoute(path: '/', builder: (context, state) => const Text('home')),
+      GoRoute(
+        path: AppRoutes.liveCall,
+        builder: (context, state) => const Text('live'),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    RepositoryProvider<MediaAuth>.value(
+      value: testMediaAuth(),
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<ActiveCallBloc>.value(value: h.bloc),
+          BlocProvider<IncomingCallBloc>.value(value: h.incoming),
+        ],
+        child: MaterialApp.router(
+          theme: AppTheme.dark,
+          supportedLocales: const [Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          routerConfig: router,
+          builder: (context, child) => IncomingCallHost(
+            router: router,
+            navigatorKey: navigatorKey,
+            child: child ?? const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  return h;
+}
+
+void main() {
+  testWidgets('Answering runs the existing accept path, no ring screen', (
+    tester,
+  ) async {
+    final api = GatedHttpAdapter()
+      ..reply('GET', '/calls/incoming', 200, {'data': null})
+      ..reply('GET', '/calls/5', 200, callBody(callJson(direction: 'incoming')))
+      ..reply(
+        'POST',
+        '/calls/5/accept',
+        200,
+        sessionBody(callJson(status: 'ongoing', direction: 'incoming')),
+      );
+    final h = await _pumpHost(tester, api);
+    h.incoming.add(const IncomingCallSessionStarted(canReceive: true));
+    await tester.pump(tick);
+
+    h.systemUi.raise(IncomingCallSystemActionKind.answer, 5);
+    await tester.pump(tick);
+    await tester.pump(tick);
+    await tester.pump(tick);
+
+    expect(api.sent('POST', '/calls/5/accept'), hasLength(1));
+    expect(h.systemUi.dismissed, contains(5));
+    expect(find.text('Accept'), findsNothing);
+    await h.close(tester);
+  });
+
+  testWidgets('Unavailable shows the calls-unavailable toast', (tester) async {
+    final api = GatedHttpAdapter()
+      ..reply('GET', '/calls/incoming', 200, {'data': null})
+      ..reply(
+        'GET',
+        '/calls/5',
+        200,
+        callBody(callJson(direction: 'incoming', status: 'cancelled')),
+      );
+    final h = await _pumpHost(tester, api);
+    h.incoming.add(const IncomingCallSessionStarted(canReceive: true));
+    await tester.pump(tick);
+
+    h.systemUi.raise(IncomingCallSystemActionKind.answer, 5);
+    await tester.pump(tick);
+    await tester.pump(tick);
+    await tester.pump(tick);
+
+    expect(find.text(appText.callsUnavailableMessage), findsOneWidget);
+    expect(api.sent('POST', '/calls/5/accept'), isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+    await h.close(tester);
+  });
+}

@@ -179,8 +179,17 @@ void main() {
         find.text('Name must contain at least 2 characters.'),
         findsOneWidget,
       );
-      expect(find.text('Please enter your city.'), findsOneWidget);
+      // The city starts at Kochi, so only the name is reported.
+      expect(find.text('Please enter your city.'), findsNothing);
       expect(stack.adapter.requests, isEmpty);
+    });
+
+    testWidgets('the city field starts at Kochi', (tester) async {
+      await pumpRegister(tester);
+      final city = tester.widget<TextFormField>(
+        find.widgetWithText(TextFormField, 'City'),
+      );
+      expect(city.controller!.text, 'Kochi');
     });
 
     testWidgets('the consent links open the Terms and Privacy Policy', (

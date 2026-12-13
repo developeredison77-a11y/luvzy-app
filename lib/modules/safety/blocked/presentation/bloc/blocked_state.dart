@@ -34,38 +34,33 @@ final class BlockedFailure extends BlockedState {
 class BlockedLoaded extends BlockedState {
   const BlockedLoaded({
     required this.items,
-    required this.lastPage,
     required this.total,
+    required this.hasMore,
     this.loadingMore = false,
     this.loadMoreFailure,
     this.unblocking = const {},
   });
 
   final List<BlockedMember> items;
-  final int lastPage;
   final int total;
+
+  /// The server has pages after the loaded ones.
+  final bool hasMore;
   final bool loadingMore;
 
-  /// The last "load more" failed (the button stays to retry).
+  /// The last next-page load failed; auto-load waits for "Try again".
   final Failure? loadMoreFailure;
 
   /// [BlockedMember.key]s whose unblock request is in flight.
   final Set<String> unblocking;
-
-  /// Page the next "load more" asks for. Derived from how many members are
-  /// held, so unblocking someone (which pulls later members forward) never
-  /// makes a member fall between two pages.
-  int get nextPage => items.length ~/ blockedPageSize + 1;
-
-  bool get hasMore => nextPage <= lastPage && items.length < total;
 
   bool get isEmpty => items.isEmpty;
 
   @override
   List<Object?> get props => [
     items,
-    lastPage,
     total,
+    hasMore,
     loadingMore,
     loadMoreFailure,
     unblocking,
@@ -77,8 +72,8 @@ final class BlockedMemberUnblocked extends BlockedLoaded {
   const BlockedMemberUnblocked({
     required this.member,
     required super.items,
-    required super.lastPage,
     required super.total,
+    required super.hasMore,
     super.loadingMore,
     super.loadMoreFailure,
     super.unblocking,
@@ -96,8 +91,8 @@ final class BlockedUnblockFailed extends BlockedLoaded {
     required this.member,
     required this.failure,
     required super.items,
-    required super.lastPage,
     required super.total,
+    required super.hasMore,
     super.loadingMore,
     super.loadMoreFailure,
     super.unblocking,

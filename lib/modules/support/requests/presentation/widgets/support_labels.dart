@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../../core/text/text.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../domain/entities/support_request.dart';
@@ -58,7 +59,8 @@ class SupportStatusPill extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
     decoration: BoxDecoration(
       color: color.withValues(alpha: .16),
-      borderRadius: BorderRadius.circular(99),
+      borderRadius: BorderRadius.circular(Glass.pillRadius),
+      border: Border.all(color: color.withValues(alpha: .45)),
     ),
     child: Text(label, style: Styles.quicksand11Bold.copyWith(color: color)),
   );

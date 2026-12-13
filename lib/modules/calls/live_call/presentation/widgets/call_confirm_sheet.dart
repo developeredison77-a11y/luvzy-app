@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
@@ -18,9 +19,12 @@ Future<bool?> showCallConfirmSheet(
 ) => showModalBottomSheet<bool>(
   context: context,
   isScrollControlled: true,
-  backgroundColor: Palette.surface,
+  backgroundColor: Glass.sheetFill,
   shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+    borderRadius: BorderRadius.vertical(
+      top: Radius.circular(Glass.sheetRadius),
+    ),
+    side: BorderSide(color: Glass.border),
   ),
   builder: (context) => CallConfirmSheet(request: request),
 );

@@ -31,23 +31,19 @@ final class InboxRetried extends InboxEvent {
   const InboxRetried();
 }
 
-/// Reloads every page held and adds the next one.
+/// The reader is near the end of the list: loads the next page. Ignored
+/// while one is in flight, at the end, and while a failure waits for Retry.
 final class InboxLoadMoreRequested extends InboxEvent {
   const InboxLoadMoreRequested();
 }
 
-/// Retries one failed page ([page] starts at 1).
-final class InboxPageRetried extends InboxEvent {
-  const InboxPageRetried(this.page);
-
-  final int page;
-
-  @override
-  List<Object?> get props => [page];
+/// Retries the next page after it failed.
+final class InboxLoadMoreRetried extends InboxEvent {
+  const InboxLoadMoreRetried();
 }
 
-/// Pull to refresh, or the server said the inbox changed: reloads every
-/// page held, keeping the list on screen meanwhile.
+/// Pull to refresh, or the server said the inbox changed: merges a fresh
+/// first page into the head, keeping the loaded rows on screen.
 final class InboxRefreshRequested extends InboxEvent {
   const InboxRefreshRequested({this.done});
 

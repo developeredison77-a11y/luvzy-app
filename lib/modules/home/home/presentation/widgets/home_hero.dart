@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
@@ -52,13 +53,10 @@ class HomeHero extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF311C60), Color(0xFF1E1B3B), Color(0xFF27162F)],
-            ),
+            gradient: Glass.fill,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: colors.divider),
+            border: Border.all(color: Glass.borderStrong),
+            boxShadow: Glass.glow(),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,9 +169,10 @@ class _Activity extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
         decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: colors.divider),
+          gradient: Glass.fill,
+          borderRadius: BorderRadius.circular(Glass.cardRadius),
+          border: Border.all(color: Glass.border),
+          boxShadow: Glass.glow(),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

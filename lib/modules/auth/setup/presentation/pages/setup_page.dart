@@ -32,6 +32,10 @@ class _SetupPageState extends State<SetupPage> {
   DateTime? _dateOfBirth;
   DateOfBirthError? _dobError;
 
+  /// The member picked a date since the last save attempt: the server's
+  /// date-of-birth message no longer applies to it.
+  bool _dobEdited = false;
+
   @override
   void dispose() {
     _bio.dispose();
@@ -51,10 +55,12 @@ class _SetupPageState extends State<SetupPage> {
     setState(() {
       _dateOfBirth = picked;
       _dobError = null;
+      _dobEdited = true;
     });
   }
 
   void _submit() {
+    _dobEdited = false;
     final error = validateAdultDate(_dateOfBirth);
     final dateOfBirth = _dateOfBirth;
     if (error != null || dateOfBirth == null) {
@@ -99,7 +105,8 @@ class _SetupPageState extends State<SetupPage> {
               (final DateOfBirthError local?, _) => l10n.dateOfBirthError(
                 local,
               ),
-              (_, SetupFailure(:final dateOfBirthError?)) => dateOfBirthError,
+              (_, SetupFailure(:final dateOfBirthError?)) when !_dobEdited =>
+                dateOfBirthError,
               _ => null,
             };
             return PageScroll(

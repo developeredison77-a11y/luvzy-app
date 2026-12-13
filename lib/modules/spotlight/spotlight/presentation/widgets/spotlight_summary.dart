@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../../core/errors/failure.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
@@ -10,14 +11,64 @@ import '../../../../../shared/widgets/gradient_button.dart';
 import '../bloc/spotlight_state.dart';
 import '../format/spotlight_formats.dart';
 
-/// The chosen dates, the server's quote exactly as received, and the
-/// Activate button. Nothing here computes a price or a balance.
+/// Whether the chosen dates can be booked now, and if not, why (shown under
+/// the total in the bottom bar). Nothing here computes a price.
+class SpotlightReadiness {
+  SpotlightReadiness(this.state);
+
+  final SpotlightLoaded state;
+
+  QuoteStatus get _quoteStatus => state.draft.quote;
+
+  QuoteReady? get _ready {
+    final status = _quoteStatus;
+    return status is QuoteReady ? status : null;
+  }
+
+  bool get short => !(_ready?.quote.affordable ?? true);
+
+  /// The line reports a problem (shown in red).
+  bool get problem => short || _quoteStatus is QuoteFailed;
+
+  bool get canActivate {
+    final settings = state.catalog.settings;
+    return _ready != null &&
+        !short &&
+        settings.enabled &&
+        settings.visible &&
+        state.draft.dates.length >= settings.minimumDays &&
+        !state.submission.sending;
+  }
+
+  /// One short line for the bottom bar.
+  String line() {
+    final text = appText;
+    final locale = text.localeName;
+    final settings = state.catalog.settings;
+    final dates = state.draft.dates;
+    final ready = _ready;
+    if (!settings.enabled) return text.spotlightBookingsDisabled;
+    if (dates.length < settings.minimumDays) {
+      return text.spotlightBarPick(settings.minimumDays);
+    }
+    final status = _quoteStatus;
+    if (status is QuoteFailed) return text.failureMessage(status.failure);
+    if (ready == null) return text.spotlightCalculating;
+    if (short) return text.spotlightNotEnoughCoins;
+    return text.spotlightBarTotal(
+      ready.quote.dayCount,
+      formatCoins(locale, ready.quote.coins),
+    );
+  }
+}
+
+/// The chosen dates (removable), the server's total, the balance before
+/// and after, and any problem. Shown once a day is chosen.
 class SpotlightSummary extends StatelessWidget {
   const SpotlightSummary({
     required this.state,
     required this.onRemove,
     required this.onClear,
-    required this.onActivate,
     required this.onGetCoins,
     super.key,
   });
@@ -25,7 +76,6 @@ class SpotlightSummary extends StatelessWidget {
   final SpotlightLoaded state;
   final ValueChanged<String> onRemove;
   final VoidCallback onClear;
-  final VoidCallback onActivate;
   final VoidCallback onGetCoins;
 
   @override
@@ -33,37 +83,26 @@ class SpotlightSummary extends StatelessWidget {
     final l10n = appText;
     final colors = AppColors.of(context);
     final locale = l10n.localeName;
-    final settings = state.catalog.settings;
     final dates = state.draft.dates;
     final quoteStatus = state.draft.quote;
     final quote = quoteStatus is QuoteReady ? quoteStatus.quote : null;
     final short = quote != null && !quote.affordable;
     final sending = state.submission.sending;
     final bookingFailure = state.submission.failure;
-    final enabled = settings.enabled && settings.visible;
-    final ready =
-        quote != null &&
-        quote.affordable &&
-        enabled &&
-        dates.length >= settings.minimumDays &&
-        !sending;
-    final reason = dates.length < settings.minimumDays
-        ? l10n.spotlightSelectAtLeast(settings.minimumDays)
-        : quote == null
-        ? (quoteStatus is QuoteFailed ? null : l10n.spotlightCalculating)
-        : short
-        ? l10n.spotlightNotEnoughCoins
-        : null;
+    final settings = state.catalog.settings;
+    final balance = state.catalog.balance;
 
     Widget line(String label, String value, {bool strong = false}) => Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Text(
               label,
-              style: Styles.quicksand13.copyWith(color: colors.textMuted),
+              style: (strong ? Styles.quicksand15Bold : Styles.quicksand13)
+                  .copyWith(
+                    color: strong ? colors.textPrimary : colors.textMuted,
+                  ),
             ),
           ),
           const SizedBox(width: 8),
@@ -71,8 +110,8 @@ class SpotlightSummary extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: (strong ? Styles.quicksand16Bold : Styles.quicksand13Bold)
-                  .copyWith(color: colors.textPrimary),
+              style: (strong ? Styles.quicksand18Bold : Styles.quicksand13Bold)
+                  .copyWith(color: strong ? Palette.gold : colors.textPrimary),
             ),
           ),
         ],
@@ -84,98 +123,44 @@ class SpotlightSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            l10n.spotlightSummaryEyebrow,
-            style: Styles.quicksand11Bold.copyWith(color: Palette.eyebrow),
+          // Wraps (Clear all under the title) at large text sizes.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.spotlightSummaryTitle,
+                  style: Styles.quicksand17Bold.copyWith(
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: sending ? null : onClear,
+                child: Text(l10n.spotlightClearAll),
+              ),
+            ],
           ),
           const SizedBox(height: 4),
-          Semantics(
-            header: true,
-            child: Text(
-              l10n.spotlightSummaryTitle,
-              style: Styles.quicksand18Bold.copyWith(color: colors.textPrimary),
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (dates.isEmpty)
-            Text(
-              l10n.spotlightSummaryEmpty,
-              style: Styles.quicksand13.copyWith(color: colors.textMuted),
-            )
-          else ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.spotlightDatesSelected(dates.length),
-                    style: Styles.quicksand13Bold.copyWith(
-                      color: colors.textPrimary,
-                    ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final date in dates)
+                _DateChip(
+                  label: formatCalendarDay(locale, date),
+                  removeLabel: l10n.spotlightRemoveDate(
+                    formatCalendarDate(locale, date),
                   ),
+                  onRemove: sending ? null : () => onRemove(date),
                 ),
-                TextButton(
-                  onPressed: sending ? null : onClear,
-                  child: Text(l10n.spotlightClearAll),
-                ),
-              ],
-            ),
-            for (final date in dates)
-              Row(
-                children: [
-                  const Icon(
-                    Icons.calendar_today_outlined,
-                    size: 16,
-                    color: Palette.violet,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      formatCalendarDate(locale, date),
-                      style: Styles.quicksand13.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.spotlightRemoveDate(
-                      formatCalendarDate(locale, date),
-                    ),
-                    onPressed: sending ? null : () => onRemove(date),
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                  ),
-                ],
-              ),
-          ],
-          const SizedBox(height: 8),
-          line(
-            l10n.spotlightLineDuration,
-            l10n.spotlightDurationDays(quote?.dayCount ?? dates.length),
+            ],
           ),
-          line(
-            l10n.spotlightLinePackage,
-            quote == null ? '—' : _packageLabel(l10n, quote.packageCode),
-          ),
-          line(
-            l10n.spotlightLineDailyRate,
-            quote == null
-                ? '—'
-                : l10n.spotlightRatePerDay(
-                    formatCoins(locale, quote.dailyRate),
-                  ),
-          ),
-          if (quote != null && quote.discountCoins > 0)
-            line(
-              l10n.spotlightLineDiscount,
-              l10n.spotlightDiscountAmount(
-                formatCoins(locale, quote.discountCoins),
-              ),
-            ),
-          line(
-            l10n.spotlightLineBalance,
-            state.catalog.balance == null
-                ? '—'
-                : formatCoins(locale, state.catalog.balance ?? 0),
-          ),
+          const SizedBox(height: 14),
+          const Divider(height: 1, color: Glass.hairline),
+          const SizedBox(height: 12),
           line(
             l10n.spotlightLineTotal,
             quote == null
@@ -183,12 +168,26 @@ class SpotlightSummary extends StatelessWidget {
                 : l10n.spotlightCoinsAmount(formatCoins(locale, quote.coins)),
             strong: true,
           ),
+          if (quote != null && quote.discountCoins > 0)
+            line(
+              l10n.spotlightLineDiscount,
+              l10n.spotlightCoinsAmount(
+                formatCoins(locale, quote.discountCoins),
+              ),
+            ),
           line(
-            l10n.spotlightLineRemaining,
-            quote != null && !short
-                ? formatCoins(locale, quote.remainingBalance)
-                : '—',
+            l10n.spotlightLineBalance,
+            balance == null
+                ? '—'
+                : l10n.spotlightCoinsAmount(formatCoins(locale, balance)),
           ),
+          if (quote != null && !short)
+            line(
+              l10n.spotlightLineRemaining,
+              l10n.spotlightCoinsAmount(
+                formatCoins(locale, quote.remainingBalance),
+              ),
+            ),
           if (quoteStatus is QuoteFailed)
             _Alert(message: l10n.failureMessage(quoteStatus.failure)),
           if (short)
@@ -211,30 +210,6 @@ class SpotlightSummary extends StatelessWidget {
             )
           else if (bookingFailure != null)
             _Alert(message: l10n.failureMessage(bookingFailure)),
-          if (!settings.enabled)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                l10n.spotlightBookingsDisabled,
-                style: Styles.quicksand12.copyWith(color: Palette.danger),
-              ),
-            ),
-          const SizedBox(height: 12),
-          GradientButton(
-            label: sending ? l10n.spotlightActivating : l10n.spotlightActivate,
-            icon: Icons.auto_awesome_rounded,
-            busy: sending,
-            onPressed: ready ? onActivate : null,
-          ),
-          if (reason != null && settings.enabled)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                reason,
-                textAlign: TextAlign.center,
-                style: Styles.quicksand12.copyWith(color: colors.textMuted),
-              ),
-            ),
           if (settings.cancellationPolicy.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -247,13 +222,6 @@ class SpotlightSummary extends StatelessWidget {
       ),
     );
   }
-
-  static String _packageLabel(AppText l10n, String code) => switch (code) {
-    'one_day' => l10n.spotlightPackageOneDay,
-    'three_day' => l10n.spotlightPackageThreeDays,
-    'seven_day' => l10n.spotlightPackageSevenDays,
-    _ => l10n.spotlightPackageCustom,
-  };
 
   /// What a refused booking says about the coins, from the server's own
   /// numbers when it sent them; otherwise its message.
@@ -268,6 +236,119 @@ class SpotlightSummary extends StatelessWidget {
     }
     return l10n.failureMessage(failure);
   }
+}
+
+/// The bar fixed at the bottom of the booking page: what is chosen and its
+/// total, and Activate.
+class SpotlightActionBar extends StatelessWidget {
+  const SpotlightActionBar({
+    required this.state,
+    required this.onActivate,
+    super.key,
+  });
+
+  final SpotlightLoaded state;
+  final VoidCallback onActivate;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appText;
+    final colors = AppColors.of(context);
+    final readiness = SpotlightReadiness(state);
+    final sending = state.submission.sending;
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Glass.barFill,
+        border: Border(top: BorderSide(color: Glass.hairline)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+          // A column, so the line and the button both fit on narrow phones
+          // and at large text sizes.
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  readiness.line(),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: Styles.quicksand14Bold.copyWith(
+                    color: readiness.problem
+                        ? Palette.danger
+                        : colors.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              GradientButton(
+                label: sending
+                    ? l10n.spotlightActivating
+                    : l10n.spotlightActivate,
+                icon: Icons.auto_awesome_rounded,
+                busy: sending,
+                onPressed: readiness.canActivate ? onActivate : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A chosen date with a remove button; the text shrinks on narrow screens.
+class _DateChip extends StatelessWidget {
+  const _DateChip({
+    required this.label,
+    required this.removeLabel,
+    required this.onRemove,
+  });
+
+  final String label;
+  final String removeLabel;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsetsDirectional.only(start: 10),
+    decoration: const ShapeDecoration(
+      color: Glass.pillFill,
+      shape: StadiumBorder(side: BorderSide(color: Glass.border)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(
+          Icons.event_available_rounded,
+          size: 16,
+          color: Palette.violet,
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Styles.quicksand13Bold.copyWith(
+              color: AppColors.of(context).textPrimary,
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: removeLabel,
+          onPressed: onRemove,
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.close_rounded, size: 16),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Alert extends StatelessWidget {
@@ -312,6 +393,7 @@ class _Insufficient extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
+            color: Palette.danger.withValues(alpha: .08),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: Palette.danger.withValues(alpha: .5)),
           ),

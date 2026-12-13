@@ -215,6 +215,41 @@ void main() {
     expect((await next as StoriesRailLoaded).own!.stories.single.id, 4);
   });
 
+  test('the daily upload count follows deletes and new stories', () async {
+    stories.replyStories(
+      mine: [storyJson(4, 1, 'Me', mine: true)],
+      settings: {'enabled': true, 'submissions_remaining_today': 0},
+    );
+    final first = await start();
+    expect(first.settings.canAddToday, isFalse);
+
+    // Deleting a story frees its upload: Add story comes back at once.
+    kit.adapter.reply('GET', '/home/stories/settings', 200, {
+      'enabled': true,
+      'submissions_remaining_today': 1,
+    });
+    var next = bloc.stream.firstWhere(
+      (s) => s is StoriesRailLoaded && s.settings.canAddToday,
+    );
+    stories.reportActivity(const StoryDeleted(4));
+    expect((await next as StoriesRailLoaded).own, isNull);
+
+    // Posting the last one hides it again.
+    kit.adapter
+      ..reply('GET', '/home/stories/settings', 200, {
+        'enabled': true,
+        'submissions_remaining_today': 0,
+      })
+      ..reply('GET', '/home/stories/mine', 200, {
+        'data': [storyJson(6, 1, 'Me', mine: true)],
+      });
+    next = bloc.stream.firstWhere(
+      (s) => s is StoriesRailLoaded && !s.settings.canAddToday,
+    );
+    stories.reportActivity(const StoryPublished(6));
+    expect((await next as StoriesRailLoaded).own!.stories.single.id, 6);
+  });
+
   test(
     'a realtime change reloads and a failed background reload keeps the rail',
     () async {

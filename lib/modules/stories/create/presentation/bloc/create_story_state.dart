@@ -97,6 +97,12 @@ final class CreateStoryForm extends CreateStoryState {
   ];
 }
 
+/// The member backed out of the gallery before choosing anything: the page
+/// closes.
+final class CreateStoryCancelled extends CreateStoryState {
+  const CreateStoryCancelled();
+}
+
 /// The story was shared (or sent for review).
 final class CreateStoryPublished extends CreateStoryState {
   const CreateStoryPublished(this.result);

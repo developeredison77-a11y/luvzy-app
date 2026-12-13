@@ -59,10 +59,26 @@ final class WalletBalanceApplied extends WalletEvent {
   List<Object?> get props => [balance];
 }
 
+/// The Orders tab was opened: its first page loads on the first open.
+final class WalletOrdersOpened extends WalletEvent {
+  const WalletOrdersOpened();
+}
+
+/// Scrolled near the end of the coin ledger.
 final class WalletMoreTransactionsRequested extends WalletEvent {
   const WalletMoreTransactionsRequested();
 }
 
 final class WalletMoreOrdersRequested extends WalletEvent {
   const WalletMoreOrdersRequested();
+}
+
+/// Try again after the next ledger page failed.
+final class WalletMoreTransactionsRetried extends WalletEvent {
+  const WalletMoreTransactionsRetried();
+}
+
+/// Try again after the next purchases page failed.
+final class WalletMoreOrdersRetried extends WalletEvent {
+  const WalletMoreOrdersRetried();
 }

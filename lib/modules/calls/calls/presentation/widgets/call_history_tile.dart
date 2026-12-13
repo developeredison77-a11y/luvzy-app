@@ -1,39 +1,98 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
+import '../../../../../shared/widgets/glass/glass_icon_badge.dart';
 import '../../../../../shared/widgets/app_card.dart';
 import '../../../domain/entities/call_record.dart';
 import '../../../live_call/presentation/widgets/call_visuals.dart';
 
 enum CallKind { incoming, outgoing, missed }
 
-/// An incoming call that was never answered is missed.
+/// A finished call that was never answered is missed, whichever side placed
+/// it: only girls receive calls, so a boy's missed calls are the outgoing
+/// ones nobody picked up. Ringing or live calls keep their direction.
 CallKind callKindOf(CallRecord call) {
-  if (call.isIncoming && call.answeredAt == null) return CallKind.missed;
+  if (call.answeredAt == null && call.status.isTerminal) return CallKind.missed;
   return call.isIncoming ? CallKind.incoming : CallKind.outgoing;
 }
 
-/// One call in the log. Finished calls can be swiped away; live ones stay.
+/// When a call happened, for the log row: "Just now" (also up to two
+/// minutes ahead, for clock skew), "12 min ago",
+/// "2 hours ago" (under 3 hours), "Today, 7:30 PM", "Yesterday, 8:45 PM",
+/// "Dec 5, 8:45 PM" this year, else "Dec 5, 2025".
+String callTimeLabel(DateTime at, DateTime now) {
+  final l10n = appText;
+  final locale = l10n.localeName;
+  final local = at.toLocal();
+  final current = now.toLocal();
+  final ago = current.difference(local);
+  // Server and device clocks drift: a call stamped up to two minutes ahead
+  // still reads as just now.
+  if (ago > const Duration(minutes: -2) && ago < const Duration(hours: 3)) {
+    if (ago < const Duration(minutes: 1)) return l10n.callsTimeJustNow;
+    if (ago < const Duration(hours: 1)) {
+      return l10n.callsTimeMinutesAgo(ago.inMinutes);
+    }
+    return l10n.callsTimeHoursAgo(ago.inHours);
+  }
+  final time = DateFormat.jm(locale).format(local);
+  final day = DateTime.utc(local.year, local.month, local.day);
+  final today = DateTime.utc(current.year, current.month, current.day);
+  final days = today.difference(day).inDays;
+  if (days == 0) return l10n.callsTimeToday(time);
+  if (days == 1) return l10n.callsTimeYesterday(time);
+  if (local.year == current.year) {
+    return '${DateFormat.MMMd(locale).format(local)}, $time';
+  }
+  return DateFormat.yMMMd(locale).format(local);
+}
+
+/// A talk time for the duration chip: "45s", "2m 15s" or "1h 5m".
+String callDurationLabel(int seconds) {
+  final l10n = appText;
+  final safe = seconds < 0 ? 0 : seconds;
+  if (safe < 60) return l10n.callsDurationSeconds(safe);
+  if (safe < 3600) return l10n.callsDurationMinutes(safe ~/ 60, safe % 60);
+  return l10n.callsDurationHours(safe ~/ 3600, (safe % 3600) ~/ 60);
+}
+
+/// One call in the log: a kind badge, the other member's name and when, the
+/// talk time for answered calls, and a chevron that opens the details (kind,
+/// outcome, coins).
+/// Finished calls can be swiped away; live ones stay.
 class CallHistoryTile extends StatelessWidget {
   const CallHistoryTile({
     required this.call,
     required this.onRemove,
+    this.now,
     super.key,
   });
 
   final CallRecord call;
   final VoidCallback onRemove;
 
+  /// The clock for the relative time (tests pin it); defaults to now.
+  final DateTime? now;
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final l10n = appText;
     final kind = callKindOf(call);
     final name = callPeerName(context, call.peer.name);
-    final muted = Styles.quicksand11.copyWith(color: colors.textMuted);
+    final at = call.createdAt;
+    final when = at == null ? '' : callTimeLabel(at, now ?? DateTime.now());
+    final title = name;
+    final chip = call.answeredAt == null
+        ? null
+        : call.status.isTerminal
+        ? callDurationLabel(call.durationSeconds)
+        : l10n.callsSummaryInProgress;
     return Dismissible(
       key: ValueKey(call.id),
       direction: call.status.isTerminal
@@ -41,50 +100,113 @@ class CallHistoryTile extends StatelessWidget {
           : DismissDirection.none,
       background: Container(
         alignment: AlignmentDirectional.centerEnd,
-        margin: const EdgeInsets.only(bottom: 8),
+        margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsetsDirectional.only(end: 18),
         decoration: BoxDecoration(
           color: Palette.danger.withValues(alpha: .2),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(Glass.cardRadius),
+          border: Border.all(color: Palette.danger.withValues(alpha: .4)),
         ),
         child: const Icon(Icons.delete_outline, color: Palette.danger),
       ),
       onDismissed: (_) => onRemove(),
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.only(bottom: 10),
         child: AppCard(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 8, 14),
           onTap: () => _showDetails(context, name),
-          child: Row(
-            children: [
-              Icon(
-                switch (kind) {
-                  CallKind.incoming => Icons.call_received,
-                  CallKind.missed => Icons.phone_missed,
-                  CallKind.outgoing => Icons.call_made,
-                },
-                color: kind == CallKind.missed
-                    ? Palette.danger
-                    : Palette.violet,
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: Styles.quicksandDynamic(weight: FontWeight.w700),
-                    ),
-                    Text(_kindLine(context), style: muted),
-                  ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final inherited = DefaultTextStyle.of(context).style;
+              final titleStyle = inherited.merge(
+                Styles.quicksandDynamic(size: 16, weight: FontWeight.w700),
+              );
+              final whenStyle = inherited.merge(
+                Styles.quicksandDynamic(
+                  size: 13,
+                  weight: FontWeight.w500,
+                  color: colors.textMuted,
                 ),
-              ),
-              Text(_coins(context), style: muted),
-            ],
+              );
+              // The chip sits beside the text when both fit, else under
+              // the time (narrow screens, large text) so nothing is cut.
+              final scaler = MediaQuery.textScalerOf(context);
+              final textWidth = [
+                _textWidth(title, titleStyle, scaler),
+                if (when.isNotEmpty) _textWidth(when, whenStyle, scaler),
+              ].reduce((a, b) => a > b ? a : b);
+              final chipWidth = chip == null
+                  ? 0.0
+                  : _DurationChip.width(chip, inherited, scaler) + _chipGap;
+              final room =
+                  constraints.maxWidth -
+                  _KindBadge.size -
+                  _badgeGap -
+                  _chevronWidth;
+              final inline = chip == null || textWidth + chipWidth <= room;
+              final chipWidget = chip == null
+                  ? null
+                  : _DurationChip(label: chip, incoming: call.isIncoming);
+              return Row(
+                children: [
+                  _KindBadge(kind: kind),
+                  const SizedBox(width: _badgeGap),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: titleStyle,
+                        ),
+                        if (when.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(when, style: whenStyle),
+                        ],
+                        if (!inline) ...[
+                          const SizedBox(height: 6),
+                          chipWidget!,
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (inline && chipWidget != null) ...[
+                    const SizedBox(width: _chipGap),
+                    chipWidget,
+                  ],
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: colors.textMuted,
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
     );
+  }
+
+  static const _badgeGap = 12.0;
+  static const _chipGap = 8.0;
+
+  /// The chevron and the gap before it.
+  static const _chevronWidth = 24.0;
+
+  static double _textWidth(String text, TextStyle style, TextScaler scaler) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
 
   void _showDetails(BuildContext context, String name) {
@@ -158,5 +280,81 @@ class CallHistoryTile extends StatelessWidget {
     final locale = appText.localeName;
     return '${DateFormat.MMMd(locale).format(at)} · '
         '${DateFormat.jm(locale).format(at)}';
+  }
+}
+
+/// The round call-kind badge: violet for answered calls, red for missed.
+class _KindBadge extends StatelessWidget {
+  const _KindBadge({required this.kind});
+
+  final CallKind kind;
+
+  static const size = 44.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = kind == CallKind.missed ? Palette.danger : Palette.violet;
+    return GlassIconBadge(
+      icon: switch (kind) {
+        CallKind.incoming => Icons.phone_callback_rounded,
+        CallKind.outgoing => Icons.phone_forwarded_rounded,
+        CallKind.missed => Icons.phone_missed_rounded,
+      },
+      color: tint,
+      size: size,
+    );
+  }
+}
+
+/// The talk-time pill: green for calls received, slate blue for calls made.
+class _DurationChip extends StatelessWidget {
+  const _DurationChip({required this.label, required this.incoming});
+
+  final String label;
+  final bool incoming;
+
+  static TextStyle _style(Color color) =>
+      Styles.quicksandDynamic(size: 12, weight: FontWeight.w700, color: color);
+
+  /// The chip's laid-out width for [label] at [scaler].
+  static double width(String label, TextStyle inherited, TextScaler scaler) =>
+      CallHistoryTile._textWidth(
+        label,
+        inherited.merge(_style(Palette.white)),
+        scaler,
+      ) +
+      _iconSize +
+      _iconGap +
+      _padding * 2;
+
+  static const _iconSize = 13.0;
+  static const _iconGap = 4.0;
+  static const _padding = 9.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = incoming ? Palette.good : AppColors.of(context).textMuted;
+    final fill = incoming
+        ? Palette.good.withValues(alpha: .16)
+        : const Color(0xFF6366F1).withValues(alpha: .2);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 5),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.schedule_rounded, size: _iconSize, color: tint),
+          const SizedBox(width: _iconGap),
+          Text(
+            label,
+            maxLines: 1,
+            style: DefaultTextStyle.of(context).style.merge(_style(tint)),
+          ),
+        ],
+      ),
+    );
   }
 }

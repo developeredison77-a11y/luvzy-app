@@ -18,11 +18,15 @@ final class ChatCoinsSpent extends ChatActivity {
 /// The member read messages in a conversation here: unread counts (the
 /// chats list, the header badge) should be reloaded.
 final class ChatMessagesRead extends ChatActivity {
-  const ChatMessagesRead(this.count);
+  const ChatMessagesRead(this.count, {this.conversationId});
 
   /// How many messages the server marked read.
   final int count;
 
+  /// The conversation that was read, when known. The chats list clears its
+  /// unread badge in place, even when the row is below the first page.
+  final int? conversationId;
+
   @override
-  List<Object?> get props => [count];
+  List<Object?> get props => [count, conversationId];
 }

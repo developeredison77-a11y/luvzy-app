@@ -54,6 +54,7 @@ class SpotlightBloc extends Bloc<SpotlightEvent, SpotlightState> {
     on<SpotlightDateToggled>(_onToggled);
     on<SpotlightDateRemoved>(_onRemoved);
     on<SpotlightDatesCleared>(_onCleared);
+    on<SpotlightPlanPicked>(_onPlanPicked);
     on<SpotlightBookRequested>(_onBook);
   }
 
@@ -250,6 +251,23 @@ class SpotlightBloc extends Bloc<SpotlightEvent, SpotlightState> {
     final current = state;
     if (current is! SpotlightLoaded || current.submission.sending) return;
     await _choose(emit, current.catalog, const []);
+  }
+
+  Future<void> _onPlanPicked(
+    SpotlightPlanPicked event,
+    Emitter<SpotlightState> emit,
+  ) async {
+    final current = state;
+    if (current is! SpotlightLoaded || current.submission.sending) return;
+    final settings = current.catalog.settings;
+    if (!settings.canBook ||
+        event.days < settings.minimumDays ||
+        event.days > settings.maximumDays) {
+      return;
+    }
+    final run = current.catalog.firstRun(event.days);
+    if (run == null) return;
+    await _choose(emit, current.catalog, run);
   }
 
   /// Sets the chosen dates and asks the server for their price.

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../domain/entities/support_request.dart';
@@ -31,11 +32,13 @@ class SupportMessageBubble extends StatelessWidget {
         child: Container(
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-          decoration: BoxDecoration(
-            gradient: mine ? Palette.gradient : null,
-            color: mine ? null : colors.surfaceRaised,
-            borderRadius: BorderRadius.circular(18),
-          ),
+          decoration: mine
+              ? BoxDecoration(
+                  gradient: Palette.gradient,
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: Glass.glow(alpha: .35, blur: 16),
+                )
+              : Glass.decoration(radius: 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

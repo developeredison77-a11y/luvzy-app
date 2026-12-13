@@ -199,6 +199,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
               : [...latest.messages, ...fresh],
           olderBeforeId: latest.olderBeforeId,
           loadingOlder: latest.loadingOlder,
+          olderFailure: latest.olderFailure,
           busy: latest.busy,
           failure: latest.failure,
           shortfall: latest.shortfall,
@@ -230,7 +231,9 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     _readSent = newest;
     try {
       final count = await _markRead(id, throughId: newest);
-      if (!isClosed) _reportActivity(ChatMessagesRead(count));
+      if (!isClosed) {
+        _reportActivity(ChatMessagesRead(count, conversationId: id));
+      }
     } on Failure {
       _readSent = 0;
     }
@@ -283,19 +286,17 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     } on Failure catch (failure) {
       final current = state;
       if (current is! ThreadReady) return;
+      // Pauses automatic loading; the thread shows Try again at the top.
       emit(
-        ThreadActionFailed(
-          ThreadReady(
-            conversation: current.conversation,
-            messages: current.messages,
-            olderBeforeId: current.olderBeforeId,
-            busy: current.busy,
-            failure: current.failure,
-            shortfall: current.shortfall,
-            tick: current.tick,
-          ),
-          action: ThreadAction.loadOlder,
-          actionFailure: failure,
+        ThreadReady(
+          conversation: current.conversation,
+          messages: current.messages,
+          olderBeforeId: current.olderBeforeId,
+          olderFailure: failure,
+          busy: current.busy,
+          failure: current.failure,
+          shortfall: current.shortfall,
+          tick: current.tick,
         ),
       );
     }
@@ -310,6 +311,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
         messages: current.messages,
         olderBeforeId: current.olderBeforeId,
         loadingOlder: current.loadingOlder,
+        olderFailure: current.olderFailure,
         busy: current.busy,
         shortfall: current.shortfall,
         tick: current.tick,
@@ -329,7 +331,8 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
         body.isEmpty ||
         start.busy != ThreadBusy.idle ||
         !start.conversation.messaging.canSend ||
-        start.conversation.messaging.locked) {
+        start.conversation.messaging.locked ||
+        start.conversation.messaging.startBlocked) {
       return;
     }
     if (_sendBody != body) {
@@ -356,6 +359,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
             : [...current.messages, message],
         olderBeforeId: current.olderBeforeId,
         loadingOlder: current.loadingOlder,
+        olderFailure: current.olderFailure,
         tick: current.tick + 1,
       );
       emit(ThreadMessageSent(sent));
@@ -381,6 +385,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
           messages: current.messages,
           olderBeforeId: current.olderBeforeId,
           loadingOlder: current.loadingOlder,
+          olderFailure: current.olderFailure,
           failure: failure,
           tick: current.tick,
         ),
@@ -412,6 +417,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
         messages: start.messages,
         olderBeforeId: start.olderBeforeId,
         loadingOlder: start.loadingOlder,
+        olderFailure: start.olderFailure,
         busy: ThreadBusy.buying,
         tick: start.tick,
       ),
@@ -432,6 +438,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
             messages: current.messages,
             olderBeforeId: current.olderBeforeId,
             loadingOlder: current.loadingOlder,
+            olderFailure: current.olderFailure,
             tick: current.tick,
           ),
           messagesAdded: offer.messages,
@@ -448,6 +455,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
           messages: current.messages,
           olderBeforeId: current.olderBeforeId,
           loadingOlder: current.loadingOlder,
+          olderFailure: current.olderFailure,
           failure: failure,
           shortfall: _isShortfall(failure),
           tick: current.tick,
@@ -497,6 +505,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
         messages: start.messages,
         olderBeforeId: start.olderBeforeId,
         loadingOlder: start.loadingOlder,
+        olderFailure: start.olderFailure,
         busy: ThreadBusy.unblocking,
         tick: start.tick,
       ),
@@ -546,6 +555,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
       messages: current.messages,
       olderBeforeId: current.olderBeforeId,
       loadingOlder: current.loadingOlder,
+      olderFailure: current.olderFailure,
       tick: current.tick,
     );
   }
@@ -564,6 +574,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
           messages: current.messages,
           olderBeforeId: current.olderBeforeId,
           loadingOlder: current.loadingOlder,
+          olderFailure: current.olderFailure,
           tick: current.tick,
         ),
         action: action,
@@ -577,6 +588,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     messages: from.messages,
     olderBeforeId: from.olderBeforeId,
     loadingOlder: from.loadingOlder,
+    olderFailure: from.olderFailure,
     busy: busy,
     shortfall: from.shortfall,
     tick: from.tick,
@@ -597,6 +609,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
           messages: current.messages,
           olderBeforeId: current.olderBeforeId,
           loadingOlder: current.loadingOlder,
+          olderFailure: current.olderFailure,
           busy: current.busy,
           failure: current.failure,
           shortfall: current.shortfall,

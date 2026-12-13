@@ -35,6 +35,66 @@ class AllowanceBanner extends StatelessWidget {
     final colors = AppColors.of(context);
     final allowance = conversation.messaging;
     final name = conversation.participant.name;
+    final charge = allowance.nextChargeCoins;
+    if (allowance.startBlocked ||
+        (allowance.chargePaused && allowance.extension == null)) {
+      // Coins cannot help while spending is paused: say so, no top-up button.
+      return StateNote(
+        icon: Icons.pause_circle_outline_rounded,
+        title: l10n.chatBannerPausedTitle,
+        message: l10n.chatBannerPausedMessage,
+        color: Palette.gold,
+      );
+    }
+    if (allowance.needsRecharge &&
+        charge != null &&
+        allowance.extension == null) {
+      // The pack is charged when its last message is sent; the balance does
+      // not cover it, so only that message is blocked until coins are added.
+      final left = allowance.messagesUntilCharge ?? 0;
+      return AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.monetization_on_outlined, color: Palette.gold),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    l10n.chatBannerRechargeTitle,
+                    style: Styles.quicksand15Bold,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              left > 0
+                  ? l10n.chatBannerRechargeMessage(
+                      left,
+                      charge,
+                      allowance.walletBalance,
+                      name,
+                    )
+                  : l10n.chatBannerRechargeNowMessage(
+                      charge,
+                      allowance.walletBalance,
+                      name,
+                    ),
+              style: Styles.quicksand12.copyWith(color: colors.textMuted),
+            ),
+            const SizedBox(height: 10),
+            GradientButton(
+              compact: true,
+              label: l10n.chatBannerAddCoins,
+              icon: Icons.monetization_on_outlined,
+              onPressed: onTopUp,
+            ),
+          ],
+        ),
+      );
+    }
     if (!allowance.limitReached) {
       return StateNote(
         icon: Icons.chat_bubble_outline_rounded,

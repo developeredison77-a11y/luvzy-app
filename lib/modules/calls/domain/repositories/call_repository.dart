@@ -2,7 +2,6 @@ import '../entities/call_activity.dart';
 import '../entities/call_config.dart';
 import '../entities/call_record.dart';
 import '../entities/call_target.dart';
-import '../entities/callable_profile.dart';
 
 /// Calls on the LUVZY server. Every method throws `Failure` on error.
 abstract class CallRepository {
@@ -24,6 +23,15 @@ abstract class CallRepository {
   Future<CallRecord> cancel(int id);
   Future<CallRecord> heartbeat(int id);
   Future<CallRecord> end(int id, {String reason = 'hangup'});
+
+  /// The caller rates a finished, answered call (1-5 stars, optional
+  /// comment). Returns the call as the server now reports it. The server
+  /// answers 409 when the call was already rated or skipped and 422 with
+  /// field errors for a refused comment.
+  Future<CallRecord> rate(int id, {required int stars, String? comment});
+
+  /// The caller skips rating a finished call.
+  Future<CallRecord> skipRating(int id);
 
   /// Sends [coins] to the callee. [idempotencyKey] is reused only to retry
   /// the same attempt. Returns the call as the server now reports it.
@@ -58,9 +66,6 @@ abstract class CallRepository {
   /// Hides a finished call from the member's history. The server refuses
   /// (409) while it is still live.
   Future<void> hide(int id);
-
-  /// Hosts online and callable now, merged across the video and audio lists.
-  Future<List<CallableProfile>> callableProfiles();
 
   /// Fires when the server says calls changed (realtime `calls`) or after a
   /// socket reconnect.

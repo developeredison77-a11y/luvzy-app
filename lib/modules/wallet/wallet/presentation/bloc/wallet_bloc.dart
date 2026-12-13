@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/pagination/paginator.dart';
 import '../../../../calls/domain/entities/call_activity.dart';
 import '../../../../calls/domain/usecases/watch_call_activity.dart';
 import '../../../domain/entities/coin_order.dart';
@@ -39,12 +40,19 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     on<WalletStarted>(_onStarted);
     on<WalletSummaryRetried>((event, emit) => _loadSummary(emit, retry: true));
     on<WalletPackagesRetried>((event, emit) => _loadPackages(emit));
-    on<WalletTransactionsRetried>((event, emit) => _loadTransactions(emit));
-    on<WalletOrdersRetried>((event, emit) => _loadOrders(emit));
+    on<WalletTransactionsRetried>((event, emit) => _loadFirst(_tx, emit));
+    on<WalletOrdersRetried>((event, emit) => _loadFirst(_orders, emit));
+    on<WalletOrdersOpened>(_onOrdersOpened);
     on<WalletRefreshRequested>(_onRefresh);
     on<WalletBalanceApplied>(_onBalanceApplied);
-    on<WalletMoreTransactionsRequested>(_onMoreTransactions);
-    on<WalletMoreOrdersRequested>(_onMoreOrders);
+    on<WalletMoreTransactionsRequested>((event, emit) => _loadMore(_tx, emit));
+    on<WalletMoreOrdersRequested>((event, emit) => _loadMore(_orders, emit));
+    on<WalletMoreTransactionsRetried>(
+      (event, emit) => _loadMore(_tx, emit, retry: true),
+    );
+    on<WalletMoreOrdersRetried>(
+      (event, emit) => _loadMore(_orders, emit, retry: true),
+    );
   }
 
   final GetWalletSummary _getSummary;
@@ -56,6 +64,19 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
   StreamSubscription<void>? _changes;
   StreamSubscription<CallActivity>? _calls;
   int _summaryGeneration = 0;
+
+  /// Rows per page the server sends by default for both lists.
+  static const _perPage = 20;
+
+  late final _Feed<WalletTransaction, String> _tx =
+      _Feed<WalletTransaction, String>(
+        (page) => _getTransactions(page: page),
+        (item) => item.id,
+      );
+  late final _Feed<CoinOrder, int> _orders = _Feed<CoinOrder, int>(
+    (page) => _getOrders(page: page),
+    (item) => item.id,
+  );
 
   WalletReady get _ready {
     final current = state;
@@ -81,13 +102,25 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
           break;
       }
     });
+    // The Orders tab loads on its first open; one that was open stays loaded.
+    final reloadOrders = _orders.started;
+    _tx.restart();
+    _orders.restart();
     emit(const WalletReady.loading());
     await Future.wait([
       _loadSummary(emit),
       _loadPackages(emit),
-      _loadTransactions(emit),
-      _loadOrders(emit),
+      _loadFirst(_tx, emit),
+      if (reloadOrders) _loadFirst(_orders, emit),
     ]);
+  }
+
+  Future<void> _onOrdersOpened(
+    WalletOrdersOpened event,
+    Emitter<WalletState> emit,
+  ) async {
+    if (_orders.started) return;
+    await _loadFirst(_orders, emit);
   }
 
   Future<void> _onRefresh(
@@ -99,8 +132,8 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
       await Future.wait([
         if (event.includeSummary) _loadSummary(emit),
         if (event.includePackages) _loadPackages(emit),
-        _loadTransactions(emit, background: true),
-        _loadOrders(emit, background: true),
+        _loadFirst(_tx, emit, background: true),
+        if (_orders.started) _loadFirst(_orders, emit, background: true),
       ]);
     } finally {
       event.done?.complete();
@@ -199,145 +232,74 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     );
   }
 
-  Future<void> _loadTransactions(
+  /// Loads page 1 of [feed]. A background load of a list that already has
+  /// rows merges the fresh head into them and keeps what was scrolled in;
+  /// every other load starts the list over.
+  Future<void> _loadFirst<T, K>(
+    _Feed<T, K> feed,
     Emitter<WalletState> emit, {
     bool background = false,
   }) async {
-    final before = _ready.transactions;
-    if (!background || before.items.isEmpty) {
-      _emitTransactions(emit, HistoryView(page: before.page, loading: true));
+    final pager = feed.pager;
+    if (background && !pager.isEmpty) {
+      final request = pager.beginHead();
+      try {
+        final page = await feed.fetch(1);
+        if (isClosed) return;
+        if (pager.completeHead(request, page)) _emitFeeds(emit);
+      } on Failure {
+        // A failed background refresh keeps the rows as they are.
+        if (!isClosed) pager.failHead(request);
+      }
+      return;
     }
-    HistoryView<WalletTransaction> next;
+    feed.started = true;
+    final generation = pager.reset();
+    feed.loadingFirst = true;
+    feed.firstFailure = null;
+    _emitFeeds(emit);
     try {
-      final page = await _getTransactions();
-      next = HistoryView(items: page.items, page: page.page);
+      final page = await feed.fetch(1);
+      if (isClosed || !pager.applyFirst(generation, page)) return;
+      feed.loadingFirst = false;
     } on Failure catch (failure) {
-      final known = _ready.transactions;
-      next = HistoryView(
-        items: known.items,
-        page: known.page,
-        failure: known.items.isEmpty || !background ? failure : null,
-      );
+      if (isClosed || generation != pager.generation) return;
+      feed.loadingFirst = false;
+      feed.firstFailure = failure;
     }
-    if (isClosed) return;
-    _emitTransactions(emit, next);
+    _emitFeeds(emit);
   }
 
-  Future<void> _loadOrders(
+  /// Loads the next page of [feed]: one request at a time, and none while a
+  /// failure waits for its retry.
+  Future<void> _loadMore<T, K>(
+    _Feed<T, K> feed,
     Emitter<WalletState> emit, {
-    bool background = false,
+    bool retry = false,
   }) async {
-    final before = _ready.orders;
-    if (!background || before.items.isEmpty) {
-      _emitOrders(emit, HistoryView(page: before.page, loading: true));
-    }
-    HistoryView<CoinOrder> next;
+    final pager = feed.pager;
+    if (feed.loadingFirst) return;
+    final request = pager.beginNext(retry: retry);
+    if (request == null) return;
+    _emitFeeds(emit);
     try {
-      final page = await _getOrders();
-      next = HistoryView(items: page.items, page: page.page);
+      final page = await feed.fetch(request.page);
+      if (isClosed) return;
+      if (pager.completeNext(request, page)) _emitFeeds(emit);
     } on Failure catch (failure) {
-      final known = _ready.orders;
-      next = HistoryView(
-        items: known.items,
-        page: known.page,
-        failure: known.items.isEmpty || !background ? failure : null,
-      );
-    }
-    if (isClosed) return;
-    _emitOrders(emit, next);
-  }
-
-  Future<void> _onMoreTransactions(
-    WalletMoreTransactionsRequested event,
-    Emitter<WalletState> emit,
-  ) async {
-    final history = _ready.transactions;
-    if (history.loading || history.loadingMore || !history.hasMore) return;
-    _emitTransactions(
-      emit,
-      HistoryView(items: history.items, page: history.page, loadingMore: true),
-    );
-    try {
-      final PagedResult<WalletTransaction> page = await _getTransactions(
-        page: history.page.currentPage + 1,
-      );
-      final seen = {for (final item in history.items) item.id};
-      _emitTransactions(
-        emit,
-        HistoryView(
-          items: [
-            ...history.items,
-            for (final item in page.items)
-              if (!seen.contains(item.id)) item,
-          ],
-          page: page.page,
-        ),
-      );
-    } on Failure catch (failure) {
-      _emitTransactions(
-        emit,
-        HistoryView(items: history.items, page: history.page, failure: failure),
-      );
+      if (isClosed) return;
+      if (pager.failNext(request, failure)) _emitFeeds(emit);
     }
   }
 
-  Future<void> _onMoreOrders(
-    WalletMoreOrdersRequested event,
-    Emitter<WalletState> emit,
-  ) async {
-    final history = _ready.orders;
-    if (history.loading || history.loadingMore || !history.hasMore) return;
-    _emitOrders(
-      emit,
-      HistoryView(items: history.items, page: history.page, loadingMore: true),
-    );
-    try {
-      final PagedResult<CoinOrder> page = await _getOrders(
-        page: history.page.currentPage + 1,
-      );
-      final seen = {for (final item in history.items) item.id};
-      _emitOrders(
-        emit,
-        HistoryView(
-          items: [
-            ...history.items,
-            for (final item in page.items)
-              if (!seen.contains(item.id)) item,
-          ],
-          page: page.page,
-        ),
-      );
-    } on Failure catch (failure) {
-      _emitOrders(
-        emit,
-        HistoryView(items: history.items, page: history.page, failure: failure),
-      );
-    }
-  }
-
-  void _emitTransactions(
-    Emitter<WalletState> emit,
-    HistoryView<WalletTransaction> next,
-  ) {
+  void _emitFeeds(Emitter<WalletState> emit) {
     final current = _ready;
     emit(
       WalletReady(
         summary: current.summary,
         packages: current.packages,
-        transactions: next,
-        orders: current.orders,
-      ),
-    );
-  }
-
-  void _emitOrders(Emitter<WalletState> emit, HistoryView<CoinOrder> next) {
-    final current = _ready;
-    emit(
-      WalletReady(
-        summary: current.summary,
-        packages: current.packages,
-        transactions: current.transactions,
-        orders: next,
+        transactions: _tx.view(),
+        orders: _orders.view(),
       ),
     );
   }
@@ -348,4 +310,37 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     await _calls?.cancel();
     return super.close();
   }
+}
+
+/// One paged list of the page: its [Paginator], how to fetch a page and what
+/// the first load is doing.
+class _Feed<T, K> {
+  _Feed(this.fetch, K Function(T item) keyOf)
+    : pager = Paginator<T, K>(keyOf: keyOf, perPage: WalletBloc._perPage);
+
+  final Future<PagedResult<T>> Function(int page) fetch;
+  final Paginator<T, K> pager;
+
+  /// The first page was asked for (the Orders tab asks on its first open).
+  bool started = false;
+
+  /// The first page is loading, or not asked for yet.
+  bool loadingFirst = true;
+  Failure? firstFailure;
+
+  void restart() {
+    pager.reset();
+    started = false;
+    loadingFirst = true;
+    firstFailure = null;
+  }
+
+  HistoryView<T> view() => HistoryView<T>(
+    items: pager.items,
+    loading: loadingFirst,
+    loadingMore: pager.loadingMore,
+    hasMore: pager.hasMore,
+    failure: firstFailure,
+    moreFailure: pager.failure as Failure?,
+  );
 }

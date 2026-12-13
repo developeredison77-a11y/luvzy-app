@@ -98,7 +98,7 @@ void main() {
 
     await tester.tap(find.text('Ana'));
     await pumpRoute(tester);
-    expect(find.text('Golden hour'), findsOneWidget);
+    expect(find.textContaining('Ana · '), findsOneWidget);
     expect(find.byTooltip(_en.storiesViewerReportTooltip), findsOneWidget);
     expect(find.byTooltip(_en.storiesViewerCommentsTooltip), findsOneWidget);
     expect(kit.adapter.sent('POST', '/home/stories/11/view'), hasLength(1));
@@ -116,7 +116,7 @@ void main() {
     await pumpRoute(tester);
     AppToast.dismiss();
     await tester.pump();
-    expect(find.text('Golden hour'), findsNothing);
+    expect(find.textContaining('Ana · '), findsNothing);
     // Back on the rail the seen story's ring is updated.
     expect(find.text('Ana'), findsOneWidget);
     await tester.pumpAndSettle();
@@ -163,7 +163,7 @@ void main() {
     router.pop();
     await pumpRoute(tester);
     // The viewer is back where the member left it.
-    expect(find.text('Golden hour'), findsOneWidget);
+    expect(find.textContaining('Ana · '), findsOneWidget);
     await tester.tap(find.byTooltip(_en.storiesViewerClose));
     await pumpRoute(tester);
     await tester.pumpAndSettle();

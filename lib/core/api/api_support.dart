@@ -84,13 +84,8 @@ abstract final class ApiSupport {
   static const likesReceived = '/home/likes-received';
   static String activeProfileLike(String key) =>
       '/home/active-profiles/$key/like';
-  static String activeProfileInterest(String key) =>
-      '/home/active-profiles/$key/interest';
   static String activeProfilePhoto(String key) =>
       '/home/active-profiles/$key/photo';
-  static const randomCallProfiles = '/home/random-call-profiles';
-  static String randomCallProfilePhoto(String key) =>
-      '/home/random-call-profiles/$key/photo';
   static String memberProfile(Object member) => '/home/profiles/$member';
   static String memberPhoto(Object user) => '/home/profiles/$user/photo';
   static String interaction(Object target) => '/home/interactions/$target';
@@ -126,6 +121,10 @@ abstract final class ApiSupport {
       '/chat/conversations/$id/extensions';
   static String conversationBlock(Object id) => '/chat/conversations/$id/block';
 
+  // ---- Push ----
+  /// Registers this install's push id (Android FID) for the signed-in session.
+  static const devices = '/devices';
+
   // ---- Calls ----
   static const callConfig = '/calls/config';
   static const incomingCalls = '/calls/incoming';
@@ -137,6 +136,8 @@ abstract final class ApiSupport {
   static String callHeartbeat(Object id) => '/calls/$id/heartbeat';
   static String callEnd(Object id) => '/calls/$id/end';
   static String callToken(Object id) => '/calls/$id/token';
+  static String callRating(Object id) => '/calls/$id/rating';
+  static String callRatingSkip(Object id) => '/calls/$id/rating/skip';
   static String callGifts(Object id) => '/calls/$id/gifts';
   static String callGiftRequests(Object id) => '/calls/$id/gift-requests';
   static String callGiftRequestAccept(Object id, Object requestId) =>
@@ -166,6 +167,7 @@ abstract final class ApiSupport {
   static const withdrawalEligibility = '/host/withdrawals/eligibility';
   static const withdrawals = '/host/withdrawals';
   static const payoutAccount = '/host/payout-account';
+  static const hostRatings = '/host/ratings';
 
   // ---- Spotlight ----
   static const spotlight = '/spotlight';
@@ -180,6 +182,8 @@ abstract final class ApiSupport {
   static const notifications = '/notifications';
   static const notificationsReadAll = '/notifications/read-all';
   static String notificationRead(Object id) => '/notifications/$id/read';
+  static String notificationEngagement(Object id) =>
+      '/notifications/$id/engagement';
   static const notificationPreferences = '/notification-preferences';
 
   // ---- Safety and account ----

@@ -1,25 +1,24 @@
 import 'package:luvzy_app/core/api/media_auth.dart';
 import 'package:luvzy_app/modules/auth/data/datasources/auth_remote_data_source.dart';
+import 'package:luvzy_app/modules/auth/data/datasources/session_id_store.dart';
 import 'package:luvzy_app/modules/auth/data/repositories/auth_repository_impl.dart';
 import 'package:luvzy_app/modules/auth/domain/usecases/get_current_account.dart';
-import 'package:luvzy_app/modules/discovery/active_members/presentation/bloc/active_members_bloc.dart';
 import 'package:luvzy_app/modules/discovery/data/datasources/discovery_remote_data_source.dart';
 import 'package:luvzy_app/modules/discovery/data/repositories/discovery_repository_impl.dart';
-import 'package:luvzy_app/modules/discovery/discover/presentation/bloc/discover_bloc.dart';
 import 'package:luvzy_app/modules/discovery/domain/entities/explore.dart';
 import 'package:luvzy_app/modules/discovery/domain/entities/member_profile.dart';
 import 'package:luvzy_app/modules/discovery/domain/usecases/explore_members.dart';
-import 'package:luvzy_app/modules/discovery/domain/usecases/get_active_profiles.dart';
 import 'package:luvzy_app/modules/discovery/domain/usecases/get_likes_received.dart';
 import 'package:luvzy_app/modules/discovery/domain/usecases/get_member_detail.dart';
-import 'package:luvzy_app/modules/discovery/domain/usecases/set_active_profile_interest.dart';
 import 'package:luvzy_app/modules/discovery/domain/usecases/set_interaction.dart';
 import 'package:luvzy_app/modules/discovery/domain/usecases/set_member_interested.dart';
 import 'package:luvzy_app/modules/discovery/domain/usecases/watch_discovery_changes.dart';
+import 'package:luvzy_app/modules/discovery/domain/usecases/watch_member_presence.dart';
 import 'package:luvzy_app/modules/discovery/explore/presentation/bloc/explore_bloc.dart';
 import 'package:luvzy_app/modules/discovery/likes/presentation/bloc/likes_bloc.dart';
 import 'package:luvzy_app/modules/discovery/member_profile/presentation/bloc/member_profile_bloc.dart';
 
+import '../core/memory_secure_storage.dart';
 import '../support/module_test_kit.dart';
 
 /// The discovery module wired over [kit]'s fake API and realtime hub. The
@@ -41,6 +40,7 @@ class DiscoveryKit {
     auth = AuthRepositoryImpl(
       remote: AuthRemoteDataSource(kit.api),
       realtime: kit.hub,
+      sessionIds: SessionIdStore(MemorySecureStorage()),
     );
     repository = DiscoveryRepositoryImpl(
       DiscoveryRemoteDataSource(kit.api),
@@ -65,20 +65,15 @@ class DiscoveryKit {
         scope: scope,
         exploreMembers: exploreMembers,
         setInterested: SetMemberInterested(repository),
-        getCurrentAccount: getCurrentAccount,
         watchChanges: WatchDiscoveryChanges(repository),
+        watchPresence: WatchMemberPresence(repository),
+        getCurrentAccount: getCurrentAccount,
       );
-
-  DiscoverBloc discoverBloc() => DiscoverBloc(
-    exploreMembers: exploreMembers,
-    setInteraction: setInteraction,
-    getCurrentAccount: getCurrentAccount,
-    watchChanges: WatchDiscoveryChanges(repository),
-  );
 
   LikesBloc likesBloc() => LikesBloc(
     getLikesReceived: GetLikesReceived(repository),
     watchChanges: WatchDiscoveryChanges(repository),
+    watchPresence: WatchMemberPresence(repository),
   );
 
   MemberProfileBloc memberBloc(int id, {MemberProfile? seed}) =>
@@ -90,12 +85,6 @@ class DiscoveryKit {
         getCurrentAccount: getCurrentAccount,
         watchChanges: WatchDiscoveryChanges(repository),
       );
-
-  ActiveMembersBloc activeBloc() => ActiveMembersBloc(
-    getActiveProfiles: GetActiveProfiles(repository),
-    setInterest: SetActiveProfileInterest(repository),
-    watchChanges: WatchDiscoveryChanges(repository),
-  );
 
   Future<void> dispose() => auth.dispose();
 }

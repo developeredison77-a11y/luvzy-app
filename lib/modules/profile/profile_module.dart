@@ -53,6 +53,7 @@ class ProfileModule extends AppModule {
         () => MyProfileBloc(
           getMyProfile: sl(),
           getPhotoStatus: sl(),
+          getRatings: sl(),
           setPresence: sl(),
           signOut: sl(),
           watchChanges: sl(),

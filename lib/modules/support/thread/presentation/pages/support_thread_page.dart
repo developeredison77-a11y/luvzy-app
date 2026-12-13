@@ -8,12 +8,13 @@ import '../../../../../core/errors/failure.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../../../shared/widgets/empty_state.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../../../domain/entities/support_rules.dart';
@@ -37,6 +38,10 @@ class _SupportThreadPageState extends State<SupportThreadPage> {
   final _scroll = ScrollController();
   late final AppLifecycleListener _lifecycle;
   int _shownMessages = 0;
+
+  /// The server's message about the reply text, shown under the field until
+  /// the member edits it or sends again.
+  String? _bodyError;
 
   @override
   void initState() {
@@ -75,7 +80,12 @@ class _SupportThreadPageState extends State<SupportThreadPage> {
       AppToast.info(context, appText.supportReplyEmpty);
       return;
     }
+    if (_bodyError != null) setState(() => _bodyError = null);
     context.read<SupportThreadBloc>().add(SupportThreadMessageSubmitted(text));
+  }
+
+  void _replyEdited() {
+    if (_bodyError != null) setState(() => _bodyError = null);
   }
 
   @override
@@ -99,8 +109,14 @@ class _SupportThreadPageState extends State<SupportThreadPage> {
             switch (state) {
               case SupportThreadMessageSent():
                 _reply.clear();
+                AppToast.success(context, l10n.supportThreadToastSent);
               case SupportThreadSendFailed(:final failure):
-                AppToast.error(context, supportReplyError(l10n, failure));
+                final bodyError = failure.fieldError('body');
+                if (bodyError != null) {
+                  setState(() => _bodyError = bodyError);
+                } else {
+                  AppToast.error(context, supportReplyError(l10n, failure));
+                }
               default:
                 break;
             }
@@ -129,9 +145,10 @@ class _SupportThreadPageState extends State<SupportThreadPage> {
             ),
             SupportThreadFailure(:final failure) => Padding(
               padding: const EdgeInsets.all(20),
-              child: ErrorNote(
+              child: PageFailure(
+                scrollable: true,
                 title: l10n.supportThreadUnavailable,
-                message: l10n.failureMessage(failure),
+                failure: failure,
                 onRetry: () => context.read<SupportThreadBloc>().add(
                   const SupportThreadRetried(),
                 ),
@@ -211,7 +228,13 @@ class _SupportThreadPageState extends State<SupportThreadPage> {
             ),
           ),
         ),
-        _Composer(controller: _reply, sending: state.sending, onSend: _send),
+        _Composer(
+          controller: _reply,
+          sending: state.sending,
+          errorText: _bodyError,
+          onChanged: _replyEdited,
+          onSend: _send,
+        ),
       ],
     );
   }
@@ -228,11 +251,15 @@ class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
     required this.sending,
+    required this.errorText,
+    required this.onChanged,
     required this.onSend,
   });
 
   final TextEditingController controller;
   final bool sending;
+  final String? errorText;
+  final VoidCallback onChanged;
   final VoidCallback onSend;
 
   @override
@@ -241,8 +268,8 @@ class _Composer extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
       decoration: BoxDecoration(
-        color: AppColors.of(context).surface,
-        border: Border(top: BorderSide(color: AppColors.of(context).divider)),
+        color: Glass.barFill,
+        border: const Border(top: BorderSide(color: Glass.hairline)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -255,9 +282,11 @@ class _Composer extends StatelessWidget {
               maxLines: 5,
               maxLength: SupportRules.messageMax,
               textInputAction: TextInputAction.newline,
+              onChanged: (_) => onChanged(),
               decoration: InputDecoration(
                 hintText: l10n.supportReplyHint,
                 counterText: '',
+                errorText: errorText,
               ),
             ),
           ),

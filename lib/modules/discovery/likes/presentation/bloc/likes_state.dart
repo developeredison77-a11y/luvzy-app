@@ -31,34 +31,29 @@ final class LikesFailure extends LikesState {
 
 /// Members who liked the viewer or showed interest, for [query].
 /// [loadFailure] is why the next page (or a reload of the same search)
-/// failed; the list stays on screen.
+/// failed; the list stays on screen and auto-load pauses until the retry.
 final class LikesLoaded extends LikesState {
   const LikesLoaded({
     required this.items,
-    required this.currentPage,
-    required this.lastPage,
     required this.total,
+    required this.hasMore,
     super.query,
     this.loadingMore = false,
     this.loadFailure,
   });
 
   final List<ReceivedLike> items;
-  final int currentPage;
-  final int lastPage;
   final int total;
+  final bool hasMore;
   final bool loadingMore;
   final Failure? loadFailure;
-
-  bool get hasMore => currentPage < lastPage;
 
   @override
   List<Object?> get props => [
     ...super.props,
     items,
-    currentPage,
-    lastPage,
     total,
+    hasMore,
     loadingMore,
     loadFailure,
   ];

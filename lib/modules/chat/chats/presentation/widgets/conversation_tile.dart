@@ -3,14 +3,17 @@ import 'package:intl/intl.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../domain/entities/chat_conversation.dart';
+import '../../../thread/presentation/widgets/message_bubble.dart';
 
-/// One row of the conversations list: avatar, name, last message, time and
-/// the unread badge.
+/// One row of the conversations list: avatar, name, last message (with
+/// WhatsApp style ticks when it is the viewer's own), time and the unread
+/// badge.
 class ConversationTile extends StatelessWidget {
   const ConversationTile({
     required this.conversation,
@@ -56,15 +59,35 @@ class ConversationTile extends StatelessWidget {
                     style: Styles.quicksand15Bold,
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    preview,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: unread > 0
-                        ? Styles.quicksand12Bold.copyWith(
-                            color: colors.textPrimary,
-                          )
-                        : Styles.quicksand12.copyWith(color: colors.textMuted),
+                  Row(
+                    children: [
+                      if (latest != null && latest.mine) ...[
+                        MessageTicks(
+                          status: messageStatusOf(
+                            latest,
+                            readThroughId: conversation.readThroughId,
+                            deliveredThroughId: conversation.deliveredThroughId,
+                          ),
+                          color: colors.textMuted,
+                          size: 15,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(
+                        child: Text(
+                          preview,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: unread > 0
+                              ? Styles.quicksand12Bold.copyWith(
+                                  color: colors.textPrimary,
+                                )
+                              : Styles.quicksand12.copyWith(
+                                  color: colors.textMuted,
+                                ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -89,9 +112,12 @@ class ConversationTile extends StatelessWidget {
                       height: 22,
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       alignment: Alignment.center,
-                      decoration: const BoxDecoration(
-                        color: Palette.violet,
-                        borderRadius: BorderRadius.all(Radius.circular(11)),
+                      decoration: BoxDecoration(
+                        gradient: Palette.gradient,
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(11),
+                        ),
+                        boxShadow: Glass.glow(alpha: .45, blur: 10),
                       ),
                       child: Text(
                         unread > 99 ? '99+' : '$unread',

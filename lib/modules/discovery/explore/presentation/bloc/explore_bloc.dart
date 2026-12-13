@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/pagination/paginator.dart';
 import '../../../../auth/domain/usecases/get_current_account.dart';
 import '../../../domain/entities/explore.dart';
+import '../../../domain/entities/member_presence.dart';
 import '../../../domain/entities/member_profile.dart';
 import '../../../domain/usecases/explore_members.dart';
 import '../../../domain/usecases/set_member_interested.dart';
 import '../../../domain/usecases/watch_discovery_changes.dart';
+import '../../../domain/usecases/watch_member_presence.dart';
 import 'explore_event.dart';
 import 'explore_state.dart';
 
@@ -20,20 +23,27 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
     required ExploreScope scope,
     required ExploreMembers exploreMembers,
     required SetMemberInterested setInterested,
-    required GetCurrentAccount getCurrentAccount,
     required WatchDiscoveryChanges watchChanges,
+    required WatchMemberPresence watchPresence,
+    GetCurrentAccount? getCurrentAccount,
   }) : _scope = scope,
+       _getCurrentAccount = getCurrentAccount,
        _exploreMembers = exploreMembers,
        _setInterested = setInterested,
-       _getCurrentAccount = getCurrentAccount,
        _watchChanges = watchChanges,
+       _watchPresence = watchPresence,
+       _pager = Paginator(keyOf: (member) => member.id, perPage: scope.perPage),
        super(ExploreInitial(scope: scope, filters: const ExploreFilters())) {
     on<ExploreStarted>(_onStarted);
     on<ExploreRetried>((event, emit) => _loadFirst(emit, showLoading: true));
     on<ExploreRefreshRequested>(_onRefresh);
     on<ExploreFiltersChanged>(_onFilters);
+    on<ExploreFiltersCleared>(_onCleared);
     on<ExploreScopeChanged>(_onScope);
     on<ExploreLoadMoreRequested>(_onLoadMore);
+    on<ExploreLoadMoreRetried>(_onLoadMoreRetried);
+    on<ExploreChangesArrived>(_onChanges);
+    on<ExplorePresenceArrived>(_onPresence);
     on<ExploreInterestWithdrawn>(_onWithdraw);
     on<ExploreMemberRemoved>(_onRemoved);
     on<ExploreInterestToggled>(_onToggle);
@@ -41,19 +51,40 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
 
   final ExploreMembers _exploreMembers;
   final SetMemberInterested _setInterested;
-  final GetCurrentAccount _getCurrentAccount;
   final WatchDiscoveryChanges _watchChanges;
+  final WatchMemberPresence _watchPresence;
+  final GetCurrentAccount? _getCurrentAccount;
+
+  /// A girl browsing boys; known after [ExploreStarted].
+  bool _viewerIsGirl = false;
+
+  /// The loaded rows and the paging state. Explore's two scopes share a page
+  /// size, so one paginator serves a scope switch.
+  final Paginator<MemberProfile, int> _pager;
 
   ExploreScope _scope;
   ExploreFilters _filters = const ExploreFilters();
   List<String> _cities = const [];
   List<String> _interests = const [];
-  bool _viewerIsGirl = false;
   bool _started = false;
   StreamSubscription<void>? _changes;
+  StreamSubscription<List<MemberPresence>>? _presence;
 
-  /// Bumped by every first-page load; older answers are dropped.
+  /// Members whose interest is being changed.
+  final Set<int> _pending = {};
+
+  /// Bumped by every first-page load; older answers (first page, next page or
+  /// realtime merge) are dropped.
   int _generation = 0;
+
+  /// A first-page load is in flight; the old rows stay until it answers.
+  bool _firstInFlight = false;
+
+  /// The in-flight first-page load restarts the list for new filters.
+  bool _restarting = false;
+
+  /// A background reload failed; the footer offers a retry.
+  Failure? _reloadFailure;
 
   Future<void> _onStarted(
     ExploreStarted event,
@@ -62,12 +93,18 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
     if (_started) return;
     _started = true;
     _changes = _watchChanges().listen(
-      (_) => add(const ExploreRefreshRequested()),
+      (_) => add(const ExploreChangesArrived()),
     );
-    try {
-      _viewerIsGirl = (await _getCurrentAccount()).isGirl;
-    } on Failure {
-      // Only the wording of the total depends on it.
+    _presence = _watchPresence().listen(
+      (changes) => add(ExplorePresenceArrived(changes)),
+    );
+    final getCurrentAccount = _getCurrentAccount;
+    if (getCurrentAccount != null) {
+      try {
+        _viewerIsGirl = (await getCurrentAccount()).isGirl;
+      } on Object {
+        // Unknown role: keep every filter.
+      }
     }
     await _loadFirst(emit, showLoading: true);
   }
@@ -95,6 +132,18 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
     await _restart(emit);
   }
 
+  Future<void> _onCleared(
+    ExploreFiltersCleared event,
+    Emitter<ExploreState> emit,
+  ) async {
+    final cleared = ExploreFilters(sort: _filters.sort);
+    final leavesOnline = _scope == ExploreScope.online;
+    if (cleared == _filters && !leavesOnline) return;
+    _filters = cleared;
+    if (leavesOnline) _scope = ExploreScope.all;
+    await _restart(emit);
+  }
+
   Future<void> _onScope(
     ExploreScopeChanged event,
     Emitter<ExploreState> emit,
@@ -106,76 +155,121 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
 
   /// New filters or scope: keep the list on screen, marked as refreshing.
   Future<void> _restart(Emitter<ExploreState> emit) async {
-    final current = state;
-    if (current is ExploreLoaded) {
-      emit(_loaded(current, refreshing: true));
+    if (state is ExploreLoaded) {
+      _restarting = true;
+      _reloadFailure = null;
+      emit(_loaded());
       await _loadFirst(emit, showLoading: false);
     } else {
       await _loadFirst(emit, showLoading: true);
     }
   }
 
-  ExploreLoaded _loaded(
-    ExploreLoaded from, {
-    List<MemberProfile>? items,
-    int? currentPage,
-    int? lastPage,
-    int? total,
-    bool? refreshing,
-    bool? loadingMore,
-    Failure? loadMoreFailure,
-    Set<int>? pending,
-  }) => ExploreLoaded(
+  /// The state for what the paginator holds now.
+  ExploreLoaded _loaded() => ExploreLoaded(
     scope: _scope,
     filters: _filters,
-    items: items ?? from.items,
-    currentPage: currentPage ?? from.currentPage,
-    lastPage: lastPage ?? from.lastPage,
-    total: total ?? from.total,
+    viewerIsGirl: _viewerIsGirl,
+    items: _pager.items,
+    hasMore: _pager.hasMore,
+    total: _pager.total ?? 0,
     cities: _cities,
     interests: _interests,
-    viewerIsGirl: _viewerIsGirl,
-    refreshing: refreshing ?? false,
-    loadingMore: loadingMore ?? false,
-    loadMoreFailure: loadMoreFailure,
-    pending: pending ?? from.pending,
+    refreshing: _restarting,
+    loadingMore: !_restarting && _pager.loadingMore,
+    loadMoreFailure: _restarting
+        ? null
+        : _reloadFailure ?? _pager.failure as Failure?,
+    pending: Set.unmodifiable(_pending),
   );
+
+  /// An action failed: the list is unchanged.
+  ExploreActionFailed _actionFailed(Failure failure) {
+    final now = _loaded();
+    return ExploreActionFailed(
+      failure: failure,
+      scope: now.scope,
+      filters: now.filters,
+      viewerIsGirl: now.viewerIsGirl,
+      items: now.items,
+      hasMore: now.hasMore,
+      total: now.total,
+      cities: now.cities,
+      interests: now.interests,
+      refreshing: now.refreshing,
+      loadingMore: now.loadingMore,
+      loadMoreFailure: now.loadMoreFailure,
+      pending: now.pending,
+    );
+  }
+
+  ExploreInterestChanged _interestChanged(
+    MemberProfile member, {
+    required bool interested,
+  }) {
+    final now = _loaded();
+    return ExploreInterestChanged(
+      member: member,
+      interested: interested,
+      scope: now.scope,
+      filters: now.filters,
+      viewerIsGirl: now.viewerIsGirl,
+      items: now.items,
+      hasMore: now.hasMore,
+      total: now.total,
+      cities: now.cities,
+      interests: now.interests,
+      refreshing: now.refreshing,
+      loadingMore: now.loadingMore,
+      loadMoreFailure: now.loadMoreFailure,
+      pending: now.pending,
+    );
+  }
 
   Future<void> _loadFirst(
     Emitter<ExploreState> emit, {
     required bool showLoading,
   }) async {
     final generation = ++_generation;
-    if (showLoading) emit(ExploreLoading(scope: _scope, filters: _filters));
+    _firstInFlight = true;
+    if (showLoading) {
+      emit(
+        ExploreLoading(
+          scope: _scope,
+          filters: _filters,
+          viewerIsGirl: _viewerIsGirl,
+        ),
+      );
+    }
     try {
       final page = await _exploreMembers(scope: _scope, filters: _filters);
       if (generation != _generation) return;
+      _firstInFlight = false;
+      _restarting = false;
+      _reloadFailure = null;
+      _pager.applyFirst(_pager.reset(), page);
       _cities = page.cities;
       _interests = page.interests;
-      final current = state;
-      emit(
-        ExploreLoaded(
-          scope: _scope,
-          filters: _filters,
-          items: page.items,
-          currentPage: page.currentPage,
-          lastPage: page.lastPage,
-          total: page.total,
-          cities: _cities,
-          interests: _interests,
-          viewerIsGirl: _viewerIsGirl,
-          pending: current is ExploreLoaded ? current.pending : const {},
-        ),
-      );
+      emit(_loaded());
     } on Failure catch (failure) {
       if (generation != _generation) return;
-      final current = state;
-      if (current is ExploreLoaded && !current.refreshing) {
+      _firstInFlight = false;
+      final restarting = _restarting;
+      _restarting = false;
+      if (state is ExploreLoaded && !restarting) {
         // A failed background reload keeps the list on screen.
-        emit(_loaded(current, loadMoreFailure: failure));
+        _reloadFailure = failure;
+        emit(_loaded());
       } else {
+        _pager.reset();
+        _pending.clear();
         emit(
-          ExploreFailure(failure: failure, scope: _scope, filters: _filters),
+          ExploreFailure(
+            failure: failure,
+            scope: _scope,
+            filters: _filters,
+            viewerIsGirl: _viewerIsGirl,
+          ),
         );
       }
     }
@@ -185,42 +279,102 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
     ExploreLoadMoreRequested event,
     Emitter<ExploreState> emit,
   ) async {
-    final start = state;
-    if (start is! ExploreLoaded ||
-        start.loadingMore ||
-        start.refreshing ||
-        !start.hasMore) {
+    if (_reloadFailure != null) return;
+    await _loadNext(emit, retry: false);
+  }
+
+  Future<void> _onLoadMoreRetried(
+    ExploreLoadMoreRetried event,
+    Emitter<ExploreState> emit,
+  ) async {
+    if (state is! ExploreLoaded || _firstInFlight) return;
+    if (_reloadFailure != null) {
+      await _loadFirst(emit, showLoading: false);
       return;
     }
+    await _loadNext(emit, retry: true);
+  }
+
+  Future<void> _loadNext(
+    Emitter<ExploreState> emit, {
+    required bool retry,
+  }) async {
+    if (state is! ExploreLoaded || _firstInFlight) return;
+    final request = _pager.beginNext(retry: retry);
+    if (request == null) return;
     final generation = _generation;
-    emit(_loaded(start, loadingMore: true));
+    emit(_loaded());
     try {
       final page = await _exploreMembers(
         scope: _scope,
         filters: _filters,
-        page: start.currentPage + 1,
+        page: request.page,
       );
-      final current = state;
-      if (generation != _generation || current is! ExploreLoaded) return;
-      // A member that joined meanwhile can shift pages; never list one twice.
-      final known = {for (final item in current.items) item.id};
-      emit(
-        _loaded(
-          current,
-          items: [
-            ...current.items,
-            ...page.items.where((item) => !known.contains(item.id)),
-          ],
-          currentPage: page.currentPage,
-          lastPage: page.lastPage,
-          total: page.total,
-        ),
-      );
+      if (generation != _generation) return _dropStale(request);
+      if (_pager.completeNext(request, page)) emit(_loaded());
     } on Failure catch (failure) {
-      final current = state;
-      if (generation != _generation || current is! ExploreLoaded) return;
-      emit(_loaded(current, loadMoreFailure: failure));
+      if (generation != _generation) return _dropStale(request);
+      if (_pager.failNext(request, failure)) emit(_loaded());
     }
+  }
+
+  /// The filters changed while a page was on its way: free the paginator.
+  void _dropStale(PageRequest request) {
+    if (_pager.failNext(request, 'stale')) _pager.clearFailure();
+  }
+
+  /// A realtime change: merge a fresh page one into the loaded list. Rows
+  /// below it stay; a failure is ignored.
+  Future<void> _onChanges(
+    ExploreChangesArrived event,
+    Emitter<ExploreState> emit,
+  ) async {
+    if (!_started) return;
+    final current = state;
+    if (current is ExploreFailure) {
+      await _loadFirst(emit, showLoading: true);
+      return;
+    }
+    if (current is! ExploreLoaded || _firstInFlight) return;
+    final head = _pager.beginHead();
+    final generation = _generation;
+    try {
+      final page = await _exploreMembers(scope: _scope, filters: _filters);
+      if (generation != _generation) return;
+      if (!_pager.completeHead(head, page)) return;
+      _cities = page.cities;
+      _interests = page.interests;
+      if (state is ExploreLoaded) emit(_loaded());
+    } on Failure {
+      _pager.failHead(head);
+    }
+  }
+
+  /// A presence batch: patch the loaded rows in place, wherever they are.
+  /// Online-only lists drop members who went offline (the server list shrinks
+  /// too, so later pages shift). A member who came online but is not loaded
+  /// is not added; the page-one merge of the same change does that.
+  void _onPresence(ExplorePresenceArrived event, Emitter<ExploreState> emit) {
+    if (state is! ExploreLoaded) return;
+    final online = {
+      for (final change in event.changes) change.id: change.online,
+    };
+    final onlineOnly =
+        _scope == ExploreScope.online || _scope == ExploreScope.onlineNow;
+    var changed = false;
+    if (onlineOnly) {
+      final removed = _pager.removeWhere(
+        (item) => online[item.id] == false,
+        serverSide: true,
+      );
+      if (removed > 0) changed = true;
+    }
+    final patched = _pager.patchWhere((item) {
+      final now = online[item.id];
+      return now != null && now != item.online;
+    }, (item) => item.withOnline(online[item.id]!));
+    if (patched > 0) changed = true;
+    if (changed) emit(_loaded());
   }
 
   Future<void> _onWithdraw(
@@ -228,17 +382,9 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
     Emitter<ExploreState> emit,
   ) async {
     final member = event.member;
-    final start = state;
-    if (start is! ExploreLoaded || start.pending.contains(member.id)) return;
-    emit(
-      _loaded(
-        start,
-        loadingMore: start.loadingMore,
-        refreshing: start.refreshing,
-        loadMoreFailure: start.loadMoreFailure,
-        pending: {...start.pending, member.id},
-      ),
-    );
+    if (state is! ExploreLoaded || _pending.contains(member.id)) return;
+    _pending.add(member.id);
+    emit(_loaded());
     try {
       await _setInterested(
         member,
@@ -247,47 +393,15 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
         interested: false,
       );
     } on Failure catch (failure) {
-      final current = state;
-      if (current is! ExploreLoaded) return;
-      emit(
-        ExploreActionFailed(
-          failure: failure,
-          scope: _scope,
-          filters: _filters,
-          items: current.items,
-          currentPage: current.currentPage,
-          lastPage: current.lastPage,
-          total: current.total,
-          cities: _cities,
-          interests: _interests,
-          viewerIsGirl: _viewerIsGirl,
-          pending: {
-            for (final id in current.pending)
-              if (id != member.id) id,
-          },
-        ),
-      );
+      _pending.remove(member.id);
+      if (state is ExploreLoaded) emit(_actionFailed(failure));
       return;
     }
-    final current = state;
-    if (current is! ExploreLoaded) return;
-    emit(
-      _loaded(
-        current,
-        items: [
-          for (final item in current.items)
-            if (item.id != member.id) item,
-        ],
-        total: current.total > 0 ? current.total - 1 : 0,
-        loadingMore: current.loadingMore,
-        refreshing: current.refreshing,
-        loadMoreFailure: current.loadMoreFailure,
-        pending: {
-          for (final id in current.pending)
-            if (id != member.id) id,
-        },
-      ),
-    );
+    _pending.remove(member.id);
+    if (state is! ExploreLoaded) return;
+    // The server drops the row too, so later pages shift up.
+    _pager.removeWhere((item) => item.id == member.id);
+    emit(_interestChanged(member, interested: false));
   }
 
   Future<void> _onToggle(
@@ -295,20 +409,12 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
     Emitter<ExploreState> emit,
   ) async {
     final member = event.member;
-    final start = state;
-    if (start is! ExploreLoaded || start.pending.contains(member.id)) return;
+    if (state is! ExploreLoaded || _pending.contains(member.id)) return;
     final liked = member.liked ?? false;
     final interestSent = member.interestSent ?? false;
     final interested = !(liked || interestSent);
-    emit(
-      _loaded(
-        start,
-        loadingMore: start.loadingMore,
-        refreshing: start.refreshing,
-        loadMoreFailure: start.loadMoreFailure,
-        pending: {...start.pending, member.id},
-      ),
-    );
+    _pending.add(member.id);
+    emit(_loaded());
     try {
       await _setInterested(
         member,
@@ -317,94 +423,51 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
         interested: interested,
       );
     } on Failure catch (failure) {
-      final current = state;
-      if (current is! ExploreLoaded) return;
-      emit(
-        ExploreActionFailed(
-          failure: failure,
-          scope: _scope,
-          filters: _filters,
-          items: current.items,
-          currentPage: current.currentPage,
-          lastPage: current.lastPage,
-          total: current.total,
-          cities: _cities,
-          interests: _interests,
-          viewerIsGirl: _viewerIsGirl,
-          pending: {
-            for (final id in current.pending)
-              if (id != member.id) id,
-          },
-        ),
-      );
+      _pending.remove(member.id);
+      if (state is ExploreLoaded) emit(_actionFailed(failure));
       return;
     }
-    final current = state;
-    if (current is! ExploreLoaded) return;
-    emit(
-      _loaded(
-        current,
-        items: [
-          for (final item in current.items)
-            if (item.id == member.id)
-              MemberProfile(
-                id: item.id,
-                name: item.name,
-                age: item.age,
-                city: item.city,
-                bio: item.bio,
-                work: item.work,
-                interests: item.interests,
-                photoUrl: item.photoUrl,
-                role: item.role,
-                online: item.online,
-                verified: item.verified,
-                isPaidHost: item.isPaidHost,
-                actions: item.actions,
-                videoRate: item.videoRate,
-                audioRate: item.audioRate,
-                // Withdrawing removes both the like and the interest on the
-                // server; showing interest saves the one for the member's role.
-                liked: interested ? (item.isGirl ? true : item.liked) : false,
-                interestSent: interested
-                    ? (item.isGirl ? item.interestSent : true)
-                    : false,
-              )
-            else
-              item,
-        ],
-        loadingMore: current.loadingMore,
-        refreshing: current.refreshing,
-        loadMoreFailure: current.loadMoreFailure,
-        pending: {
-          for (final id in current.pending)
-            if (id != member.id) id,
-        },
+    _pending.remove(member.id);
+    if (state is! ExploreLoaded) return;
+    _pager.patchWhere(
+      (item) => item.id == member.id,
+      (item) => MemberProfile(
+        id: item.id,
+        name: item.name,
+        age: item.age,
+        city: item.city,
+        bio: item.bio,
+        work: item.work,
+        interests: item.interests,
+        photoUrl: item.photoUrl,
+        role: item.role,
+        online: item.online,
+        verified: item.verified,
+        isPaidHost: item.isPaidHost,
+        actions: item.actions,
+        videoRate: item.videoRate,
+        audioRate: item.audioRate,
+        // Withdrawing removes both the like and the interest on the
+        // server; showing interest saves the one for the member's role.
+        liked: interested ? (item.isGirl ? true : item.liked) : false,
+        interestSent: interested
+            ? (item.isGirl ? item.interestSent : true)
+            : false,
       ),
     );
+    emit(_interestChanged(member, interested: interested));
   }
 
   void _onRemoved(ExploreMemberRemoved event, Emitter<ExploreState> emit) {
-    final current = state;
-    if (current is! ExploreLoaded) return;
-    emit(
-      _loaded(
-        current,
-        items: [
-          for (final item in current.items)
-            if (item.id != event.memberId) item,
-        ],
-        total: current.total > 0 ? current.total - 1 : 0,
-        loadingMore: current.loadingMore,
-        refreshing: current.refreshing,
-        loadMoreFailure: current.loadMoreFailure,
-      ),
-    );
+    if (state is! ExploreLoaded) return;
+    _pager.removeWhere((item) => item.id == event.memberId);
+    emit(_loaded());
   }
 
   @override
   Future<void> close() async {
     await _changes?.cancel();
+    await _presence?.cancel();
     return super.close();
   }
 }

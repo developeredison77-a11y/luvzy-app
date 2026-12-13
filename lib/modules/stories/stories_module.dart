@@ -123,7 +123,9 @@ class StoriesModule extends AppModule {
     GoRoute(
       path: AppRoutes.createStory,
       builder: (_, _) => BlocProvider(
-        create: (_) => sl<CreateStoryBloc>()..add(const CreateStoryStarted()),
+        create: (_) =>
+            sl<CreateStoryBloc>()
+              ..add(const CreateStoryStarted(openGallery: true)),
         child: const CreateStoryPage(),
       ),
     ),

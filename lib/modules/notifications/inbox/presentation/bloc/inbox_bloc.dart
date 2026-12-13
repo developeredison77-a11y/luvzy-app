@@ -3,33 +3,41 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/pagination/paginator.dart';
+import '../../../../../core/push/notification_links.dart';
 import '../../../domain/entities/app_notification.dart';
+import '../../../domain/repositories/notifications_repository.dart'
+    show NotificationEngagement;
 import '../../../domain/usecases/get_notifications_page.dart';
 import '../../../domain/usecases/mark_all_notifications_read.dart';
 import '../../../domain/usecases/mark_notification_read.dart';
+import '../../../domain/usecases/report_notification_engagement.dart';
 import '../../../domain/usecases/watch_notification_changes.dart';
 import 'inbox_event.dart';
 import 'inbox_state.dart';
 
-/// The Notifications page: one tab at a time, paged. Loading more reloads
-/// every page held (so a notification that moved between pages is neither
-/// lost nor shown twice); a failed page keeps its own Retry.
+/// The Notifications page: one tab at a time. Pages load as the reader
+/// scrolls; a [Paginator] keeps the rows, the page counter and the
+/// stale-response guard. A realtime change merges a fresh first page into the
+/// head; marking read patches the loaded rows in place.
 class InboxBloc extends Bloc<InboxEvent, InboxState> {
   InboxBloc({
     required GetNotificationsPage getPage,
     required MarkNotificationRead markRead,
     required MarkAllNotificationsRead markAllRead,
+    required ReportNotificationEngagement reportEngagement,
     required WatchNotificationChanges watchChanges,
   }) : _getPage = getPage,
        _markRead = markRead,
        _markAllRead = markAllRead,
+       _reportEngagement = reportEngagement,
        _watchChanges = watchChanges,
        super(const InboxInitial()) {
     on<InboxStarted>(_onStarted);
     on<InboxCategorySelected>(_onCategorySelected);
     on<InboxRetried>(_onRetried);
-    on<InboxLoadMoreRequested>(_onLoadMore);
-    on<InboxPageRetried>(_onPageRetried);
+    on<InboxLoadMoreRequested>((event, emit) => _loadNext(emit));
+    on<InboxLoadMoreRetried>((event, emit) => _loadNext(emit, retry: true));
     on<InboxRefreshRequested>(_onRefresh);
     on<InboxNotificationOpened>(_onOpened);
     on<InboxMarkAllReadRequested>(_onMarkAllRead);
@@ -38,12 +46,21 @@ class InboxBloc extends Bloc<InboxEvent, InboxState> {
   final GetNotificationsPage _getPage;
   final MarkNotificationRead _markRead;
   final MarkAllNotificationsRead _markAllRead;
+  final ReportNotificationEngagement _reportEngagement;
   final WatchNotificationChanges _watchChanges;
   StreamSubscription<void>? _changes;
 
-  /// Bumped whenever the whole list is (re)loaded; older answers are
+  final _pager = Paginator<AppNotification, int>(
+    keyOf: (item) => item.id,
+    perPage: notificationsPageSize,
+  );
+
+  /// Unread notifications in the whole inbox, from the newest first page.
+  int? _unread;
+
+  /// Bumped whenever the first page is (re)loaded; older answers are
   /// dropped.
-  int _generation = 0;
+  int _loadSeq = 0;
 
   Future<void> _onStarted(InboxStarted event, Emitter<InboxState> emit) async {
     await _changes?.cancel();
@@ -51,6 +68,28 @@ class InboxBloc extends Bloc<InboxEvent, InboxState> {
       (_) => add(const InboxRefreshRequested()),
     );
     await _loadFirst(state.category, emit);
+    await _markAllReadOnOpen(emit);
+  }
+
+  /// Opening the page reads everything, like tapping "Mark all read" but
+  /// without its toast: the server clears the unread count, which resets the
+  /// bell badge everywhere through the realtime update. A failure is silent;
+  /// the button stays for a manual retry.
+  Future<void> _markAllReadOnOpen(Emitter<InboxState> emit) async {
+    final current = state;
+    if (current is! InboxLoaded || current.unreadCount == 0) return;
+    final seq = _loadSeq;
+    try {
+      await _markAllRead();
+    } on Failure {
+      return;
+    }
+    final latest = state;
+    if (seq != _loadSeq || latest is! InboxLoaded) return;
+    final now = DateTime.now();
+    _pager.patchWhere((item) => item.isUnread, (item) => _read(item, now));
+    _unread = 0;
+    emit(_loaded(latest.category, busy: latest.actionInProgress));
   }
 
   Future<void> _onCategorySelected(
@@ -68,59 +107,62 @@ class InboxBloc extends Bloc<InboxEvent, InboxState> {
     NotificationCategory category,
     Emitter<InboxState> emit,
   ) async {
-    final generation = ++_generation;
+    final seq = ++_loadSeq;
+    final generation = _pager.reset();
+    _unread = null;
     emit(InboxLoading(category));
-    final slot = await _fetch(category, 1);
-    if (generation != _generation) return;
-    emit(switch (slot) {
-      InboxPageFailed(:final failure) => InboxFailure(category, failure),
-      _ => InboxLoaded(category, pages: [slot]),
-    });
+    try {
+      final page = await _getPage(category: category, page: 1);
+      if (seq != _loadSeq || !_pager.applyFirst(generation, page)) return;
+      _unread = page.unreadCount;
+      emit(_loaded(category));
+    } on Failure catch (failure) {
+      if (seq != _loadSeq) return;
+      emit(InboxFailure(category, failure));
+    }
   }
 
-  Future<void> _onLoadMore(
-    InboxLoadMoreRequested event,
-    Emitter<InboxState> emit,
-  ) async {
-    final current = state;
-    if (current is! InboxLoaded || !current.canLoadMore) return;
-    final generation = ++_generation;
-    emit(
-      InboxLoaded(
-        current.category,
-        pages: [...current.pages, const InboxPageLoading()],
-        actionInProgress: current.actionInProgress,
-      ),
+  InboxLoaded _loaded(NotificationCategory category, {bool busy = false}) {
+    final failure = _pager.failure;
+    return InboxLoaded(
+      category,
+      items: _pager.items,
+      unreadCount: _unread ?? _pager.items.where((n) => n.isUnread).length,
+      hasMore: _pager.hasMore,
+      loadingMore: _pager.loadingMore,
+      loadMoreFailure: failure is Failure ? failure : null,
+      actionInProgress: busy,
     );
-    final pages = await _fetchAll(current.category, current.pages.length + 1);
-    if (generation != _generation) return;
-    emit(_withPages(pages));
   }
 
-  Future<void> _onPageRetried(
-    InboxPageRetried event,
-    Emitter<InboxState> emit,
-  ) async {
+  bool _busy() {
     final current = state;
-    final index = event.page - 1;
-    if (current is! InboxLoaded ||
-        index < 0 ||
-        index >= current.pages.length ||
-        current.pages[index] is! InboxPageFailed) {
-      return;
-    }
-    final generation = _generation;
-    emit(_withPages(_replace(current.pages, index, const InboxPageLoading())));
-    final slot = await _fetch(current.category, event.page);
-    final latest = state;
-    if (generation != _generation ||
-        latest is! InboxLoaded ||
-        index >= latest.pages.length) {
-      return;
-    }
-    emit(_withPages(_replace(latest.pages, index, slot)));
+    return current is InboxLoaded && current.actionInProgress;
   }
 
+  /// Loads the next page. Ignored while one is in flight, at the end of the
+  /// list, and while a failure waits for its retry.
+  Future<void> _loadNext(Emitter<InboxState> emit, {bool retry = false}) async {
+    final current = state;
+    if (current is! InboxLoaded) return;
+    final category = current.category;
+    final request = _pager.beginNext(retry: retry);
+    if (request == null) return;
+    emit(_loaded(category, busy: current.actionInProgress));
+    try {
+      final page = await _getPage(category: category, page: request.page);
+      if (_pager.completeNext(request, page)) {
+        emit(_loaded(category, busy: _busy()));
+      }
+    } on Failure catch (failure) {
+      if (_pager.failNext(request, failure)) {
+        emit(_loaded(category, busy: _busy()));
+      }
+    }
+  }
+
+  /// Pull to refresh or a realtime change: merge a fresh first page into the
+  /// head and keep what is loaded below it. A failed merge is silent.
   Future<void> _onRefresh(
     InboxRefreshRequested event,
     Emitter<InboxState> emit,
@@ -128,12 +170,29 @@ class InboxBloc extends Bloc<InboxEvent, InboxState> {
     try {
       final current = state;
       if (current is InboxLoaded) {
-        await _reloadAll(current, emit);
+        await _mergeHead(current.category, emit);
       } else if (current is InboxFailure) {
         await _loadFirst(current.category, emit);
       }
     } finally {
-      event.done?.complete();
+      final done = event.done;
+      if (done != null && !done.isCompleted) done.complete();
+    }
+  }
+
+  Future<void> _mergeHead(
+    NotificationCategory category,
+    Emitter<InboxState> emit,
+  ) async {
+    final head = _pager.beginHead();
+    try {
+      final page = await _getPage(category: category, page: 1);
+      if (_pager.completeHead(head, page)) {
+        _unread = page.unreadCount ?? _unread;
+        emit(_loaded(category, busy: _busy()));
+      }
+    } on Failure {
+      _pager.failHead(head);
     }
   }
 
@@ -142,12 +201,51 @@ class InboxBloc extends Bloc<InboxEvent, InboxState> {
     Emitter<InboxState> emit,
   ) async {
     final current = state;
-    if (!event.notification.isUnread ||
-        current is! InboxLoaded ||
-        current.actionInProgress) {
-      return;
+    if (current is! InboxLoaded) return;
+    // A known link opens its page: the click is reported (best effort, never
+    // delaying the navigation) and the page is asked to open. An absent or
+    // unknown link only marks read, as before.
+    final destination = NotificationLinks.tryResolve(event.notification.link);
+    if (destination != null) {
+      unawaited(
+        _reportEngagement(
+          event.notification.id,
+          NotificationEngagement.clicked,
+        ).then<void>((_) {}, onError: (Object _) {}),
+      );
+      final loaded = _loaded(current.category, busy: current.actionInProgress);
+      emit(
+        InboxNavigationRequested(
+          loaded.category,
+          items: loaded.items,
+          unreadCount: loaded.unreadCount,
+          hasMore: loaded.hasMore,
+          loadingMore: loaded.loadingMore,
+          loadMoreFailure: loaded.loadMoreFailure,
+          actionInProgress: loaded.actionInProgress,
+          destination: destination,
+        ),
+      );
+      // Back to a plain state so the same tap later is a new transition.
+      emit(loaded);
     }
-    await _runAction(() => _markRead(event.notification.id), emit);
+    if (!event.notification.isUnread || current.actionInProgress) return;
+    final id = event.notification.id;
+    final seq = _loadSeq;
+    final failure = await _runAction(() => _markRead(id), emit);
+    final latest = state;
+    if (failure != null || seq != _loadSeq || latest is! InboxLoaded) return;
+    final now = DateTime.now();
+    var wasUnread = false;
+    _pager.patchWhere((item) => item.id == id, (item) {
+      wasUnread = item.isUnread;
+      return _read(item, now);
+    });
+    if (wasUnread) {
+      final unread = latest.unreadCount;
+      _unread = unread > 0 ? unread - 1 : 0;
+    }
+    emit(_loaded(latest.category));
   }
 
   Future<void> _onMarkAllRead(
@@ -156,78 +254,72 @@ class InboxBloc extends Bloc<InboxEvent, InboxState> {
   ) async {
     final current = state;
     if (current is! InboxLoaded || current.actionInProgress) return;
-    final done = await _runAction(_markAllRead.call, emit);
+    final seq = _loadSeq;
+    final failure = await _runAction(_markAllRead.call, emit);
     final latest = state;
-    if (done && latest is InboxLoaded) {
-      emit(InboxAllMarkedRead(latest.category, pages: latest.pages));
-    }
+    if (failure != null || seq != _loadSeq || latest is! InboxLoaded) return;
+    final now = DateTime.now();
+    _pager.patchWhere((item) => item.isUnread, (item) => _read(item, now));
+    _unread = 0;
+    final loaded = _loaded(latest.category);
+    emit(
+      InboxAllMarkedRead(
+        loaded.category,
+        items: loaded.items,
+        unreadCount: loaded.unreadCount,
+        hasMore: loaded.hasMore,
+        loadingMore: loaded.loadingMore,
+        loadMoreFailure: loaded.loadMoreFailure,
+      ),
+    );
   }
 
-  /// Runs a mark-read [action], then reloads every page. True when the
-  /// action succeeded.
-  Future<bool> _runAction(
+  /// Runs a mark-read [action] with the busy flag on. Returns the failure, or
+  /// null when it succeeded (the busy flag stays on until the caller emits).
+  Future<Failure?> _runAction(
     Future<void> Function() action,
     Emitter<InboxState> emit,
   ) async {
     final current = state as InboxLoaded;
-    emit(
-      InboxLoaded(
-        current.category,
-        pages: current.pages,
-        actionInProgress: true,
-      ),
-    );
+    emit(_loaded(current.category, busy: true));
     try {
       await action();
     } on Failure catch (failure) {
       final latest = state;
       if (latest is InboxLoaded) {
+        final loaded = _loaded(latest.category);
         emit(
           InboxActionFailed(
-            latest.category,
-            pages: latest.pages,
+            loaded.category,
+            items: loaded.items,
+            unreadCount: loaded.unreadCount,
+            hasMore: loaded.hasMore,
+            loadingMore: loaded.loadingMore,
+            loadMoreFailure: loaded.loadMoreFailure,
             failure: failure,
           ),
         );
       }
-      return false;
+      return failure;
     }
-    final latest = state;
-    if (latest is InboxLoaded) await _reloadAll(latest, emit);
-    return true;
+    return null;
   }
 
-  Future<void> _reloadAll(InboxLoaded current, Emitter<InboxState> emit) async {
-    final generation = ++_generation;
-    final pages = await _fetchAll(current.category, current.pages.length);
-    if (generation != _generation) return;
-    emit(_withPages(pages));
-  }
-
-  /// [pages] in the current tab, keeping nothing else.
-  InboxLoaded _withPages(List<InboxPageSlot> pages) =>
-      InboxLoaded(state.category, pages: pages);
-
-  Future<List<InboxPageSlot>> _fetchAll(
-    NotificationCategory category,
-    int count,
-  ) => Future.wait([
-    for (var page = 1; page <= count; page++) _fetch(category, page),
-  ]);
-
-  Future<InboxPageSlot> _fetch(NotificationCategory category, int page) async {
-    try {
-      return InboxPageLoaded(await _getPage(category: category, page: page));
-    } on Failure catch (failure) {
-      return InboxPageFailed(failure);
-    }
-  }
-
-  static List<InboxPageSlot> _replace(
-    List<InboxPageSlot> pages,
-    int index,
-    InboxPageSlot slot,
-  ) => [for (var i = 0; i < pages.length; i++) i == index ? slot : pages[i]];
+  static AppNotification _read(AppNotification item, DateTime at) =>
+      AppNotification(
+        id: item.id,
+        title: item.title,
+        message: item.message,
+        type: item.type,
+        category: item.category,
+        person: item.person,
+        image: item.image,
+        link: item.link,
+        templateKey: item.templateKey,
+        expiresAt: item.expiresAt,
+        readAt: at,
+        createdAt: item.createdAt,
+      );
 
   @override
   Future<void> close() async {

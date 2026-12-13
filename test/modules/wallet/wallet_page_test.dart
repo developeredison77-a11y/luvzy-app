@@ -7,10 +7,13 @@
 //      -> 'shows neutral copy when the checkout lock is off'
 import 'dart:async';
 
+import 'package:flutter/material.dart' show CustomScrollView, Size;
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_activity.dart';
+import 'package:luvzy_app/shared/widgets/skeletons.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_activity.dart';
 import 'package:luvzy_app/modules/wallet/data/datasources/wallet_remote_data_source.dart';
 import 'package:luvzy_app/modules/wallet/data/repositories/wallet_repository_impl.dart';
@@ -77,6 +80,7 @@ Future<_Gateway> _pumpWallet(
   ModuleTestKit kit, {
   required bool checkout,
   PurchaseTimings timings = const PurchaseTimings(),
+  bool tall = true,
 }) async {
   final repository = WalletRepositoryImpl(
     WalletRemoteDataSource(kit.api),
@@ -109,7 +113,13 @@ Future<_Gateway> _pumpWallet(
     await gateway.controller.close();
     await kit.dispose();
   });
-  useTallScreen(tester);
+  if (tall) {
+    useTallScreen(tester);
+  } else {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+  }
   await pumpApp(
     tester,
     WalletPage(checkoutEnabled: checkout),
@@ -465,56 +475,225 @@ void main() {
     });
   });
 
-  testWidgets('transactions paginate with Load more', (tester) async {
-    final kit = ModuleTestKit();
-    kit.adapter
-      ..reply(
-        'GET',
-        '/wallet',
-        200,
-        _wallet(610, {'enabled': true, 'provider': 'razorpay'}),
-      )
-      ..reply('GET', '/wallet/packages', 200, {'data': []})
-      ..reply('GET', '/wallet/orders', 200, _empty())
-      ..on('GET', '/wallet/transactions', (request) {
-        final page = int.parse(request.uri.queryParameters['page']!);
-        return FakeResponse.json(200, {
-          'data': [
-            {
-              'id': '$page',
-              'direction': page == 1 ? 'credit' : 'debit',
-              'coins': 110,
-              'balance_after': 610,
-              'type': 'purchase',
-              'description': 'Entry $page',
-              'created_at': '2026-11-19T10:00:00+00:00',
-            },
-          ],
-          'meta': {
-            'current_page': page,
-            'last_page': 2,
-            'per_page': 20,
-            'total': 2,
-          },
-        });
-      });
-    await _pumpWallet(tester, kit, checkout: true);
-    expect(find.text('Entry 1'), findsOneWidget);
-    expect(find.text('Entry 2'), findsNothing);
-    expect(find.text('+110'), findsOneWidget);
+  group('infinite scroll', () {
+    Map<String, Object?> row(int id) => {
+      'id': '$id',
+      'direction': id.isEven ? 'debit' : 'credit',
+      'coins': 110,
+      'balance_after': 610,
+      'type': 'purchase',
+      'description': 'Entry $id',
+      'created_at': '2026-11-19T10:00:00+00:00',
+    };
 
-    await tester.ensureVisible(find.text(en.commonLoadMore));
-    await tester.tap(find.text(en.commonLoadMore));
-    await tester.pumpAndSettle();
-    expect(find.text('Entry 1'), findsOneWidget);
-    expect(find.text('Entry 2'), findsOneWidget);
-    expect(find.text('-110'), findsOneWidget);
-    expect(find.text(en.commonLoadMore), findsNothing);
-    expect(
+    Map<String, Object?> orderRow(int id) => {
+      'id': id,
+      'status': 'paid',
+      'package_name': 'Pack $id',
+      'coins': 110,
+      'amount_minor': 2000,
+      'currency': 'INR',
+    };
+
+    /// A ledger of [pages] pages of [perPage] rows, ids descending. [gate]
+    /// answers a page later; [failOnce] makes that page fail one time.
+    void stubLedger(
+      ModuleTestKit kit, {
+      int pages = 3,
+      int perPage = 20,
+      Map<int, Completer<void>> gate = const {},
+      Set<int> failOnce = const {},
+    }) {
+      final failed = <int>{};
       kit.adapter
-          .sent('GET', '/wallet/transactions')
-          .map((r) => r.uri.queryParameters['page']),
-      ['1', '2'],
+        ..reply(
+          'GET',
+          '/wallet',
+          200,
+          _wallet(610, {'enabled': true, 'provider': 'razorpay'}),
+        )
+        ..reply('GET', '/wallet/packages', 200, {'data': []})
+        ..reply('GET', '/wallet/orders', 200, _empty())
+        ..on('GET', '/wallet/transactions', (request) async {
+          final page = int.parse(request.uri.queryParameters['page']!);
+          await gate[page]?.future;
+          if (failOnce.contains(page) && failed.add(page)) {
+            return FakeResponse.json(500, {'message': 'Server error'});
+          }
+          final total = pages * perPage;
+          return FakeResponse.json(200, {
+            'data': [
+              for (var i = 0; i < perPage; i++)
+                row(total - (page - 1) * perPage - i),
+            ],
+            'meta': {
+              'current_page': page,
+              'last_page': pages,
+              'per_page': perPage,
+              'total': total,
+            },
+          });
+        });
+    }
+
+    List<String?> pagesAsked(
+      ModuleTestKit kit, [
+      String path = '/wallet/transactions',
+    ]) => kit.adapter
+        .sent('GET', path)
+        .map((r) => r.uri.queryParameters['page'])
+        .toList();
+
+    Future<void> scrollToEnd(WidgetTester tester, {int times = 8}) async {
+      for (var i = 0; i < times; i++) {
+        await tester.drag(
+          find.byType(CustomScrollView),
+          const Offset(0, -2500),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'loads the next pages near the bottom, with no button and no request '
+      'after the last page',
+      (tester) async {
+        final kit = ModuleTestKit();
+        stubLedger(kit);
+        await _pumpWallet(tester, kit, checkout: true, tall: false);
+        expect(pagesAsked(kit), ['1']);
+        expect(find.text('Load more'), findsNothing);
+
+        await scrollToEnd(tester);
+        expect(pagesAsked(kit), ['1', '2', '3']);
+        expect(find.text('Entry 1'), findsOneWidget);
+        expect(find.text('Load more'), findsNothing);
+
+        await scrollToEnd(tester, times: 3);
+        expect(pagesAsked(kit), ['1', '2', '3']);
+      },
+    );
+
+    testWidgets(
+      'keeps one request in flight under rapid drags and shows the skeleton '
+      'footer',
+      (tester) async {
+        final kit = ModuleTestKit();
+        final gate = {2: Completer<void>()};
+        stubLedger(kit, gate: gate);
+        await _pumpWallet(tester, kit, checkout: true, tall: false);
+
+        for (var i = 0; i < 6; i++) {
+          await tester.drag(
+            find.byType(CustomScrollView),
+            const Offset(0, -2500),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(pagesAsked(kit), ['1', '2']);
+        expect(find.byType(SkeletonTileList), findsOneWidget);
+
+        gate[2]!.complete();
+        await tester.pumpAndSettle();
+        expect(pagesAsked(kit).where((p) => p == '2'), hasLength(1));
+        expect(find.byType(SkeletonTileList), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'a failed page shows Try again and appends without duplicates after it',
+      (tester) async {
+        final kit = ModuleTestKit();
+        stubLedger(kit, pages: 2, failOnce: {2});
+        await _pumpWallet(tester, kit, checkout: true, tall: false);
+
+        await scrollToEnd(tester, times: 4);
+        expect(find.text(en.discoveryListTryAgain), findsOneWidget);
+        expect(pagesAsked(kit), ['1', '2'], reason: 'a failure pauses loading');
+
+        await tester.tap(find.text(en.discoveryListTryAgain));
+        await tester.pumpAndSettle();
+        expect(find.text(en.discoveryListTryAgain), findsNothing);
+        await scrollToEnd(tester, times: 4);
+        expect(find.text('Entry 1'), findsOneWidget);
+        expect(pagesAsked(kit), ['1', '2', '2']);
+      },
+    );
+
+    testWidgets('a short first page keeps loading until the screen fills', (
+      tester,
+    ) async {
+      final kit = ModuleTestKit();
+      stubLedger(kit, pages: 4, perPage: 2);
+      await _pumpWallet(tester, kit, checkout: true);
+      expect(pagesAsked(kit), ['1', '2', '3', '4']);
+      expect(find.text('Entry 8'), findsOneWidget);
+    });
+
+    testWidgets(
+      'Orders loads on first open, pages on its own and the tabs keep their '
+      'rows',
+      (tester) async {
+        final kit = ModuleTestKit();
+        stubLedger(kit, pages: 2);
+        kit.adapter.on('GET', '/wallet/orders', (request) {
+          final page = int.parse(request.uri.queryParameters['page']!);
+          return FakeResponse.json(200, {
+            'data': [
+              for (var i = 0; i < 20; i++) orderRow(40 - (page - 1) * 20 - i),
+            ],
+            'meta': {'current_page': page, 'last_page': 2, 'per_page': 20},
+          });
+        });
+        await _pumpWallet(tester, kit, checkout: true, tall: false);
+        expect(kit.adapter.sent('GET', '/wallet/orders'), isEmpty);
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(en.walletOrdersHeading));
+        await tester.pumpAndSettle();
+        expect(pagesAsked(kit, '/wallet/orders'), ['1']);
+        expect(pagesAsked(kit), ['1'], reason: 'History is not asked again');
+
+        await scrollToEnd(tester);
+        expect(pagesAsked(kit, '/wallet/orders'), ['1', '2']);
+        expect(pagesAsked(kit), ['1']);
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 6000));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(en.walletHistoryHeading));
+        await tester.pumpAndSettle();
+        expect(pagesAsked(kit), ['1']);
+        expect(pagesAsked(kit, '/wallet/orders'), ['1', '2']);
+      },
+    );
+
+    testWidgets(
+      'a tab opened for the first time keeps the tab switch in place and a '
+      'tab shown before restores its offset',
+      (tester) async {
+        final kit = ModuleTestKit();
+        stubLedger(kit, pages: 1);
+        await _pumpWallet(tester, kit, checkout: true, tall: false);
+        final orders = find.text(en.walletOrdersHeading);
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -450));
+        await tester.pumpAndSettle();
+        final switchTop = tester.getTopLeft(orders).dy;
+        expect(switchTop, inInclusiveRange(0, 800));
+
+        await tester.tap(orders);
+        await tester.pumpAndSettle();
+        expect(orders, findsOneWidget);
+        expect(tester.getTopLeft(orders).dy, closeTo(switchTop, 1));
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -100));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(en.walletHistoryHeading));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(orders).dy, closeTo(switchTop, 1));
+      },
     );
   });
 }

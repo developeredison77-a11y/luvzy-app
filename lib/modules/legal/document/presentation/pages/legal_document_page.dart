@@ -7,6 +7,7 @@ import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../domain/entities/legal_document.dart';
 import '../bloc/legal_document_bloc.dart';
@@ -80,9 +81,9 @@ class LegalDocumentPage extends StatelessWidget {
                 ...switch (state) {
                   LegalDocumentLoading() => const [LegalSkeleton(sections: 4)],
                   LegalDocumentLoadFailure(:final failure) => [
-                    ErrorNote(
+                    PageFailure(
                       title: l10n.legalLoadErrorTitle,
-                      message: l10n.failureMessage(failure),
+                      failure: failure,
                       onRetry: () => bloc.add(LegalDocumentStarted(kind)),
                     ),
                   ],

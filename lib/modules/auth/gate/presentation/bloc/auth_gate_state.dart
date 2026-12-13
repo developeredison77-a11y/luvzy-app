@@ -49,6 +49,27 @@ final class AuthGateVerificationPending extends AuthGateState {
   List<Object?> get props => [account];
 }
 
+/// A suspended or self-closed account that signed in again: only the lock
+/// page, support and the documents are open.
+final class AuthGateDeactivated extends AuthGateState {
+  const AuthGateDeactivated(this.account);
+
+  final Account account;
+
+  @override
+  List<Object?> get props => [account];
+}
+
+/// A member whose verification the LUVZY team removed.
+final class AuthGateVerificationRemoved extends AuthGateState {
+  const AuthGateVerificationRemoved(this.account);
+
+  final Account account;
+
+  @override
+  List<Object?> get props => [account];
+}
+
 /// A verified host who must accept the current Host Terms
 /// ([currentVersion]) first.
 final class AuthGateHostTermsRequired extends AuthGateState {
@@ -68,6 +89,8 @@ extension AuthGateStateX on AuthGateState {
   Account? get account => switch (this) {
     AuthGateActive(:final account) => account,
     AuthGateVerificationPending(:final account) => account,
+    AuthGateDeactivated(:final account) => account,
+    AuthGateVerificationRemoved(:final account) => account,
     AuthGateHostTermsRequired(:final account) => account,
     AuthGateChecking() || AuthGateSignedOut() => null,
   };
@@ -76,6 +99,8 @@ extension AuthGateStateX on AuthGateState {
   bool get hasSession => switch (this) {
     AuthGateActive() ||
     AuthGateVerificationPending() ||
+    AuthGateDeactivated() ||
+    AuthGateVerificationRemoved() ||
     AuthGateHostTermsRequired() => true,
     AuthGateChecking() || AuthGateSignedOut() => false,
   };

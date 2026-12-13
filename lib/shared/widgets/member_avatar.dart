@@ -88,10 +88,18 @@ class MemberAvatar extends StatelessWidget {
 /// Rectangular member photo for cards and headers, with the initial on the
 /// surface color while it loads, when it fails or when there is none.
 class MemberPhoto extends StatelessWidget {
-  const MemberPhoto({required this.name, this.photoUrl, super.key});
+  const MemberPhoto({
+    required this.name,
+    this.photoUrl,
+    this.alignment = Alignment.center,
+    super.key,
+  });
 
   final String name;
   final String? photoUrl;
+
+  /// Which part of the photo stays visible when it is cropped.
+  final AlignmentGeometry alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -110,6 +118,7 @@ class MemberPhoto extends StatelessWidget {
           : AuthNetworkImage(
               url: url,
               fallback: fallback,
+              alignment: alignment,
               fallbackWhileLoading: true,
             ),
     );

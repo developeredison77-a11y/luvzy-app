@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/pagination/paginator.dart';
 import '../../../../../core/utils/uuid.dart';
 import '../../../domain/entities/story_activity.dart';
 import '../../../domain/entities/story_comment.dart';
@@ -11,8 +12,48 @@ import '../../../domain/usecases/report_story_activity.dart';
 import 'comments_event.dart';
 import 'comments_state.dart';
 
+/// Reply thread of one comment: the pages from the server plus the replies
+/// the member posted since, which sit after them (oldest first).
+///
+/// A thread opened by posting a reply to an unopened thread starts with
+/// [loaded] false: it shows that reply at once while the first page of older
+/// replies is fetched.
+class _Thread {
+  _Thread()
+    : pages = Paginator<StoryComment, int>(
+        keyOf: (reply) => reply.id,
+        perPage: CommentsBloc.perPage,
+      );
+
+  final Paginator<StoryComment, int> pages;
+  final List<StoryComment> mine = [];
+
+  /// Whether the first page of replies has arrived.
+  bool loaded = true;
+
+  /// Why the first page failed while [loaded] is false.
+  Failure? firstFailure;
+
+  ReplyThread snapshot({required bool loadingFirst}) {
+    final known = {for (final reply in pages.items) reply.id};
+    return ReplyThread(
+      items: [
+        ...pages.items,
+        for (final reply in mine)
+          if (!known.contains(reply.id)) reply,
+      ],
+      hasMore: !loaded || pages.hasMore,
+      loadingMore: pages.loadingMore || (!loaded && loadingFirst),
+      failure: firstFailure ?? pages.failure as Failure?,
+    );
+  }
+}
+
 /// Comments and replies of one story: list, post, delete. Comment likes do
 /// not exist in the backend, so there are none.
+///
+/// Comments (newest first) and each opened reply thread page in with a
+/// [Paginator]; the page asks for the next one as its end comes into view.
 class CommentsBloc extends Bloc<CommentsEvent, CommentsState> {
   CommentsBloc({
     required GetStoryComments getComments,
@@ -30,15 +71,27 @@ class CommentsBloc extends Bloc<CommentsEvent, CommentsState> {
     on<CommentsRetried>(_onRetried);
     on<CommentsLoadMoreRequested>(_onLoadMore);
     on<CommentRepliesRequested>(_onReplies);
+    on<CommentRepliesMoreRequested>(_onMoreReplies);
     on<CommentPostRequested>(_onPost);
     on<CommentDeleteRequested>(_onDelete);
   }
+
+  /// Page size of the comments and replies endpoints.
+  static const perPage = 20;
 
   final GetStoryComments _getComments;
   final PostStoryComment _postComment;
   final DeleteStoryComment _deleteComment;
   final ReportStoryActivity _reportActivity;
   final String Function() _newKey;
+
+  final Paginator<StoryComment, int> _comments = Paginator<StoryComment, int>(
+    keyOf: (comment) => comment.id,
+    perPage: perPage,
+  );
+  final Map<int, _Thread> _threads = {};
+  final Set<int> _loadingReplies = {};
+  bool _posting = false;
 
   int? _storyId;
 
@@ -47,6 +100,21 @@ class CommentsBloc extends Bloc<CommentsEvent, CommentsState> {
   String? _draftKey;
   String? _draftBody;
   int? _draftParent;
+
+  CommentsLoaded _snapshot() => CommentsLoaded(
+    items: _comments.items,
+    replies: {
+      for (final entry in _threads.entries)
+        entry.key: entry.value.snapshot(
+          loadingFirst: _loadingReplies.contains(entry.key),
+        ),
+    },
+    hasMore: _comments.hasMore,
+    loadingMore: _comments.loadingMore,
+    loadMoreFailure: _comments.failure as Failure?,
+    posting: _posting,
+    loadingReplies: {..._loadingReplies},
+  );
 
   Future<void> _onStarted(CommentsStarted event, Emitter<CommentsState> emit) {
     _storyId = event.storyId;
@@ -59,18 +127,17 @@ class CommentsBloc extends Bloc<CommentsEvent, CommentsState> {
   Future<void> _load(Emitter<CommentsState> emit) async {
     final id = _storyId;
     if (id == null) return;
+    final generation = _comments.reset();
+    _threads.clear();
+    _loadingReplies.clear();
+    _posting = false;
     emit(const CommentsLoading());
     try {
       final page = await _getComments(id);
-      emit(
-        CommentsLoaded(
-          items: page.items,
-          replies: const {},
-          currentPage: page.currentPage,
-          lastPage: page.lastPage,
-        ),
-      );
+      if (!_comments.applyFirst(generation, page)) return;
+      emit(_snapshot());
     } on Failure catch (failure) {
+      if (generation != _comments.generation) return;
       emit(CommentsFailure(failure));
     }
   }
@@ -80,128 +147,99 @@ class CommentsBloc extends Bloc<CommentsEvent, CommentsState> {
     Emitter<CommentsState> emit,
   ) async {
     final id = _storyId;
-    final start = state;
+    if (id == null || state is! CommentsLoaded) return;
+    final request = _comments.beginNext(retry: event.retry);
+    if (request == null) return;
+    emit(_snapshot());
+    try {
+      final page = await _getComments(id, page: request.page);
+      if (!_comments.completeNext(request, page)) return;
+      emit(_snapshot());
+    } on Failure catch (failure) {
+      if (!_comments.failNext(request, failure)) return;
+      emit(_snapshot());
+    }
+  }
+
+  /// First page of the replies of one comment.
+  Future<void> _onReplies(
+    CommentRepliesRequested event,
+    Emitter<CommentsState> emit,
+  ) async {
+    final id = _storyId;
+    final commentId = event.commentId;
     if (id == null ||
-        start is! CommentsLoaded ||
-        start.loadingMore ||
-        !start.hasMore) {
+        state is! CommentsLoaded ||
+        _loadingReplies.contains(commentId) ||
+        (_threads[commentId]?.loaded ?? false)) {
       return;
     }
-    emit(
-      CommentsLoaded(
-        items: start.items,
-        replies: start.replies,
-        currentPage: start.currentPage,
-        lastPage: start.lastPage,
-        loadingMore: true,
-        posting: start.posting,
-        loadingReplies: start.loadingReplies,
-      ),
-    );
+    final generation = _comments.generation;
+    _threads[commentId]?.firstFailure = null;
+    _loadingReplies.add(commentId);
+    emit(_snapshot());
     try {
-      final page = await _getComments(id, page: start.currentPage + 1);
-      final current = state;
-      if (current is! CommentsLoaded) return;
-      final known = {for (final item in current.items) item.id};
-      emit(
-        CommentsLoaded(
-          items: [
-            ...current.items,
-            ...page.items.where((item) => !known.contains(item.id)),
-          ],
-          replies: current.replies,
-          currentPage: page.currentPage,
-          lastPage: page.lastPage,
-          posting: current.posting,
-          loadingReplies: current.loadingReplies,
-        ),
-      );
+      final page = await _getComments(id, commentId: commentId, page: 1);
+      if (generation != _comments.generation) return;
+      final thread = _threads[commentId] ?? _Thread();
+      thread.pages.applyFirst(thread.pages.reset(), page);
+      thread.loaded = true;
+      _threads[commentId] = thread;
+      _loadingReplies.remove(commentId);
+      emit(_snapshot());
     } on Failure catch (failure) {
-      final current = state;
-      if (current is! CommentsLoaded) return;
+      if (generation != _comments.generation) return;
+      _loadingReplies.remove(commentId);
+      final pending = _threads[commentId];
+      if (pending != null) {
+        // The posted reply is on screen; the failure shows under it.
+        pending.firstFailure = failure;
+        emit(_snapshot());
+        return;
+      }
       emit(
         CommentsActionFailed(
-          CommentsLoaded(
-            items: current.items,
-            replies: current.replies,
-            currentPage: current.currentPage,
-            lastPage: current.lastPage,
-            posting: current.posting,
-            loadingReplies: current.loadingReplies,
-          ),
-          action: CommentsAction.loadMore,
+          _snapshot(),
+          action: CommentsAction.loadReplies,
           failure: failure,
         ),
       );
     }
   }
 
-  Future<void> _onReplies(
-    CommentRepliesRequested event,
+  /// Next page of an opened reply thread.
+  Future<void> _onMoreReplies(
+    CommentRepliesMoreRequested event,
     Emitter<CommentsState> emit,
   ) async {
     final id = _storyId;
-    final start = state;
-    if (id == null ||
-        start is! CommentsLoaded ||
-        start.loadingReplies.contains(event.commentId)) {
-      return;
+    final commentId = event.commentId;
+    final thread = _threads[commentId];
+    if (id == null || thread == null || state is! CommentsLoaded) return;
+    if (!thread.loaded) {
+      if (thread.firstFailure != null && !event.retry) return;
+      return _onReplies(CommentRepliesRequested(commentId), emit);
     }
-    emit(
-      CommentsLoaded(
-        items: start.items,
-        replies: start.replies,
-        currentPage: start.currentPage,
-        lastPage: start.lastPage,
-        loadingMore: start.loadingMore,
-        posting: start.posting,
-        loadingReplies: {...start.loadingReplies, event.commentId},
-      ),
-    );
+    final request = thread.pages.beginNext(retry: event.retry);
+    if (request == null) return;
+    emit(_snapshot());
     try {
-      final replies = <StoryComment>[];
-      var page = 1;
-      while (true) {
-        final result = await _getComments(
-          id,
-          commentId: event.commentId,
-          page: page,
-        );
-        replies.addAll(result.items);
-        if (!result.hasMore) break;
-        page = result.currentPage + 1;
+      final page = await _getComments(
+        id,
+        commentId: commentId,
+        page: request.page,
+      );
+      if (_threads[commentId] != thread ||
+          !thread.pages.completeNext(request, page)) {
+        return;
       }
-      final current = state;
-      if (current is! CommentsLoaded) return;
-      emit(
-        CommentsLoaded(
-          items: current.items,
-          replies: {...current.replies, event.commentId: replies},
-          currentPage: current.currentPage,
-          lastPage: current.lastPage,
-          loadingMore: current.loadingMore,
-          posting: current.posting,
-          loadingReplies: _without(current.loadingReplies, event.commentId),
-        ),
-      );
+      emit(_snapshot());
     } on Failure catch (failure) {
-      final current = state;
-      if (current is! CommentsLoaded) return;
-      emit(
-        CommentsActionFailed(
-          CommentsLoaded(
-            items: current.items,
-            replies: current.replies,
-            currentPage: current.currentPage,
-            lastPage: current.lastPage,
-            loadingMore: current.loadingMore,
-            posting: current.posting,
-            loadingReplies: _without(current.loadingReplies, event.commentId),
-          ),
-          action: CommentsAction.loadReplies,
-          failure: failure,
-        ),
-      );
+      if (_threads[commentId] != thread ||
+          !thread.pages.failNext(request, failure)) {
+        return;
+      }
+      emit(_snapshot());
     }
   }
 
@@ -210,13 +248,9 @@ class CommentsBloc extends Bloc<CommentsEvent, CommentsState> {
     Emitter<CommentsState> emit,
   ) async {
     final id = _storyId;
-    final start = state;
     final body = event.text.trim();
     final parentId = event.parentId;
-    if (id == null ||
-        start is! CommentsLoaded ||
-        start.posting ||
-        body.isEmpty) {
+    if (id == null || state is! CommentsLoaded || _posting || body.isEmpty) {
       return;
     }
     if (_draftBody != body || _draftParent != parentId) {
@@ -224,17 +258,9 @@ class CommentsBloc extends Bloc<CommentsEvent, CommentsState> {
       _draftParent = parentId;
       _draftKey = _newKey();
     }
-    emit(
-      CommentsLoaded(
-        items: start.items,
-        replies: start.replies,
-        currentPage: start.currentPage,
-        lastPage: start.lastPage,
-        loadingMore: start.loadingMore,
-        posting: true,
-        loadingReplies: start.loadingReplies,
-      ),
-    );
+    final generation = _comments.generation;
+    _posting = true;
+    emit(_snapshot());
     try {
       final created = await _postComment(
         id,
@@ -244,35 +270,38 @@ class CommentsBloc extends Bloc<CommentsEvent, CommentsState> {
       );
       _draftKey = null;
       _draftBody = null;
-      final current = state;
-      if (current is! CommentsLoaded) return;
-      final CommentsLoaded next;
+      _posting = false;
+      if (generation != _comments.generation) return;
+      var openFirstPage = false;
       if (parentId == null) {
-        next = CommentsLoaded(
-          items: [created, ...current.items],
-          replies: current.replies,
-          currentPage: current.currentPage,
-          lastPage: current.lastPage,
-          loadingMore: current.loadingMore,
-          loadingReplies: current.loadingReplies,
-        );
+        _comments.prepend(created);
       } else {
-        next = CommentsLoaded(
-          items: [
-            for (final item in current.items)
-              item.id == parentId ? item.withReplyAdded() : item,
-          ],
-          replies: {
-            ...current.replies,
-            parentId: [...?current.replies[parentId], created],
-          },
-          currentPage: current.currentPage,
-          lastPage: current.lastPage,
-          loadingMore: current.loadingMore,
-          loadingReplies: current.loadingReplies,
+        final before = _comments.items.where((item) => item.id == parentId);
+        final older = before.isNotEmpty && before.first.replyCount > 0;
+        _comments.patchWhere(
+          (item) => item.id == parentId,
+          (item) => item.withReplyAdded(),
         );
+        // An unopened thread opens with the new reply at its end; older
+        // replies come in with the first page and the dedupe keeps one copy.
+        var thread = _threads[parentId];
+        if (thread == null) {
+          thread = _Thread();
+          if (older) {
+            thread.loaded = false;
+            openFirstPage = true;
+          } else {
+            thread.pages.applyFirst(
+              thread.pages.reset(),
+              const CommentsPage(items: [], currentPage: 1, lastPage: 1),
+            );
+          }
+          _threads[parentId] = thread;
+        }
+        thread.mine.add(created);
       }
-      emit(CommentPosted(next));
+      emit(CommentPosted(_snapshot()));
+      if (openFirstPage) add(CommentRepliesRequested(parentId!));
       _reportActivity(StoryCommentsChanged(id, 1));
     } on Failure catch (failure) {
       // An answer from the server (validation, forbidden) means the draft
@@ -283,18 +312,11 @@ class CommentsBloc extends Bloc<CommentsEvent, CommentsState> {
         _draftKey = null;
         _draftBody = null;
       }
-      final current = state;
-      if (current is! CommentsLoaded) return;
+      _posting = false;
+      if (generation != _comments.generation) return;
       emit(
         CommentsActionFailed(
-          CommentsLoaded(
-            items: current.items,
-            replies: current.replies,
-            currentPage: current.currentPage,
-            lastPage: current.lastPage,
-            loadingMore: current.loadingMore,
-            loadingReplies: current.loadingReplies,
-          ),
+          _snapshot(),
           action: CommentsAction.post,
           failure: failure,
         ),
@@ -307,74 +329,42 @@ class CommentsBloc extends Bloc<CommentsEvent, CommentsState> {
     Emitter<CommentsState> emit,
   ) async {
     final id = _storyId;
-    final start = state;
-    if (id == null || start is! CommentsLoaded) return;
+    if (id == null || state is! CommentsLoaded) return;
     final comment = event.comment;
+    final generation = _comments.generation;
     try {
       await _deleteComment(id, comment.id);
     } on Failure catch (failure) {
-      final current = state;
-      if (current is! CommentsLoaded) return;
+      if (generation != _comments.generation) return;
       emit(
         CommentsActionFailed(
-          current,
+          _snapshot(),
           action: CommentsAction.delete,
           failure: failure,
         ),
       );
       return;
     }
-    final current = state;
-    if (current is! CommentsLoaded) return;
+    if (generation != _comments.generation) return;
     final parent = comment.parentId;
     // A comment goes with its replies.
     final removed = parent == null ? 1 + comment.replyCount : 1;
     if (parent == null) {
-      emit(
-        CommentsLoaded(
-          items: [
-            for (final item in current.items)
-              if (item.id != comment.id) item,
-          ],
-          replies: {
-            for (final entry in current.replies.entries)
-              if (entry.key != comment.id) entry.key: entry.value,
-          },
-          currentPage: current.currentPage,
-          lastPage: current.lastPage,
-          loadingMore: current.loadingMore,
-          posting: current.posting,
-          loadingReplies: current.loadingReplies,
-        ),
-      );
+      _comments.removeWhere((item) => item.id == comment.id);
+      _threads.remove(comment.id);
+      _loadingReplies.remove(comment.id);
     } else {
-      emit(
-        CommentsLoaded(
-          items: [
-            for (final item in current.items)
-              item.id == parent ? item.withReplyRemoved() : item,
-          ],
-          replies: {
-            ...current.replies,
-            parent: [
-              for (final reply
-                  in current.replies[parent] ?? const <StoryComment>[])
-                if (reply.id != comment.id) reply,
-            ],
-          },
-          currentPage: current.currentPage,
-          lastPage: current.lastPage,
-          loadingMore: current.loadingMore,
-          posting: current.posting,
-          loadingReplies: current.loadingReplies,
-        ),
+      _comments.patchWhere(
+        (item) => item.id == parent,
+        (item) => item.withReplyRemoved(),
       );
+      final thread = _threads[parent];
+      if (thread != null) {
+        thread.pages.removeWhere((reply) => reply.id == comment.id);
+        thread.mine.removeWhere((reply) => reply.id == comment.id);
+      }
     }
+    emit(CommentDeleted(_snapshot()));
     _reportActivity(StoryCommentsChanged(id, -removed));
   }
-
-  static Set<int> _without(Set<int> ids, int id) => {
-    for (final item in ids)
-      if (item != id) item,
-  };
 }

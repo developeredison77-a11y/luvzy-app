@@ -10,7 +10,8 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/app_toast.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/edited_fields.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
@@ -37,6 +38,10 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
   final _bank = TextEditingController();
   final _number = TextEditingController();
   final _ifsc = TextEditingController();
+  final _fields = EditedFields();
+
+  /// Whether the account number is shown, so it can be checked before saving.
+  bool _showNumber = false;
 
   @override
   void dispose() {
@@ -49,6 +54,7 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
 
   void _submit() {
     FocusScope.of(context).unfocus();
+    setState(_fields.reset);
     context.read<PayoutAccountBloc>().add(
       PayoutAccountSubmitted(
         holderName: _holder.text,
@@ -57,6 +63,11 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
         ifsc: _ifsc.text,
       ),
     );
+  }
+
+  /// Hides the server's message for [field] as soon as the member edits it.
+  void _edited(String field) {
+    if (_fields.edited(field)) setState(() {});
   }
 
   @override
@@ -120,9 +131,9 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
         return const [EarningsFormSkeleton()];
       case PayoutAccountLoadFailed(:final failure):
         return [
-          ErrorNote(
+          PageFailure(
             title: l10n.earningsUnavailableTitle,
-            message: l10n.failureMessage(failure),
+            failure: failure,
             onRetry: () => context.read<PayoutAccountBloc>().add(
               const PayoutAccountRetried(),
             ),
@@ -134,7 +145,8 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
         final busy = form is PayoutAccountSaving;
         final failure = form is PayoutAccountSaveFailed ? form.failure : null;
         final account = form.account;
-        String? error(String field) => failure?.fieldError(field);
+        String? error(String field) =>
+            _fields.visible(field, failure?.fieldError(field));
         return [
           if (account != null) ...[
             _CurrentAccount(account: account),
@@ -143,6 +155,7 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
           TextField(
             controller: _holder,
             enabled: !busy,
+            onChanged: (_) => _edited('account_holder_name'),
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
             decoration: InputDecoration(
@@ -155,6 +168,7 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
           TextField(
             controller: _bank,
             enabled: !busy,
+            onChanged: (_) => _edited('bank_name'),
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
             decoration: InputDecoration(
@@ -167,9 +181,10 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
           TextField(
             controller: _number,
             enabled: !busy,
+            onChanged: (_) => _edited('account_number'),
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.next,
-            obscureText: true,
+            obscureText: !_showNumber,
             enableSuggestions: false,
             autocorrect: false,
             inputFormatters: [
@@ -180,12 +195,25 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
               labelText: l10n.earningsPayoutSheetNumber,
               errorText: error('account_number'),
               errorMaxLines: 3,
+              suffixIcon: IconButton(
+                key: const ValueKey('payout-number-visibility'),
+                tooltip: _showNumber
+                    ? l10n.earningsPayoutHideNumber
+                    : l10n.earningsPayoutShowNumber,
+                icon: Icon(
+                  _showNumber
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+                onPressed: () => setState(() => _showNumber = !_showNumber),
+              ),
             ),
           ),
           const SizedBox(height: 10),
           TextField(
             controller: _ifsc,
             enabled: !busy,
+            onChanged: (_) => _edited('ifsc_code'),
             textCapitalization: TextCapitalization.characters,
             textInputAction: TextInputAction.done,
             enableSuggestions: false,

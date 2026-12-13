@@ -9,6 +9,7 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../document/presentation/widgets/legal_skeleton.dart';
@@ -118,9 +119,9 @@ class _HostTermsPageState extends State<HostTermsPage> {
                 ...switch (state) {
                   HostTermsLoading() => const [LegalSkeleton()],
                   HostTermsLoadFailure(:final failure) => [
-                    ErrorNote(
+                    PageFailure(
                       title: l10n.legalLoadErrorTitle,
-                      message: l10n.failureMessage(failure),
+                      failure: failure,
                       onRetry: () => bloc.add(const HostTermsStarted()),
                     ),
                   ],

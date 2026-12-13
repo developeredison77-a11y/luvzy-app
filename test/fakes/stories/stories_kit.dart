@@ -41,6 +41,8 @@ Map<String, Object?> storyJson(
   String? reaction,
   String media = 'image',
   String? caption,
+  String? rejectionReason,
+  String? approvedAt,
 }) => {
   'id': id,
   'user_id': authorId,
@@ -66,6 +68,8 @@ Map<String, Object?> storyJson(
   'reaction': reaction,
   'reaction_count': 1,
   'comment_count': 2,
+  'approved_at': approvedAt,
+  'rejection_reason': rejectionReason,
 };
 
 /// One comment as the API sends it.

@@ -64,6 +64,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<HomeLikesRefreshRequested>((event, emit) => _loadLikes(emit));
     on<HomeUnreadRefreshRequested>((event, emit) => _loadUnread(emit));
     on<HomeSpotlightRefreshRequested>((event, emit) => _loadSpotlight(emit));
+    on<HomeFeaturedInterestRefreshRequested>(
+      (event, emit) => _loadFeaturedInterest(emit, refresh: true),
+    );
     on<HomeProfileRefreshRequested>((event, emit) => _loadProfile(emit));
     on<HomeLikeToggled>(_onLike);
     on<HomeFeaturedInterestToggled>(_onFeaturedInterest);
@@ -149,6 +152,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         _watchDiscoveryChanges().listen((_) {
           add(const HomeActiveRefreshRequested());
           add(const HomeLikesRefreshRequested());
+          add(const HomeFeaturedInterestRefreshRequested());
         }),
       )
       ..add(
@@ -298,7 +302,11 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   }
 
   /// A girl sees today's featured boy with her own interest state.
-  Future<void> _loadFeaturedInterest(Emitter<HomeState> emit) async {
+  /// [refresh] reads it again even when it is already known.
+  Future<void> _loadFeaturedInterest(
+    Emitter<HomeState> emit, {
+    bool refresh = false,
+  }) async {
     final profile = _profile;
     final section = _spotlight;
     final featured = _currentFeatured();
@@ -314,9 +322,12 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       }
       return;
     }
-    if (_featuredDetailFor == featured.id && _featuredDetail != null) return;
+    final known = _featuredDetailFor == featured.id && _featuredDetail != null;
+    // A toggle in flight owns the state until its answer arrives.
+    if (known && (!refresh || _featuredBusy)) return;
     // Another member is featured now: drop the old one's state first.
-    if (_featuredDetail != null || _featuredDetailFailedFor != null) {
+    if (!known &&
+        (_featuredDetail != null || _featuredDetailFailedFor != null)) {
       _featuredDetail = null;
       _featuredDetailFor = null;
       _featuredDetailFailedFor = null;
@@ -325,12 +336,16 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     try {
       final detail = await _getMemberDetail(featured.id);
       if (isClosed || _currentFeatured()?.id != featured.id) return;
+      // A toggle started meanwhile: its answer is newer than this read.
+      if (known && _featuredBusy) return;
       _featuredDetail = detail;
       _featuredDetailFor = featured.id;
       _featuredDetailFailedFor = null;
       _emitModel(emit);
     } on Failure {
       if (isClosed || _currentFeatured()?.id != featured.id) return;
+      // A failed re-read keeps the state already shown.
+      if (known) return;
       // The button starts as "Send interest".
       _featuredDetailFailedFor = featured.id;
       _emitModel(emit);
@@ -363,14 +378,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     }
     _pending = _without(_pending, key);
     if (isClosed) return;
-    // A girl shows interest in a boy; a boy's like of a girl is silent.
-    if (_profile!.isGirl) {
-      emit(
-        HomeInterestSet(from: _model(), name: person.name, interested: liked),
-      );
-    } else {
-      emit(_model());
-    }
+    // A girl's heart is an interest in a boy, a boy's a like of a girl; the
+    // page words the toast by the viewer's role.
+    emit(HomeInterestSet(from: _model(), name: person.name, interested: liked));
   }
 
   Future<void> _onFeaturedInterest(
@@ -432,7 +442,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       profile: detail.profile,
       liked: interested && girl,
       interestSent: interested && !girl,
-      following: detail.following,
     );
   }
 

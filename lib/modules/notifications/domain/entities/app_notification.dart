@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/pagination/paged.dart';
+
 /// The Notifications page tabs (backend `NotificationCategories::tabs()`).
 enum NotificationCategory {
   all('all'),
@@ -43,6 +45,10 @@ class AppNotification extends Equatable {
     this.type,
     this.category,
     this.person,
+    this.image,
+    this.link,
+    this.templateKey,
+    this.expiresAt,
     this.readAt,
     this.createdAt,
   });
@@ -53,6 +59,15 @@ class AppNotification extends Equatable {
   final String? type;
   final NotificationCategory? category;
   final NotificationPerson? person;
+
+  /// Picture of a campaign or announcement (a URL), when it has one.
+  final String? image;
+
+  /// Server-allowlisted app path this notification opens, such as
+  /// `/chats/12`; null when it opens nothing.
+  final String? link;
+  final String? templateKey;
+  final DateTime? expiresAt;
   final DateTime? readAt;
   final DateTime? createdAt;
 
@@ -66,13 +81,20 @@ class AppNotification extends Equatable {
     type,
     category,
     person,
+    image,
+    link,
+    templateKey,
+    expiresAt,
     readAt,
     createdAt,
   ];
 }
 
+/// Rows the server sends per inbox page.
+const notificationsPageSize = 20;
+
 /// One page of the inbox (20 per page, newest first).
-class NotificationPage extends Equatable {
+class NotificationPage extends Equatable implements Paged<AppNotification> {
   const NotificationPage({
     required this.items,
     required this.currentPage,
@@ -81,9 +103,16 @@ class NotificationPage extends Equatable {
     this.counts = const {},
   });
 
+  @override
   final List<AppNotification> items;
+  @override
   final int currentPage;
+  @override
   final int lastPage;
+
+  /// The server sends no total for the tab on a page.
+  @override
+  int? get total => null;
 
   /// Unread notifications in the whole inbox, when the server sent it.
   final int? unreadCount;

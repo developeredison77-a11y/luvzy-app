@@ -28,8 +28,9 @@ String clientPlatformName() =>
 ///   [ApiErrorKind.unauthenticated] and never reach the network.
 /// - A 401 on an authenticated call clears the token once and reports
 ///   [SessionExpired] on [sessionSignals] (once until a new token is saved).
-/// - A 403 with `verification_pending` / `host_terms_required` reports
-///   [AccessGated] and keeps the token.
+/// - A 403 with `verification_pending` / `host_terms_required` /
+///   `account_deactivated` / `account_unverified` reports [AccessGated] and
+///   keeps the token.
 /// - Nothing is retried automatically.
 /// - Release builds refuse non-HTTPS addresses before any network access.
 class DioApiClient {
@@ -85,6 +86,10 @@ class DioApiClient {
   /// purpose) until a new token is saved.
   bool _expiryReported = false;
 
+  /// Set while [holdSessionEnd] runs: session ends are held back, not reported.
+  bool _holdSessionEnd = false;
+  SessionExpired? _heldExpiry;
+
   /// Session events for the auth module.
   Stream<SessionSignal> get sessionSignals => _signals.stream;
 
@@ -104,6 +109,47 @@ class DioApiClient {
   Future<void> saveToken(String token) async {
     await _tokens.write(token);
     _expiryReported = false;
+  }
+
+  /// The server ended this session (a live `member.session.ended` push): clears
+  /// the token and reports [SessionExpired] with the server's [code] and
+  /// [message], once, exactly like a 401 would.
+  Future<void> expireSession({String? code, String? message}) async {
+    await _tokens.delete();
+    if (_expiryReported) return;
+    _report(SessionExpired(code: code, serverMessage: message));
+  }
+
+  /// Runs [action], a call that ends this device's own session on purpose
+  /// (closing the account). The server also pushes a session end to this
+  /// device, and that push can arrive before the answer; reporting it would
+  /// sign the member out before the call finishes. Session ends seen meanwhile
+  /// are held: dropped when [action] succeeds (it signs out itself), reported
+  /// once when it fails.
+  Future<T> holdSessionEnd<T>(Future<T> Function() action) async {
+    _holdSessionEnd = true;
+    _heldExpiry = null;
+    try {
+      final result = await action();
+      _heldExpiry = null;
+      return result;
+    } finally {
+      _holdSessionEnd = false;
+      final held = _heldExpiry;
+      _heldExpiry = null;
+      if (held != null) _report(held);
+    }
+  }
+
+  /// Reports [expiry] once, or holds it while [holdSessionEnd] runs.
+  void _report(SessionExpired expiry) {
+    if (_holdSessionEnd) {
+      _heldExpiry ??= expiry;
+      return;
+    }
+    if (_expiryReported) return;
+    _expiryReported = true;
+    _emit(expiry);
   }
 
   /// Forgets the token on purpose (sign out, closed account). No
@@ -406,8 +452,7 @@ class DioApiClient {
     if (current != null && current.isNotEmpty && current != sent) return;
     if (current != null) await _tokens.delete();
     if (_expiryReported) return;
-    _expiryReported = true;
-    _emit(SessionExpired(code: code, serverMessage: message));
+    _report(SessionExpired(code: code, serverMessage: message));
   }
 
   void _emit(SessionSignal signal) {

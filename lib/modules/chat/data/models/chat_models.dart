@@ -53,6 +53,13 @@ abstract final class ChatModels {
               coins: asInt(package['coins']),
             )
           : null,
+      nextChargeCoins: asIntOrNull(map['next_charge_coins']),
+      messagesUntilCharge: asIntOrNull(map['messages_until_charge']),
+      canAffordNextCharge: map['can_afford_next_charge'] is bool
+          ? map['can_afford_next_charge'] as bool
+          : null,
+      spendingPaused: map['spending_paused'] == true,
+      packStartBlocked: map['pack_start_blocked'] == true,
       // Absent on an older API, which has no messages blocks.
       canSend: map['can_send'] == null || asBool(map['can_send']),
       blocked: switch (map['blocked']) {

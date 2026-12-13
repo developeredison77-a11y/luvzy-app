@@ -78,7 +78,7 @@ void main() {
     bloc.add(const ExploreLoadMoreRequested());
     final loaded =
         await bloc.stream.firstWhere(
-              (s) => s is ExploreLoaded && s.currentPage == 2,
+              (s) => s is ExploreLoaded && s.items.length == 3,
             )
             as ExploreLoaded;
     expect(loaded.items.map((m) => m.id), [1, 2, 3]);
@@ -102,7 +102,7 @@ void main() {
     await settled();
     bloc.add(const ExploreLoadMoreRequested());
     await bloc.stream.firstWhere(
-      (s) => s is ExploreLoaded && s.currentPage == 2,
+      (s) => s is ExploreLoaded && s.items.length == 3,
     );
     bloc.add(
       const ExploreFiltersChanged(
@@ -110,7 +110,7 @@ void main() {
       ),
     );
     final loaded = await settled();
-    expect(loaded.currentPage, 1);
+    expect(loaded.hasMore, isTrue);
     expect(loaded.items.map((m) => m.id), [1, 2]);
     final query = kit.adapter.sent('GET', '/home/explore').last.uri;
     expect(query.queryParameters['page'], '1');

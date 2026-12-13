@@ -16,6 +16,8 @@ const _routes = [
   AppRoutes.register,
   AppRoutes.setup,
   AppRoutes.verificationPending,
+  AppRoutes.accountDeactivated,
+  AppRoutes.accountUnverified,
   AppRoutes.terms,
   AppRoutes.privacy,
   AppRoutes.guidelines,
@@ -100,6 +102,43 @@ void main() {
     });
   });
 
+  test('deactivated: the lock page, support, help and legal only', () {
+    const open = {
+      AppRoutes.accountDeactivated,
+      AppRoutes.terms,
+      AppRoutes.privacy,
+      AppRoutes.guidelines,
+      AppRoutes.help,
+      AppRoutes.supportRequests,
+      AppRoutes.newSupportRequest,
+      '/contact-us/SR-1001',
+    };
+    // No deletion and no Host Terms for a deactivated account.
+    _expectTable(const AuthGateDeactivated(testDeactivatedBoy), {
+      for (final route in _routes)
+        if (!open.contains(route)) route: AppRoutes.accountDeactivated,
+    });
+  });
+
+  test('verification removed: the lock page, support, deletion, legal', () {
+    const open = {
+      AppRoutes.accountUnverified,
+      AppRoutes.terms,
+      AppRoutes.privacy,
+      AppRoutes.guidelines,
+      AppRoutes.hostTerms,
+      AppRoutes.deleteAccount,
+      AppRoutes.help,
+      AppRoutes.supportRequests,
+      AppRoutes.newSupportRequest,
+      '/contact-us/SR-1001',
+    };
+    _expectTable(const AuthGateVerificationRemoved(testUnverifiedGirl), {
+      for (final route in _routes)
+        if (!open.contains(route)) route: AppRoutes.accountUnverified,
+    });
+  });
+
   test('host terms required: also earnings, withdrawals and payout', () {
     const open = {
       AppRoutes.hostTerms,
@@ -137,6 +176,8 @@ void main() {
       AppRoutes.phoneLinkOtp: AppRoutes.home,
       AppRoutes.register: AppRoutes.setup,
       AppRoutes.verificationPending: AppRoutes.home,
+      AppRoutes.accountDeactivated: AppRoutes.home,
+      AppRoutes.accountUnverified: AppRoutes.home,
       AppRoutes.hostTerms: AppRoutes.home,
     };
     _expectTable(const AuthGateActive(account: testBoy), moved);

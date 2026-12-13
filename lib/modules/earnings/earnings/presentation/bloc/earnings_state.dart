@@ -4,7 +4,6 @@ import '../../../../../core/errors/failure.dart';
 import '../../../domain/entities/earnings_overview.dart';
 import '../../../domain/entities/earnings_statistics.dart';
 import '../../../domain/entities/earnings_transaction.dart';
-import '../../../domain/entities/paged_result.dart';
 import '../../../domain/entities/payout_account.dart';
 import '../../../domain/entities/withdrawal.dart';
 
@@ -66,35 +65,74 @@ final class EarningsFailure extends EarningsState {
   List<Object?> get props => [failure];
 }
 
+/// Where one tab's list stands.
+enum EarningsListStatus {
+  /// Not asked for yet (the Withdrawals tab before it is first opened).
+  idle,
+
+  /// The first page is on its way.
+  loading,
+
+  /// The first page is in; [EarningsPagedList.items] may still be empty.
+  ready,
+
+  /// The first page failed; see [EarningsPagedList.failure].
+  failed,
+}
+
+/// One tab's rows and paging state.
+class EarningsPagedList<T> extends Equatable {
+  const EarningsPagedList({
+    required this.status,
+    this.items = const [],
+    this.hasMore = false,
+    this.loadingMore = false,
+    this.failure,
+    this.moreFailure,
+  });
+
+  const EarningsPagedList.idle() : this(status: EarningsListStatus.idle);
+
+  final EarningsListStatus status;
+  final List<T> items;
+  final bool hasMore;
+  final bool loadingMore;
+
+  /// Why the first page failed (status [EarningsListStatus.failed]).
+  final Failure? failure;
+
+  /// The latest failed "next page"; the rows already shown stay.
+  final Failure? moreFailure;
+
+  /// Whether scrolling near the end should ask for the next page.
+  bool get canLoadMore =>
+      status == EarningsListStatus.ready &&
+      hasMore &&
+      !loadingMore &&
+      moreFailure == null;
+
+  @override
+  List<Object?> get props => [
+    status,
+    items,
+    hasMore,
+    loadingMore,
+    failure,
+    moreFailure,
+  ];
+}
+
 final class EarningsLoaded extends EarningsState {
   const EarningsLoaded({
     required this.data,
     required this.transactions,
     required this.withdrawals,
-    this.loadingMoreTransactions = false,
-    this.loadingMoreWithdrawals = false,
-    this.transactionsFailure,
-    this.withdrawalsFailure,
   });
 
   final EarningsData data;
-  final PagedResult<EarningsTransaction> transactions;
-  final PagedResult<WithdrawalRecord> withdrawals;
-  final bool loadingMoreTransactions;
-  final bool loadingMoreWithdrawals;
-
-  /// The latest failed "load more"; the items already shown stay.
-  final Failure? transactionsFailure;
-  final Failure? withdrawalsFailure;
+  final EarningsPagedList<EarningsTransaction> transactions;
+  final EarningsPagedList<WithdrawalRecord> withdrawals;
 
   @override
-  List<Object?> get props => [
-    data,
-    transactions,
-    withdrawals,
-    loadingMoreTransactions,
-    loadingMoreWithdrawals,
-    transactionsFailure,
-    withdrawalsFailure,
-  ];
+  List<Object?> get props => [data, transactions, withdrawals];
 }

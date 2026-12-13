@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
@@ -53,9 +54,12 @@ Future<void> _showGiftSheet(BuildContext context, Widget sheet) {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Palette.surface,
+    backgroundColor: Glass.sheetFill,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(Glass.sheetRadius),
+      ),
+      side: BorderSide(color: Glass.border),
     ),
     builder: (context) =>
         BlocProvider<ActiveCallBloc>.value(value: bloc, child: sheet),
@@ -117,6 +121,10 @@ class _GiftSheet extends StatefulWidget {
 class _GiftSheetState extends State<_GiftSheet> {
   final _controller = TextEditingController();
 
+  // The failure number this sheet has already shown or outdated by an edit;
+  // a newer one is the server's answer to the amount just submitted.
+  int _seenFailureSeq = 0;
+
   // The sheet pops itself once. A second pop during the exit animation would
   // reach the call screen, whose back handler hangs up.
   bool _closing = false;
@@ -131,6 +139,7 @@ class _GiftSheetState extends State<_GiftSheet> {
   void initState() {
     super.initState();
     final state = context.read<ActiveCallBloc>().state;
+    if (state is ActiveCallLive) _seenFailureSeq = state.gift.failureSeq;
     final requested = widget.requestedCoins;
     if (widget.mode == _GiftMode.change &&
         requested != null &&
@@ -151,6 +160,11 @@ class _GiftSheetState extends State<_GiftSheet> {
 
   int? get _value => int.tryParse(_controller.text);
 
+  void _dismissServerError() {
+    final state = context.read<ActiveCallBloc>().state;
+    if (state is ActiveCallLive) _seenFailureSeq = state.gift.failureSeq;
+  }
+
   void _submit(int coins) {
     final bloc = context.read<ActiveCallBloc>();
     switch (widget.mode) {
@@ -164,6 +178,7 @@ class _GiftSheetState extends State<_GiftSheet> {
   }
 
   void _pick(int coins) => setState(() {
+    _dismissServerError();
     _controller.text = '$coins';
     _controller.selection = TextSelection.collapsed(
       offset: _controller.text.length,
@@ -218,26 +233,45 @@ class _GiftSheetState extends State<_GiftSheet> {
     final name = callPeerName(context, widget.peerName);
     final value = _value;
     final text = _controller.text;
+    // Every amount is capped by the admin's manual maximum, packages too.
+    final manualMax = options.manualMax;
+    final packages = [
+      for (final coins in options.packages)
+        if (coins <= manualMax) coins,
+    ];
+    final customMax = math.min(max, manualMax);
     final withinRange =
         open &&
         !capReached &&
         max >= min &&
         value != null &&
         value >= min &&
-        value <= max;
+        value <= max &&
+        value <= manualMax;
+    final serverMessage = live.gift.failureSeq != _seenFailureSeq && !busy
+        ? (live.gift.failureMessage?.trim().isNotEmpty ?? false
+              ? live.gift.failureMessage!
+              : l10n.callsGiftFailed)
+        : null;
     String? error;
     if (open && !capReached && text.isNotEmpty && !withinRange) {
       error = value == null || value < min
           ? l10n.callsGiftErrorMin(min)
-          : (ask
+          : (value > manualMax
+                ? l10n.callsGiftErrorManualMax(manualMax)
+                : ask
                 ? l10n.callsGiftErrorMaxAsk(max)
                 : (capText ?? l10n.callsGiftErrorMax(max)));
     }
+    if (error == null && open && !capReached) error = serverMessage;
     final String? helper = !open
         ? null
-        : (ask
-              ? l10n.callsGiftRangeHelperAsk(min, max)
-              : (capText ?? l10n.callsGiftRangeHelper(min, max)));
+        : (capText ??
+              (manualMax < max
+                  ? l10n.callsGiftManualMaxHelper(customMax)
+                  : (ask
+                        ? l10n.callsGiftRangeHelperAsk(min, max)
+                        : l10n.callsGiftRangeHelper(min, max))));
     final muted = Styles.quicksand12.copyWith(color: colors.textMuted);
     final String title;
     final String subtitle;
@@ -312,7 +346,7 @@ class _GiftSheetState extends State<_GiftSheet> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final coins in options.packages)
+                    for (final coins in packages)
                       _AmountChip(
                         coins: coins,
                         selected: value == coins,
@@ -348,7 +382,7 @@ class _GiftSheetState extends State<_GiftSheet> {
                   errorText: error,
                   errorMaxLines: 2,
                 ),
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => setState(_dismissServerError),
                 onSubmitted: (_) {
                   if (withinRange && !busy) _submit(value);
                 },
@@ -598,9 +632,10 @@ class _AmountChip extends StatelessWidget {
             child: Ink(
               decoration: BoxDecoration(
                 gradient: selected ? Palette.gradient : null,
+                color: selected ? null : Glass.pillFill,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: selected ? Colors.transparent : colors.fieldBorder,
+                  color: selected ? Colors.transparent : Glass.fieldBorder,
                 ),
               ),
               child: ConstrainedBox(
@@ -958,9 +993,10 @@ class _GiftBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: 36,
     height: 36,
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       shape: BoxShape.circle,
       gradient: Palette.gradient,
+      boxShadow: Glass.buttonGlow,
     ),
     child: const Icon(Icons.card_giftcard, size: 19, color: Palette.white),
   );
@@ -979,16 +1015,10 @@ class _GiftOverlayShell extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 520),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Palette.surface.withValues(alpha: 0.96),
+          color: Glass.sheetFill,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Palette.violet.withValues(alpha: 0.5)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x66000000),
-              blurRadius: 16,
-              offset: Offset(0, 6),
-            ),
-          ],
+          border: Border.all(color: Glass.border),
+          boxShadow: Glass.glow(alpha: .35),
         ),
         child: Padding(
           padding: EdgeInsets.all(compact ? 10 : 14),

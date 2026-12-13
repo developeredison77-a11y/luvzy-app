@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/composition/app_module.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
+import '../auth/gate/presentation/bloc/auth_gate_bloc.dart';
+import '../auth/gate/presentation/bloc/auth_gate_state.dart';
 import '../stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import '../stories/rail/presentation/bloc/stories_rail_event.dart';
 import 'domain/usecases/get_home_likes.dart';
@@ -12,6 +14,7 @@ import 'domain/usecases/get_home_spotlight.dart';
 import 'home/presentation/bloc/home_bloc.dart';
 import 'home/presentation/bloc/home_event.dart';
 import 'home/presentation/pages/home_page.dart';
+import 'home/presentation/widgets/home_skeleton_hint.dart';
 
 /// Home module: the first page of the signed-in shell (`AppRoutes.home`).
 ///
@@ -64,7 +67,13 @@ class HomeModule extends AppModule {
                 sl<StoriesRailBloc>()..add(const StoriesRailStarted()),
           ),
         ],
-        child: const HomePage(),
+        // The account the gate already holds picks the skeleton shown
+        // while the profile loads.
+        child: HomePage(
+          skeletonHint: HomeSkeletonHint.fromAccount(
+            sl<AuthGateBloc>().state.account,
+          ),
+        ),
       ),
     ),
   ];

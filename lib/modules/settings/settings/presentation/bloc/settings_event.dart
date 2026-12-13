@@ -74,3 +74,14 @@ final class SettingsPresenceApplied extends SettingsEvent {
 final class SettingsSignOutRequested extends SettingsEvent {
   const SettingsSignOutRequested();
 }
+
+/// The member switched promotional notifications (offers and campaigns) on
+/// or off; essential notifications are not affected.
+final class SettingsPromotionalToggled extends SettingsEvent {
+  const SettingsPromotionalToggled(this.enabled);
+
+  final bool enabled;
+
+  @override
+  List<Object?> get props => [enabled];
+}

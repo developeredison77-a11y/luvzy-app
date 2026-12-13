@@ -136,7 +136,6 @@ void main() {
         'active': true,
       });
     }
-    expect(await repository.setActiveProfileInterest('key123', false), isFalse);
     expect(await repository.setActiveProfileLike('key123', true), isTrue);
   });
 

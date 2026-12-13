@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/widgets/app_toast.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../../../../calls/domain/entities/call_record.dart';
@@ -22,10 +22,21 @@ import '../../../../stories/rail/presentation/widgets/stories_rail.dart';
 import '../bloc/home_bloc.dart';
 import '../bloc/home_event.dart';
 import '../bloc/home_state.dart';
+import '../widgets/boy/boy_home_active_section.dart';
+import '../widgets/boy/boy_home_skeleton.dart';
+import '../widgets/boy/boy_home_liked_section.dart';
+import '../widgets/boy/boy_home_parts.dart' show BoyEyebrow;
+import '../widgets/boy/boy_home_random_card.dart';
+import '../widgets/boy/boy_home_spotlight_section.dart';
+import '../widgets/boy/boy_home_tokens.dart';
+import '../widgets/boy/boy_home_welcome.dart';
+import '../widgets/girl_home_skeleton.dart';
 import '../widgets/home_active_section.dart';
 import '../widgets/home_hero.dart';
 import '../widgets/home_liked_section.dart';
 import '../widgets/home_random_banner.dart';
+import '../widgets/home_skeleton_hint.dart';
+import '../widgets/home_skeleton_style.dart';
 import '../widgets/home_spotlight_section.dart';
 
 /// Home, in the website's order: the welcome and today's activity, the
@@ -33,8 +44,14 @@ import '../widgets/home_spotlight_section.dart';
 /// Spotlight and who liked the member. Each section loads, fails and
 /// refreshes on its own. Needs a [HomeBloc] and a `StoriesRailBloc` above
 /// it (and the app's `ActiveCallBloc` for calls).
+///
+/// Until the member's profile arrives the page shows the boy's or the girl's
+/// skeleton, picked by [skeletonHint] (the signed-in account's role and first
+/// name, read at the route); without a hint it shows the boy's.
 class HomePage extends StatelessWidget {
-  const HomePage({super.key});
+  const HomePage({this.skeletonHint, super.key});
+
+  final HomeSkeletonHint? skeletonHint;
 
   Future<void> _refresh(BuildContext context) {
     final home = Completer<void>();
@@ -49,12 +66,16 @@ class HomePage extends StatelessWidget {
   void _onState(BuildContext context, HomeState state) {
     final text = appText;
     switch (state) {
-      case HomeInterestSet(:final name, :final interested):
-        AppToast.info(
+      case HomeInterestSet(:final profile, :final name, :final interested):
+        AppToast.success(
           context,
-          interested
-              ? text.discoveryToastInterestSent(name)
-              : text.discoveryToastInterestWithdrawn,
+          profile.isGirl
+              ? (interested
+                    ? text.discoveryToastInterestSent(name)
+                    : text.discoveryToastInterestWithdrawn)
+              : (interested
+                    ? text.discoveryToastLiked(name)
+                    : text.discoveryToastUnliked),
         );
       case HomeActionFailed(:final failure):
         AppToast.error(context, text.failureMessage(failure));
@@ -68,23 +89,128 @@ class HomePage extends StatelessWidget {
     listenWhen: (previous, next) =>
         next is HomeInterestSet || next is HomeActionFailed,
     listener: _onState,
-    builder: (context, state) => PageScroll(
-      onRefresh: () => _refresh(context),
-      children: switch (state) {
-        HomeInitial() ||
-        HomeLoading() => const [SkeletonTileList(count: 3, avatar: 56)],
-        HomeFailure(:final failure) => [
-          ErrorNote(
-            title: appText.homeLoadFailed,
-            message: appText.failureMessage(failure),
-            onRetry: () =>
-                context.read<HomeBloc>().add(const HomeRefreshRequested()),
+    builder: (context, state) => state is HomeLoaded && !state.profile.isGirl
+        ? _boyHome(context, state)
+        : state is HomeInitial || state is HomeLoading
+        ? _skeleton(context)
+        : PageScroll(
+            onRefresh: () => _refresh(context),
+            children: switch (state) {
+              HomeInitial() || HomeLoading() => const [],
+              HomeFailure(:final failure) => [
+                PageFailure(
+                  title: appText.homeLoadFailed,
+                  failure: failure,
+                  onRetry: () => context.read<HomeBloc>().add(
+                    const HomeRefreshRequested(),
+                  ),
+                ),
+              ],
+              HomeLoaded() => _loaded(context, state),
+            },
           ),
-        ],
-        HomeLoaded() => _loaded(context, state),
-      },
-    ),
   );
+
+  /// The page while the profile loads: the skeleton of the member's kind with
+  /// the padding of the loaded layout, so nothing moves when it is replaced.
+  Widget _skeleton(BuildContext context) {
+    final hint = skeletonHint;
+    final firstName = hint?.firstName ?? '';
+    if (hint != null && hint.isGirl) {
+      return PageScroll(
+        onRefresh: () => _refresh(context),
+        children: [GirlHomeSkeleton(firstName: firstName)],
+      );
+    }
+    return PageScroll(
+      padding: _boyPadding,
+      onRefresh: () => _refresh(context),
+      children: [BoyHomeSkeleton(firstName: firstName)],
+    );
+  }
+
+  static const _boyPadding = EdgeInsets.fromLTRB(16, 8, 16, 24);
+
+  /// The boy's Home: the same sections and handlers as [_loaded], drawn with
+  /// the boy-only widgets (compact premium look).
+  Widget _boyHome(BuildContext context, HomeLoaded state) {
+    final profile = state.profile;
+    final bloc = context.read<HomeBloc>();
+    String? readRole() => 'boy';
+    final names = profile.name.trim().split(RegExp(r'\s+'));
+    const gap = SizedBox(height: BoyHomeTokens.section);
+    return PageScroll(
+      padding: _boyPadding,
+      onRefresh: () => _refresh(context),
+      children: [
+        BoyHomeWelcome(
+          firstName: names.first,
+          readRole: readRole,
+          onExplore: () => context.go(AppRoutes.explore),
+        ),
+        const SizedBox(height: BoyHomeTokens.gapM),
+        BoyHomeActivity(
+          online: _count(state.active, (value) => value.online),
+          liked: _count(state.likes, (value) => value.total),
+          unread: state.unread,
+          onOnline: () => context.go(AppRoutes.explore),
+          onLikes: () => context.go(AppRoutes.likes),
+          onChats: () => context.go(AppRoutes.chats),
+        ),
+        gap,
+        BoyHomeActiveSection(
+          section: state.active,
+          pendingLikes: state.pendingLikes,
+          onRetry: () => bloc.add(const HomeActiveRetried()),
+          onCheckAgain: () => bloc.add(const HomeActiveRefreshRequested()),
+          onViewAll: () => context.go(AppRoutes.online),
+          onOpenProfile: (person) =>
+              context.push(AppRoutes.memberProfileFor(person.id!)),
+          onToggleLike: (person) => bloc.add(HomeLikeToggled(person)),
+          onVideo: (person) => _call(context, person, CallType.video),
+          onAudio: (person) => _call(context, person, CallType.audio),
+          onChat: (person) => _openChat(
+            context,
+            id: person.id!,
+            name: person.name,
+            photo: person.photoUrl,
+          ),
+        ),
+        const SizedBox(height: BoyHomeTokens.gapM),
+        BoyHomeRandomCard(readRole: readRole),
+        gap,
+        BoyEyebrow(appText.homeStoriesEyebrow),
+        const SizedBox(height: 6),
+        SkeletonBones(
+          color: HomeSkeletonStyle.bone,
+          child: StoriesRail(
+            ownName: profile.name,
+            ownPhotoUrl: profile.photoUrl,
+            look: StoriesRailLook.segmented,
+          ),
+        ),
+        gap,
+        BoyHomeSpotlightSection(
+          section: state.spotlight,
+          onVideoCall: (member) => _callFeatured(context, member),
+          onChat: (member) => _openChat(
+            context,
+            id: member.id,
+            name: member.name,
+            photo: member.photoUrl,
+          ),
+          onOpenSpotlight: () => context.push(AppRoutes.spotlight),
+        ),
+        if (state.spotlight is! HomeSectionFailed) gap,
+        BoyHomeLikedSection(
+          section: state.likes,
+          onRetry: () => bloc.add(const HomeLikesRetried()),
+          onViewAll: () => context.go(AppRoutes.likes),
+          onOpen: (like) => openMemberProfile(context, like.profile),
+        ),
+      ],
+    );
+  }
 
   List<Widget> _loaded(BuildContext context, HomeLoaded state) {
     final profile = state.profile;
@@ -132,7 +258,13 @@ class HomePage extends StatelessWidget {
       const SizedBox(height: 24),
       Eyebrow(appText.homeStoriesEyebrow),
       const SizedBox(height: 6),
-      StoriesRail(ownName: profile.name, ownPhotoUrl: profile.photoUrl),
+      SkeletonBones(
+        color: HomeSkeletonStyle.bone,
+        child: StoriesRail(
+          ownName: profile.name,
+          ownPhotoUrl: profile.photoUrl,
+        ),
+      ),
       const SizedBox(height: 24),
       HomeSpotlightSection(
         section: state.spotlight,

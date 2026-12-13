@@ -7,8 +7,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/widgets/empty_state.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/luvzy_tabs.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../bloc/support_requests_bloc.dart';
@@ -89,9 +90,9 @@ class SupportRequestsPage extends StatelessWidget {
         return const [SkeletonList(count: 3, itemHeight: 96)];
       case SupportRequestsFailure(:final failure):
         return [
-          ErrorNote(
+          PageFailure(
             title: l10n.supportRequestsUnavailable,
-            message: l10n.failureMessage(failure),
+            failure: failure,
             onRetry: () => bloc.add(const SupportRequestsRetried()),
           ),
         ];
@@ -107,27 +108,20 @@ class SupportRequestsPage extends StatelessWidget {
         }
         final shown = state.shown;
         return [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final filter in SupportRequestFilter.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      materialTapTargetSize: MaterialTapTargetSize.padded,
-                      label: Text(
-                        _filterLabel(l10n, filter, state.count(filter)),
-                      ),
-                      selected: state.filter == filter,
-                      onSelected: (_) =>
-                          bloc.add(SupportRequestsFilterChanged(filter)),
-                    ),
-                  ),
-              ],
-            ),
+          LuvzyTabs<SupportRequestFilter>(
+            expand: false,
+            items: [
+              for (final filter in SupportRequestFilter.values)
+                LuvzyTab(
+                  value: filter,
+                  label: _filterLabel(l10n, filter, state.count(filter)),
+                ),
+            ],
+            selected: state.filter,
+            onSelected: (filter) =>
+                bloc.add(SupportRequestsFilterChanged(filter)),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
           if (shown.isEmpty)
             EmptyState(
               icon: Icons.filter_alt_off_outlined,

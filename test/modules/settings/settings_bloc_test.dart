@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/communication_settings.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/session_change.dart';
+import 'package:luvzy_app/modules/profile/domain/entities/stale_communication_settings.dart';
 import 'package:luvzy_app/modules/settings/settings/presentation/bloc/settings_bloc.dart';
 import 'package:luvzy_app/modules/settings/settings/presentation/bloc/settings_event.dart';
 import 'package:luvzy_app/modules/settings/settings/presentation/bloc/settings_state.dart';
@@ -249,6 +250,11 @@ void main() {
         'video_call_enabled': false,
         'audio_call_enabled': true,
         'chat_enabled': true,
+        'expected': {
+          'video_call_enabled': true,
+          'audio_call_enabled': true,
+          'chat_enabled': true,
+        },
       });
     });
 
@@ -270,6 +276,138 @@ void main() {
       expect(state.failure.fieldError('communication'), 'Keep one on.');
       expect(state.communication, const CommunicationSettings());
       expect(state.communicationBusy, isFalse);
+    });
+
+    const expectedAll = {
+      'video_call_enabled': true,
+      'audio_call_enabled': true,
+      'chat_enabled': true,
+    };
+
+    test('the save sends the loaded values as expected', () async {
+      settingsRoutes(kit, audio: false);
+      await loaded();
+      kit.adapter.reply(
+        'PATCH',
+        '/home/communication',
+        200,
+        saved(v: false, a: false),
+      );
+      final done = bloc.stream.firstWhere((s) => s is SettingsSaved);
+      bloc.add(
+        const SettingsCommunicationToggled(CommunicationKind.videoCall, false),
+      );
+      await done;
+      final sent = kit.adapter.sent('PATCH', '/home/communication').single;
+      expect(sent.json['expected'], {
+        ...expectedAll,
+        'audio_call_enabled': false,
+      });
+    });
+
+    test('a saved value becomes the next expected baseline', () async {
+      settingsRoutes(kit);
+      await loaded();
+      kit.adapter.reply('PATCH', '/home/communication', 200, saved(v: false));
+      var done = bloc.stream.firstWhere((s) => s is SettingsSaved);
+      bloc.add(
+        const SettingsCommunicationToggled(CommunicationKind.videoCall, false),
+      );
+      await done;
+      kit.adapter.reply(
+        'PATCH',
+        '/home/communication',
+        200,
+        saved(v: false, a: false),
+      );
+      done = bloc.stream.firstWhere(
+        (s) => s is SettingsSaved && !s.communication.audioCall,
+      );
+      bloc.add(
+        const SettingsCommunicationToggled(CommunicationKind.audioCall, false),
+      );
+      await done;
+      final sent = kit.adapter.sent('PATCH', '/home/communication');
+      expect(sent.last.json['expected'], {
+        ...expectedAll,
+        'video_call_enabled': false,
+      });
+    });
+
+    test('a stale save fails with the current settings, no retry', () async {
+      settingsRoutes(kit);
+      await loaded();
+      kit.adapter.reply('PATCH', '/home/communication', 409, {
+        'message': 'Changed elsewhere.',
+        'code': 'stale_settings',
+        'changed': false,
+        'toast': {'type': 'warning', 'message': 'x'},
+        'communication': {...expectedAll, 'audio_call_enabled': false},
+      });
+      final failed = bloc.stream.firstWhere((s) => s is SettingsActionFailed);
+      bloc.add(
+        const SettingsCommunicationToggled(CommunicationKind.chat, false),
+      );
+      final state = await failed as SettingsActionFailed;
+      expect(state.action, SettingsItem.communication);
+      expect(state.failure, isA<StaleCommunicationSettings>());
+      expect(state.failure.serverMessage, 'Changed elsewhere.');
+      expect(
+        state.communication,
+        const CommunicationSettings(audioCall: false),
+      );
+      expect(state.communicationBusy, isFalse);
+      expect(kit.adapter.sent('PATCH', '/home/communication'), hasLength(1));
+
+      // The refreshed values are the new baseline.
+      kit.adapter.reply(
+        'PATCH',
+        '/home/communication',
+        200,
+        saved(a: false, c: false),
+      );
+      final done = bloc.stream.firstWhere((s) => s is SettingsSaved);
+      bloc.add(
+        const SettingsCommunicationToggled(CommunicationKind.chat, false),
+      );
+      await done;
+      final sent = kit.adapter.sent('PATCH', '/home/communication');
+      expect(sent.last.json['expected'], {
+        ...expectedAll,
+        'audio_call_enabled': false,
+      });
+    });
+
+    test('a realtime account refresh moves the baseline', () async {
+      settingsRoutes(kit);
+      await loaded();
+      kit.adapter.reply(
+        'GET',
+        '/auth/me',
+        200,
+        settingsAccountJson(video: false),
+      );
+      final reloaded = bloc.stream.firstWhere(
+        (s) => s is SettingsLoaded && !s.communication.videoCall,
+      );
+      bloc.add(const SettingsRefreshRequested());
+      await reloaded;
+      kit.adapter.reply(
+        'PATCH',
+        '/home/communication',
+        200,
+        saved(v: false, c: false),
+      );
+      final done = bloc.stream.firstWhere((s) => s is SettingsSaved);
+      bloc.add(
+        const SettingsCommunicationToggled(CommunicationKind.chat, false),
+      );
+      await done;
+      final sent = kit.adapter.sent('PATCH', '/home/communication').single;
+      expect(sent.json['expected'], {
+        ...expectedAll,
+        'video_call_enabled': false,
+      });
     });
 
     test('turning the last way off is refused without a request', () async {
@@ -347,5 +485,64 @@ void main() {
     bloc.add(const SettingsSignOutRequested());
     await ended;
     expect(await kit.tokens.read(), isNull);
+  });
+
+  test('loads the promotional switch from the preferences', () async {
+    settingsRoutes(kit, promotional: false);
+    final state = await loaded();
+    expect(state.promotionalEnabled, isFalse);
+    expect(state.notificationsEnabled, isTrue);
+  });
+
+  test('an unreadable preferences answer leaves the page open, on', () async {
+    settingsRoutes(kit);
+    kit.adapter.reply('GET', '/notification-preferences', 500, {
+      'message': 'Boom.',
+    });
+    final state = await loaded();
+    expect(state.promotionalEnabled, isTrue);
+  });
+
+  test('the promotional switch sends only its own field', () async {
+    settingsRoutes(kit);
+    await loaded();
+    kit.adapter.reply('PATCH', '/notification-preferences', 200, {
+      'notifications_enabled': true,
+      'promotional_notifications_enabled': false,
+    });
+    final states = <SettingsState>[];
+    final sub = bloc.stream.listen(states.add);
+    final saved = bloc.stream.firstWhere((s) => s is SettingsSaved);
+    bloc.add(const SettingsPromotionalToggled(false));
+    await saved;
+    await sub.cancel();
+    final first = states.first as SettingsLoaded;
+    expect(first.promotionalEnabled, isFalse);
+    expect(first.promotionalBusy, isTrue);
+    expect(first.notificationsEnabled, isTrue);
+    final done = bloc.state as SettingsSaved;
+    expect(done.item, SettingsItem.promotional);
+    expect(done.promotionalEnabled, isFalse);
+    expect(done.promotionalBusy, isFalse);
+    expect(done.notificationsEnabled, isTrue);
+    expect(kit.adapter.sent('PATCH', '/notification-preferences').single.json, {
+      'promotional_notifications_enabled': false,
+    });
+  });
+
+  test('a refused promotional change goes back with the failure', () async {
+    settingsRoutes(kit);
+    await loaded();
+    kit.adapter.reply('PATCH', '/notification-preferences', 500, {
+      'message': 'Boom.',
+    });
+    final failed = bloc.stream.firstWhere((s) => s is SettingsActionFailed);
+    bloc.add(const SettingsPromotionalToggled(false));
+    final state = await failed as SettingsActionFailed;
+    expect(state.action, SettingsItem.promotional);
+    expect(state.failure.serverMessage, 'Boom.');
+    expect(state.promotionalEnabled, isTrue);
+    expect(state.promotionalBusy, isFalse);
+    expect(state.notificationsEnabled, isTrue);
   });
 }

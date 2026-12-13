@@ -10,36 +10,30 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
-import '../../../domain/entities/spotlight_availability.dart';
 import '../bloc/spotlight_bloc.dart';
 import '../bloc/spotlight_event.dart';
 import '../bloc/spotlight_state.dart';
 import '../format/spotlight_formats.dart';
+import '../widgets/spotlight_booker_dialog.dart';
 import '../widgets/spotlight_calendar.dart';
 import '../widgets/spotlight_history.dart';
+import '../widgets/spotlight_intro.dart';
 import '../widgets/spotlight_summary.dart';
 
-/// Featured Spotlight: boys pick days, see the server's quote and pay with
-/// coins; girls see the bookings the team made for them. Website:
-/// `FeaturedSpotlightPage.tsx`.
-class SpotlightPage extends StatefulWidget {
+/// Featured Spotlight. Boys: what it is and how it works, quick plans, a
+/// month calendar, the server's quote and Activate (fixed at the bottom).
+/// Girls: the team picks the featured girl, with tips and their bookings.
+/// Website: `FeaturedSpotlightPage.tsx`.
+class SpotlightPage extends StatelessWidget {
   const SpotlightPage({this.now = DateTime.now, super.key});
 
   /// The device date, used only for the booking labels of members who have
   /// no calendar (the server's calendar gives "today" to everyone else).
   final DateTime Function() now;
-
-  @override
-  State<SpotlightPage> createState() => _SpotlightPageState();
-}
-
-class _SpotlightPageState extends State<SpotlightPage> {
-  /// Which week of the calendar is shown (ephemeral view state).
-  int _weekOffset = 0;
 
   Future<void> _activate(BuildContext context, SpotlightLoaded state) async {
     final quoteStatus = state.draft.quote;
@@ -60,7 +54,7 @@ class _SpotlightPageState extends State<SpotlightPage> {
               const SizedBox(height: 8),
               for (final date in state.draft.dates)
                 Text(
-                  formatCalendarDate(locale, date),
+                  formatCalendarDay(locale, date),
                   style: Styles.quicksand14Bold,
                 ),
               const SizedBox(height: 10),
@@ -88,88 +82,65 @@ class _SpotlightPageState extends State<SpotlightPage> {
     if (yes == true) bloc.add(const SpotlightBookRequested());
   }
 
-  Future<void> _jumpToDate(BuildContext context, SpotlightLoaded state) async {
-    final catalog = state.catalog;
-    final today = catalog.today;
-    final last = catalog.lastDate;
-    final first = today == null ? null : parseCalendarDate(today);
-    final end = last == null ? null : parseCalendarDate(last);
-    if (first == null || end == null) return;
-    final bloc = context.read<SpotlightBloc>();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: first,
-      firstDate: first,
-      lastDate: end,
-    );
-    if (picked == null) return;
-    final date = isoDate(DateTime.utc(picked.year, picked.month, picked.day));
-    final offset = (parseCalendarDate(date)!.difference(first).inDays / 7)
-        .floor();
-    setState(() => _weekOffset = offset < 0 ? 0 : offset);
-    bloc.add(SpotlightDateToggled(date));
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: l10n.commonActionBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () =>
-              context.canPop() ? context.pop() : context.go(AppRoutes.home),
-        ),
-        title: Text(l10n.spotlightTitle),
-      ),
-      body: SafeArea(
-        top: false,
-        child: BlocConsumer<SpotlightBloc, SpotlightState>(
-          listenWhen: (previous, current) {
-            if (current is! SpotlightLoaded) return false;
-            final before = previous is SpotlightLoaded
-                ? previous.submission
-                : const SpotlightSubmission.idle();
-            final now = current.submission;
-            return (now.booked != null && now.booked != before.booked) ||
-                (now.failure != null && now.failure != before.failure);
-          },
-          listener: (context, state) {
-            if (state is! SpotlightLoaded) return;
-            final l10n = appText;
-            final booked = state.submission.booked;
-            final failure = state.submission.failure;
-            if (booked != null) {
-              AppToast.success(context, booked.message ?? l10n.spotlightBooked);
-            } else if (failure != null) {
-              AppToast.error(context, l10n.failureMessage(failure));
-            }
-          },
-          builder: (context, state) {
-            final bloc = context.read<SpotlightBloc>();
-            return PageScroll(
+    return BlocConsumer<SpotlightBloc, SpotlightState>(
+      listenWhen: (previous, current) {
+        if (current is! SpotlightLoaded) return false;
+        final before = previous is SpotlightLoaded
+            ? previous.submission
+            : const SpotlightSubmission.idle();
+        final now = current.submission;
+        return (now.booked != null && now.booked != before.booked) ||
+            (now.failure != null && now.failure != before.failure);
+      },
+      listener: (context, state) {
+        if (state is! SpotlightLoaded) return;
+        final booked = state.submission.booked;
+        final failure = state.submission.failure;
+        if (booked != null) {
+          AppToast.success(context, booked.message ?? l10n.spotlightBooked);
+        } else if (failure != null) {
+          AppToast.error(context, l10n.failureMessage(failure));
+        }
+      },
+      builder: (context, state) {
+        final bloc = context.read<SpotlightBloc>();
+        final booking =
+            state is SpotlightLoaded &&
+            state.catalog.settings.canBook &&
+            state.catalog.settings.visible;
+        return Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              tooltip: l10n.commonActionBack,
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () =>
+                  context.canPop() ? context.pop() : context.go(AppRoutes.home),
+            ),
+            title: Text(l10n.spotlightTitle),
+          ),
+          bottomNavigationBar: booking
+              ? SpotlightActionBar(
+                  state: state,
+                  onActivate: () => _activate(context, state),
+                )
+              : null,
+          body: SafeArea(
+            top: false,
+            bottom: !booking,
+            child: PageScroll(
               onRefresh: () {
                 final done = Completer<void>();
                 bloc.add(SpotlightRefreshRequested(done: done));
                 return done.future;
               },
-              children: [
-                PageHeading(
-                  eyebrow: l10n.spotlightEyebrow,
-                  title: l10n.spotlightTitle,
-                  subtitle:
-                      state is SpotlightLoaded &&
-                          !state.catalog.settings.canBook
-                      ? null
-                      : l10n.spotlightTagline,
-                ),
-                ..._body(context, state),
-              ],
-            );
-          },
-        ),
-      ),
+              children: _body(context, state),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -186,9 +157,9 @@ class _SpotlightPageState extends State<SpotlightPage> {
         ];
       case SpotlightFailure(:final failure):
         return [
-          ErrorNote(
+          PageFailure(
             title: l10n.spotlightUnavailableTitle,
-            message: l10n.failureMessage(failure),
+            failure: failure,
             onRetry: () =>
                 context.read<SpotlightBloc>().add(const SpotlightRetried()),
           ),
@@ -204,20 +175,16 @@ class _SpotlightPageState extends State<SpotlightPage> {
   /// bookings made for them.
   List<Widget> _viewOnly(BuildContext context, SpotlightLoaded state) {
     final l10n = appText;
-    final colors = AppColors.of(context);
-    final today = state.catalog.today ?? isoDate(widget.now());
+    final today = state.catalog.today ?? isoDate(now());
     return [
-      Text(
-        l10n.spotlightGirlInfo,
-        style: Styles.quicksand14.copyWith(color: colors.textMuted),
-      ),
-      const SizedBox(height: 12),
+      const SpotlightGirlInfo(),
+      const SizedBox(height: 16),
       GradientButton(
         label: l10n.spotlightBackHome,
         onPressed: () => context.go(AppRoutes.home),
       ),
       if (state.catalog.bookings.isNotEmpty) ...[
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         SpotlightHistory(bookings: state.catalog.bookings, today: today),
       ],
     ];
@@ -229,64 +196,41 @@ class _SpotlightPageState extends State<SpotlightPage> {
     final bloc = context.read<SpotlightBloc>();
     final catalog = state.catalog;
     final settings = catalog.settings;
-    final today = catalog.today ?? isoDate(widget.now());
-    final last = catalog.lastDate;
-    final weekDates = [
-      for (var i = 0; i < 7; i++) addDays(today, _weekOffset * 7 + i),
-    ];
-    final week = [
-      for (final date in weekDates)
-        catalog.dayOf(date) ??
-            SpotlightDay(date: date, status: SpotlightDayStatus.outsideWindow),
-    ];
+    final today = catalog.today ?? isoDate(now());
+    final enabled = !state.submission.sending && settings.enabled;
     return [
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final benefit in [
-            l10n.spotlightBenefitVisibility,
-            l10n.spotlightBenefitPlacement,
-            l10n.spotlightBenefitDates,
-            l10n.spotlightBenefitBadge,
-            l10n.spotlightBenefitCoins,
-          ])
-            Chip(label: Text(benefit)),
-        ],
-      ),
-      const SizedBox(height: 16),
+      const SpotlightIntro(),
+      const SizedBox(height: 24),
       if (settings.visible) ...[
-        Text(
-          l10n.spotlightBookEyebrow,
-          style: Styles.quicksand11Bold.copyWith(color: Palette.eyebrow),
+        _SectionTitle(
+          title: l10n.spotlightPlansTitle,
+          hint: l10n.spotlightPlansHint,
         ),
-        const SizedBox(height: 4),
-        Semantics(
-          header: true,
-          child: Text(
-            l10n.spotlightBookTitle,
-            style: Styles.quicksand18Bold.copyWith(color: colors.textPrimary),
-          ),
+        SpotlightPlans(
+          state: state,
+          enabled: enabled,
+          onPick: (days) => bloc.add(SpotlightPlanPicked(days)),
         ),
-        const SizedBox(height: 10),
-        PricingCard(settings: settings),
-        const SizedBox(height: 12),
-        WeekPicker(
-          days: week,
+        const SizedBox(height: 24),
+        _SectionTitle(
+          title: l10n.spotlightOwnDaysTitle,
+          hint: settings.pricing.customPerDay > 0
+              ? l10n.spotlightOwnDaysHintRate(
+                  formatCoins(l10n.localeName, settings.pricing.customPerDay),
+                )
+              : l10n.spotlightOwnDaysHint,
+        ),
+        SpotlightMonthCalendar(
+          days: catalog.days,
           today: today,
           selected: state.draft.dates,
-          enabled: !state.submission.sending && settings.enabled,
-          canGoBack: _weekOffset > 0,
-          canGoForward: last != null && weekDates.last.compareTo(last) < 0,
-          onPrevious: () => setState(
-            () => _weekOffset = _weekOffset > 0 ? _weekOffset - 1 : 0,
-          ),
-          onNext: () => setState(() => _weekOffset++),
+          enabled: enabled,
           onToggle: (date) => bloc.add(SpotlightDateToggled(date)),
+          onBookedTap: (day) => showSpotlightBookerDialog(context, day),
         ),
         if (state.draft.limitReached)
           Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            padding: const EdgeInsets.only(top: 8),
             child: Semantics(
               liveRegion: true,
               child: Text(
@@ -295,34 +239,56 @@ class _SpotlightPageState extends State<SpotlightPage> {
               ),
             ),
           ),
-        const SizedBox(height: 6),
-        AppOutlineButton(
-          label: l10n.spotlightJumpToDate,
-          icon: Icons.event_outlined,
-          onPressed: state.submission.sending
-              ? null
-              : () => _jumpToDate(context, state),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          l10n.spotlightCalendarHint,
-          style: Styles.quicksand12.copyWith(color: colors.textMuted),
-        ),
-        const SizedBox(height: 16),
-        SpotlightSummary(
-          state: state,
-          onRemove: (date) => bloc.add(SpotlightDateRemoved(date)),
-          onClear: () => bloc.add(const SpotlightDatesCleared()),
-          onActivate: () => _activate(context, state),
-          onGetCoins: () => context.push(AppRoutes.wallet),
-        ),
+        if (state.draft.dates.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          SpotlightSummary(
+            state: state,
+            onRemove: (date) => bloc.add(SpotlightDateRemoved(date)),
+            onClear: () => bloc.add(const SpotlightDatesCleared()),
+            onGetCoins: () => context.push(AppRoutes.wallet),
+          ),
+        ],
       ] else
         Text(
           l10n.spotlightHidden,
           style: Styles.quicksand13.copyWith(color: colors.textMuted),
         ),
-      const SizedBox(height: 20),
-      SpotlightHistory(bookings: catalog.bookings, today: today),
+      if (catalog.bookings.isNotEmpty) ...[
+        const SizedBox(height: 28),
+        SpotlightHistory(bookings: catalog.bookings, today: today),
+      ],
     ];
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle({required this.title, required this.hint});
+
+  final String title;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: Styles.quicksand18Bold.copyWith(color: colors.textPrimary),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            hint,
+            style: Styles.quicksand13.copyWith(color: colors.textMuted),
+          ),
+        ],
+      ),
+    );
   }
 }

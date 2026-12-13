@@ -22,6 +22,8 @@ class SettingsModule extends AppModule {
         getCurrentAccount: sl(),
         getMyProfile: sl(),
         setNotificationsEnabled: sl(),
+        setPromotionalNotificationsEnabled: sl(),
+        getNotificationPreferences: sl(),
         setPresence: sl(),
         setCommunicationSettings: sl(),
         signOut: sl(),

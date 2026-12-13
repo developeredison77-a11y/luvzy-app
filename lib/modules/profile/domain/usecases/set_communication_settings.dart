@@ -8,6 +8,8 @@ class SetCommunicationSettings {
 
   final ProfileRepository _repository;
 
-  Future<CommunicationSettings> call(CommunicationSettings settings) =>
-      _repository.setCommunication(settings);
+  Future<CommunicationSettings> call(
+    CommunicationSettings settings, {
+    CommunicationSettings? expected,
+  }) => _repository.setCommunication(settings, expected: expected);
 }

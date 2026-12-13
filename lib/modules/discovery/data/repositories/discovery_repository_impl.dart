@@ -5,6 +5,7 @@ import '../../../../core/utils/json_read.dart';
 import '../../domain/entities/active_profile.dart';
 import '../../domain/entities/explore.dart';
 import '../../domain/entities/interaction.dart';
+import '../../domain/entities/member_presence.dart';
 import '../../domain/entities/member_profile.dart';
 import '../../domain/entities/received_like.dart';
 import '../../domain/repositories/discovery_repository.dart';
@@ -66,13 +67,6 @@ class DiscoveryRepositoryImpl implements DiscoveryRepository {
       });
 
   @override
-  Future<bool> setActiveProfileInterest(String key, bool active) =>
-      guardApi(() async {
-        final json = await _remote.setActiveProfileInterest(key, active);
-        return asBool(json['active']);
-      });
-
-  @override
   Future<bool> setActiveProfileLike(String key, bool active) =>
       guardApi(() async {
         final json = await _remote.setActiveProfileLike(key, active);
@@ -88,4 +82,12 @@ class DiscoveryRepositoryImpl implements DiscoveryRepository {
     RealtimeResource.likes,
     RealtimeResource.presence,
   });
+
+  @override
+  Stream<List<MemberPresence>> watchPresence() => _realtime.presence.map(
+    (batch) => [
+      for (final entry in batch.entries)
+        MemberPresence(id: entry.key, online: entry.value),
+    ],
+  );
 }

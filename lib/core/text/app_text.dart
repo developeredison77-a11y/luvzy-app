@@ -37,8 +37,6 @@ class AppText {
 
   String get authLoginEyebrowRegistration => 'Secure registration';
 
-  String get authLoginLinkExisting => 'First time? Link an existing account';
-
   String get authLoginSecureMessage =>
       'Sign in with a verified mobile number and one-time code.';
 
@@ -115,6 +113,39 @@ class AppText {
   String get authPendingTitle => 'Your profile is being verified';
 
   String get authPendingWhileYouWait => 'While you wait';
+
+  String get authLockedEyebrow => 'Account status';
+
+  String get authLockedNeedHelp => 'Need help?';
+
+  String get authLockedDeactivatedTitle => 'Your account has been deactivated';
+
+  String authLockedDeactivatedIntro(String name) {
+    return 'Hi $name, your LUVZY account is deactivated, so Home, Explore, chats and calls are paused. If you think this is a mistake, or you closed your account and want it back, contact our team.';
+  }
+
+  String get authLockedDeactivatedStatus => 'Account deactivated';
+
+  String get authLockedUnverifiedTitle => 'Your account is no longer verified';
+
+  String authLockedUnverifiedIntro(String name) {
+    return 'Hi $name, the LUVZY team removed the verification from your account, so member features are paused. Contact our team to find out why and what to do next.';
+  }
+
+  String get authLockedUnverifiedStatus => 'Account no longer verified';
+
+  String get authLockedAutoOpen =>
+      'LUVZY opens by itself as soon as your account is active again.';
+
+  String get authLockedContactTitle => 'Talk to our team';
+
+  String get authLockedContactMessage =>
+      'Message the LUVZY team for an explanation or to get your account back.';
+
+  String get authLockedContactAction => 'Contact us';
+
+  String get authLockedSupportMessage =>
+      'See your conversations with our team.';
 
   String get authSetupDobChoose => 'Choose date';
 
@@ -247,12 +278,34 @@ class AppText {
 
   String get callsEndGeneric => 'Call ended.';
 
+  String get callsEndAdminEnded => 'This call was ended by LUVZY support.';
+
+  String callsEndPeerEnded(Object name) {
+    return '$name ended the call.';
+  }
+
+  String callsEndPeerUnavailable(Object name) {
+    return '$name is not available right now.';
+  }
+
   String get callsEndNotConnected => 'This call could not be connected.';
 
   String get callsErrorConnectFailed =>
       'The call could not connect. Check your connection and try again.';
 
   String get callsErrorSessionExpired => 'Your session expired.';
+
+  String callsDurationHours(Object hours, Object minutes) {
+    return '${hours}h ${minutes}m';
+  }
+
+  String callsDurationMinutes(Object minutes, Object seconds) {
+    return '${minutes}m ${seconds}s';
+  }
+
+  String callsDurationSeconds(Object seconds) {
+    return '${seconds}s';
+  }
 
   String get callsFilterAll => 'All';
 
@@ -311,29 +364,11 @@ class AppText {
 
   String get callsKindOutgoing => 'outgoing';
 
-  String callsListActiveCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count active',
-    );
-    return '$_temp0';
-  }
-
   String get callsListActivityHeading => 'Call activity';
-
-  String get callsListAudioCall => 'Audio call';
-
-  String get callsListAvailableTitle => 'Available now';
-
-  String get callsListEmptyMessage =>
-      'Members who are available for calls appear here. Check back soon.';
 
   String get callsListEyebrow => 'VIDEO LOUNGE';
 
   String get callsListFind => 'Find';
-
-  String get callsListFreeOnline => 'Free · online';
 
   String get callsListHistoryEmptyMessage =>
       'Calls you make or receive will be listed here.';
@@ -347,28 +382,101 @@ class AppText {
 
   String get callsListLiveTitle => 'Live calls';
 
-  String get callsListNobodyOnline => 'No one is online right now';
-
-  String get callsListProfilesUnavailable => 'Members unavailable';
-
   String get callsListRandomEyebrow => 'MEET SOMEONE NEW';
 
   String get callsListRandomSubtitle => 'Surprise connection · live video call';
 
   String get callsListRandomTitle => 'Random video calls';
 
-  String callsListRateOnline(Object rate) {
-    return '$rate coins/min · online';
-  }
+  String get callsListReceiveEyebrow => 'STAY ONLINE';
 
   String get callsListReceiveMessage =>
       'Members call you directly. Stay online and keep the app open to receive incoming calls.';
 
   String get callsListReceiveTitle => 'Receive calls';
 
-  String get callsListSubtitle => 'Your live calls and recent call activity.';
+  String get callsAlertsNotificationsMessage =>
+      "Turn on call alerts so you don't miss calls when LUVZY is closed.";
 
-  String get callsListVideoCall => 'Video call';
+  String get callsAlertsFullScreenMessage =>
+      'Allow full-screen call alerts to see calls on your lock screen.';
+
+  String get callsAlertsTurnOn => 'Turn on';
+
+  String get callsAlertsOpenSettings => 'Allow';
+
+  String get callsAlertsExplainEyebrow => 'CALL ALERTS';
+
+  String get callsAlertsExplainTitle => 'Never miss a call';
+
+  String get callsAlertsExplainMessage =>
+      'Calls ring like a phone call, even when LUVZY is closed or your phone is locked. To do that, LUVZY needs your permission to show notifications.';
+
+  String get callsAlertsExplainContinue => 'Continue';
+
+  String get callsAlertsExplainLater => 'Not now';
+
+  String get permissionsPromptEyebrow => 'Get set up';
+
+  String get permissionsPromptTitle => 'Get the most out of LUVZY';
+
+  String get permissionsPromptSubtitle =>
+      'A few permissions are off. Turn them on so nothing gets in the way.';
+
+  String get permissionsPromptAllow => 'Allow';
+
+  String get notificationPromptOpenSettings => 'Open settings';
+
+  String get permissionsPromptNotNow => 'Not now';
+
+  String get permissionsPromptFootnote =>
+      'You can change these any time in your phone settings.';
+
+  String get permissionsPromptToastAllOn => 'All set. Thank you!';
+
+  String get permissionNotificationsTitle => 'Notifications';
+
+  String get permissionNotificationsBody =>
+      'Messages, incoming calls, offers and account updates.';
+
+  String get permissionFullScreenTitle => 'Full-screen incoming calls';
+
+  String get permissionFullScreenBody =>
+      'Let calls ring over your lock screen so you never miss one.';
+
+  String get permissionCameraTitle => 'Camera';
+
+  String get permissionCameraBody => 'Show your face in video calls.';
+
+  String get permissionMicrophoneTitle => 'Microphone';
+
+  String get permissionMicrophoneBody => 'Let others hear you in calls.';
+
+  String get permissionNearbyTitle => 'Nearby devices';
+
+  String get permissionNearbyBody => 'Use your Bluetooth headset during calls.';
+
+  String get permissionPipTitle => 'Picture-in-picture';
+
+  String get permissionPipBody =>
+      'Keep a call on screen while you use other apps.';
+
+  String get notificationSettingsTitle => 'Phone notifications';
+
+  String get notificationSettingsOn =>
+      'On. You will get messages, calls and offers.';
+
+  String get notificationSettingsOff =>
+      'Off. Turn on to get messages, incoming calls and offers.';
+
+  String get notificationSettingsBlocked =>
+      'Blocked in your phone settings. Open them to turn notifications on.';
+
+  String get notificationSettingsTurnOn => 'Turn on';
+
+  String get notificationSettingsManage => 'Manage';
+
+  String get callsListSubtitle => 'Your live calls and recent call activity.';
 
   String get callsLiveAddCoins => 'Add coins';
 
@@ -520,6 +628,14 @@ class AppText {
     return 'You can ask for $min–$max coins';
   }
 
+  String callsGiftManualMaxHelper(Object max) {
+    return 'Max $max coins';
+  }
+
+  String callsGiftErrorManualMax(Object max) {
+    return 'You can send or request at most $max coins.';
+  }
+
   String callsGiftErrorMin(Object min) {
     return 'Enter at least $min coins';
   }
@@ -642,6 +758,12 @@ class AppText {
     return '$name declined your request';
   }
 
+  String get callsGiftRequested => 'Gift request sent.';
+
+  String get callsGiftYouDeclined => 'Gift request declined.';
+
+  String get callsGiftCancelled => 'Gift request cancelled.';
+
   String get callsGiftExpired => 'Your request expired';
 
   String get callsGiftFailed =>
@@ -676,6 +798,26 @@ class AppText {
 
   String get callsLiveUnmuteSemantic => 'Unmute microphone';
 
+  String get callsLiveControlCameraFailed =>
+      'The camera could not be switched. Try again.';
+
+  String get callsLiveControlFlipFailed =>
+      'The camera could not be flipped. Try again.';
+
+  String get callsLiveControlMicFailed =>
+      'The microphone could not be switched. Try again.';
+
+  String get callsLiveControlSpeakerFailed =>
+      'The speaker could not be switched. Try again.';
+
+  String callsLivePeerCameraOff(Object name) {
+    return '$name turned the camera off';
+  }
+
+  String callsLivePeerMuted(Object name) {
+    return '$name is muted';
+  }
+
   String get callsLiveWaitingAnswer => 'Waiting for them to answer';
 
   String get callsLiveWaitingVideo => 'Waiting for video…';
@@ -693,6 +835,12 @@ class AppText {
 
   String get callsPermissionVideoNeeded =>
       'Microphone and camera access are needed for video calls.';
+
+  String get callsPipEnded => 'Call ended';
+
+  String get callsPipMinimizeSemantic => 'Minimize call';
+
+  String get callsPipRinging => 'Ringing…';
 
   String get callsScreenAccept => 'Accept';
 
@@ -752,6 +900,24 @@ class AppText {
 
   String get callsSummaryNotConnected => 'Not connected';
 
+  String callsTimeHoursAgo(int hours) {
+    return hours == 1 ? '1 hour ago' : '$hours hours ago';
+  }
+
+  String get callsTimeJustNow => 'Just now';
+
+  String callsTimeMinutesAgo(int minutes) {
+    return '$minutes min ago';
+  }
+
+  String callsTimeToday(Object time) {
+    return 'Today, $time';
+  }
+
+  String callsTimeYesterday(Object time) {
+    return 'Yesterday, $time';
+  }
+
   String callsSummarySeconds(Object seconds) {
     return '${seconds}s';
   }
@@ -768,6 +934,30 @@ class AppText {
   String get chatBannerAddCoins => 'Add coins';
 
   String get chatBannerBuying => 'Buying…';
+
+  String chatBannerRechargeMessage(
+    Object messages,
+    Object coins,
+    Object balance,
+    Object name,
+  ) {
+    return 'You can send $messages more messages to $name. Your pack is charged $coins coins when its last message is sent, and you have $balance. Add coins to keep chatting.';
+  }
+
+  String chatBannerRechargeNowMessage(
+    Object coins,
+    Object balance,
+    Object name,
+  ) {
+    return 'Your next message to $name completes your pack and charges $coins coins. You have $balance. Add coins to send it.';
+  }
+
+  String get chatBannerRechargeTitle => 'Add coins to keep chatting';
+
+  String get chatBannerPausedTitle => 'Coin spending is paused';
+
+  String get chatBannerPausedMessage =>
+      'Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support.';
 
   String get chatBannerContinue => 'Continue chatting';
 
@@ -932,8 +1122,6 @@ class AppText {
 
   String get chatThreadLimitUnavailable => 'Messaging unavailable';
 
-  String get chatThreadLoadEarlier => 'Load earlier messages';
-
   String chatThreadMenuBlock(Object name) {
     return 'Block $name';
   }
@@ -958,10 +1146,6 @@ class AppText {
       'For your safety, don\'t share phone numbers, email addresses, social handles or links.';
 
   String get chatThreadSend => 'Send message';
-
-  String chatThreadTimeStatus(Object status, Object time) {
-    return '$time · $status';
-  }
 
   String get chatThreadUnavailableTitle => 'Conversation unavailable';
 
@@ -997,8 +1181,6 @@ class AppText {
     return 'Section $number';
   }
 
-  String get commonLoadMore => 'Load more';
-
   String get commonLoading => 'Loading…';
 
   String get commonNavCalls => 'Calls';
@@ -1031,70 +1213,45 @@ class AppText {
 
   String get commonPresenceOffline => 'Offline';
 
+  String get commonToastPresenceOffline => 'You are offline now.';
+
+  String get commonToastPresenceOnline => 'You are online now.';
+
   String get commonPresenceOnline => 'Online';
+  String get presenceConfirmOnlineTitle => 'Go online?';
+  String get presenceConfirmOnlineMessage =>
+      'Boys will see you in Active Girls and can call you. They will also be told that you are online now.';
+  String get presenceConfirmOnlineAction => 'Go online';
+  String get presenceConfirmOfflineTitle => 'Go offline?';
+  String get presenceConfirmOfflineMessage =>
+      'You will be hidden from Active Girls and boys cannot call you until you go online again.';
+  String get presenceConfirmOfflineAction => 'Go offline';
 
   String get commonSaving => 'Saving…';
 
   String get commonSignIn => 'Sign in';
 
-  String get discoveryActionCall => 'Call';
-
   String get discoveryActionInterest => 'Interest';
-
-  String get discoveryActionLike => 'Like';
-
-  String get discoveryActionPass => 'Pass';
-
-  String get discoveryActionUndo => 'Undo';
-
-  String get discoveryActiveEmptyMessage =>
-      'Members appear here when they come online. Check back soon.';
-
-  String get discoveryActiveEmptyTitle => 'No one is online right now';
-
-  String discoveryActiveHeading(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count members online now',
-      one: '1 member online now',
-    );
-    return '$_temp0';
-  }
-
-  String get discoveryActiveUnavailable => 'Members unavailable';
-
-  String get discoveryDiscoverCaughtUpMessage =>
-      'Explore profiles or check back later for new people to meet.';
-
-  String get discoveryDiscoverCaughtUpTitle => 'You are all caught up';
-
-  String get discoveryDiscoverDoneEyebrow => 'MEET YOUR VIBE';
-
-  String get discoveryDiscoverDoneSubtitle =>
-      'You have viewed every available profile.';
-
-  String get discoveryDiscoverDoneTitle => 'Discover people';
-
-  String get discoveryDiscoverExploreAll => 'Explore all profiles';
-
-  String get discoveryDiscoverExploreProfiles => 'Explore profiles';
-
-  String get discoveryDiscoverEyebrow => 'DISCOVER';
 
   String get discoveryDiscoverProfilesUnavailable => 'Profiles unavailable';
 
-  String get discoveryDiscoverSafetyMessage =>
-      'Likes and interests are sent to the member. You can block a profile from its page at any time.';
+  String get discoveryExploreActionAudio => 'Audio';
 
-  String get discoveryDiscoverSafetyTitle => 'Be kind and stay safe';
+  String get discoveryExploreActionChat => 'Chat';
 
-  String get discoveryDiscoverSubtitle =>
-      'Swipe through people you can connect with.';
+  String get discoveryExploreActionVideo => 'Video';
 
-  String get discoveryDiscoverTitle => 'Find your spark';
+  String get discoveryExploreAge => 'Age';
+
+  String get discoveryExploreAgeAny => 'Any';
+
+  String discoveryExploreAgeChip(Object range) => 'Age $range';
+
+  String get discoveryExploreAvailableFor => 'Available for';
 
   String get discoveryExploreCity => 'City';
+
+  String get discoveryExploreClearAll => 'Clear All';
 
   String get discoveryExploreEmptyMessage =>
       'Try another search or clear a filter.';
@@ -1105,7 +1262,14 @@ class AppText {
 
   String get discoveryExploreFilterAll => 'All';
 
+  String get discoveryExploreFoundSuffix => 'found';
+
   String get discoveryExploreInterest => 'Interest';
+
+  String get discoveryExploreMoreFilters => 'More filters';
+
+  String discoveryExploreMoreFiltersLabel(bool active) =>
+      active ? 'More filters, active' : 'More filters';
 
   String get discoveryExploreOnlineEmptyMessage =>
       'Members appear here as soon as they come online. Check back soon, or explore every profile.';
@@ -1121,7 +1285,25 @@ class AppText {
     return 'Open $name';
   }
 
+  String discoveryExplorePeopleCount(int count) =>
+      count == 1 ? '1 person' : '$count people';
+
+  String discoveryExplorePeopleFound(int count) =>
+      '${discoveryExplorePeopleCount(count)} $discoveryExploreFoundSuffix';
+
+  String discoveryExploreRemoveFilter(Object name) => 'Remove $name';
+
+  String get discoveryExploreReset => 'Reset';
+
   String get discoveryExploreSearchHint => 'Search by name, city or interest';
+
+  String get discoveryExploreShowResults => 'Show results';
+
+  String get discoveryExploreSortRecent => 'Most Recent';
+
+  String get discoveryExploreSortRecommended => 'Recommended';
+
+  String discoveryExploreSortLabel(Object sort) => 'Sort by $sort';
 
   String get discoveryExploreSubtitle =>
       'Search profiles and discover shared interests.';
@@ -1163,14 +1345,6 @@ class AppText {
   String discoveryOnlineAudioCallLabel(Object name) => 'Audio call $name';
 
   String discoveryOnlineChatLabel(Object name) => 'Chat with $name';
-
-  String discoveryExploreTotalBoys(Object total) {
-    return 'Active boys · $total';
-  }
-
-  String discoveryExploreTotalProfiles(Object total) {
-    return 'Available profiles · $total';
-  }
 
   String get discoveryLikesEmptyMessage =>
       'When someone likes you or shows interest in you, they will appear here. A complete profile with a clear photo helps.';
@@ -1269,10 +1443,6 @@ class AppText {
     return 'Block $name';
   }
 
-  String get discoveryProfileFollow => 'Follow';
-
-  String get discoveryProfileFollowing => 'Following';
-
   String get discoveryProfileIncompleteEdit => 'Edit profile';
 
   String get discoveryProfileIncompleteMessage =>
@@ -1308,39 +1478,17 @@ class AppText {
 
   String get discoveryProfileVideoIntro => 'Video intro';
 
-  String discoveryToastAlreadyLiked(Object name) {
-    return '$name is already in your Likes.';
-  }
-
-  String discoveryToastFollowed(Object name) {
-    return 'You follow $name.';
-  }
-
   String discoveryToastInterestSent(Object name) {
     return 'Interest sent to $name.';
   }
 
   String get discoveryToastInterestWithdrawn => 'Interest withdrawn.';
 
-  String get discoveryToastLiked => 'Saved to Likes.';
-
-  String discoveryToastNotTakingCalls(Object name) {
-    return '$name is not taking calls right now.';
+  String discoveryToastLiked(Object name) {
+    return 'You liked $name.';
   }
 
-  String discoveryToastSavedToLikes(Object name) {
-    return '$name saved to Likes.';
-  }
-
-  String discoveryToastSkipped(Object name) {
-    return 'Skipped $name.';
-  }
-
-  String discoveryToastUnfollowed(Object name) {
-    return 'You unfollowed $name.';
-  }
-
-  String get discoveryToastUnliked => 'Removed from Likes.';
+  String get discoveryToastUnliked => 'Like removed.';
 
   String get earningsActivityEmptyMessage =>
       'Earnings from calls and chats will appear here.';
@@ -1420,6 +1568,10 @@ class AppText {
 
   String get earningsPayoutSheetNumber => 'Account number';
 
+  String get earningsPayoutShowNumber => 'Show account number';
+
+  String get earningsPayoutHideNumber => 'Hide account number';
+
   String get earningsPayoutSheetSaving => 'Saving…';
 
   String get earningsPayoutSheetSubmit => 'Save payout account';
@@ -1475,6 +1627,11 @@ class AppText {
 
   String get earningsWithdrawSheetTitle => 'Request a withdrawal';
 
+  String get earningsWithdrawalsEmptyMessage =>
+      'Withdrawals you request will appear here.';
+
+  String get earningsWithdrawalsEmptyTitle => 'No withdrawal requests yet';
+
   String get earningsWithdrawalsHeading => 'Withdrawal requests';
 
   String get earningsWithdrawalsRequested =>
@@ -1484,9 +1641,30 @@ class AppText {
 
   String get earningsWithdrawalsStatusCancelled => 'Cancelled';
 
-  String get earningsWithdrawalsStatusCompleted => 'Completed';
+  String get earningsWithdrawalsStatusCompleted => 'Paid';
 
-  String get earningsWithdrawalsStatusFailed => 'Failed';
+  String get earningsWithdrawalsStatusFailed => 'Payout failed';
+
+  String get earningsWithdrawalsFailedNote =>
+      'Payout failed — funds returned to your balance';
+
+  String earningsWithdrawalsPaidReference(Object reference) {
+    return 'Reference $reference';
+  }
+
+  String earningsPendingLine(Object amount) {
+    return '$amount pending';
+  }
+
+  String earningsPendingAvailableFrom(Object amount, Object date) {
+    return '$amount pending · available from $date';
+  }
+
+  String earningsHoldNote(Object days) {
+    return days == 1
+        ? 'New earnings become withdrawable after 1 day'
+        : 'New earnings become withdrawable after $days days';
+  }
 
   String get earningsWithdrawalsStatusPending => 'Pending';
 
@@ -1508,6 +1686,19 @@ class AppText {
 
   String get errorsNetwork =>
       'Could not reach LUVZY. Check your connection and try again.';
+
+  String get networkUnavailableTitleLead => 'Network Not';
+
+  String get networkUnavailableTitleAccent => 'Available';
+
+  String get networkUnavailableMessage =>
+      'Please check your internet connection and try again.';
+
+  String get networkUnavailableTipsTitle => 'Quick Tips:';
+
+  String get networkUnavailableTipData => 'Check your Wi-Fi or mobile data';
+
+  String get networkUnavailableTipSignal => 'Make sure you have a good signal';
 
   String get errorsNotFound => 'That could not be found.';
 
@@ -1589,6 +1780,14 @@ class AppText {
 
   String homeUnreadChats(int count) =>
       '$count ${count == 1 ? 'Unread Chat' : 'Unread Chats'}';
+
+  // Labels under the counts of the boy's Today's Activity columns.
+  String get homeActivityGirlsOnline => 'Girls Online';
+
+  String get homeActivityLikedYou => 'Liked You';
+
+  String homeActivityUnreadChats(int count) =>
+      count == 1 ? 'Unread Chat' : 'Unread Chats';
 
   String get homeActiveGirlsTitle => 'Active Girls';
 
@@ -1772,12 +1971,6 @@ class AppText {
   String get notificationsInboxEmptyTitle => 'Your inbox is empty';
 
   String get notificationsInboxUnavailableTitle => 'Inbox unavailable';
-
-  String get notificationsRetryLoadingMore => 'Retry loading more';
-
-  String notificationsRetryPage(int page) {
-    return 'Retry page $page';
-  }
 
   String get notificationsScreenEyebrow => 'IN THE LOOP';
 
@@ -2118,10 +2311,36 @@ class AppText {
   String get settingsCommunicationChatOff =>
       'Off: boys cannot message you. Past chats stay readable.';
 
+  String get settingsScreenPromotionalTitle => 'Promotional notifications';
+
+  String get settingsScreenPromotionalDescription =>
+      'Offers and campaigns. Essential account, payment and call notifications are not affected.';
+
   String get settingsScreenNotificationsDescription =>
       'Choose whether you receive in-app inbox messages.';
 
   String get settingsScreenOnlineDescription => 'Show your profile as active.';
+
+  String get settingsToastStale =>
+      'Your settings changed elsewhere. We loaded the latest ones.';
+
+  String settingsToastTurnedOn(Object setting) {
+    return '$setting turned on.';
+  }
+
+  String settingsToastTurnedOff(Object setting) {
+    return '$setting turned off.';
+  }
+
+  String get storiesCommentsToastPosted => 'Comment posted.';
+
+  String get storiesCommentsToastReplyPosted => 'Reply posted.';
+
+  String get storiesCommentsToastDeleted => 'Comment deleted.';
+
+  String get supportThreadToastSent => 'Message sent to support.';
+
+  String get callsToastRemoved => 'Call removed from your history.';
 
   String get settingsScreenOnlineTitle => 'Online availability';
 
@@ -2131,30 +2350,23 @@ class AppText {
 
   String get storiesAddCaptionHint => 'Add a caption (optional)';
 
-  String get storiesAddCaptionTitle => 'Share your story';
-
-  String get storiesAddChoosePhoto => 'Choose a photo';
-
-  String get storiesAddChooseVideo => 'Choose a video';
-
   String get storiesAddLive => 'Your story is live.';
 
-  String get storiesAddPhotoTooLarge => 'Choose a photo under 1.5 MB.';
+  String storiesAddPhotoTooLarge(Object size) => 'Choose a photo under $size.';
 
   String get storiesAddShare => 'Share story';
 
-  String get storiesAddSubmitted => 'Story submitted for review.';
+  String get storiesAddSubmitted =>
+      'Story submitted for review. It goes live once approved.';
 
   String get storiesAddUnavailable => 'Stories are not available right now.';
 
-  String get storiesAddVideoTooLarge => 'Choose a video under 35 MB.';
+  String storiesAddVideoTooLarge(Object size) => 'Choose a video under $size.';
 
   // W5 stories
   String get storiesAddDropTitle => 'Add a photo or video';
 
-  String get storiesAddPhoto => 'Photo';
-
-  String get storiesAddVideo => 'Video';
+  String get storiesAddChooseGallery => 'Choose from gallery';
 
   String get storiesAddTypesHint =>
       'Photos: JPG, PNG or WebP. Videos: MP4 or WebM.';
@@ -2165,9 +2377,7 @@ class AppText {
 
   String storiesAddLimitSeconds(Object seconds) => 'Up to $seconds seconds';
 
-  String get storiesAddReplace => 'Replace';
-
-  String get storiesAddRemove => 'Remove';
+  String get storiesAddChange => 'Change';
 
   String storiesAddUploading(Object percent) => 'Uploading $percent%';
 
@@ -2204,8 +2414,6 @@ class AppText {
 
   String get storiesCommentsHint => 'Add a thoughtful comment…';
 
-  String get storiesCommentsLoadMore => 'Load more comments';
-
   String get storiesCommentsReply => 'Reply';
 
   String get storiesCommentsReplyHint => 'Write a reply…';
@@ -2238,8 +2446,6 @@ class AppText {
   String get storiesDeleteTitle => 'Delete this story?';
 
   String get storiesOwnAddAnother => 'Add another story';
-
-  String get storiesOwnView => 'View your story';
 
   String get storiesReportDuplicate => 'You already reported this story.';
 
@@ -2283,6 +2489,8 @@ class AppText {
   }
 
   String get storiesViewerClose => 'Close';
+  String storiesViewerPosition(int index, int count) =>
+      'Story $index of $count';
 
   String get storiesViewerCommentsTooltip => 'Comments';
 
@@ -2304,6 +2512,10 @@ class AppText {
 
   String get storiesViewerOwnLabel => 'YOUR STORY';
 
+  String get storiesViewerMoreTooltip => 'More options';
+
+  String get storiesDeleteMenuItem => 'Delete story';
+
   String storiesViewerOwnLine(Object status) {
     return 'Your story · $status';
   }
@@ -2317,14 +2529,6 @@ class AppText {
   String get storiesViewerReactionSent => 'Reaction sent.';
 
   String get storiesViewerReportTooltip => 'Report story';
-
-  String get storiesViewerShareCopied => 'Story description copied.';
-
-  String storiesViewerShareText(Object name) {
-    return '$name shared a moment on LUVZY';
-  }
-
-  String get storiesViewerShareTooltip => 'Copy share text';
 
   String storiesViewerStats(Object comments, Object reactions, Object views) {
     return '$views views · $reactions reactions · $comments comments';
@@ -2341,6 +2545,10 @@ class AppText {
   String get storiesViewerStatusPending => 'Awaiting review';
 
   String get storiesViewerStatusRejected => 'Not approved';
+
+  String storiesViewerStatusRejectedReason(Object reason) {
+    return 'Not approved · $reason';
+  }
 
   String get storiesViewerToday => 'Today';
 
@@ -2681,50 +2889,76 @@ class AppText {
   String get hostPlansYourPlan => 'Your plan';
   String get spotlightActivate => 'Activate Spotlight';
   String get spotlightActivating => 'Activating…';
+  String get spotlightIntroTitle => "Get featured on every girl's Home";
+  String get spotlightIntroText =>
+      "On the days you book, your profile is the Featured Spotlight on every girl's Home screen. Only one boy is featured each day, so book early.";
+  String get spotlightHowItWorks => 'How it works';
+  String get spotlightStepPickTitle => 'Pick your days';
+  String get spotlightStepPickText =>
+      'Tap a quick plan or choose free days in the calendar.';
+  String get spotlightStepPayTitle => 'Pay with coins';
+  String get spotlightStepPayText => 'You see the exact price before you pay.';
+  String get spotlightStepShineTitle => 'Get noticed';
+  String get spotlightStepShineText =>
+      'Girls see you featured all day and can send you interest or chat with you.';
+  String get spotlightEligibleNote =>
+      'To be featured, your account must be active and verified, with a city on your profile.';
+  String get spotlightPlansTitle => 'Quick plans';
+  String get spotlightPlansHint => 'Tap a plan to pick the next free days.';
+  String get spotlightPlanInARow => 'Days in a row';
+  String spotlightPlanUnit(int count) => count == 1 ? 'day' : 'days';
+  String get spotlightPlanSingle => 'Next free day';
+  String get spotlightPlanUnavailable => 'Not available';
+  String get spotlightOwnDaysTitle => 'Or pick your own days';
+  String get spotlightOwnDaysHint => 'Tap free days to add or remove them.';
+  String spotlightOwnDaysHintRate(Object rate) =>
+      'Tap free days to add or remove them. Days that are not a plan cost $rate coins each.';
+  String get spotlightLegendFree => 'Free';
+  String get spotlightLegendPicked => 'Your pick';
+  String get spotlightLegendTaken => 'Taken or closed';
+  String spotlightBarPick(int count) =>
+      'Pick at least $count ${count == 1 ? "day" : "days"}';
+  String spotlightBarTotal(int count, Object coins) =>
+      '$count ${count == 1 ? "day" : "days"} · $coins coins';
+  String get spotlightGirlTitle => 'Picked by the LUVZY team';
+  String get spotlightGirlTipsTitle => 'Improve your chances';
+  String get spotlightGirlTipPhoto => 'Add a clear, recent profile photo';
+  String get spotlightGirlTipVerify => 'Verify your profile';
+  String get spotlightGirlTipCity => 'Set your city';
+  String get spotlightGirlTipActive => 'Stay online and reply to messages';
   String get spotlightBackHome => 'Back to Home';
-  String get spotlightBenefitBadge => 'Featured profile badge';
-  String get spotlightBenefitCoins => 'Pay with Luvzy Coins';
-  String get spotlightBenefitDates => 'Choose your promotion dates';
-  String get spotlightBenefitPlacement => 'Exclusive featured placement';
-  String get spotlightBenefitVisibility => 'Increased profile visibility';
-  String get spotlightBookEyebrow => 'BOOK YOUR DATES';
-  String spotlightBookRange(int minimum, int maximum) =>
-      'Book $minimum to $maximum days. Pick separate dates or consecutive days.';
-  String get spotlightBookTitle => 'Choose your Spotlight days';
   String get spotlightBooked => 'Booked';
   String get spotlightBookingsDisabled =>
       'New Spotlight bookings are temporarily disabled.';
   String get spotlightCalculating => 'Calculating your price…';
-  String get spotlightCalendarHint =>
-      'Select separate dates or consecutive days. Boys’ and girls’ availability is reserved independently.';
   String get spotlightClearAll => 'Clear all';
   String spotlightCoinsAmount(Object coins) => '$coins coins';
   String spotlightConfirmText(int count) =>
       'You are about to feature your profile for $count ${count == 1 ? "day" : "days"}.';
   String get spotlightConfirmTitle => 'Activate Spotlight?';
-  String spotlightDatesSelected(int count) =>
-      '$count ${count == 1 ? "date" : "dates"} selected';
   String get spotlightDayAvailable => 'Available';
   String get spotlightDayBlocked => 'Blocked';
   String get spotlightDayBooked => 'Booked';
+  String get spotlightDayBookedHint => 'Shows who booked it';
+  String get spotlightBookedByYou => 'You booked this day.';
+  String spotlightBookedByName(String name) => 'Booked by $name';
+  String get spotlightBookedByUnknown => 'This day is already booked.';
   String get spotlightDayPast => 'Past';
   String get spotlightDaySelected => 'Selected';
   String get spotlightDayUnavailable => 'Unavailable';
-  String spotlightDiscountAmount(Object coins) => '−$coins coins';
   String spotlightDurationDays(int count) =>
       '$count ${count == 1 ? "day" : "days"}';
-  String get spotlightEyebrow => 'LUVZY SPOTLIGHT';
   String get spotlightGetCoins => 'Get coins';
   String get spotlightGirlInfo =>
-      'Featured Spotlight for girls is chosen by the LUVZY team. Keep your profile complete and active to be picked.';
+      "Each day the LUVZY team features one girl on every boy's Home. It's free, and it can't be bought.";
   String get spotlightHidden =>
       'Spotlight bookings are currently hidden. Your existing bookings remain available below.';
   String spotlightHistoryCharge(Object coins, Object status) =>
       '$coins coins · $status';
   String get spotlightHistoryEmpty => 'You have no Spotlight bookings yet.';
-  String get spotlightHistoryEyebrow => 'YOUR BOOKINGS';
+  String get spotlightHistoryEyebrow => 'HISTORY';
   String get spotlightHistoryFree => 'Chosen by LUVZY · Free';
-  String get spotlightHistoryTitle => 'Spotlight history';
+  String get spotlightHistoryTitle => 'Your bookings';
   String spotlightInsufficientDetail(
     Object required,
     Object current,
@@ -2734,41 +2968,22 @@ class AppText {
       'Required $required · Current $balance';
   String get spotlightInsufficientTitle =>
       'Not enough coins to activate your Spotlight.';
-  String get spotlightJumpToDate => 'Jump to a date';
   String spotlightLimitNote(int count) =>
       'You can select up to $count days. Remove a date to pick another.';
-  String get spotlightLineBalance => 'Coin balance';
-  String get spotlightLineDailyRate => 'Daily rate';
-  String get spotlightLineDiscount => 'Package discount';
-  String get spotlightLineDuration => 'Duration';
-  String get spotlightLinePackage => 'Package';
-  String get spotlightLineRemaining => 'Remaining after purchase';
+  String get spotlightLineBalance => 'Your balance';
+  String get spotlightLineDiscount => 'You save';
+  String get spotlightLineRemaining => 'Balance after';
   String get spotlightLineTotal => 'Total';
   String get spotlightLoading => 'Loading your profile and available dates…';
-  String get spotlightNextWeek => 'Next';
   String get spotlightNotEnoughCoins => 'Not enough coins';
-  String get spotlightPackageCustom => 'Custom';
-  String get spotlightPackageOneDay => '1 day';
-  String get spotlightPackageSevenDays => '7 days';
-  String get spotlightPackageThreeDays => '3 days';
   String get spotlightPaymentPaid => 'Paid';
   String get spotlightPaymentRefunded => 'Refunded';
-  String get spotlightPreviousWeek => 'Previous';
-  String get spotlightPricingTitle => 'Pricing';
-  String spotlightRatePerDay(Object rate) => '$rate coins/day';
   String spotlightRemoveDate(Object date) => 'Remove $date';
-  String spotlightSelectAtLeast(int count) =>
-      'Select at least $count ${count == 1 ? "day" : "days"}';
   String get spotlightStateActive => 'Active today';
   String get spotlightStateCancelled => 'Cancelled';
   String get spotlightStateCompleted => 'Completed';
   String get spotlightStateScheduled => 'Scheduled';
-  String get spotlightSummaryEmpty =>
-      'Select one or more available dates to see your total.';
-  String get spotlightSummaryEyebrow => 'BOOKING SUMMARY';
   String get spotlightSummaryTitle => 'Your Spotlight';
-  String get spotlightTagline =>
-      'Stand out. Get noticed. Make more connections.';
   String get spotlightTitle => 'Featured Spotlight';
   String get spotlightToday => 'Today';
   String get spotlightTopUpUnavailable =>
@@ -2791,8 +3006,8 @@ class AppText {
   String get walletOrdersHeading => 'Coin order history';
   String get walletOrdersUnavailableTitle => 'Coin orders unavailable';
   // W2 random call action.
-  String get randomCallStart => 'Start random call';
   String get randomCallStarting => 'Starting call…';
+  String get randomCallStickyLabel => 'Start Random Call';
   // W7b settings role links
   String get settingsLinkEarningsSubtitle =>
       'See your earnings and request a payout.';
@@ -2804,7 +3019,81 @@ class AppText {
       'Add coins to your wallet for calls, chats and more.';
   String get settingsLinkWalletTitle => 'Buy coins';
   String get storiesFilterAll => 'All Stories';
-  String get storiesFilterFollowing => 'Following';
+  String get storiesFilterFavourites => 'Favourites';
   String get storiesFilterGroupLabel => 'Filter stories';
-  String get storiesSectionEmptyFollowing => 'No Stories from Following Yet';
+
+  // Call summary and call rating.
+  String commonRatingStars(Object count) {
+    return count == 1 ? '1 star' : '$count stars';
+  }
+
+  String get callsSummaryEyebrow => 'CALL SUMMARY';
+  String get callsSummaryHeading => 'Call ended';
+  String get callsSummaryTypeVideo => 'Video call';
+  String get callsSummaryTypeAudio => 'Audio call';
+  String get callsSummaryDurationLabel => 'Talk time';
+  String get callsSummarySpentLabel => 'Coins spent';
+  String get callsSummaryEarnedLabel => 'You earned';
+  String get callsSummaryBilledLabel => 'Billed';
+  String get callsSummaryGiftsSentLabel => 'Gifts sent';
+  String get callsSummaryDone => 'Done';
+
+  String callsSummaryCoinsValue(Object coins) {
+    return '$coins coins';
+  }
+
+  String callsSummaryBilledValue(Object minutes) {
+    return minutes == 1 ? '1 minute' : '$minutes minutes';
+  }
+
+  String callsRatingTitle(Object name) {
+    return 'How was your call with $name?';
+  }
+
+  String get callsRatingHint => 'Tap a star to rate the call.';
+  String get callsRatingCommentLabel => 'Add a comment (optional)';
+  String get callsRatingSubmit => 'Submit rating';
+  String get callsRatingSkip => 'Skip';
+  String get callsRatingThanks => 'Thanks for your rating.';
+
+  // Host ratings page.
+  String get ratingsEyebrow => 'MEMBER FEEDBACK';
+  String get ratingsTitle => 'Your ratings';
+  String get ratingsSubtitle => 'What members say after your calls.';
+  String get ratingsLinkSubtitle => 'See what members say about your calls.';
+  String get ratingsHistoryHeading => 'Recent ratings';
+  String get ratingsNoAverage => 'No ratings yet';
+  String get profileMyProfileRatingsTitle => 'Your ratings';
+  String get profileMyProfileRatingsNone => 'No ratings yet';
+  String profileMyProfileRatingsSummary(Object average, Object count) {
+    return '★ $average · ${count == 1 ? '1 rating' : '$count ratings'}';
+  }
+
+  String get ratingsEmptyTitle => 'No ratings yet';
+  String get ratingsEmptyMessage =>
+      'Members can rate you after a call. Their ratings will show up here.';
+  String get ratingsUnavailableTitle => 'Ratings unavailable';
+  String get ratingsHostsOnlyTitle => 'Ratings are for hosts';
+  String get ratingsHostsOnlyMessage =>
+      'Only host accounts receive call ratings.';
+
+  String ratingsAverageLabel(Object average) {
+    return '$average out of 5 stars';
+  }
+
+  String ratingsTotal(Object count) {
+    return count == 1 ? '1 rating' : '$count ratings';
+  }
+
+  String ratingsDistributionRow(Object stars, Object count) {
+    return '${commonRatingStars(stars)}: ${ratingsTotal(count)}';
+  }
+
+  String ratingsRowLabel(Object name, Object stars) {
+    return '$name rated ${commonRatingStars(stars)}';
+  }
+
+  String ratingsCallMeta(Object type, Object duration) {
+    return '$type · $duration';
+  }
 }

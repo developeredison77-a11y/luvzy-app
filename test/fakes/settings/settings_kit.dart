@@ -3,7 +3,9 @@ import 'package:luvzy_app/modules/auth/domain/usecases/sign_out.dart';
 import 'package:luvzy_app/modules/auth/domain/usecases/watch_session.dart';
 import 'package:luvzy_app/modules/notifications/data/datasources/notifications_remote_data_source.dart';
 import 'package:luvzy_app/modules/notifications/data/repositories/notifications_repository_impl.dart';
+import 'package:luvzy_app/modules/notifications/domain/usecases/get_notification_preferences.dart';
 import 'package:luvzy_app/modules/notifications/domain/usecases/set_notifications_enabled.dart';
+import 'package:luvzy_app/modules/notifications/domain/usecases/set_promotional_notifications_enabled.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/set_communication_settings.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/set_presence.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/watch_presence.dart';
@@ -31,6 +33,10 @@ class SettingsKit {
     getCurrentAccount: GetCurrentAccount(profile.auth),
     getMyProfile: profile.getMyProfile,
     setNotificationsEnabled: SetNotificationsEnabled(notifications),
+    setPromotionalNotificationsEnabled: SetPromotionalNotificationsEnabled(
+      notifications,
+    ),
+    getNotificationPreferences: GetNotificationPreferences(notifications),
     setPresence: SetPresence(profile.repository),
     setCommunicationSettings: SetCommunicationSettings(profile.repository),
     signOut: SignOut(profile.auth),
@@ -69,6 +75,7 @@ void settingsRoutes(
   String role = 'girl',
   bool notifications = true,
   bool online = true,
+  bool promotional = true,
   bool video = true,
   bool audio = true,
   bool chat = true,
@@ -86,5 +93,9 @@ void settingsRoutes(
         chat: chat,
       ),
     )
-    ..reply('GET', '/home', 200, homeJson(online: online));
+    ..reply('GET', '/home', 200, homeJson(online: online))
+    ..reply('GET', '/notification-preferences', 200, {
+      'notifications_enabled': notifications,
+      'promotional_notifications_enabled': promotional,
+    });
 }

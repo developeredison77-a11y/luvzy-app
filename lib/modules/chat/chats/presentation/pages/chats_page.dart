@@ -6,15 +6,15 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
-import '../../../../../shared/style/app_colors.dart';
-import '../../../../../shared/style/palette.dart';
-import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/empty_state.dart';
-import '../../../../../shared/widgets/error_note.dart';
-import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/entrance_animation.dart';
+import '../../../../../shared/widgets/page_failure.dart';
+import '../../../../../shared/widgets/luvzy_tabs.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_sliver_scroll.dart';
+import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
+import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/skeletons.dart';
-import '../../../../../shared/widgets/busy_spinner.dart';
 import '../bloc/chats_bloc.dart';
 import '../bloc/chats_event.dart';
 import '../bloc/chats_state.dart';
@@ -31,10 +31,12 @@ class ChatsPage extends StatefulWidget {
 
 class _ChatsPageState extends State<ChatsPage> {
   final _search = TextEditingController();
+  final _scroll = ScrollController();
   Timer? _debounce;
 
   @override
   void dispose() {
+    _scroll.dispose();
     _debounce?.cancel();
     _search.dispose();
     super.dispose();
@@ -56,40 +58,49 @@ class _ChatsPageState extends State<ChatsPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
-    return BlocConsumer<ChatsBloc, ChatsState>(
-      listenWhen: (previous, current) =>
-          current is ChatsLoaded &&
-          current.loadMoreFailure != null &&
-          (previous is! ChatsLoaded ||
-              previous.loadMoreFailure != current.loadMoreFailure),
-      listener: (context, state) {
-        final failure = (state as ChatsLoaded).loadMoreFailure;
-        if (failure != null) {
-          AppToast.error(context, appText.failureMessage(failure));
-        }
+    return BlocBuilder<ChatsBloc, ChatsState>(
+      builder: (context, state) {
+        final loaded = state is ChatsLoaded ? state : null;
+        return LoadMoreTrigger(
+          controller: _scroll,
+          enabled:
+              loaded != null &&
+              loaded.hasMore &&
+              !loaded.loadingMore &&
+              loaded.loadMoreFailure == null,
+          // Changes when a page lands or the filter changes the rows shown,
+          // so a list that is still too short for the screen asks again even
+          // if the loading flag flipped between two frames.
+          itemCount: loaded == null
+              ? 0
+              : Object.hash(loaded.items.length, loaded.visible.length),
+          onLoadMore: () =>
+              context.read<ChatsBloc>().add(const ChatsLoadMoreRequested()),
+          child: PageSliverScroll(
+            controller: _scroll,
+            onRefresh: _refresh,
+            header: [
+              PageHeading(
+                eyebrow: l10n.chatScreenEyebrow,
+                title: l10n.chatScreenTitle,
+                subtitle: l10n.chatScreenSubtitle,
+              ),
+              TextField(
+                controller: _search,
+                onChanged: _onSearch,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  hintText: l10n.chatListSearchHint,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (loaded != null) _Filters(state: loaded),
+            ],
+            body: (context, contentWidth) => _body(context, state),
+          ),
+        );
       },
-      builder: (context, state) => PageScroll(
-        onRefresh: _refresh,
-        children: [
-          PageHeading(
-            eyebrow: l10n.chatScreenEyebrow,
-            title: l10n.chatScreenTitle,
-            subtitle: l10n.chatScreenSubtitle,
-          ),
-          TextField(
-            controller: _search,
-            onChanged: _onSearch,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search_rounded),
-              hintText: l10n.chatListSearchHint,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (state is ChatsLoaded) _Filters(state: state),
-          ..._body(context, state),
-        ],
-      ),
     );
   }
 
@@ -98,13 +109,15 @@ class _ChatsPageState extends State<ChatsPage> {
     final bloc = context.read<ChatsBloc>();
     switch (state) {
       case ChatsInitial() || ChatsLoading():
-        return const [_ChatsSkeleton()];
+        return const [SliverToBoxAdapter(child: _ChatsSkeleton())];
       case ChatsFailure(:final failure):
         return [
-          ErrorNote(
-            title: l10n.chatListUnavailableTitle,
-            message: l10n.failureMessage(failure),
-            onRetry: () => bloc.add(const ChatsRetried()),
+          SliverToBoxAdapter(
+            child: PageFailure(
+              title: l10n.chatListUnavailableTitle,
+              failure: failure,
+              onRetry: () => bloc.add(const ChatsRetried()),
+            ),
           ),
         ];
       case ChatsLoaded():
@@ -112,42 +125,45 @@ class _ChatsPageState extends State<ChatsPage> {
         final searching = state.search.isNotEmpty;
         return [
           if (visible.isEmpty && !state.hasMore)
-            EmptyState(
-              icon: Icons.chat_bubble_outline_rounded,
-              title: searching || state.unreadOnly
-                  ? l10n.chatListSearchEmptyTitle
-                  : l10n.chatListEmptyTitle,
-              message: searching
-                  ? l10n.chatListSearchEmptyMessage
-                  : state.unreadOnly
-                  ? l10n.chatListNoUnread
-                  : l10n.chatListEmptyMessage,
-            ),
-          for (final conversation in visible)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ConversationTile(
-                key: ValueKey(conversation.id),
-                conversation: conversation,
-                onTap: () => context.push(AppRoutes.threadFor(conversation.id)),
+            SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.chat_bubble_outline_rounded,
+                title: searching || state.unreadOnly
+                    ? l10n.chatListSearchEmptyTitle
+                    : l10n.chatListEmptyTitle,
+                message: searching
+                    ? l10n.chatListSearchEmptyMessage
+                    : state.unreadOnly
+                    ? l10n.chatListNoUnread
+                    : l10n.chatListEmptyMessage,
               ),
             ),
-          if (state.loadingMore)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(
-                child: Semantics(
-                  label: l10n.commonLoading,
-                  child: const BusySpinner(color: Palette.violet),
+          SliverList.builder(
+            itemCount: visible.length,
+            itemBuilder: (context, i) {
+              final conversation = visible[i];
+              return EntranceAnimation(
+                id: conversation.id,
+                index: i,
+                child: Padding(
+                  key: ValueKey(conversation.id),
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: ConversationTile(
+                    conversation: conversation,
+                    onTap: () =>
+                        context.push(AppRoutes.threadFor(conversation.id)),
+                  ),
                 ),
-              ),
-            )
-          else if (state.hasMore)
-            AppOutlineButton(
-              label: l10n.commonLoadMore,
-              icon: Icons.expand_more_rounded,
-              onPressed: () => bloc.add(const ChatsLoadMoreRequested()),
-            ),
+              );
+            },
+          ),
+          SliverPaginationFooter(
+            hasMore: state.hasMore,
+            loading: state.loadingMore,
+            failure: state.loadMoreFailure,
+            onRetry: () => bloc.add(const ChatsLoadMoreRetried()),
+            skeleton: const _ChatsSkeleton(count: 2),
+          ),
         ];
     }
   }
@@ -163,42 +179,34 @@ class _Filters extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = appText;
     final bloc = context.read<ChatsBloc>();
-    final colors = AppColors.of(context);
     final unread = state.unreadTotal;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          ChoiceChip(
-            label: Text(l10n.chatListFilterAll),
-            selected: !state.unreadOnly,
-            onSelected: (_) =>
-                bloc.add(const ChatsFilterChanged(unreadOnly: false)),
-            labelStyle: TextStyle(color: colors.textPrimary),
-          ),
-          ChoiceChip(
-            label: Text(
-              unread > 0
-                  ? l10n.chatListFilterUnreadCount(unread)
-                  : l10n.chatListFilterUnread,
-            ),
-            selected: state.unreadOnly,
-            onSelected: (_) =>
-                bloc.add(const ChatsFilterChanged(unreadOnly: true)),
-            labelStyle: TextStyle(color: colors.textPrimary),
+      child: LuvzyTabs<bool>(
+        items: [
+          LuvzyTab(value: false, label: l10n.chatListFilterAll),
+          LuvzyTab(
+            value: true,
+            label: unread > 0
+                ? l10n.chatListFilterUnreadCount(unread)
+                : l10n.chatListFilterUnread,
           ),
         ],
+        selected: state.unreadOnly,
+        onSelected: (unreadOnly) =>
+            bloc.add(ChatsFilterChanged(unreadOnly: unreadOnly)),
       ),
     );
   }
 }
 
-/// First-load placeholder shaped like the conversation rows: avatar, name,
-/// last message and a trailing time pill.
+/// Placeholder shaped like the conversation rows: avatar, name, last message
+/// and a trailing time pill. [count] rows: a full first load, or two under
+/// the list while the next page loads.
 class _ChatsSkeleton extends StatelessWidget {
-  const _ChatsSkeleton();
+  const _ChatsSkeleton({this.count = 6});
+
+  final int count;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -207,7 +215,7 @@ class _ChatsSkeleton extends StatelessWidget {
       child: SkeletonShimmer(
         child: Column(
           children: [
-            for (var i = 0; i < 6; i++)
+            for (var i = 0; i < count; i++)
               const SkeletonListTile(avatar: 52, trailing: true),
           ],
         ),

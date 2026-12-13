@@ -71,21 +71,17 @@ void main() {
         'GET',
         '/chat/conversations',
         200,
-        chatConversationsJson(
-          [
-            chatConversationJson(
-              unread: 2,
-              latest: chatMessageJson(3, 'See you soon'),
-            ),
-            chatConversationJson(
-              id: 6,
-              name: 'Meera',
-              latest: chatMessageJson(4, 'Thanks', mine: true),
-            ),
-          ],
-          last: 2,
-          total: 21,
-        ),
+        chatConversationsJson([
+          chatConversationJson(
+            unread: 2,
+            latest: chatMessageJson(3, 'See you soon'),
+          ),
+          chatConversationJson(
+            id: 6,
+            name: 'Meera',
+            latest: chatMessageJson(4, 'Thanks', mine: true),
+          ),
+        ], total: 2),
       ),
     );
     expect(find.text('Ananya'), findsOneWidget);
@@ -96,8 +92,9 @@ void main() {
     // The unread badge and the unread chip carry the server's count.
     expect(find.text('2'), findsOneWidget);
     expect(find.text(_en.chatListFilterUnreadCount(2)), findsOneWidget);
-    // More pages exist on the server.
-    expect(find.text(_en.commonLoadMore), findsOneWidget);
+    // One page only: no Load more button and no further request.
+    expect(find.text('Load more'), findsNothing);
+    expect(kit.adapter.sent('GET', '/chat/conversations'), hasLength(1));
     expect(
       kit.adapter.sent('GET', '/chat/conversations').single.uri.queryParameters,
       {'page': '1', 'per_page': '20'},

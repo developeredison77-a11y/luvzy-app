@@ -8,6 +8,7 @@ extension FailureMessages on AppText {
   String failureMessage(Failure failure) {
     final server = failure.serverMessage?.trim();
     if (server != null && server.isNotEmpty) return server;
+    if (failure.code == 'stale_settings') return settingsToastStale;
     return switch (failure.kind) {
       FailureKind.network => errorsNetwork,
       FailureKind.timeout => errorsTimeout,

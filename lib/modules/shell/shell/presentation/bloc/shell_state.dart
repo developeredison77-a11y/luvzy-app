@@ -59,6 +59,19 @@ final class ShellReady extends ShellState {
   ];
 }
 
+/// The server applied a presence change (shown once as a toast).
+final class ShellPresenceChanged extends ShellReady {
+  const ShellPresenceChanged({
+    required super.role,
+    required super.name,
+    required super.online,
+    super.photoUrl,
+    super.balance,
+    super.unreadNotifications,
+    super.unreadChats,
+  });
+}
+
 /// The server refused a presence change; the switch is back where it was.
 final class ShellPresenceFailed extends ShellReady {
   const ShellPresenceFailed({

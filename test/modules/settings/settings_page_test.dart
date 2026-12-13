@@ -83,6 +83,7 @@ void main() {
           stubRoute(AppRoutes.myProfile, 'my-profile-stub'),
           stubRoute(AppRoutes.help, 'help-stub'),
           stubRoute(AppRoutes.hostPlans, 'host-plans-stub'),
+          stubRoute(AppRoutes.ratings, 'ratings-stub'),
           stubRoute(AppRoutes.supportRequests, 'support-stub'),
           stubRoute(AppRoutes.guidelines, 'guidelines-stub'),
           stubRoute(AppRoutes.terms, 'terms-stub'),
@@ -138,6 +139,8 @@ void main() {
         {'notifications_enabled': false},
       );
       expect(switchOf(tester, 'Notifications').value, isFalse);
+      expect(find.text('Notifications turned off.'), findsOneWidget);
+      await settleToasts(tester);
     });
 
     testWidgets('a refused notifications change reverts with a toast', (
@@ -151,6 +154,51 @@ void main() {
       await tester.tap(find.widgetWithText(SwitchListTile, 'Notifications'));
       await tester.pumpAndSettle();
       expect(switchOf(tester, 'Notifications').value, isTrue);
+      expect(find.text('Could not save.'), findsOneWidget);
+      await settleToasts(tester);
+    });
+
+    testWidgets('promotional switch PATCHes only its field, then toasts', (
+      tester,
+    ) async {
+      settingsRoutes(kit);
+      kit.adapter.reply('PATCH', '/notification-preferences', 200, {
+        'notifications_enabled': true,
+        'promotional_notifications_enabled': false,
+      });
+      await open(tester);
+      expect(
+        find.text(
+          'Offers and campaigns. Essential account, payment and call notifications are not affected.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.widgetWithText(SwitchListTile, 'Promotional notifications'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        kit.adapter.sent('PATCH', '/notification-preferences').single.json,
+        {'promotional_notifications_enabled': false},
+      );
+      expect(switchOf(tester, 'Promotional notifications').value, isFalse);
+      expect(switchOf(tester, 'Notifications').value, isTrue);
+      await settleToasts(tester);
+    });
+
+    testWidgets('a refused promotional change reverts with a toast', (
+      tester,
+    ) async {
+      settingsRoutes(kit);
+      kit.adapter.reply('PATCH', '/notification-preferences', 500, {
+        'message': 'Could not save.',
+      });
+      await open(tester);
+      await tester.tap(
+        find.widgetWithText(SwitchListTile, 'Promotional notifications'),
+      );
+      await tester.pumpAndSettle();
+      expect(switchOf(tester, 'Promotional notifications').value, isTrue);
       expect(find.text('Could not save.'), findsOneWidget);
       await settleToasts(tester);
     });
@@ -169,6 +217,8 @@ void main() {
         'online': false,
       });
       expect(switchOf(tester, 'Online availability').value, isFalse);
+      expect(find.text('You are offline now.'), findsOneWidget);
+      await settleToasts(tester);
 
       kit.adapter.reply('PATCH', '/home/presence', 403, {
         'message': 'Not allowed.',
@@ -212,6 +262,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(switchOf(tester, 'Video calls').value, isFalse);
       expect(find.text('Off: boys cannot video call you.'), findsOneWidget);
+      expect(find.text('Video calls turned off.'), findsOneWidget);
+      await settleToasts(tester);
 
       kit.adapter.reply('PATCH', '/home/communication', 500, {
         'message': 'Could not save.',
@@ -220,6 +272,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(switchOf(tester, 'Chat').value, isTrue);
       expect(find.text('Could not save.'), findsOneWidget);
+      await settleToasts(tester);
+    });
+
+    testWidgets('a stale save shows one toast and the latest values', (
+      tester,
+    ) async {
+      settingsRoutes(kit);
+      kit.adapter.reply('PATCH', '/home/communication', 409, {
+        'message': 'Your settings were changed elsewhere.',
+        'code': 'stale_settings',
+        'communication': {
+          'video_call_enabled': true,
+          'audio_call_enabled': false,
+          'chat_enabled': true,
+        },
+        'changed': false,
+        'toast': {
+          'type': 'warning',
+          'title': 'Settings',
+          'message': 'Your settings were changed elsewhere.',
+        },
+      });
+      await open(tester);
+      await tester.tap(find.widgetWithText(SwitchListTile, 'Chat'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Your settings were changed elsewhere.'),
+        findsOneWidget,
+      );
+      expect(switchOf(tester, 'Audio calls').value, isFalse);
+      expect(switchOf(tester, 'Chat').value, isTrue);
       await settleToasts(tester);
     });
 
@@ -259,6 +342,7 @@ void main() {
       await open(tester);
       expect(find.text(english.commonNavEarnings), findsOneWidget);
       expect(find.text(english.hostPlansTitle), findsOneWidget);
+      expect(find.text(english.ratingsTitle), findsOneWidget);
       expect(find.text(english.settingsLinkWalletTitle), findsNothing);
       expect(find.text(english.spotlightTitle), findsNothing);
     });
@@ -272,6 +356,7 @@ void main() {
       expect(find.text(english.spotlightTitle), findsOneWidget);
       expect(find.text(english.hostPlansTitle), findsNothing);
       expect(find.text(english.commonNavEarnings), findsNothing);
+      expect(find.text(english.ratingsTitle), findsNothing);
     });
 
     testWidgets('the role links open their pages', (tester) async {
@@ -280,6 +365,14 @@ void main() {
       await tester.tap(find.text(english.hostPlansTitle));
       await tester.pumpAndSettle();
       expect(find.text('host-plans-stub'), findsOneWidget);
+    });
+
+    testWidgets('a girl opens her ratings from the links', (tester) async {
+      settingsRoutes(kit);
+      await open(tester);
+      await tester.tap(find.text(english.ratingsTitle));
+      await tester.pumpAndSettle();
+      expect(find.text('ratings-stub'), findsOneWidget);
     });
 
     testWidgets('a failed load offers Retry', (tester) async {

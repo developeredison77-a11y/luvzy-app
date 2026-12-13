@@ -12,7 +12,7 @@ import '../../../domain/usecases/watch_discovery_changes.dart';
 import 'member_profile_event.dart';
 import 'member_profile_state.dart';
 
-/// One member's profile: like / interest / follow, and the facts the page
+/// One member's profile: like / interest, and the facts the page
 /// needs for messaging and calling. Blocking and reporting go through the
 /// safety sheets on the page.
 class MemberProfileBloc extends Bloc<MemberProfileEvent, MemberProfileState> {
@@ -38,9 +38,6 @@ class MemberProfileBloc extends Bloc<MemberProfileEvent, MemberProfileState> {
     on<MemberProfileInterestToggled>(
       (event, emit) => _toggle(emit, InteractionType.interest),
     );
-    on<MemberProfileFollowToggled>(
-      (event, emit) => _toggle(emit, InteractionType.follow),
-    );
   }
 
   final int memberId;
@@ -53,8 +50,6 @@ class MemberProfileBloc extends Bloc<MemberProfileEvent, MemberProfileState> {
   StreamSubscription<void>? _changes;
   bool _started = false;
   bool _viewerIsGirl = false;
-  bool _following = false;
-  int _followRevision = 0;
   int _generation = 0;
 
   MemberProfileLoaded _loaded(
@@ -66,7 +61,6 @@ class MemberProfileBloc extends Bloc<MemberProfileEvent, MemberProfileState> {
     member: member,
     liked: liked,
     interested: interested,
-    following: _following,
     viewerIsGirl: _viewerIsGirl,
     pending: pending,
   );
@@ -118,17 +112,11 @@ class MemberProfileBloc extends Bloc<MemberProfileEvent, MemberProfileState> {
     required bool showLoading,
   }) async {
     final generation = ++_generation;
-    final followRevision = _followRevision;
     if (showLoading) emit(const MemberProfileLoading());
     try {
       final detail = await _getMemberDetail(memberId);
       if (generation != _generation) return;
       final current = state;
-      if (followRevision == _followRevision &&
-          !(current is MemberProfileLoaded &&
-              current.pending.contains(InteractionType.follow))) {
-        _following = detail.following ?? _following;
-      }
       emit(
         _loaded(
           detail.profile.withCallInfoFrom(
@@ -150,46 +138,55 @@ class MemberProfileBloc extends Bloc<MemberProfileEvent, MemberProfileState> {
     }
   }
 
+  /// One button per viewer (a girl's Send interest, a boy's Like), as on
+  /// the website: it shows active when either a like or an interest exists
+  /// (a girl's Home heart saves a like). Sending saves [type]; undoing
+  /// withdraws whichever of the two exist.
   Future<void> _toggle(
     Emitter<MemberProfileState> emit,
     InteractionType type,
   ) async {
     final start = state;
     if (start is! MemberProfileLoaded || start.pending.contains(type)) return;
-    final before = switch (type) {
-      InteractionType.like => start.liked,
-      InteractionType.interest => start.interested,
-      _ => start.following,
-    };
-    final active = !before;
-    if (type == InteractionType.follow) {
-      _followRevision++;
-      _following = active;
-    }
+    final active = !(start.liked || start.interested);
     emit(
       _loaded(
         start.member,
-        liked: type == InteractionType.like ? active : start.liked,
-        interested: type == InteractionType.interest
-            ? active
-            : start.interested,
+        liked: active ? (type == InteractionType.like || start.liked) : false,
+        interested: active
+            ? (type == InteractionType.interest || start.interested)
+            : false,
         pending: {...start.pending, type},
       ),
     );
     try {
-      await _setInteraction(start.member.id, type, active: active);
+      if (active) {
+        await _setInteraction(start.member.id, type, active: true);
+      } else {
+        if (start.interested) {
+          await _setInteraction(
+            start.member.id,
+            InteractionType.interest,
+            active: false,
+          );
+        }
+        if (start.liked) {
+          await _setInteraction(
+            start.member.id,
+            InteractionType.like,
+            active: false,
+          );
+        }
+      }
     } on Failure catch (failure) {
-      if (type == InteractionType.follow) _following = before;
       final current = state;
       if (current is! MemberProfileLoaded) return;
       emit(
         MemberProfileActionFailed.of(
           _loaded(
             current.member,
-            liked: type == InteractionType.like ? before : current.liked,
-            interested: type == InteractionType.interest
-                ? before
-                : current.interested,
+            liked: start.liked,
+            interested: start.interested,
             pending: {
               for (final item in current.pending)
                 if (item != type) item,
@@ -213,20 +210,13 @@ class MemberProfileBloc extends Bloc<MemberProfileEvent, MemberProfileState> {
               if (item != type) item,
           },
         ),
-        switch (type) {
-          InteractionType.like =>
-            active
-                ? MemberProfileNoticeKind.liked
-                : MemberProfileNoticeKind.unliked,
-          InteractionType.interest =>
-            active
-                ? MemberProfileNoticeKind.interestSent
-                : MemberProfileNoticeKind.interestWithdrawn,
-          _ =>
-            active
-                ? MemberProfileNoticeKind.followed
-                : MemberProfileNoticeKind.unfollowed,
-        },
+        type == InteractionType.like
+            ? (active
+                  ? MemberProfileNoticeKind.liked
+                  : MemberProfileNoticeKind.unliked)
+            : (active
+                  ? MemberProfileNoticeKind.interestSent
+                  : MemberProfileNoticeKind.interestWithdrawn),
       ),
     );
   }

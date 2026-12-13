@@ -3,12 +3,17 @@
 // without overflow at large text scales, per-section loading and errors,
 // pull to refresh, likes, interest and the Spotlight cards.
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
+import 'package:luvzy_app/core/text/text.dart';
+import 'package:luvzy_app/shared/widgets/error_note.dart';
+import 'package:luvzy_app/shared/widgets/network_unavailable_view.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
@@ -19,6 +24,8 @@ import 'package:luvzy_app/modules/home/home/presentation/bloc/home_event.dart';
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_state.dart';
 import 'package:luvzy_app/modules/home/home/presentation/pages/home_page.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/active_member_tile.dart';
+import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_active_card.dart';
+import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_home_active_section.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/home_active_section.dart';
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_event.dart';
@@ -30,6 +37,7 @@ import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/discovery/discovery_kit.dart';
 import '../../fakes/home/home_kit.dart';
 import '../../fakes/support/module_test_kit.dart';
+import '../../helpers/profile_title.dart';
 
 class _Page {
   _Page(this.kit, this.home, this.router, this.calls);
@@ -126,11 +134,39 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+/// A count of the boy's Today's Activity: the number and the short label in
+/// the column with [key] (`online`, `likes` or `chats`).
+void _expectActivity(String key, String count, String label) {
+  final column = find.byKey(ValueKey('home-activity-$key'));
+  expect(column, findsOneWidget, reason: key);
+  expect(
+    find.descendant(of: column, matching: find.text(count)),
+    findsOneWidget,
+    reason: '$key count',
+  );
+  expect(
+    find.descendant(of: column, matching: find.text(label)),
+    findsOneWidget,
+    reason: '$key label',
+  );
+}
+
 /// The photo of the member with [key] in the active strip.
 Finder _photoOf(String key) => find.descendant(
   of: find.byKey(ValueKey('home-active-$key')),
   matching: find.byType(MemberPhoto),
 );
+
+/// The girl's interest button label for the active card [key]: its text as
+/// a pill, or its tooltip as the round heart a narrow card falls back to.
+String? _interestLabel(WidgetTester tester, String key) {
+  final button = find.byKey(ValueKey('home-interest-$key'));
+  final widget = tester.widget(button);
+  if (widget is IconButton) return widget.tooltip;
+  return tester
+      .widget<Text>(find.descendant(of: button, matching: find.byType(Text)))
+      .data;
+}
 
 void main() {
   group('boy', () {
@@ -161,9 +197,9 @@ void main() {
         'Start Random Call',
         'Explore People',
         'Today’s Activity',
-        '7 Girls Online',
-        '1 Liked You',
-        '3 Unread Chats',
+        'Girls Online',
+        'Liked You',
+        'Unread Chats',
         'Activity from your community',
         'NOW ONLINE · LIVE',
         'Active Girls',
@@ -171,7 +207,6 @@ void main() {
         '7 active now',
         'View all online',
         'Online',
-        'Ana, 24',
         '✦ EXPLORE A SURPRISE CONNECTION',
         'Random Video Calls',
         'Get a surprise suggestion from active profiles and start a spontaneous video call.',
@@ -191,11 +226,14 @@ void main() {
         await _show(tester, find.text(text));
         expect(find.text(text), findsWidgets, reason: text);
       }
+      // The member's name and age are separate texts.
+      await _show(tester, findProfileTitle('Ana', 24));
+      expect(findProfileTitle('Ana', 24), findsWidgets);
     });
 
     testWidgets('a single unread chat is singular', (tester) async {
       await _pump(tester, setup: (home) => home.shell.unreadChats = 1);
-      expect(find.text('1 Unread Chat'), findsOneWidget);
+      _expectActivity('chats', '1', 'Unread Chat');
     });
 
     testWidgets('the removed cards are gone', (tester) async {
@@ -220,17 +258,29 @@ void main() {
       tester,
     ) async {
       final page = await _pump(tester);
-      Future<void> check(String label, String stub) async {
-        await _tap(tester, find.text(label));
+      Future<void> check(Finder target, String stub) async {
+        await _tap(tester, target);
         expect(find.text(stub), findsOneWidget);
         page.router.go(AppRoutes.home);
         await tester.pumpAndSettle();
       }
 
-      await check('7 Girls Online', 'page-explore');
-      await check('1 Liked You', 'page-likes');
-      await check('3 Unread Chats', 'page-chats');
-      await check('Explore People', 'page-explore');
+      _expectActivity('online', '7', 'Girls Online');
+      _expectActivity('likes', '1', 'Liked You');
+      _expectActivity('chats', '3', 'Unread Chats');
+      await check(
+        find.byKey(const ValueKey('home-activity-online')),
+        'page-explore',
+      );
+      await check(
+        find.byKey(const ValueKey('home-activity-likes')),
+        'page-likes',
+      );
+      await check(
+        find.byKey(const ValueKey('home-activity-chats')),
+        'page-chats',
+      );
+      await check(find.text('Explore People'), 'page-explore');
     });
 
     testWidgets('View all online opens /online', (tester) async {
@@ -273,7 +323,7 @@ void main() {
       page.home.active = [activeJson('k1', id: 9)];
       page.home.online = 1;
       await _tap(tester, find.text('Check again'));
-      expect(find.text('Ana, 24'), findsOneWidget);
+      expect(findProfileTitle('Ana', 24), findsOneWidget);
       expect(find.text('1 active now'), findsOneWidget);
     });
 
@@ -294,9 +344,15 @@ void main() {
       page.home.online = 8;
       page.kit.pushUpdate(['home']);
       await letRealtimeArrive(tester);
-      expect(find.text('Mira, 26'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('home-active-k2')),
+          matching: findProfileTitle('Mira', 26),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('8 active now'), findsOneWidget);
-      expect(find.text('8 Girls Online'), findsOneWidget);
+      _expectActivity('online', '8', 'Girls Online');
     });
 
     testWidgets('a girl card offers like, video, audio and chat', (
@@ -382,6 +438,9 @@ void main() {
         {'active': true},
       );
       expect(find.byIcon(Icons.favorite_rounded), findsWidgets);
+      // The server accepted the like: a boy sees it confirmed.
+      expect(find.text('You liked Ana.'), findsOneWidget);
+      await settleToasts(tester);
 
       page.home.failLike = true;
       await _tap(tester, find.byKey(const ValueKey('home-like-k1')));
@@ -410,10 +469,16 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       // No skeletons while the page refreshes: the content stays.
-      expect(find.byType(ActiveMemberTileSkeleton), findsNothing);
-      expect(find.text('Ana, 24'), findsOneWidget);
+      expect(find.byType(BoyActiveCardSkeleton), findsNothing);
+      expect(findProfileTitle('Ana', 24), findsOneWidget);
       await tester.pumpAndSettle();
-      expect(find.text('Mira, 26'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('home-active-k2')),
+          matching: findProfileTitle('Mira', 26),
+        ),
+        findsOneWidget,
+      );
       expect(
         page.kit.adapter.sent('GET', '/home/active-profiles'),
         hasLength(2),
@@ -440,8 +505,8 @@ void main() {
         const Offset(0, 400),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Ana, 24'), findsOneWidget);
-      expect(find.text('Mira, 26'), findsNothing);
+      expect(findProfileTitle('Ana', 24), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-active-k2')), findsNothing);
       expect(find.text('Active profiles could not be loaded.'), findsNothing);
       expect(find.text('Likes could not be loaded.'), findsNothing);
       expect(find.textContaining('Riya, 25'), findsOneWidget);
@@ -555,9 +620,9 @@ void main() {
       tester,
     ) async {
       final page = await _pump(tester, role: 'girl');
-      expect(find.text('Interest'), findsOneWidget);
+      expect(_interestLabel(tester, 'k1'), 'Interest');
       expect(find.byKey(const ValueKey('home-video-k1')), findsNothing);
-      await _tap(tester, find.text('Interest'));
+      await _tap(tester, find.byKey(const ValueKey('home-interest-k1')));
       expect(
         page.kit.adapter
             .sent('PUT', '/home/active-profiles/k1/like')
@@ -565,16 +630,16 @@ void main() {
             .json,
         {'active': true},
       );
-      expect(find.text('Interested'), findsOneWidget);
+      expect(_interestLabel(tester, 'k1'), 'Interested');
       expect(find.text('Interest sent to Ana.'), findsOneWidget);
       await settleToasts(tester);
 
-      await _tap(tester, find.text('Interested'));
+      await _tap(tester, find.byKey(const ValueKey('home-interest-k1')));
       expect(
         page.kit.adapter.sent('PUT', '/home/active-profiles/k1/like').last.json,
         {'active': false},
       );
-      expect(find.text('Interest'), findsOneWidget);
+      expect(_interestLabel(tester, 'k1'), 'Interest');
       expect(find.text('Interest withdrawn.'), findsOneWidget);
       await settleToasts(tester);
     });
@@ -583,9 +648,8 @@ void main() {
       tester,
     ) async {
       await _pump(tester, role: 'girl', setup: (home) => home.failLike = true);
-      await _tap(tester, find.text('Interest'));
-      expect(find.text('Interest'), findsOneWidget);
-      expect(find.text('Interested'), findsNothing);
+      await _tap(tester, find.byKey(const ValueKey('home-interest-k1')));
+      expect(_interestLabel(tester, 'k1'), 'Interest');
       expect(find.text('Not allowed.'), findsOneWidget);
       await settleToasts(tester);
     });
@@ -621,12 +685,19 @@ void main() {
               expect(tile, findsOneWidget);
               // The strip is as tall as its content needs at this text scale.
               final strip = find.descendant(
-                of: find.byType(HomeActiveSection),
+                of: find.byType(
+                  role == 'boy' ? BoyHomeActiveSection : HomeActiveSection,
+                ),
                 matching: find.byType(ListView),
               );
               expect(
                 tester.getSize(strip).height,
-                ActiveStrip.height(tester.element(strip)),
+                role == 'boy'
+                    ? BoyActiveStrip.height(
+                        tester.element(strip),
+                        tester.getSize(tile).width,
+                      )
+                    : ActiveStrip.height(tester.element(strip)),
               );
               expect(tester.getSize(tile).height, tester.getSize(strip).height);
               expect(tester.takeException(), isNull);
@@ -639,7 +710,7 @@ void main() {
 
   group('interest label at large text', () {
     for (final scale in const [1.0, 2.0]) {
-      testWidgets('keeps the text size at x$scale (no FittedBox)', (
+      testWidgets('never clips or shrinks the label at x$scale', (
         tester,
       ) async {
         await _pump(
@@ -656,15 +727,19 @@ void main() {
           find.descendant(of: button, matching: find.byType(FittedBox)),
           findsNothing,
         );
-        // The label stays one full-size line (ellipsis at most).
-        final label = find.descendant(
-          of: button,
-          matching: find.text('Interest'),
-        );
-        expect(label, findsOneWidget);
-        final style = tester.widget<Text>(label);
-        expect(style.maxLines, 1);
-        expect(style.overflow, TextOverflow.ellipsis);
+        // Either a pill whose one full-size line fits, or (too narrow for
+        // the label) a round heart that carries it as its tooltip.
+        expect(_interestLabel(tester, 'k1'), 'Interest');
+        final label = find.descendant(of: button, matching: find.byType(Text));
+        if (label.evaluate().isNotEmpty) {
+          expect(tester.widget<Text>(label).maxLines, 1);
+          expect(
+            tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+            isFalse,
+          );
+        } else {
+          expect(tester.getSize(button), const Size(48, 48));
+        }
         expect(tester.takeException(), isNull);
       });
     }
@@ -708,13 +783,13 @@ void main() {
         ],
       );
       // The rest of the page is there while the strip still loads.
-      expect(find.byType(ActiveMemberTileSkeleton), findsNWidgets(3));
+      expect(find.byType(BoyActiveCardSkeleton), findsNWidgets(3));
       final skeletonHeight = tester
-          .getSize(find.byType(ActiveMemberTileSkeleton).first)
+          .getSize(find.byType(BoyActiveCardSkeleton).first)
           .height;
       expect(find.text('Active Girls'), findsOneWidget);
       expect(find.text('Liked you'), findsOneWidget);
-      expect(find.text('Mira, 26'), findsNothing);
+      expect(find.byKey(const ValueKey('home-active-k2')), findsNothing);
       gate.complete(
         FakeResponse.json(200, {
           'data': [activeJson('k1', id: 9)],
@@ -722,13 +797,10 @@ void main() {
         }),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(ActiveMemberTileSkeleton), findsNothing);
-      expect(find.text('Ana, 24'), findsOneWidget);
+      expect(find.byType(BoyActiveCardSkeleton), findsNothing);
+      expect(findProfileTitle('Ana', 24), findsOneWidget);
       // The loading strip is as tall as the loaded one: nothing jumps.
-      expect(
-        tester.getSize(find.byType(ActiveMemberTile)).height,
-        skeletonHeight,
-      );
+      expect(tester.getSize(find.byType(BoyActiveCard)).height, skeletonHeight);
     });
 
     testWidgets('one failing section does not blank the page', (tester) async {
@@ -746,9 +818,9 @@ void main() {
       expect(find.text('Likes could not be loaded.'), findsOneWidget);
       expect(find.text('Try again'), findsNWidgets(2));
       // The hero shows a dash for what failed and the rest as usual.
-      expect(find.text('– Girls Online'), findsOneWidget);
-      expect(find.text('– Liked You'), findsOneWidget);
-      expect(find.text('3 Unread Chats'), findsOneWidget);
+      _expectActivity('online', '–', 'Girls Online');
+      _expectActivity('likes', '–', 'Liked You');
+      _expectActivity('chats', '3', 'Unread Chats');
       // The Spotlight leaves itself out, like the website.
       expect(find.text('Featured Spotlight'), findsNothing);
       expect(find.text('Your Moment in the Spotlight'), findsNothing);
@@ -759,14 +831,14 @@ void main() {
       // Retry on the strip recovers it on its own.
       page.home.failActive = null;
       await _tap(tester, find.text('Try again'));
-      expect(find.text('Ana, 24'), findsOneWidget);
+      expect(findProfileTitle('Ana', 24), findsOneWidget);
       expect(find.text('Active profiles could not be loaded.'), findsNothing);
       expect(find.text('Likes could not be loaded.'), findsOneWidget);
 
       page.home.failLikes = null;
       await _tap(tester, find.text('Try again'));
       expect(find.text('Likes could not be loaded.'), findsNothing);
-      expect(find.textContaining('Mira, 26'), findsOneWidget);
+      expect(findProfileTitle('Mira', 26), findsOneWidget);
     });
 
     testWidgets('a profile that fails to load shows an error with Retry', (
@@ -816,16 +888,16 @@ void main() {
         },
       );
       expect(find.text('9 people'), findsOneWidget);
-      expect(find.text('9 Liked You'), findsOneWidget);
+      _expectActivity('likes', '9', 'Liked You');
       expect(find.text('♥ Liked you · Interested'), findsOneWidget);
       expect(find.text('✦ Interested in you'), findsOneWidget);
       expect(find.text('♥ Mutual like'), findsOneWidget);
-      expect(find.textContaining('Mira, 26'), findsWidgets);
+      expect(findProfileTitle('Mira', 26), findsWidgets);
       expect(
         page.kit.adapter.sent('GET', '/home/likes-received').single.uri.query,
         contains('per_page=6'),
       );
-      await _tap(tester, find.textContaining('Dev, 26'));
+      await _tap(tester, findProfileTitle('Dev', 26));
       expect(find.text('page-member'), findsOneWidget);
     });
 
@@ -854,7 +926,7 @@ void main() {
       page.kit.pushUpdate(['likes']);
       await letRealtimeArrive(tester);
       expect(find.text('2 people'), findsOneWidget);
-      expect(find.textContaining('Kabir, 26'), findsOneWidget);
+      expect(findProfileTitle('Kabir', 26), findsOneWidget);
     });
   });
 
@@ -987,6 +1059,23 @@ void main() {
           home.featuredInterestSent = true;
         },
       );
+      expect(find.text('Interested'), findsWidgets);
+      expect(find.text('Send interest'), findsNothing);
+    });
+
+    testWidgets('interest shown elsewhere reaches the featured card live', (
+      tester,
+    ) async {
+      final page = await _pump(
+        tester,
+        role: 'girl',
+        setup: (home) => home.featured = featuredJson(),
+      );
+      expect(find.text('Send interest'), findsWidgets);
+      // She showed interest from a listing or the profile page.
+      page.home.featuredInterestSent = true;
+      page.kit.pushUpdate(['profiles', 'likes']);
+      await letRealtimeArrive(tester);
       expect(find.text('Interested'), findsWidgets);
       expect(find.text('Send interest'), findsNothing);
     });
@@ -1142,6 +1231,50 @@ void main() {
         kit.adapter.sent('PUT', '/home/active-profiles/k1/like'),
         hasLength(1),
       );
+    });
+  });
+
+  group('first load fails', () {
+    testWidgets('no connection shows Network Not Available and Retry reloads', (
+      tester,
+    ) async {
+      final page = await _pump(
+        tester,
+        setup: (home) => home.kit.adapter.on(
+          'GET',
+          '/auth/me',
+          (_) => throw const SocketException('down'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NetworkUnavailableView), findsOneWidget);
+      expect(find.byType(ErrorNote), findsNothing);
+      expect(find.text(appText.networkUnavailableMessage), findsOneWidget);
+
+      final before = page.kit.adapter.sent('GET', '/auth/me').length;
+      await tester.tap(find.text(appText.commonActionRetry));
+      await tester.pumpAndSettle();
+      expect(
+        page.kit.adapter.sent('GET', '/auth/me').length,
+        greaterThan(before),
+      );
+    });
+
+    testWidgets('a server error still shows the ErrorNote', (tester) async {
+      await _pump(
+        tester,
+        setup: (home) => home.kit.adapter.on(
+          'GET',
+          '/auth/me',
+          (_) => FakeResponse.json(500, {'message': 'Boom.'}),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NetworkUnavailableView), findsNothing);
+      expect(find.byType(ErrorNote), findsOneWidget);
+      expect(find.text(appText.homeLoadFailed), findsOneWidget);
     });
   });
 }

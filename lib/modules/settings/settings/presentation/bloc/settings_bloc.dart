@@ -7,7 +7,10 @@ import '../../../../auth/domain/entities/communication_settings.dart';
 import '../../../../auth/domain/usecases/get_current_account.dart';
 import '../../../../auth/domain/usecases/sign_out.dart';
 import '../../../../auth/domain/usecases/watch_session.dart';
+import '../../../../notifications/domain/usecases/get_notification_preferences.dart';
 import '../../../../notifications/domain/usecases/set_notifications_enabled.dart';
+import '../../../../notifications/domain/usecases/set_promotional_notifications_enabled.dart';
+import '../../../../profile/domain/entities/stale_communication_settings.dart';
 import '../../../../profile/domain/usecases/get_my_profile.dart';
 import '../../../../profile/domain/usecases/set_communication_settings.dart';
 import '../../../../profile/domain/usecases/set_presence.dart';
@@ -25,6 +28,9 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     required GetCurrentAccount getCurrentAccount,
     required GetMyProfile getMyProfile,
     required SetNotificationsEnabled setNotificationsEnabled,
+    required SetPromotionalNotificationsEnabled
+    setPromotionalNotificationsEnabled,
+    required GetNotificationPreferences getNotificationPreferences,
     required SetPresence setPresence,
     required SetCommunicationSettings setCommunicationSettings,
     required SignOut signOut,
@@ -34,6 +40,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   }) : _getCurrentAccount = getCurrentAccount,
        _getMyProfile = getMyProfile,
        _setNotificationsEnabled = setNotificationsEnabled,
+       _setPromotionalNotificationsEnabled = setPromotionalNotificationsEnabled,
+       _getNotificationPreferences = getNotificationPreferences,
        _setPresence = setPresence,
        _setCommunicationSettings = setCommunicationSettings,
        _signOut = signOut,
@@ -45,6 +53,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     on<SettingsRetried>((event, emit) => _load(emit, showLoading: true));
     on<SettingsRefreshRequested>(_onRefresh);
     on<SettingsNotificationsToggled>(_onNotifications);
+    on<SettingsPromotionalToggled>(_onPromotional);
     on<SettingsPresenceToggled>(_onPresence);
     on<SettingsPresenceApplied>(_onPresenceApplied);
     on<SettingsCommunicationToggled>(_onCommunication);
@@ -54,6 +63,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   final GetCurrentAccount _getCurrentAccount;
   final GetMyProfile _getMyProfile;
   final SetNotificationsEnabled _setNotificationsEnabled;
+  final SetPromotionalNotificationsEnabled _setPromotionalNotificationsEnabled;
+  final GetNotificationPreferences _getNotificationPreferences;
   final SetPresence _setPresence;
   final SetCommunicationSettings _setCommunicationSettings;
   final SignOut _signOut;
@@ -63,6 +74,11 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
 
   final _subscriptions = <StreamSubscription<Object?>>[];
   int _generation = 0;
+
+  /// The communication settings the server last reported (loaded, saved or
+  /// returned by a stale refusal); sent as `expected` so a stale save never
+  /// overwrites newer changes.
+  CommunicationSettings? _communicationBaseline;
 
   Future<void> _onStarted(
     SettingsStarted event,
@@ -113,7 +129,19 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         // The account is fresh; only her presence needs the home details.
         online = (await _getMyProfile(refresh: false)).online;
       }
+      // The offers switch is not part of the account; if it cannot be read
+      // the page still opens and shows what it showed before (on at first).
+      bool? promotional;
+      try {
+        promotional = (await _getNotificationPreferences()).promotionalEnabled;
+      } on Failure {
+        promotional = null;
+      }
       if (generation != _generation) return;
+      if (account.isGirl) {
+        _communicationBaseline =
+            account.communication ?? const CommunicationSettings();
+      }
       final current = state;
       // A switch with a request in flight keeps the value the member chose.
       final keep = current is SettingsLoaded ? current : null;
@@ -123,11 +151,15 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           notificationsEnabled: keep != null && keep.notificationsBusy
               ? keep.notificationsEnabled
               : account.notificationsEnabled,
+          promotionalEnabled: keep != null && keep.promotionalBusy
+              ? keep.promotionalEnabled
+              : promotional ?? keep?.promotionalEnabled ?? true,
           online: keep != null && keep.presenceBusy ? keep.online : online,
           communication: keep != null && keep.communicationBusy
               ? keep.communication
               : account.communication ?? const CommunicationSettings(),
           notificationsBusy: keep?.notificationsBusy ?? false,
+          promotionalBusy: keep?.promotionalBusy ?? false,
           presenceBusy: keep?.presenceBusy ?? false,
           communicationBusy: keep?.communicationBusy ?? false,
           signingOut: keep?.signingOut ?? false,
@@ -154,6 +186,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       SettingsLoaded(
         isGirl: start.isGirl,
         notificationsEnabled: event.enabled,
+        promotionalEnabled: start.promotionalEnabled,
+        promotionalBusy: start.promotionalBusy,
         online: start.online,
         communication: start.communication,
         notificationsBusy: true,
@@ -170,6 +204,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           from: SettingsLoaded(
             isGirl: current.isGirl,
             notificationsEnabled: saved,
+            promotionalEnabled: current.promotionalEnabled,
+            promotionalBusy: current.promotionalBusy,
             online: current.online,
             communication: current.communication,
             presenceBusy: current.presenceBusy,
@@ -187,6 +223,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           from: SettingsLoaded(
             isGirl: current.isGirl,
             notificationsEnabled: start.notificationsEnabled,
+            promotionalEnabled: current.promotionalEnabled,
+            promotionalBusy: current.promotionalBusy,
             online: current.online,
             communication: current.communication,
             presenceBusy: current.presenceBusy,
@@ -194,6 +232,70 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             signingOut: current.signingOut,
           ),
           action: SettingsItem.notifications,
+          failure: failure,
+        ),
+      );
+    }
+  }
+
+  Future<void> _onPromotional(
+    SettingsPromotionalToggled event,
+    Emitter<SettingsState> emit,
+  ) async {
+    final start = state;
+    if (start is! SettingsLoaded || start.promotionalBusy || start.signingOut) {
+      return;
+    }
+    emit(
+      SettingsLoaded(
+        isGirl: start.isGirl,
+        notificationsEnabled: start.notificationsEnabled,
+        promotionalEnabled: event.enabled,
+        promotionalBusy: true,
+        online: start.online,
+        communication: start.communication,
+        notificationsBusy: start.notificationsBusy,
+        presenceBusy: start.presenceBusy,
+        communicationBusy: start.communicationBusy,
+      ),
+    );
+    try {
+      final saved = await _setPromotionalNotificationsEnabled(event.enabled);
+      final current = state;
+      if (current is! SettingsLoaded) return;
+      emit(
+        SettingsSaved(
+          from: SettingsLoaded(
+            isGirl: current.isGirl,
+            notificationsEnabled: current.notificationsEnabled,
+            promotionalEnabled: saved,
+            online: current.online,
+            communication: current.communication,
+            notificationsBusy: current.notificationsBusy,
+            presenceBusy: current.presenceBusy,
+            communicationBusy: current.communicationBusy,
+            signingOut: current.signingOut,
+          ),
+          item: SettingsItem.promotional,
+        ),
+      );
+    } on Failure catch (failure) {
+      final current = state;
+      if (current is! SettingsLoaded) return;
+      emit(
+        SettingsActionFailed(
+          from: SettingsLoaded(
+            isGirl: current.isGirl,
+            notificationsEnabled: current.notificationsEnabled,
+            promotionalEnabled: start.promotionalEnabled,
+            online: current.online,
+            communication: current.communication,
+            notificationsBusy: current.notificationsBusy,
+            presenceBusy: current.presenceBusy,
+            communicationBusy: current.communicationBusy,
+            signingOut: current.signingOut,
+          ),
+          action: SettingsItem.promotional,
           failure: failure,
         ),
       );
@@ -215,6 +317,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       SettingsLoaded(
         isGirl: start.isGirl,
         notificationsEnabled: start.notificationsEnabled,
+        promotionalEnabled: start.promotionalEnabled,
+        promotionalBusy: start.promotionalBusy,
         online: event.online,
         communication: start.communication,
         notificationsBusy: start.notificationsBusy,
@@ -231,6 +335,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           from: SettingsLoaded(
             isGirl: current.isGirl,
             notificationsEnabled: current.notificationsEnabled,
+            promotionalEnabled: current.promotionalEnabled,
+            promotionalBusy: current.promotionalBusy,
             online: applied,
             communication: current.communication,
             notificationsBusy: current.notificationsBusy,
@@ -248,6 +354,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           from: SettingsLoaded(
             isGirl: current.isGirl,
             notificationsEnabled: current.notificationsEnabled,
+            promotionalEnabled: current.promotionalEnabled,
+            promotionalBusy: current.promotionalBusy,
             online: start.online,
             communication: current.communication,
             notificationsBusy: current.notificationsBusy,
@@ -279,6 +387,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       SettingsLoaded(
         isGirl: start.isGirl,
         notificationsEnabled: start.notificationsEnabled,
+        promotionalEnabled: start.promotionalEnabled,
+        promotionalBusy: start.promotionalBusy,
         online: start.online,
         communication: next,
         notificationsBusy: start.notificationsBusy,
@@ -286,8 +396,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         communicationBusy: true,
       ),
     );
+    final expected = _communicationBaseline ?? start.communication;
     try {
-      final saved = await _setCommunicationSettings(next);
+      final saved = await _setCommunicationSettings(next, expected: expected);
+      _communicationBaseline = saved;
       final current = state;
       if (current is! SettingsLoaded) return;
       emit(
@@ -295,6 +407,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           from: SettingsLoaded(
             isGirl: current.isGirl,
             notificationsEnabled: current.notificationsEnabled,
+            promotionalEnabled: current.promotionalEnabled,
+            promotionalBusy: current.promotionalBusy,
             online: current.online,
             communication: saved,
             notificationsBusy: current.notificationsBusy,
@@ -302,9 +416,13 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
             signingOut: current.signingOut,
           ),
           item: SettingsItem.communication,
+          kind: event.kind,
         ),
       );
     } on Failure catch (failure) {
+      // A stale refusal wrote nothing: show what the server holds now.
+      final stale = failure is StaleCommunicationSettings ? failure : null;
+      if (stale != null) _communicationBaseline = stale.current;
       final current = state;
       if (current is! SettingsLoaded) return;
       emit(
@@ -312,8 +430,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           from: SettingsLoaded(
             isGirl: current.isGirl,
             notificationsEnabled: current.notificationsEnabled,
+            promotionalEnabled: current.promotionalEnabled,
+            promotionalBusy: current.promotionalBusy,
             online: current.online,
-            communication: start.communication,
+            communication: stale?.current ?? start.communication,
             notificationsBusy: current.notificationsBusy,
             presenceBusy: current.presenceBusy,
             signingOut: current.signingOut,
@@ -351,6 +471,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       SettingsLoaded(
         isGirl: current.isGirl,
         notificationsEnabled: current.notificationsEnabled,
+        promotionalEnabled: current.promotionalEnabled,
+        promotionalBusy: current.promotionalBusy,
         online: event.online,
         communication: current.communication,
         notificationsBusy: current.notificationsBusy,
@@ -370,6 +492,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       SettingsLoaded(
         isGirl: start.isGirl,
         notificationsEnabled: start.notificationsEnabled,
+        promotionalEnabled: start.promotionalEnabled,
+        promotionalBusy: start.promotionalBusy,
         online: start.online,
         communication: start.communication,
         notificationsBusy: start.notificationsBusy,
@@ -387,6 +511,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
           from: SettingsLoaded(
             isGirl: start.isGirl,
             notificationsEnabled: start.notificationsEnabled,
+            promotionalEnabled: start.promotionalEnabled,
+            promotionalBusy: start.promotionalBusy,
             online: start.online,
             communication: start.communication,
             notificationsBusy: start.notificationsBusy,

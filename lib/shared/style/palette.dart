@@ -17,9 +17,18 @@ abstract final class Palette {
   static const good = Color(0xFF22C55E);
   static const danger = Color(0xFFF36D8E);
   static const gold = Color(0xFFFACC15);
+
+  /// Read-receipt ticks (two blue ticks, as in WhatsApp).
+  static const tickRead = Color(0xFF53BDEB);
   static const eyebrow = Color(0xFFC2A0FF);
   static const white = Color(0xFFFFFFFF);
   static const black = Color(0xFF000000);
+
+  /// Purple-tinted fill of active filter chips and the "Online now" glow.
+  static const tint = Color(0x337C3AED);
+
+  /// Violet outline of active filter chips.
+  static const tintBorder = Color(0x80A855F7);
 
   static const gradient = LinearGradient(
     begin: Alignment.topLeft,

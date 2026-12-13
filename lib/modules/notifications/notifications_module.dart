@@ -9,10 +9,13 @@ import 'data/datasources/notifications_remote_data_source.dart';
 import 'data/repositories/notifications_repository_impl.dart';
 import 'domain/repositories/notifications_repository.dart';
 import 'domain/usecases/get_notifications_page.dart';
+import 'domain/usecases/get_notification_preferences.dart';
 import 'domain/usecases/get_unread_notification_count.dart';
 import 'domain/usecases/mark_all_notifications_read.dart';
 import 'domain/usecases/mark_notification_read.dart';
+import 'domain/usecases/report_notification_engagement.dart';
 import 'domain/usecases/set_notifications_enabled.dart';
+import 'domain/usecases/set_promotional_notifications_enabled.dart';
 import 'domain/usecases/watch_notification_changes.dart';
 import 'inbox/presentation/bloc/inbox_bloc.dart';
 import 'inbox/presentation/bloc/inbox_event.dart';
@@ -38,12 +41,16 @@ class NotificationsModule extends AppModule {
       ..registerLazySingleton(() => MarkAllNotificationsRead(sl()))
       ..registerLazySingleton(() => GetUnreadNotificationCount(sl()))
       ..registerLazySingleton(() => SetNotificationsEnabled(sl()))
+      ..registerLazySingleton(() => SetPromotionalNotificationsEnabled(sl()))
+      ..registerLazySingleton(() => GetNotificationPreferences(sl()))
+      ..registerLazySingleton(() => ReportNotificationEngagement(sl()))
       ..registerLazySingleton(() => WatchNotificationChanges(sl()))
       ..registerFactory(
         () => InboxBloc(
           getPage: sl(),
           markRead: sl(),
           markAllRead: sl(),
+          reportEngagement: sl(),
           watchChanges: sl(),
         ),
       );

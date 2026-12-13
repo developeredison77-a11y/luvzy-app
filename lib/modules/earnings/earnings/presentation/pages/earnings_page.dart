@@ -1,18 +1,27 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
-import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
+import '../../../../../shared/style/palette.dart';
+import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/empty_state.dart';
+import '../../../../../shared/widgets/entrance_animation.dart';
 import '../../../../../shared/widgets/error_note.dart';
-import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/page_failure.dart';
+import '../../../../../shared/widgets/luvzy_tabs.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_sliver_scroll.dart';
+import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
+import '../../../../../shared/widgets/pagination/pagination_footer.dart';
+import '../../../domain/entities/earnings_transaction.dart';
+import '../../../domain/entities/withdrawal.dart';
 import '../bloc/earnings_bloc.dart';
 import '../bloc/earnings_event.dart';
 import '../bloc/earnings_state.dart';
@@ -23,16 +32,61 @@ import '../widgets/earnings_metric_row.dart';
 import '../widgets/earnings_skeletons.dart';
 import '../widgets/payout_card.dart';
 
-/// A host's earnings: balance, summary, chart, payout account, activity and
-/// withdrawal requests. Website: `EarningsPage` in `App.tsx`. Also open to a
-/// host who has not accepted the current Host Terms yet.
-class EarningsPage extends StatelessWidget {
+enum _Tab { transactions, withdrawals }
+
+/// A host's earnings: balance, summary, chart, payout account, and below
+/// them two tabs, the activity and the withdrawal requests, each scrolling
+/// on its own. Website: `EarningsPage` in `App.tsx`. Also open to a host who
+/// has not accepted the current Host Terms yet.
+class EarningsPage extends StatefulWidget {
   const EarningsPage({super.key});
+
+  @override
+  State<EarningsPage> createState() => _EarningsPageState();
+}
+
+class _EarningsPageState extends State<EarningsPage> {
+  /// One scroll position per tab; the storage key keeps it while the other
+  /// tab is shown.
+  final _transactionsScroll = ScrollController();
+  ScrollController? _withdrawalsScroll;
+  final _tabsKey = GlobalKey();
+  _Tab _tab = _Tab.transactions;
+
+  ScrollController get _scroll =>
+      _tab == _Tab.transactions ? _transactionsScroll : _withdrawalsScroll!;
+
+  @override
+  void dispose() {
+    _transactionsScroll.dispose();
+    _withdrawalsScroll?.dispose();
+    super.dispose();
+  }
 
   Future<void> _open(BuildContext context, String location) async {
     final bloc = context.read<EarningsBloc>();
     await context.push(location);
-    if (!bloc.isClosed) bloc.add(const EarningsRefreshRequested());
+    if (!bloc.isClosed) bloc.add(const EarningsChanged());
+  }
+
+  /// The scroll offset that puts the tab switch at the top of the page, so a
+  /// tab opened for the first time starts with its rows in view. A tab shown
+  /// before comes back at its own saved offset (the page storage key).
+  double _tabsOffset() {
+    final box = _tabsKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached) return 0;
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport == null) return 0;
+    return viewport.getOffsetToReveal(box, 0).offset;
+  }
+
+  void _selectTab(_Tab tab) {
+    if (tab == _tab) return;
+    final offset = _tabsOffset();
+    setState(() {
+      _tab = tab;
+      _withdrawalsScroll ??= ScrollController(initialScrollOffset: offset);
+    });
   }
 
   @override
@@ -53,20 +107,57 @@ class EarningsPage extends StatelessWidget {
         child: BlocBuilder<EarningsBloc, EarningsState>(
           builder: (context, state) {
             final bloc = context.read<EarningsBloc>();
-            return PageScroll(
-              onRefresh: () {
-                final done = Completer<void>();
-                bloc.add(EarningsRefreshRequested(done: done));
-                return done.future;
-              },
-              children: [
-                PageHeading(
-                  eyebrow: l10n.earningsScreenEyebrow,
-                  title: l10n.commonNavEarnings,
-                  subtitle: l10n.earningsScreenSubtitle,
-                ),
-                ..._body(context, state),
-              ],
+            final loaded = state is EarningsLoaded ? state : null;
+            final withdrawals = _tab == _Tab.withdrawals;
+            if (loaded != null &&
+                withdrawals &&
+                loaded.withdrawals.status == EarningsListStatus.idle) {
+              // The tab is showing and its first page was never asked for.
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && !bloc.isClosed) {
+                  bloc.add(const EarningsWithdrawalsOpened());
+                }
+              });
+            }
+            final (canLoadMore, itemCount) = loaded == null
+                ? (false, 0)
+                : withdrawals
+                ? (
+                    loaded.withdrawals.canLoadMore,
+                    loaded.withdrawals.items.length,
+                  )
+                : (
+                    loaded.transactions.canLoadMore,
+                    loaded.transactions.items.length,
+                  );
+            return LoadMoreTrigger(
+              controller: _scroll,
+              enabled: canLoadMore,
+              itemCount: itemCount,
+              onLoadMore: () => bloc.add(
+                withdrawals
+                    ? const EarningsMoreWithdrawalsRequested()
+                    : const EarningsMoreTransactionsRequested(),
+              ),
+              child: PageSliverScroll(
+                controller: _scroll,
+                storageKey: PageStorageKey<String>('earnings-${_tab.name}'),
+                onRefresh: () {
+                  final done = Completer<void>();
+                  bloc.add(EarningsRefreshRequested(done: done));
+                  return done.future;
+                },
+                header: [
+                  PageHeading(
+                    eyebrow: l10n.earningsScreenEyebrow,
+                    title: l10n.commonNavEarnings,
+                    subtitle: l10n.earningsScreenSubtitle,
+                  ),
+                  ..._header(context, state),
+                ],
+                body: (context, width) =>
+                    loaded == null ? const [] : _list(context, loaded),
+              ),
             );
           },
         ),
@@ -74,7 +165,8 @@ class EarningsPage extends StatelessWidget {
     );
   }
 
-  List<Widget> _body(BuildContext context, EarningsState state) {
+  /// Everything above the lists.
+  List<Widget> _header(BuildContext context, EarningsState state) {
     final l10n = appText;
     final bloc = context.read<EarningsBloc>();
     switch (state) {
@@ -91,20 +183,19 @@ class EarningsPage extends StatelessWidget {
           ];
         }
         return [
-          ErrorNote(
+          PageFailure(
             title: l10n.earningsUnavailableTitle,
-            message: l10n.failureMessage(failed.failure),
+            failure: failed.failure,
             onRetry: () => bloc.add(const EarningsRetried()),
           ),
         ];
       case final EarningsLoaded loaded:
-        return _content(context, loaded);
+        return _summary(context, loaded);
     }
   }
 
-  List<Widget> _content(BuildContext context, EarningsLoaded state) {
+  List<Widget> _summary(BuildContext context, EarningsLoaded state) {
     final l10n = appText;
-    final bloc = context.read<EarningsBloc>();
     final colors = AppColors.of(context);
     final data = state.data;
     Widget heading(String text) => Padding(
@@ -128,13 +219,8 @@ class EarningsPage extends StatelessWidget {
       heading(l10n.earningsSummaryHeading),
       EarningsMetricRow(statistics: data.statistics),
       const SizedBox(height: 16),
-      EarningsChartCard(
-        chart: data.chart,
-        period: data.chartPeriod,
-        onPeriodChanged: (period) => context.read<EarningsBloc>().add(
-          EarningsChartPeriodChanged(period),
-        ),
-      ),
+      // The last 7 days only (the bloc's default chart period).
+      EarningsChartCard(chart: data.chart),
       const SizedBox(height: 16),
       StateNote(
         icon: Icons.info_outline,
@@ -148,54 +234,184 @@ class EarningsPage extends StatelessWidget {
         onEdit: () => _open(context, AppRoutes.payoutAccount),
       ),
       const SizedBox(height: 16),
-      heading(l10n.earningsActivityHeading),
-      if (state.transactions.items.isEmpty)
-        EmptyState(
-          icon: Icons.receipt_long_outlined,
-          title: l10n.earningsActivityEmptyTitle,
-          message: l10n.earningsActivityEmptyMessage,
-        ),
-      for (final item in state.transactions.items)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: EarningsTransactionTile(item: item),
-        ),
-      if (state.transactionsFailure case final failure?)
-        _inlineError(l10n.failureMessage(failure)),
-      if (state.transactions.page.hasMore)
-        AppOutlineButton(
-          label: l10n.commonLoadMore,
-          busy: state.loadingMoreTransactions,
-          onPressed: () => bloc.add(const EarningsMoreTransactionsRequested()),
-        ),
-      if (state.withdrawals.items.isNotEmpty) ...[
-        const SizedBox(height: 16),
-        heading(l10n.earningsWithdrawalsHeading),
-        for (final record in state.withdrawals.items)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: WithdrawalTile(record: record),
+      _RatingsLink(onTap: () => context.push(AppRoutes.ratings)),
+      const SizedBox(height: 16),
+      LuvzyTabs<_Tab>(
+        key: _tabsKey,
+        items: [
+          LuvzyTab(
+            value: _Tab.transactions,
+            icon: Icons.receipt_long_outlined,
+            label: l10n.earningsActivityHeading,
           ),
-        if (state.withdrawalsFailure case final failure?)
-          _inlineError(l10n.failureMessage(failure)),
-        if (state.withdrawals.page.hasMore)
-          AppOutlineButton(
-            label: l10n.commonLoadMore,
-            busy: state.loadingMoreWithdrawals,
-            onPressed: () => bloc.add(const EarningsMoreWithdrawalsRequested()),
+          LuvzyTab(
+            value: _Tab.withdrawals,
+            icon: Icons.account_balance_outlined,
+            label: l10n.earningsWithdrawalsHeading,
           ),
-      ],
+        ],
+        selected: _tab,
+        onSelected: _selectTab,
+      ),
+      const SizedBox(height: 12),
     ];
   }
 
-  Widget _inlineError(String message) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Semantics(
-      liveRegion: true,
-      child: Text(
-        message,
-        style: Styles.quicksand12.copyWith(color: Palette.danger),
+  /// The active tab's rows and footer.
+  List<Widget> _list(BuildContext context, EarningsLoaded state) {
+    final l10n = appText;
+    final bloc = context.read<EarningsBloc>();
+    if (_tab == _Tab.transactions) {
+      final list = state.transactions;
+      if (list.items.isEmpty) {
+        return [
+          _box(
+            EmptyState(
+              icon: Icons.receipt_long_outlined,
+              title: l10n.earningsActivityEmptyTitle,
+              message: l10n.earningsActivityEmptyMessage,
+            ),
+          ),
+        ];
+      }
+      return [
+        _rows<EarningsTransaction>(
+          list.items,
+          (item) => ValueKey('earning-${item.id}'),
+          (item) => EarningsTransactionTile(item: item),
+        ),
+        SliverPaginationFooter(
+          hasMore: list.hasMore,
+          loading: list.loadingMore,
+          failure: list.moreFailure,
+          onRetry: () => bloc.add(const EarningsMoreTransactionsRetried()),
+          skeleton: const EarningsRowsSkeleton(),
+        ),
+      ];
+    }
+    final list = state.withdrawals;
+    switch (list.status) {
+      case EarningsListStatus.idle || EarningsListStatus.loading:
+        return [
+          _box(
+            Semantics(
+              liveRegion: true,
+              label: l10n.commonLoading,
+              child: const ExcludeSemantics(
+                child: EarningsRowsSkeleton(count: 3),
+              ),
+            ),
+          ),
+        ];
+      case EarningsListStatus.failed:
+        return [
+          _box(
+            ErrorNote(
+              title: l10n.earningsWithdrawalsHeading,
+              message: list.failure == null
+                  ? ''
+                  : l10n.failureMessage(list.failure!),
+              onRetry: () => bloc.add(const EarningsWithdrawalsRetried()),
+            ),
+          ),
+        ];
+      case EarningsListStatus.ready:
+        if (list.items.isEmpty) {
+          return [
+            _box(
+              EmptyState(
+                icon: Icons.account_balance_outlined,
+                title: l10n.earningsWithdrawalsEmptyTitle,
+                message: l10n.earningsWithdrawalsEmptyMessage,
+              ),
+            ),
+          ];
+        }
+        return [
+          _rows<WithdrawalRecord>(
+            list.items,
+            (record) => ValueKey('withdrawal-${record.id}'),
+            (record) => WithdrawalTile(record: record),
+          ),
+          SliverPaginationFooter(
+            hasMore: list.hasMore,
+            loading: list.loadingMore,
+            failure: list.moreFailure,
+            onRetry: () => bloc.add(const EarningsMoreWithdrawalsRetried()),
+            skeleton: const EarningsRowsSkeleton(),
+          ),
+        ];
+    }
+  }
+
+  Widget _box(Widget child) => SliverToBoxAdapter(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [child],
+    ),
+  );
+
+  Widget _rows<T>(
+    List<T> items,
+    Key Function(T item) keyOf,
+    Widget Function(T item) tile,
+  ) => SliverList.builder(
+    itemCount: items.length,
+    itemBuilder: (context, i) => EntranceAnimation(
+      id: keyOf(items[i]),
+      index: i,
+      child: Padding(
+        key: keyOf(items[i]),
+        padding: const EdgeInsets.only(bottom: 8),
+        child: tile(items[i]),
       ),
     ),
   );
+}
+
+/// A host's way to the ratings members gave her (the ratings module's page).
+class _RatingsLink extends StatelessWidget {
+  const _RatingsLink({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appText;
+    final colors = AppColors.of(context);
+    return Semantics(
+      button: true,
+      label: '${l10n.ratingsTitle}. ${l10n.ratingsLinkSubtitle}',
+      excludeSemantics: true,
+      child: AppCard(
+        key: const ValueKey('earnings-ratings-link'),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        onTap: onTap,
+        child: Row(
+          children: [
+            const Icon(Icons.star_rounded, color: Palette.gold),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.ratingsTitle,
+                    style: Styles.quicksand14Bold.copyWith(
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    l10n.ratingsLinkSubtitle,
+                    style: Styles.quicksand11.copyWith(color: colors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, color: colors.textDim),
+          ],
+        ),
+      ),
+    );
+  }
 }

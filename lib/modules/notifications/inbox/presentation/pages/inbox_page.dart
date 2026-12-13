@@ -6,14 +6,17 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
-import '../../../../../shared/style/palette.dart';
+import '../../../../../core/push/notification_links.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/empty_state.dart';
-import '../../../../../shared/widgets/error_note.dart';
-import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/entrance_animation.dart';
+import '../../../../../shared/widgets/page_failure.dart';
+import '../../../../../shared/widgets/luvzy_tabs.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_sliver_scroll.dart';
+import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
+import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/skeletons.dart';
-import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../domain/entities/app_notification.dart';
 import '../bloc/inbox_bloc.dart';
 import '../bloc/inbox_event.dart';
@@ -22,8 +25,21 @@ import '../widgets/notification_tile.dart';
 
 /// The in-app notification inbox with category tabs, paging, mark read and
 /// mark all read. Website: Notifications page (`notificationsPage`).
-class InboxPage extends StatelessWidget {
+class InboxPage extends StatefulWidget {
   const InboxPage({super.key});
+
+  @override
+  State<InboxPage> createState() => _InboxPageState();
+}
+
+class _InboxPageState extends State<InboxPage> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,13 +58,17 @@ class InboxPage extends StatelessWidget {
         top: false,
         child: BlocConsumer<InboxBloc, InboxState>(
           listenWhen: (previous, current) =>
-              current is InboxAllMarkedRead || current is InboxActionFailed,
+              current is InboxAllMarkedRead ||
+              current is InboxActionFailed ||
+              current is InboxNavigationRequested,
           listener: (context, state) {
             switch (state) {
               case InboxAllMarkedRead():
                 AppToast.success(context, appText.notificationsToastAllRead);
               case InboxActionFailed(:final failure):
                 AppToast.error(context, appText.failureMessage(failure));
+              case InboxNavigationRequested(:final destination):
+                _open(context, destination);
               default:
                 break;
             }
@@ -60,39 +80,50 @@ class InboxPage extends StatelessWidget {
                 loaded != null &&
                 !loaded.actionInProgress &&
                 loaded.unreadCount > 0;
-            return PageScroll(
-              onRefresh: () {
-                final done = Completer<void>();
-                bloc.add(InboxRefreshRequested(done: done));
-                return done.future;
-              },
-              children: [
-                PageHeading(
-                  eyebrow: l10n.notificationsScreenEyebrow,
-                  title: l10n.commonNavNotifications,
-                  subtitle: l10n.notificationsScreenSubtitle,
-                ),
-                _CategoryTabs(
-                  selected: state.category,
-                  onSelected: (category) =>
-                      bloc.add(InboxCategorySelected(category)),
-                ),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton.icon(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    icon: const Icon(Icons.done_all_rounded, size: 18),
-                    onPressed: canMarkAll
-                        ? () => bloc.add(const InboxMarkAllReadRequested())
-                        : null,
-                    label: Text(l10n.notificationsScreenMarkAllRead),
+            return LoadMoreTrigger(
+              controller: _scroll,
+              enabled:
+                  loaded != null &&
+                  loaded.hasMore &&
+                  !loaded.loadingMore &&
+                  loaded.loadMoreFailure == null,
+              itemCount: loaded?.items.length ?? 0,
+              onLoadMore: () => bloc.add(const InboxLoadMoreRequested()),
+              child: PageSliverScroll(
+                controller: _scroll,
+                onRefresh: () {
+                  final done = Completer<void>();
+                  bloc.add(InboxRefreshRequested(done: done));
+                  return done.future;
+                },
+                header: [
+                  PageHeading(
+                    eyebrow: l10n.notificationsScreenEyebrow,
+                    title: l10n.commonNavNotifications,
+                    subtitle: l10n.notificationsScreenSubtitle,
                   ),
-                ),
-                const SizedBox(height: 6),
-                ..._body(context, state),
-              ],
+                  _CategoryTabs(
+                    selected: state.category,
+                    onSelected: (category) =>
+                        bloc.add(InboxCategorySelected(category)),
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      icon: const Icon(Icons.done_all_rounded, size: 18),
+                      onPressed: canMarkAll
+                          ? () => bloc.add(const InboxMarkAllReadRequested())
+                          : null,
+                      label: Text(l10n.notificationsScreenMarkAllRead),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                body: (context, contentWidth) => _body(context, state),
+              ),
             );
           },
         ),
@@ -100,76 +131,71 @@ class InboxPage extends StatelessWidget {
     );
   }
 
+  /// A fixed page replaces the inbox route; a chat or profile goes on top
+  /// of it so Back returns here. The inbox link itself stays put.
+  void _open(BuildContext context, NotificationDestination destination) {
+    if (destination.path == AppRoutes.notifications) return;
+    if (destination.parent != null) {
+      unawaited(context.push(destination.path));
+    } else {
+      context.go(destination.path);
+    }
+  }
+
   List<Widget> _body(BuildContext context, InboxState state) {
     final l10n = appText;
     final bloc = context.read<InboxBloc>();
     switch (state) {
       case InboxInitial() || InboxLoading():
-        return const [SkeletonTileList(count: 6, avatar: 44)];
+        return const [
+          SliverToBoxAdapter(child: SkeletonTileList(count: 6, avatar: 44)),
+        ];
       case InboxFailure(:final failure):
         return [
-          ErrorNote(
-            title: l10n.notificationsInboxUnavailableTitle,
-            message: l10n.failureMessage(failure),
-            onRetry: () => bloc.add(const InboxRetried()),
+          SliverToBoxAdapter(
+            child: PageFailure(
+              title: l10n.notificationsInboxUnavailableTitle,
+              failure: failure,
+              onRetry: () => bloc.add(const InboxRetried()),
+            ),
           ),
         ];
       case InboxLoaded():
-        final first = state.pages.firstOrNull;
         return [
-          if (first is InboxPageFailed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ErrorNote(
-                title: l10n.notificationsInboxUnavailableTitle,
-                message: l10n.failureMessage(first.failure),
-                onRetry: () => bloc.add(const InboxPageRetried(1)),
-              ),
-            ),
           if (state.isEmpty)
-            EmptyState(
-              icon: Icons.notifications_none_rounded,
-              title: l10n.notificationsInboxEmptyTitle,
-              message: l10n.notificationsInboxEmptyMessage,
-            ),
-          for (final item in state.items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 9),
-              child: NotificationTile(
-                key: ValueKey(item.id),
-                notification: item,
-                onTap: () => bloc.add(InboxNotificationOpened(item)),
+            SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.notifications_none_rounded,
+                title: l10n.notificationsInboxEmptyTitle,
+                message: l10n.notificationsInboxEmptyMessage,
               ),
             ),
-          for (var index = 1; index < state.pages.length; index++)
-            if (state.pages[index] is InboxPageFailed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: AppOutlineButton(
-                  label: index == state.pages.length - 1
-                      ? l10n.notificationsRetryLoadingMore
-                      : l10n.notificationsRetryPage(index + 1),
-                  icon: Icons.refresh_rounded,
-                  onPressed: () => bloc.add(InboxPageRetried(index + 1)),
+          SliverList.builder(
+            itemCount: state.items.length,
+            itemBuilder: (context, index) {
+              final item = state.items[index];
+              return EntranceAnimation(
+                id: item.id,
+                index: index,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 9),
+                  child: NotificationTile(
+                    key: ValueKey(item.id),
+                    notification: item,
+                    onTap: () => bloc.add(InboxNotificationOpened(item)),
+                  ),
                 ),
-              ),
-          if (state.isLoadingPage)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(
-                child: Semantics(
-                  label: l10n.commonLoading,
-                  child: const BusySpinner(color: Palette.violet),
-                ),
-              ),
-            )
-          else if (state.canLoadMore)
-            AppOutlineButton(
-              label: l10n.commonLoadMore,
-              icon: Icons.expand_more_rounded,
-              onPressed: () => bloc.add(const InboxLoadMoreRequested()),
-            ),
-          const SizedBox(height: 10),
+              );
+            },
+          ),
+          SliverPaginationFooter(
+            hasMore: state.hasMore,
+            loading: state.loadingMore,
+            failure: state.loadMoreFailure,
+            onRetry: () => bloc.add(const InboxLoadMoreRetried()),
+            skeleton: const SkeletonTileList(count: 2, avatar: 44),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 10)),
         ];
     }
   }
@@ -184,30 +210,23 @@ class _CategoryTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final category in NotificationCategory.values)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                materialTapTargetSize: MaterialTapTargetSize.padded,
-                label: Text(switch (category) {
-                  NotificationCategory.all => l10n.notificationsCategoryAll,
-                  NotificationCategory.matches =>
-                    l10n.notificationsCategoryMatches,
-                  NotificationCategory.chats => l10n.notificationsCategoryChats,
-                  NotificationCategory.calls => l10n.notificationsCategoryCalls,
-                  NotificationCategory.system =>
-                    l10n.notificationsCategorySystem,
-                }),
-                selected: selected == category,
-                onSelected: (_) => onSelected(category),
-              ),
-            ),
-        ],
-      ),
+    return LuvzyTabs<NotificationCategory>(
+      expand: false,
+      items: [
+        for (final category in NotificationCategory.values)
+          LuvzyTab(
+            value: category,
+            label: switch (category) {
+              NotificationCategory.all => l10n.notificationsCategoryAll,
+              NotificationCategory.matches => l10n.notificationsCategoryMatches,
+              NotificationCategory.chats => l10n.notificationsCategoryChats,
+              NotificationCategory.calls => l10n.notificationsCategoryCalls,
+              NotificationCategory.system => l10n.notificationsCategorySystem,
+            },
+          ),
+      ],
+      selected: selected,
+      onSelected: onSelected,
     );
   }
 }

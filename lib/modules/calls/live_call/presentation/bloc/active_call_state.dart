@@ -30,6 +30,31 @@ enum CallGiftNotice {
 
   /// The callee's request ran out of time.
   expired,
+
+  /// The server accepted the callee's gift request.
+  requested,
+
+  /// The server accepted the callee's cancel of her request.
+  cancelled,
+
+  /// The server accepted the caller's decline of a request.
+  youDeclined,
+}
+
+/// A control the engine refused; the screen says so once per
+/// [ActiveCallLive.controlSeq]. The state has already been put back.
+enum CallControlIssue {
+  none,
+  microphone,
+  speaker,
+  camera,
+  flip,
+
+  /// Turning the microphone on failed and access is not granted.
+  microphonePermission,
+
+  /// Turning the camera on failed and access is not granted.
+  cameraPermission,
 }
 
 /// Gifts on the live call. Request, options and summary come from the
@@ -123,9 +148,19 @@ final class ActiveCallAwaitingConfirmation extends ActiveCallState {
 /// Permissions granted; the call is being created (outgoing) or accepted
 /// (incoming) on the server. Nothing is known about the call yet.
 final class ActiveCallStarting extends ActiveCallState {
-  const ActiveCallStarting({required this.video, required this.speakerOn});
+  const ActiveCallStarting({
+    required this.video,
+    required this.speakerOn,
+    this.muted = false,
+    this.cameraOff = false,
+  });
 
   final bool video;
+
+  /// What the member picked while the call is being set up; it is applied
+  /// when the channel is joined.
+  final bool muted;
+  final bool cameraOff;
 
   /// Loudspeaker (true) or earpiece (false).
   final bool speakerOn;
@@ -134,7 +169,7 @@ final class ActiveCallStarting extends ActiveCallState {
   bool get isActive => true;
 
   @override
-  List<Object?> get props => [video, speakerOn];
+  List<Object?> get props => [video, speakerOn, muted, cameraOff];
 }
 
 /// A call the server knows: ringing, running or being ended.
@@ -146,6 +181,10 @@ sealed class ActiveCallLive extends ActiveCallState {
     this.cameraOff = false,
     this.speakerOn = false,
     this.remoteUid,
+    this.remoteCameraOff = false,
+    this.remoteMuted = false,
+    this.controlIssue = CallControlIssue.none,
+    this.controlSeq = 0,
     this.reconnecting = false,
     this.elapsedSeconds = 0,
     this.lowBalance = false,
@@ -169,6 +208,16 @@ sealed class ActiveCallLive extends ActiveCallState {
 
   /// The other side's media uid once they joined the channel.
   final int? remoteUid;
+
+  /// The other side turned their camera off.
+  final bool remoteCameraOff;
+
+  /// The other side muted their microphone.
+  final bool remoteMuted;
+
+  /// The last control the engine refused; read it when [controlSeq] changes.
+  final CallControlIssue controlIssue;
+  final int controlSeq;
 
   /// Our own link or the other side is reconnecting.
   final bool reconnecting;
@@ -211,6 +260,10 @@ sealed class ActiveCallLive extends ActiveCallState {
     cameraOff,
     speakerOn,
     remoteUid,
+    remoteCameraOff,
+    remoteMuted,
+    controlIssue,
+    controlSeq,
     reconnecting,
     elapsedSeconds,
     lowBalance,
@@ -233,6 +286,10 @@ final class ActiveCallRinging extends ActiveCallLive {
     super.cameraOff,
     super.speakerOn,
     super.remoteUid,
+    super.remoteCameraOff,
+    super.remoteMuted,
+    super.controlIssue,
+    super.controlSeq,
     super.reconnecting,
     super.elapsedSeconds,
     super.lowBalance,
@@ -255,6 +312,10 @@ final class ActiveCallOngoing extends ActiveCallLive {
     super.cameraOff,
     super.speakerOn,
     super.remoteUid,
+    super.remoteCameraOff,
+    super.remoteMuted,
+    super.controlIssue,
+    super.controlSeq,
     super.reconnecting,
     super.elapsedSeconds,
     super.lowBalance,
@@ -277,6 +338,10 @@ final class ActiveCallEnding extends ActiveCallLive {
     super.cameraOff,
     super.speakerOn,
     super.remoteUid,
+    super.remoteCameraOff,
+    super.remoteMuted,
+    super.controlIssue,
+    super.controlSeq,
     super.reconnecting,
     super.elapsedSeconds,
     super.lowBalance,

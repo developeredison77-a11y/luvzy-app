@@ -6,9 +6,11 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
-import '../../../../../shared/widgets/error_note.dart';
+import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
+import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
+import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../domain/entities/story_comment.dart';
 import '../../../presentation/story_labels.dart';
 import '../bloc/comments_bloc.dart';
@@ -23,151 +25,224 @@ class StoryCommentsPage extends StatefulWidget {
 
 class _StoryCommentsPageState extends State<StoryCommentsPage> {
   final controller = TextEditingController();
+  final scroll = ScrollController();
   StoryComment? replyTo;
+
+  /// The server's message about the comment text, shown under the field
+  /// until the member edits it or posts again.
+  String? _bodyError;
+
+  void _clearBodyError() {
+    if (_bodyError != null) setState(() => _bodyError = null);
+  }
 
   @override
   void dispose() {
+    scroll.dispose();
     controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => BlocConsumer<CommentsBloc, CommentsState>(
-    listener: (context, state) {
-      if (state is CommentPosted) {
-        controller.clear();
-        setState(() => replyTo = null);
-      } else if (state is CommentsActionFailed) {
-        AppToast.error(context, appText.failureMessage(state.failure));
-      }
-    },
-    builder: (context, state) => Scaffold(
-      appBar: AppBar(title: Text(appText.storiesCommentsTitle)),
-      body: state is CommentsFailure
-          ? Padding(
-              padding: const EdgeInsets.all(20),
-              child: Center(
-                child: ErrorNote(
-                  title: appText.storiesSectionUnavailableTitle,
-                  message: appText.failureMessage(state.failure),
-                  onRetry: () =>
-                      context.read<CommentsBloc>().add(const CommentsRetried()),
-                ),
-              ),
-            )
-          : state is! CommentsLoaded
-          ? const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: SkeletonTileList(count: 6, avatar: 36),
-            )
-          : Column(
-              children: [
-                Expanded(
-                  child: state.items.isEmpty
-                      ? Center(
-                          child: Text(
-                            appText.storiesCommentsEmpty,
-                            textAlign: TextAlign.center,
-                            style: Styles.quicksand14.copyWith(
-                              color: AppColors.of(context).textMuted,
+  Widget build(BuildContext context) =>
+      BlocConsumer<CommentsBloc, CommentsState>(
+        listener: (context, state) {
+          if (state is CommentPosted) {
+            AppToast.success(
+              context,
+              replyTo == null
+                  ? appText.storiesCommentsToastPosted
+                  : appText.storiesCommentsToastReplyPosted,
+            );
+            controller.clear();
+            setState(() => replyTo = null);
+          } else if (state is CommentDeleted) {
+            AppToast.success(context, appText.storiesCommentsToastDeleted);
+          } else if (state is CommentsActionFailed) {
+            final bodyError = state.action == CommentsAction.post
+                ? state.failure.fieldError('body')
+                : null;
+            if (bodyError != null) {
+              setState(() => _bodyError = bodyError);
+            } else {
+              AppToast.error(context, appText.failureMessage(state.failure));
+            }
+          }
+        },
+        builder: (context, state) => Scaffold(
+          appBar: AppBar(title: Text(appText.storiesCommentsTitle)),
+          body: state is CommentsFailure
+              ? Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Center(
+                    child: PageFailure(
+                      scrollable: true,
+                      title: appText.storiesSectionUnavailableTitle,
+                      failure: state.failure,
+                      onRetry: () => context.read<CommentsBloc>().add(
+                        const CommentsRetried(),
+                      ),
+                    ),
+                  ),
+                )
+              : state is! CommentsLoaded
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: SkeletonTileList(count: 6, avatar: 36),
+                )
+              : Column(
+                  children: [
+                    Expanded(
+                      child: state.items.isEmpty
+                          ? Center(
+                              child: Text(
+                                appText.storiesCommentsEmpty,
+                                textAlign: TextAlign.center,
+                                style: Styles.quicksand14.copyWith(
+                                  color: AppColors.of(context).textMuted,
+                                ),
+                              ),
+                            )
+                          : LoadMoreTrigger(
+                              controller: scroll,
+                              enabled:
+                                  state.hasMore &&
+                                  !state.loadingMore &&
+                                  state.loadMoreFailure == null,
+                              itemCount: state.items.length,
+                              onLoadMore: () => context
+                                  .read<CommentsBloc>()
+                                  .add(const CommentsLoadMoreRequested()),
+                              child: _list(context, state),
+                            ),
+                    ),
+                    if (replyTo != null)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              appText.storiesCommentsReplyingTo(
+                                replyTo!.authorName,
+                              ),
                             ),
                           ),
-                        )
-                      : ListView(
-                          children: [
-                            for (final comment in state.items) ...[
-                              _tile(context, comment),
-                              if (comment.replyCount > 0 &&
-                                  !state.replies.containsKey(comment.id))
-                                TextButton(
-                                  onPressed: () => context
-                                      .read<CommentsBloc>()
-                                      .add(CommentRepliesRequested(comment.id)),
-                                  child: Text(
-                                    appText.storiesCommentsViewReplies(
-                                      comment.replyCount,
-                                    ),
-                                  ),
-                                ),
-                              for (final reply
-                                  in state.replies[comment.id] ??
-                                      const <StoryComment>[])
-                                _tile(context, reply, reply: true),
-                            ],
-                            if (state.hasMore)
-                              TextButton(
-                                onPressed: state.loadingMore
-                                    ? null
-                                    : () => context.read<CommentsBloc>().add(
-                                        const CommentsLoadMoreRequested(),
+                          IconButton(
+                            tooltip: appText.storiesCommentsCancelReply,
+                            onPressed: () => setState(() => replyTo = null),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        18,
+                        0,
+                        18,
+                        20 + MediaQuery.viewInsetsOf(context).bottom,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: controller,
+                              maxLength: 240,
+                              onChanged: (_) => _clearBodyError(),
+                              decoration: InputDecoration(
+                                counterText: '',
+                                errorText: _bodyError,
+                                hintText: replyTo == null
+                                    ? appText.storiesCommentsHint
+                                    : appText.storiesCommentsReplyHint,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: appText.storiesCommentsSend,
+                            onPressed: state.posting
+                                ? null
+                                : () {
+                                    _clearBodyError();
+                                    context.read<CommentsBloc>().add(
+                                      CommentPostRequested(
+                                        controller.text,
+                                        parentId: replyTo?.id,
                                       ),
-                                child: Text(appText.storiesCommentsLoadMore),
-                              ),
-                          ],
-                        ),
-                ),
-                if (replyTo != null)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          appText.storiesCommentsReplyingTo(
-                            replyTo!.authorName,
+                                    );
+                                  },
+                            icon: const Icon(
+                              Icons.send_rounded,
+                              color: Palette.violet,
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                      IconButton(
-                        tooltip: appText.storiesCommentsCancelReply,
-                        onPressed: () => setState(() => replyTo = null),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    18,
-                    0,
-                    18,
-                    20 + MediaQuery.viewInsetsOf(context).bottom,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: controller,
-                          maxLength: 240,
-                          decoration: InputDecoration(
-                            counterText: '',
-                            hintText: replyTo == null
-                                ? appText.storiesCommentsHint
-                                : appText.storiesCommentsReplyHint,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: appText.storiesCommentsSend,
-                        onPressed: state.posting
-                            ? null
-                            : () => context.read<CommentsBloc>().add(
-                                CommentPostRequested(
-                                  controller.text,
-                                  parentId: replyTo?.id,
-                                ),
-                              ),
-                        icon: const Icon(
-                          Icons.send_rounded,
-                          color: Palette.violet,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+        ),
+      );
+
+  /// Comments, their replies, reply footers and the page footer as one lazy
+  /// list.
+  Widget _list(BuildContext context, CommentsLoaded state) {
+    final rows = <_Row>[];
+    for (final comment in state.items) {
+      rows.add(_Row(comment: comment));
+      final thread = state.replies[comment.id];
+      if (thread == null) {
+        if (comment.replyCount > 0) {
+          rows.add(_Row(comment: comment, viewReplies: true));
+        }
+        continue;
+      }
+      for (final reply in thread.items) {
+        rows.add(_Row(comment: reply, reply: true));
+      }
+      if (thread.hasMore || thread.loadingMore || thread.failure != null) {
+        rows.add(_Row(comment: comment, thread: thread));
+      }
+    }
+    rows.add(const _Row.footer());
+    return ListView.builder(
+      controller: scroll,
+      itemCount: rows.length,
+      itemBuilder: (context, index) {
+        final row = rows[index];
+        final comment = row.comment;
+        if (comment == null) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: PaginationFooter(
+              hasMore: state.hasMore,
+              loading: state.loadingMore,
+              failure: state.loadMoreFailure,
+              onRetry: () => context.read<CommentsBloc>().add(
+                const CommentsLoadMoreRequested(retry: true),
+              ),
+              skeleton: const SkeletonTileList(count: 2, avatar: 36),
             ),
-    ),
-  );
+          );
+        }
+        final thread = row.thread;
+        if (thread != null) {
+          return _ReplyFooter(
+            key: ValueKey('replies-footer-${comment.id}'),
+            commentId: comment.id,
+            thread: thread,
+          );
+        }
+        if (row.viewReplies) {
+          return TextButton(
+            onPressed: () => context.read<CommentsBloc>().add(
+              CommentRepliesRequested(comment.id),
+            ),
+            child: Text(appText.storiesCommentsViewReplies(comment.replyCount)),
+          );
+        }
+        return _tile(context, comment, reply: row.reply);
+      },
+    );
+  }
 
   Widget _tile(
     BuildContext context,
@@ -198,6 +273,92 @@ class _StoryCommentsPageState extends State<StoryCommentsPage> {
             icon: const Icon(Icons.delete_outline, size: 18),
           ),
       ],
+    ),
+  );
+}
+
+/// One row of the flattened comment list.
+class _Row {
+  const _Row({
+    required this.comment,
+    this.reply = false,
+    this.viewReplies = false,
+    this.thread,
+  });
+
+  /// The page footer row.
+  const _Row.footer()
+    : comment = null,
+      reply = false,
+      viewReplies = false,
+      thread = null;
+
+  final StoryComment? comment;
+  final bool reply;
+  final bool viewReplies;
+
+  /// Set on the row that ends a reply thread with more to load.
+  final ReplyThread? thread;
+}
+
+/// End of a reply thread. It exists only while the thread has more pages, so
+/// building it (the list builds rows just before they scroll into view)
+/// asks for the next page of replies; the bloc ignores repeated asks.
+class _ReplyFooter extends StatefulWidget {
+  const _ReplyFooter({
+    required this.commentId,
+    required this.thread,
+    super.key,
+  });
+
+  final int commentId;
+  final ReplyThread thread;
+
+  @override
+  State<_ReplyFooter> createState() => _ReplyFooterState();
+}
+
+class _ReplyFooterState extends State<_ReplyFooter> {
+  @override
+  void initState() {
+    super.initState();
+    _ask();
+  }
+
+  @override
+  void didUpdateWidget(_ReplyFooter old) {
+    super.didUpdateWidget(old);
+    if (old.thread.items.length != widget.thread.items.length ||
+        (old.thread.failure != null && widget.thread.failure == null)) {
+      _ask();
+    }
+  }
+
+  void _ask() {
+    final thread = widget.thread;
+    if (!thread.hasMore || thread.loadingMore || thread.failure != null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<CommentsBloc>().add(
+          CommentRepliesMoreRequested(widget.commentId),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(52, 0, 16, 0),
+    child: PaginationFooter(
+      hasMore: widget.thread.hasMore,
+      loading: widget.thread.loadingMore,
+      failure: widget.thread.failure,
+      onRetry: () => context.read<CommentsBloc>().add(
+        CommentRepliesMoreRequested(widget.commentId, retry: true),
+      ),
+      skeleton: const SkeletonTileList(count: 1, avatar: 28),
     ),
   );
 }

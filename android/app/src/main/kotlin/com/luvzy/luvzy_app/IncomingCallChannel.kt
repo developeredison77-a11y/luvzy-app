@@ -1,0 +1,147 @@
+package com.luvzy.luvzy_app
+
+import android.app.Activity
+import android.app.NotificationManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+
+/** `luvzy/incoming_call` and `luvzy/incoming_call/actions` for the Flutter side. */
+class IncomingCallChannel(
+    private val activity: Activity,
+    messenger: BinaryMessenger,
+    private val onFlagsChanged: () -> Unit,
+) {
+
+    init {
+        MethodChannel(messenger, METHOD_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "takeLaunchAction" -> result.success(IncomingCallEvents.takeLaunchAction())
+                "dismiss" -> {
+                    // Dart sends the id as an int or a string.
+                    val callId = IncomingCallPayload.callIdArg(call.argument<Any>("callId"))
+                    if (callId == null) {
+                        result.error("bad_args", "callId is required", null)
+                    } else {
+                        dismiss(callId)
+                        result.success(null)
+                    }
+                }
+                "startRing" -> {
+                    val callId = IncomingCallPayload.callIdArg(call.argument<Any>("callId"))
+                    if (callId == null) result.error("bad_args", "callId is required", null) else {
+                        startRing(callId)
+                        result.success(null)
+                    }
+                }
+                "stopRing" -> {
+                    val callId = IncomingCallPayload.callIdArg(call.argument<Any>("callId"))
+                    if (callId == null) result.error("bad_args", "callId is required", null) else {
+                        IncomingRingAudio.stop(callId, "dart-stop")
+                        result.success(null)
+                    }
+                }
+                "setCallInProgress" -> {
+                    AppVisibility.callInProgress = call.argument<Boolean>("active") ?: false
+                    onFlagsChanged()
+                    result.success(null)
+                }
+                "readiness" -> result.success(readiness())
+                "openNotificationSettings" -> guarded(result) { openNotificationSettings() }
+                "openFullScreenSettings" -> guarded(result) { openFullScreenSettings() }
+                else -> result.notImplemented()
+            }
+        }
+        EventChannel(messenger, EVENT_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    IncomingCallEvents.attach(events)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    IncomingCallEvents.attach(null)
+                }
+            },
+        )
+    }
+
+    /** The in-app ring ended (answered, declined, cancelled, expired): stop the native one too. */
+    private fun dismiss(callId: String) {
+        HandledCallStore.markHandled(activity, callId)
+        IncomingCallRinger.cancel(activity, callId)
+        AppVisibility.clearPending(callId)
+        onFlagsChanged()
+    }
+
+    /** The in-app incoming screen shows [callId]: ring until the push deadline (or the default ring length). */
+    private fun startRing(callId: String) {
+        if (AppVisibility.callInProgress) return
+        val now = System.currentTimeMillis()
+        val pending = AppVisibility.pending
+        val deadline = if (pending != null && pending.payload.callId == callId) {
+            pending.deadlineMs
+        } else {
+            now + IncomingCallPayload.DEFAULT_RING_SECONDS * 1000L
+        }
+        IncomingRingAudio.start(activity, callId, deadline, now)
+    }
+
+    private fun readiness(): Map<String, Boolean> {
+        val fullScreen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            activity.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        } else {
+            true
+        }
+        return mapOf(
+            "notifications" to IncomingCallRinger.notificationsReady(activity),
+            "fullScreen" to fullScreen,
+        )
+    }
+
+    private fun openNotificationSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+        } else {
+            appDetailsIntent()
+        }
+        activity.startActivity(intent)
+    }
+
+    private fun openFullScreenSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            try {
+                activity.startActivity(
+                    Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                        .setData(Uri.parse("package:${activity.packageName}")),
+                )
+                return
+            } catch (error: Exception) {
+                // Fall through to the app notification settings.
+            }
+        }
+        openNotificationSettings()
+    }
+
+    private fun appDetailsIntent(): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.parse("package:${activity.packageName}"))
+
+    private fun guarded(result: MethodChannel.Result, action: () -> Unit) {
+        try {
+            action()
+            result.success(null)
+        } catch (error: Exception) {
+            result.error("settings_unavailable", error.message, null)
+        }
+    }
+
+    companion object {
+        const val METHOD_CHANNEL = "luvzy/incoming_call"
+        const val EVENT_CHANNEL = "luvzy/incoming_call/actions"
+    }
+}

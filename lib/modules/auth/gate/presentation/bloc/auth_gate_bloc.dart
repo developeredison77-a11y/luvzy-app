@@ -124,6 +124,8 @@ class AuthGateBloc extends Bloc<AuthGateEvent, AuthGateState> {
     if (account != null) {
       final next = switch (lock) {
         AccessLock.verificationPending => AuthGateVerificationPending(account),
+        AccessLock.deactivated => AuthGateDeactivated(account),
+        AccessLock.unverified => AuthGateVerificationRemoved(account),
         AccessLock.hostTermsRequired => AuthGateHostTermsRequired(
           account,
           currentVersion: account.hostTerms?.currentVersion ?? '',
@@ -161,6 +163,8 @@ class AuthGateBloc extends Bloc<AuthGateEvent, AuthGateState> {
   void _enter(Account account, Emitter<AuthGateState> emit) {
     emit(switch (account.gate) {
       AccountGate.active => AuthGateActive(account: account),
+      AccountGate.deactivated => AuthGateDeactivated(account),
+      AccountGate.unverified => AuthGateVerificationRemoved(account),
       AccountGate.verificationPending => AuthGateVerificationPending(account),
       AccountGate.hostTermsRequired => AuthGateHostTermsRequired(
         account,

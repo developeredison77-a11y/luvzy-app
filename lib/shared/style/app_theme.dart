@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 import 'app_dimens.dart';
+import 'glass.dart';
 import 'palette.dart';
 import 'text_styles.dart';
 
@@ -54,18 +55,153 @@ abstract final class AppTheme {
         enabledBorder: border(colors.fieldBorder),
         focusedBorder: border(Palette.violet, 1.5),
         errorBorder: border(Palette.danger),
+        focusedErrorBorder: border(Palette.danger, 1.5),
       ),
       cardTheme: CardThemeData(
-        color: colors.surface,
+        color: Glass.fieldFill,
+        surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radius),
-          side: BorderSide(color: colors.divider),
+          borderRadius: BorderRadius.circular(Glass.cardRadius),
+          side: const BorderSide(color: Glass.border),
         ),
       ),
-      dialogTheme: DialogThemeData(backgroundColor: colors.surfaceRaised),
+      chipTheme: ChipThemeData(
+        backgroundColor: Glass.pillFill,
+        selectedColor: Palette.tint,
+        disabledColor: Glass.pillFill,
+        surfaceTintColor: Colors.transparent,
+        side: const BorderSide(color: Glass.border),
+        shape: const StadiumBorder(),
+        checkmarkColor: Palette.white,
+        labelStyle: Styles.quicksand13SemiBold.copyWith(
+          color: colors.textPrimary,
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: Glass.sheetFill,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Palette.violet,
+        elevation: 12,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Glass.sheetRadius),
+          side: const BorderSide(color: Glass.border),
+        ),
+      ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: colors.surfaceRaised,
+        backgroundColor: Glass.sheetFill,
+        modalBackgroundColor: Glass.sheetFill,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Palette.violet,
+        clipBehavior: Clip.antiAlias,
+        dragHandleColor: Palette.violet.withValues(alpha: .6),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(Glass.sheetRadius),
+          ),
+          side: BorderSide(color: Glass.border),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: Glass.sheetFill,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Palette.violet,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Glass.fieldRadius),
+          side: const BorderSide(color: Glass.border),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: Palette.eyebrow,
+        selectedColor: Palette.violet,
+        selectedTileColor: Palette.tint,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return Palette.white.withValues(alpha: .38);
+          }
+          return states.contains(WidgetState.selected) ? Palette.white : null;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          final on = states.contains(WidgetState.selected);
+          if (states.contains(WidgetState.disabled)) {
+            return on ? Palette.purple.withValues(alpha: .35) : Glass.pillFill;
+          }
+          return on ? Palette.purple : Glass.pillFill;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return Glass.hairline;
+          return states.contains(WidgetState.selected)
+              ? Palette.violet
+              : Glass.border;
+        }),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (!states.contains(WidgetState.selected)) return null;
+          return states.contains(WidgetState.disabled)
+              ? Palette.purple.withValues(alpha: .35)
+              : Palette.purple;
+        }),
+        checkColor: const WidgetStatePropertyAll(Palette.white),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.disabled)
+                ? Glass.hairline
+                : Glass.borderStrong,
+            width: 1.5,
+          ),
+        ),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return Glass.hairline;
+          return states.contains(WidgetState.selected)
+              ? Palette.violet
+              : Glass.borderStrong;
+        }),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: Palette.eyebrow,
+          shape: const StadiumBorder(),
+          textStyle: Styles.quicksand14Bold,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: colors.textPrimary,
+          backgroundColor: Glass.pillFill,
+          side: const BorderSide(color: Glass.borderStrong),
+          shape: const StadiumBorder(),
+          textStyle: Styles.quicksand14Bold,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: Palette.purple,
+          foregroundColor: Palette.white,
+          shadowColor: Palette.violet,
+          elevation: 6,
+          shape: const StadiumBorder(),
+          textStyle: Styles.quicksand14Bold,
+        ),
+      ),
+      dividerTheme: const DividerThemeData(color: Glass.hairline, thickness: 1),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: Palette.violet,
+        linearTrackColor: Palette.violet.withValues(alpha: .18),
+        circularTrackColor: Colors.transparent,
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: Glass.sheetFill,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Glass.border),
+        ),
+        textStyle: Styles.quicksand12Medium.copyWith(color: colors.textPrimary),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: colors.background,

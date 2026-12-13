@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../domain/entities/incoming_call_system_action.dart';
+
 sealed class IncomingCallEvent extends Equatable {
   const IncomingCallEvent();
 
@@ -75,7 +77,29 @@ final class IncomingCallDeclined extends IncomingCallEvent {
   const IncomingCallDeclined();
 }
 
+/// The system (the incoming-call notification) asked for [action]: answer,
+/// show, decline, or a hint to poll now.
+final class IncomingCallSystemActionReceived extends IncomingCallEvent {
+  const IncomingCallSystemActionReceived(this.action);
+
+  final IncomingCallSystemAction action;
+
+  @override
+  List<Object?> get props => [action];
+}
+
 // ---- Raised by the bloc itself ----
+
+/// A system answer for [callId] waited too long to be resolved: the ring is
+/// over.
+final class IncomingCallAnswerExpired extends IncomingCallEvent {
+  const IncomingCallAnswerExpired(this.callId);
+
+  final int callId;
+
+  @override
+  List<Object?> get props => [callId];
+}
 
 final class IncomingCallPollDue extends IncomingCallEvent {
   const IncomingCallPollDue();

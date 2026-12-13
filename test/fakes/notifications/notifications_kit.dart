@@ -5,6 +5,7 @@ import 'package:luvzy_app/modules/notifications/domain/repositories/notification
 import 'package:luvzy_app/modules/notifications/domain/usecases/get_notifications_page.dart';
 import 'package:luvzy_app/modules/notifications/domain/usecases/mark_all_notifications_read.dart';
 import 'package:luvzy_app/modules/notifications/domain/usecases/mark_notification_read.dart';
+import 'package:luvzy_app/modules/notifications/domain/usecases/report_notification_engagement.dart';
 import 'package:luvzy_app/modules/notifications/domain/usecases/watch_notification_changes.dart';
 import 'package:luvzy_app/modules/notifications/inbox/presentation/bloc/inbox_bloc.dart';
 
@@ -27,6 +28,7 @@ class NotificationsKit {
     getPage: GetNotificationsPage(repository),
     markRead: MarkNotificationRead(repository),
     markAllRead: MarkAllNotificationsRead(repository),
+    reportEngagement: ReportNotificationEngagement(repository),
     watchChanges: WatchNotificationChanges(repository),
   );
 }

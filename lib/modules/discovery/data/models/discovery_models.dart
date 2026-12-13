@@ -44,7 +44,6 @@ abstract final class MemberProfileModel {
     profile: fromJson(json['data']),
     liked: asBool(json['liked']),
     interestSent: asBool(json['interest_sent']),
-    following: json['following'] == null ? null : asBool(json['following']),
   );
 }
 
@@ -62,6 +61,7 @@ Map<String, Object?> exploreQuery({
     if (filters.ageRange != ExploreFilters.anyAge)
       'age_range': filters.ageRange,
     if (filters.actions.isNotEmpty) 'actions[]': filters.actions,
+    if (filters.sort == ExploreSort.recent) 'sort': 'recent',
     'page': page,
     'per_page': scope.perPage,
     // One scope at a time, as on the website.

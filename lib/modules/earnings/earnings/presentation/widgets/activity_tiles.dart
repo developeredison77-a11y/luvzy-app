@@ -84,7 +84,9 @@ class WithdrawalTile extends StatelessWidget {
         ? ''
         : ' · ${record.bankName} ${record.maskedAccount ?? ''}'.trimRight();
     final done = record.status == 'completed';
-    final rejected = record.status == 'rejected';
+    final failed = record.status == 'failed';
+    final rejected = record.status == 'rejected' || failed;
+    final reference = record.settlementReference;
     final color = done
         ? Palette.good
         : rejected
@@ -114,6 +116,16 @@ class WithdrawalTile extends StatelessWidget {
                     color: colors.textPrimary,
                   ),
                 ),
+                if (done && reference != null && reference.isNotEmpty)
+                  Text(
+                    l10n.earningsWithdrawalsPaidReference(reference),
+                    style: Styles.quicksand11.copyWith(color: colors.textMuted),
+                  ),
+                if (failed)
+                  Text(
+                    l10n.earningsWithdrawalsFailedNote,
+                    style: Styles.quicksand11.copyWith(color: Palette.danger),
+                  ),
                 if (record.rejectionReason case final reason?)
                   Text(
                     reason,

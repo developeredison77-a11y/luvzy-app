@@ -102,7 +102,11 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
     return profile != null && !profile.isGirl;
   }
 
-  void _emitModel(Emitter<ShellState> emit, {Failure? presenceFailure}) {
+  void _emitModel(
+    Emitter<ShellState> emit, {
+    Failure? presenceFailure,
+    bool presenceChanged = false,
+  }) {
     if (isClosed) return;
     final profile = _profile;
     if (profile == null) {
@@ -116,6 +120,18 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
           photoUrl: profile.photoUrl,
           online: _online,
           balance: _balance,
+          unreadNotifications: _notifications,
+          unreadChats: _chats,
+        ),
+      );
+    } else if (presenceChanged) {
+      emit(
+        ShellPresenceChanged(
+          role: profile.role,
+          name: profile.name,
+          photoUrl: profile.photoUrl,
+          online: _online,
+          balance: _isBoy ? _balance : null,
           unreadNotifications: _notifications,
           unreadChats: _chats,
         ),
@@ -149,9 +165,9 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
         _watchPresence().listen((online) => add(ShellPresenceApplied(online))),
       )
       ..add(
-        _watchNotificationChanges().listen(
-          (_) => add(const ShellNotificationsRefreshRequested()),
-        ),
+        _watchNotificationChanges(
+          includeLocalReads: true,
+        ).listen((_) => add(const ShellNotificationsRefreshRequested())),
       )
       ..add(
         _watchChatChanges().listen(
@@ -297,7 +313,7 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
     try {
       _online = await _setPresence(event.online);
       _presenceBusy = false;
-      _emitModel(emit);
+      _emitModel(emit, presenceChanged: true);
     } on Failure catch (failure) {
       _online = before;
       _presenceBusy = false;

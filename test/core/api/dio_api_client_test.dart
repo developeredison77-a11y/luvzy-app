@@ -202,6 +202,25 @@ void main() {
     },
   );
 
+  test('a pushed session end clears the token and notifies once', () async {
+    final notified = expectLater(
+      api.sessionSignals,
+      emitsInOrder([
+        const SessionExpired(
+          code: 'account_inactive',
+          serverMessage: 'Your account is not active.',
+        ),
+      ]),
+    );
+    await api.expireSession(
+      code: 'account_inactive',
+      message: 'Your account is not active.',
+    );
+    await api.expireSession(code: 'account_inactive');
+    await notified;
+    expect(tokens.token, isNull);
+  });
+
   test('non-JSON error pages fall back to a kind without a message', () async {
     adapter.on(
       'GET',
@@ -486,6 +505,38 @@ void main() {
       ]);
       expect(tokens.token, 'abc123');
     });
+
+    test(
+      '403 account lock codes report AccessGated and keep the token',
+      () async {
+        adapter
+          ..reply('GET', '/wallet', 403, {
+            'message': 'Your account has been deactivated.',
+            'code': 'account_deactivated',
+          })
+          ..reply('GET', '/home', 403, {
+            'message': 'Your account is no longer verified.',
+            'code': 'account_unverified',
+          });
+        final signals = <SessionSignal>[];
+        final subscription = api.sessionSignals.listen(signals.add);
+        addTearDown(subscription.cancel);
+        await expectLater(api.get('/wallet'), throwsA(anything));
+        await expectLater(api.get('/home'), throwsA(anything));
+        await Future<void>.delayed(Duration.zero);
+        expect(signals, [
+          const AccessGated(
+            code: AccessGated.accountDeactivated,
+            serverMessage: 'Your account has been deactivated.',
+          ),
+          const AccessGated(
+            code: AccessGated.accountUnverified,
+            serverMessage: 'Your account is no longer verified.',
+          ),
+        ]);
+        expect(tokens.token, 'abc123');
+      },
+    );
 
     test('an unreadable 2xx body is a badResponse', () async {
       adapter.on('GET', '/wallet', (_) => const FakeResponse(200, 'oops'));

@@ -277,6 +277,77 @@ void main() {
       },
     );
 
+    test('a session end pushed during the closure is not reported', () async {
+      final signals = <SessionSignal>[];
+      final subscription = kit.api.sessionSignals.listen(signals.add);
+      addTearDown(subscription.cancel);
+      kit.adapter.on('POST', '/account/deletion', (_) {
+        unawaited(kit.api.expireSession(code: 'account_inactive'));
+        return FakeResponse.json(200, {'message': 'Closed.'});
+      });
+      expect(await safety.repository.closeAccount(), 'Closed.');
+      await Future<void>.delayed(Duration.zero);
+      expect(signals, isEmpty);
+      expect(kit.tokens.token, isNull);
+    });
+
+    test('a 401 on the closure is reported once the call ends', () async {
+      final signals = <SessionSignal>[];
+      final subscription = kit.api.sessionSignals.listen(signals.add);
+      addTearDown(subscription.cancel);
+      kit.adapter.reply('POST', '/account/deletion', 401, {
+        'message': 'Unauthenticated.',
+      });
+      await expectLater(
+        safety.repository.closeAccount(),
+        throwsA(isA<Failure>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      // The held session end is handed back exactly once.
+      expect(signals, [
+        const SessionExpired(serverMessage: 'Unauthenticated.'),
+      ]);
+    });
+
+    test('a push during a refused closure is reported afterwards', () async {
+      final signals = <SessionSignal>[];
+      final subscription = kit.api.sessionSignals.listen(signals.add);
+      addTearDown(subscription.cancel);
+      kit.adapter.on('POST', '/account/deletion', (_) {
+        unawaited(kit.api.expireSession(code: 'account_inactive'));
+        return FakeResponse.json(422, {
+          'message': 'The given data was invalid.',
+          'errors': {
+            'account': ['Finish your call before closing your account.'],
+          },
+        });
+      });
+      await expectLater(
+        safety.repository.closeAccount(),
+        throwsA(isA<Failure>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(signals, [const SessionExpired(code: 'account_inactive')]);
+    });
+
+    test('a session end after the closure call still reports', () async {
+      final signals = <SessionSignal>[];
+      final subscription = kit.api.sessionSignals.listen(signals.add);
+      addTearDown(subscription.cancel);
+      kit.adapter.reply('POST', '/account/deletion', 422, {
+        'errors': {
+          'account': ['No.'],
+        },
+      });
+      await expectLater(
+        safety.repository.closeAccount(),
+        throwsA(isA<Failure>()),
+      );
+      await kit.api.expireSession(code: 'account_inactive');
+      await Future<void>.delayed(Duration.zero);
+      expect(signals, [const SessionExpired(code: 'account_inactive')]);
+    });
+
     test('a failing session owner does not undo the closure', () async {
       final handler = RecordingAccountClosedHandler()..fail = true;
       final closing = SafetyKit(kit, onClosed: handler);

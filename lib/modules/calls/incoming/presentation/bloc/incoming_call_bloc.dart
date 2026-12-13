@@ -4,6 +4,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
 import '../../../domain/entities/call_activity.dart';
+import '../../../domain/entities/call_record.dart';
+import '../../../domain/entities/incoming_call_system_action.dart';
+import '../../../domain/services/call_device_services.dart';
+import '../../../domain/usecases/get_call.dart';
 import '../../../domain/usecases/get_incoming_call.dart';
 import '../../../domain/usecases/reject_call.dart';
 import '../../../domain/usecases/report_call_activity.dart';
@@ -15,14 +19,24 @@ import 'incoming_call_state.dart';
 /// a member who can receive calls is signed in, the app is in the
 /// foreground and no call is running; a realtime `calls` change polls at
 /// once.
+///
+/// The Android call notification talks to it through [IncomingCallSystemUi]:
+/// Answer (also from a cold start) waits for a member who can receive calls,
+/// reads the call and, when it still rings, emits [IncomingCallAnswering];
+/// show and hint poll at once; Decline marks the call handled.
 class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
   IncomingCallBloc({
     required GetIncomingCall getIncomingCall,
     required RejectCall rejectCall,
     required WatchCallChanges watchChanges,
     required ReportCallActivity reportActivity,
+    required GetCall getCall,
+    required IncomingCallSystemUi systemUi,
     this.pollInterval = const Duration(seconds: 3),
+    this.pendingAnswerTimeout = const Duration(seconds: 45),
   }) : _getIncomingCall = getIncomingCall,
+       _getCall = getCall,
+       _systemUi = systemUi,
        _rejectCall = rejectCall,
        _watchChanges = watchChanges,
        _reportActivity = reportActivity,
@@ -35,6 +49,8 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
     on<IncomingCallAnswered>(_onAnswered);
     on<IncomingCallReleased>(_onReleased);
     on<IncomingCallDeclined>(_onDeclined);
+    on<IncomingCallSystemActionReceived>(_onSystemAction);
+    on<IncomingCallAnswerExpired>(_onAnswerExpired);
     on<IncomingCallPollDue>(_onPollDue);
     on<IncomingCallServerChanged>(_onPollDue);
   }
@@ -43,15 +59,27 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
   final RejectCall _rejectCall;
   final WatchCallChanges _watchChanges;
   final ReportCallActivity _reportActivity;
+  final GetCall _getCall;
+  final IncomingCallSystemUi _systemUi;
 
   /// How often a listening member asks for ringing calls.
   final Duration pollInterval;
+
+  /// How long an answer from the notification may wait for the session
+  /// (the ring itself lasts 45 s).
+  final Duration pendingAnswerTimeout;
 
   bool _canReceive = false;
   bool _foreground = true;
   bool _inCall = false;
   Timer? _timer;
   StreamSubscription<void>? _changes;
+  StreamSubscription<IncomingCallSystemAction>? _systemActions;
+
+  // The call the member answered from the notification, until it is read.
+  int? _pendingAnswer;
+  Timer? _pendingTimer;
+  bool _resolvingAnswer = false;
 
   /// Calls answered or declined here; they must not ring again.
   final Set<int> _handled = {};
@@ -67,18 +95,29 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
     if (!isClosed) add(event);
   }
 
-  void _onStarted(IncomingCallStarted event, Emitter<IncomingCallState> emit) {
+  Future<void> _onStarted(
+    IncomingCallStarted event,
+    Emitter<IncomingCallState> emit,
+  ) async {
     _changes ??= _watchChanges().listen(
       (_) => _dispatch(const IncomingCallServerChanged()),
     );
+    if (_systemActions != null) return;
+    _systemActions = _systemUi.actions.listen(
+      (action) => _dispatch(IncomingCallSystemActionReceived(action)),
+    );
+    // The app may have been launched by the notification.
+    final launch = await _systemUi.takeLaunchAction();
+    if (launch != null) _dispatch(IncomingCallSystemActionReceived(launch));
   }
 
-  void _onSessionStarted(
+  Future<void> _onSessionStarted(
     IncomingCallSessionStarted event,
     Emitter<IncomingCallState> emit,
-  ) {
+  ) async {
     _canReceive = event.canReceive;
     _restart(emit);
+    await _resolvePendingAnswer(emit);
   }
 
   void _onSessionEnded(
@@ -86,7 +125,85 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
     Emitter<IncomingCallState> emit,
   ) {
     _canReceive = false;
+    _dropPendingAnswer();
     _restart(emit);
+  }
+
+  Future<void> _onSystemAction(
+    IncomingCallSystemActionReceived event,
+    Emitter<IncomingCallState> emit,
+  ) async {
+    final action = event.action;
+    switch (action.kind) {
+      case IncomingCallSystemActionKind.answer:
+        if (_handled.contains(action.callId) || _inCall) return;
+        _clearPendingAnswer();
+        _pendingAnswer = action.callId;
+        _pendingTimer = Timer(
+          pendingAnswerTimeout,
+          () => _dispatch(IncomingCallAnswerExpired(action.callId)),
+        );
+        await _resolvePendingAnswer(emit);
+      case IncomingCallSystemActionKind.show ||
+          IncomingCallSystemActionKind.hint:
+        _dispatch(const IncomingCallPollDue());
+      case IncomingCallSystemActionKind.decline:
+        // The native side already told the server.
+        _handled.add(action.callId);
+        if (_pendingAnswer == action.callId) _clearPendingAnswer();
+        final current = state;
+        if (current is IncomingCallRinging &&
+            current.call.id == action.callId) {
+          emit(const IncomingCallIdle());
+        }
+    }
+  }
+
+  void _onAnswerExpired(
+    IncomingCallAnswerExpired event,
+    Emitter<IncomingCallState> emit,
+  ) {
+    if (_pendingAnswer == event.callId) _dropPendingAnswer();
+  }
+
+  /// Gives up a pending answer and clears its system ring.
+  void _dropPendingAnswer() {
+    final id = _pendingAnswer;
+    _clearPendingAnswer();
+    if (id != null) unawaited(_systemUi.dismiss(id));
+  }
+
+  void _clearPendingAnswer() {
+    _pendingAnswer = null;
+    _pendingTimer?.cancel();
+    _pendingTimer = null;
+  }
+
+  /// Reads the call answered from the notification once a member who can
+  /// receive calls is signed in: still ringing -> [IncomingCallAnswering],
+  /// otherwise [IncomingCallAnswerUnavailable].
+  Future<void> _resolvePendingAnswer(Emitter<IncomingCallState> emit) async {
+    final id = _pendingAnswer;
+    if (id == null || !_canReceive || _resolvingAnswer) return;
+    _resolvingAnswer = true;
+    CallRecord? call;
+    try {
+      call = await _getCall(id);
+    } on Failure {
+      call = null;
+    } finally {
+      _resolvingAnswer = false;
+    }
+    // Dropped meanwhile (ring deadline, session end, declined).
+    if (isClosed || _pendingAnswer != id) return;
+    _clearPendingAnswer();
+    if (call != null && call.status == CallStatus.ringing && call.isIncoming) {
+      emit(IncomingCallAnswering(call));
+    } else {
+      unawaited(_systemUi.dismiss(id));
+      emit(const IncomingCallAnswerUnavailable());
+      emit(const IncomingCallIdle());
+    }
   }
 
   void _onForegroundChanged(
@@ -104,6 +221,7 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
   ) {
     if (event.inCall == _inCall) return;
     _inCall = event.inCall;
+    unawaited(_systemUi.setCallInProgress(_inCall));
     _restart(emit);
   }
 
@@ -136,16 +254,22 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
     try {
       final call = await _getIncomingCall();
       if (isClosed || generation != _generation) return;
-      final ringing = state is IncomingCallRinging
-          ? (state as IncomingCallRinging).call
+      final current = state;
+      final ringing = current is IncomingCallRinging ? current.call : null;
+      final answeringId = current is IncomingCallAnswering
+          ? current.call.id
           : null;
       if (call == null || _handled.contains(call.id)) {
         if (call == null && ringing != null) {
           emit(const IncomingCallIdle());
-          // It rang out or the caller hung up.
+          // It rang out or the caller hung up: no system ring either.
+          unawaited(_systemUi.dismiss(ringing.id));
           _reportActivity(const IncomingRingEnded());
         }
-      } else if (ringing?.id != call.id) {
+      } else if (call.id != answeringId &&
+          call.id != _pendingAnswer &&
+          ringing?.id != call.id) {
+        // (A call being answered from the notification never rings in-app.)
         emit(IncomingCallRinging(call));
       }
     } on Failure {
@@ -160,7 +284,10 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
     Emitter<IncomingCallState> emit,
   ) {
     _handled.add(event.callId);
-    if (state is IncomingCallRinging) emit(const IncomingCallIdle());
+    unawaited(_systemUi.dismiss(event.callId));
+    if (state is IncomingCallRinging || state is IncomingCallAnswering) {
+      emit(const IncomingCallIdle());
+    }
   }
 
   void _onReleased(
@@ -177,6 +304,7 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
     final call = current.call;
     _handled.add(call.id);
     emit(const IncomingCallIdle());
+    unawaited(_systemUi.dismiss(call.id));
     try {
       await _rejectCall(call.id);
     } on Failure {
@@ -184,10 +312,33 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
     }
   }
 
+  /// The audible ring follows the incoming screen: it starts when a call
+  /// starts ringing here and stops whenever that screen goes away (answered,
+  /// declined, cancelled, expired, session or app state changed). The native
+  /// side starts it once per call id, so a push that already rang it is not
+  /// doubled.
+  @override
+  void onChange(Change<IncomingCallState> change) {
+    super.onChange(change);
+    final before = change.currentState;
+    final after = change.nextState;
+    final wasRinging = before is IncomingCallRinging ? before.call.id : null;
+    final nowRinging = after is IncomingCallRinging ? after.call.id : null;
+    if (wasRinging != null && wasRinging != nowRinging) {
+      unawaited(_systemUi.stopRing(wasRinging));
+    }
+    if (nowRinging != null && nowRinging != wasRinging) {
+      unawaited(_systemUi.startRing(nowRinging));
+    }
+  }
+
   @override
   Future<void> close() async {
     _timer?.cancel();
     _timer = null;
+    _pendingTimer?.cancel();
+    unawaited(_systemActions?.cancel());
+    _systemActions = null;
     unawaited(_changes?.cancel());
     _changes = null;
     return super.close();

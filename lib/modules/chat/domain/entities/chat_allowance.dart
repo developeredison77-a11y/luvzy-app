@@ -24,8 +24,8 @@ class ChatExtensionOffer extends Equatable {
   List<Object?> get props => [messages, coins, planName, walletBalance];
 }
 
-/// What one message package costs right now (the price a send charges when
-/// it has to buy a package).
+/// What one message package costs right now (the price charged when the last
+/// message of a pack is sent).
 class ChatMessagePackage extends Equatable {
   const ChatMessagePackage({required this.messages, required this.coins});
 
@@ -47,6 +47,11 @@ class ChatAllowance extends Equatable {
     this.remaining,
     this.extension,
     this.package,
+    this.nextChargeCoins,
+    this.messagesUntilCharge,
+    this.canAffordNextCharge,
+    this.spendingPaused = false,
+    this.packStartBlocked = false,
     this.canSend = true,
     this.blocked,
     this.chatOff,
@@ -67,6 +72,24 @@ class ChatAllowance extends Equatable {
   final int walletBalance;
   final ChatExtensionOffer? extension;
   final ChatMessagePackage? package;
+
+  /// Coins the pack's last message will charge (the server's price), when
+  /// the viewer is working through a pack.
+  final int? nextChargeCoins;
+
+  /// Messages the viewer can send before that charging message.
+  final int? messagesUntilCharge;
+
+  /// Whether the balance covers [nextChargeCoins] right now.
+  final bool? canAffordNextCharge;
+
+  /// Coin spending is paused on the viewer's account (a payment review):
+  /// adding coins would not let the pack's charge through.
+  final bool spendingPaused;
+
+  /// The server refuses to start a new pack for this viewer (coin spending
+  /// is paused): with no open pack nothing can be sent.
+  final bool packStartBlocked;
 
   /// False while a messages block exists in either direction.
   final bool canSend;
@@ -91,6 +114,22 @@ class ChatAllowance extends Equatable {
   /// Sending is not possible because the allowance is used up.
   bool get locked => isMetered && limitReached;
 
+  /// The next pack's charge is not covered by the balance, so the viewer has
+  /// to add coins before the message that completes the pack can be sent.
+  bool get needsRecharge =>
+      isMetered &&
+      !spendingPaused &&
+      nextChargeCoins != null &&
+      canAffordNextCharge == false;
+
+  /// The pack's charge is held back by the spending pause, not the balance.
+  bool get chargePaused =>
+      isMetered && spendingPaused && nextChargeCoins != null;
+
+  /// A new pack cannot start: nothing is left to send and coins cannot help.
+  bool get startBlocked =>
+      isMetered && packStartBlocked && (remaining ?? 0) <= 0;
+
   bool get lowOnMessages =>
       isMetered &&
       !limitReached &&
@@ -106,6 +145,11 @@ class ChatAllowance extends Equatable {
     walletBalance,
     extension,
     package,
+    nextChargeCoins,
+    messagesUntilCharge,
+    canAffordNextCharge,
+    spendingPaused,
+    packStartBlocked,
     canSend,
     blocked,
     chatOff,

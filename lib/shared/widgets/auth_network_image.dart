@@ -14,6 +14,7 @@ class AuthNetworkImage extends StatefulWidget {
     required this.url,
     required this.fallback,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.fallbackWhileLoading = false,
     super.key,
   });
@@ -21,6 +22,9 @@ class AuthNetworkImage extends StatefulWidget {
   final String url;
   final Widget fallback;
   final BoxFit fit;
+
+  /// Which part of the image stays visible when [fit] crops it.
+  final AlignmentGeometry alignment;
   final bool fallbackWhileLoading;
 
   @override
@@ -68,6 +72,7 @@ class _AuthNetworkImageState extends State<AuthNetworkImage> {
       url,
       headers: headers,
       fit: widget.fit,
+      alignment: widget.alignment,
       errorBuilder: (_, _, _) => widget.fallback,
       loadingBuilder: widget.fallbackWhileLoading
           ? (context, child, progress) =>

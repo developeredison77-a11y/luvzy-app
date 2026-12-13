@@ -42,14 +42,19 @@ class SafetyRepositoryImpl implements SafetyRepository {
   @override
   Future<String?> closeAccount({String reason = ''}) async {
     final text = reason.trim();
-    final json = await guardApi(
-      () => _remote.closeAccount({
-        'confirmation': AccountClosure.confirmationWord,
-        if (text.isNotEmpty) 'reason': text,
-      }),
-    );
-    // The server revoked every token; drop the local one too.
-    await _remote.clearToken();
+    // The server also pushes a session end to this device; hold it back so the
+    // delete page can finish and show its confirmation.
+    final json = await _remote.holdSessionEnd(() async {
+      final answer = await guardApi(
+        () => _remote.closeAccount({
+          'confirmation': AccountClosure.confirmationWord,
+          if (text.isNotEmpty) 'reason': text,
+        }),
+      );
+      // The server revoked every token; drop the local one too.
+      await _remote.clearToken();
+      return answer;
+    });
     return asStringOrNull(json['message']);
   }
 

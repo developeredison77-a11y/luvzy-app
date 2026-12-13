@@ -5,24 +5,34 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../../core/errors/failure.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../call_summary/presentation/bloc/call_summary_bloc.dart';
+import '../../../call_summary/presentation/bloc/call_summary_event.dart';
+import '../../../call_summary/presentation/bloc/call_summary_state.dart';
+import '../../../call_summary/presentation/widgets/call_summary_view.dart';
 import '../../../data/services/rtc_video_views.dart';
 import '../../../domain/entities/call_gift.dart';
 import '../../../domain/entities/call_record.dart';
 import '../bloc/active_call_bloc.dart';
 import '../bloc/active_call_event.dart';
 import '../bloc/active_call_state.dart';
+import '../bloc/call_pip_bloc.dart';
+import '../bloc/call_pip_event.dart';
+import '../bloc/call_pip_state.dart';
 import '../widgets/call_gift_sheets.dart';
 import '../widgets/call_messages.dart';
+import '../widgets/call_pip_view.dart';
 import '../widgets/call_visuals.dart';
 import '../widgets/live_call_sections.dart';
 
 /// Full-screen live call. Renders the app-scoped [ActiveCallBloc]: ringing,
-/// connecting, live, reconnecting and ending; leaves (with the reason) once
-/// the call is over.
+/// connecting, live, reconnecting and ending. When a call that never
+/// connected is over it leaves with the reason; an answered call stays on a
+/// summary (talk time, coins, the caller's rating) until Done.
 class LiveCallPage extends StatefulWidget {
   const LiveCallPage({super.key});
 
@@ -32,7 +42,16 @@ class LiveCallPage extends StatefulWidget {
 
 class _LiveCallPageState extends State<LiveCallPage> {
   late final ActiveCallBloc _bloc;
+  late final CallPipBloc _pipBloc;
   bool _left = false;
+
+  // A call that never connected ended while the window was a Picture-in-
+  // Picture window: the toast and the close wait until it is expanded.
+  bool _leaveDeferred = false;
+  ActiveCallEnded? _deferredEnd;
+
+  // Last answer sent to the Picture-in-Picture bloc.
+  bool? _pipAllowedSent;
 
   // The call ended while the wallet covered this screen.
   bool _closePending = false;
@@ -51,8 +70,10 @@ class _LiveCallPageState extends State<LiveCallPage> {
   void initState() {
     super.initState();
     _bloc = context.read<ActiveCallBloc>();
+    _pipBloc = context.read<CallPipBloc>();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _syncPipEligibility();
       final state = _bloc.state;
       // Opened without a live call (for example after a restart): nothing to
       // show. A call that already failed to connect leaves with its reason.
@@ -65,6 +86,9 @@ class _LiveCallPageState extends State<LiveCallPage> {
   @override
   void dispose() {
     AppToast.dismiss(tag: _alertTag);
+    if (!_pipBloc.isClosed) {
+      _pipBloc.add(const CallPipEligibilityChanged(false));
+    }
     // Never leave a call running without its screen. Deferred because state
     // must not change while the widget tree is being torn down.
     if (_bloc.state.isActive) {
@@ -74,6 +98,24 @@ class _LiveCallPageState extends State<LiveCallPage> {
       });
     }
     super.dispose();
+  }
+
+  bool get _inPip => _pipBloc.state is CallPipShowing;
+
+  /// Leaving the app turns the call into Picture-in-Picture only while this
+  /// screen shows a ringing or running call and nothing covers it.
+  void _syncPipEligibility() {
+    if (!mounted) return;
+    final state = _bloc.state;
+    final allowed =
+        !_left &&
+        !_walletOpen &&
+        !_giftSheetOpen &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        (state is ActiveCallRinging || state is ActiveCallOngoing);
+    if (_pipAllowedSent == allowed) return;
+    _pipAllowedSent = allowed;
+    _pipBloc.add(CallPipEligibilityChanged(allowed));
   }
 
   void _measureSections() {
@@ -94,11 +136,45 @@ class _LiveCallPageState extends State<LiveCallPage> {
     }
   }
 
-  /// Closes the screen once; [ended] carries the reason to show.
+  /// Ends the screen once; [ended] carries the reason to show. An answered
+  /// call turns into its summary, anything else closes with the reason as a
+  /// toast.
   void _leave(ActiveCallEnded? ended) {
     if (_left || !mounted) return;
+    if (_leaveDeferred && _bloc.state.isActive) {
+      // A new call became active while the end was deferred: it is not ours to close.
+      _leaveDeferred = false;
+      _deferredEnd = null;
+      return;
+    }
+    final answered = ended?.call;
+    final ran =
+        answered != null &&
+        (answered.answeredAt != null || answered.status == CallStatus.ongoing);
+    if (!ran && _inPip) {
+      // The floating window shows the ended card; the toast and the close
+      // wait until the member expands it.
+      _leaveDeferred = true;
+      _deferredEnd = ended;
+      return;
+    }
+    _leaveDeferred = false;
+    _deferredEnd = null;
     _left = true;
+    _syncPipEligibility();
     AppToast.dismiss(tag: _alertTag);
+    // A call that ran (answered, or still shown as running in a stale
+    // snapshot) ends on its summary.
+    if (answered != null &&
+        (answered.answeredAt != null ||
+            answered.status == CallStatus.ongoing)) {
+      // The summary replaces the call view in place (also under the wallet).
+      _bloc.add(const ActiveCallReset());
+      context.read<CallSummaryBloc>().add(
+        CallSummaryOpened(answered, ended!.reason),
+      );
+      return;
+    }
     final message = appText.callEndMessage(ended?.reason, ended?.call);
     if (message != null) AppToast.info(context, message);
     _bloc.add(const ActiveCallReset());
@@ -128,6 +204,7 @@ class _LiveCallPageState extends State<LiveCallPage> {
     if (!mounted || _walletOpen || _left) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
     _walletOpen = true;
+    _syncPipEligibility();
     AppToast.dismiss(tag: _alertTag);
     try {
       await context.push(AppRoutes.wallet);
@@ -135,6 +212,7 @@ class _LiveCallPageState extends State<LiveCallPage> {
       _walletOpen = false;
     }
     if (!mounted) return;
+    _syncPipEligibility();
     if (_closePending) {
       _closePending = false;
       _close();
@@ -171,6 +249,7 @@ class _LiveCallPageState extends State<LiveCallPage> {
       mounted &&
       !_left &&
       !_walletOpen &&
+      !_inPip &&
       (ModalRoute.of(context)?.isCurrent == true || _giftSheetOpen);
 
   /// A tap on the dimmed Gift button says why it is off.
@@ -213,11 +292,50 @@ class _LiveCallPageState extends State<LiveCallPage> {
         AppToast.show(context, l10n.callsGiftDeclined(name), tag: _alertTag);
       case CallGiftNotice.expired:
         AppToast.show(context, l10n.callsGiftExpired, tag: _alertTag);
+      case CallGiftNotice.requested:
+        AppToast.show(
+          context,
+          l10n.callsGiftRequested,
+          type: AppToastType.success,
+          tag: _alertTag,
+        );
+      case CallGiftNotice.youDeclined:
+        AppToast.show(
+          context,
+          l10n.callsGiftYouDeclined,
+          type: AppToastType.success,
+          tag: _alertTag,
+        );
+      case CallGiftNotice.cancelled:
+        AppToast.show(
+          context,
+          l10n.callsGiftCancelled,
+          type: AppToastType.success,
+          tag: _alertTag,
+        );
     }
   }
 
-  void _onGiftFailure(ActiveCallLive state) {
+  /// A control the engine refused (the state was already put back).
+  void _onControlIssue(CallControlIssue issue) {
     if (!_toastAllowed) return;
+    final l10n = appText;
+    final message = switch (issue) {
+      CallControlIssue.none => null,
+      CallControlIssue.microphone => l10n.callsLiveControlMicFailed,
+      CallControlIssue.speaker => l10n.callsLiveControlSpeakerFailed,
+      CallControlIssue.camera => l10n.callsLiveControlCameraFailed,
+      CallControlIssue.flip => l10n.callsLiveControlFlipFailed,
+      CallControlIssue.microphonePermission => l10n.callsPermissionAudioNeeded,
+      CallControlIssue.cameraPermission => l10n.callsPermissionVideoNeeded,
+    };
+    if (message == null) return;
+    AppToast.show(context, message, type: AppToastType.error, tag: _alertTag);
+  }
+
+  void _onGiftFailure(ActiveCallLive state) {
+    // An open gift sheet shows the server's message inline.
+    if (!_toastAllowed || _giftSheetOpen) return;
     final message = state.gift.failureMessage;
     AppToast.show(
       context,
@@ -235,12 +353,14 @@ class _LiveCallPageState extends State<LiveCallPage> {
     if (!mounted || _giftSheetOpen || _left || _walletOpen) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
     _giftSheetOpen = true;
+    _syncPipEligibility();
     try {
       await show();
     } finally {
       _giftSheetOpen = false;
     }
     if (!mounted) return;
+    _syncPipEligibility();
     if (_closePending && !_walletOpen) {
       _closePending = false;
       _close();
@@ -250,6 +370,32 @@ class _LiveCallPageState extends State<LiveCallPage> {
   @override
   Widget build(BuildContext context) => MultiBlocListener(
     listeners: [
+      // The window was expanded after a call that never connected ended in
+      // Picture-in-Picture: show its reason and close now.
+      BlocListener<CallPipBloc, CallPipState>(
+        listenWhen: (previous, next) =>
+            previous is CallPipShowing && next is! CallPipShowing,
+        listener: (context, state) {
+          if (_leaveDeferred) _leave(_deferredEnd);
+        },
+      ),
+      // Another call starts while this page shows a finished one (a summary):
+      // the same page now shows the new call.
+      BlocListener<ActiveCallBloc, ActiveCallState>(
+        listenWhen: (previous, next) =>
+            (_left || _leaveDeferred) && !previous.isActive && next.isActive,
+        listener: (context, state) {
+          final wasLeft = _left;
+          _left = false;
+          // A deferred end belongs to the old call: it must not close this one.
+          _leaveDeferred = false;
+          _deferredEnd = null;
+          _closePending = false;
+          if (wasLeft) {
+            context.read<CallSummaryBloc>().add(const CallSummaryDismissed());
+          }
+        },
+      ),
       BlocListener<ActiveCallBloc, ActiveCallState>(
         listenWhen: (previous, next) =>
             next is ActiveCallLive &&
@@ -267,6 +413,18 @@ class _LiveCallPageState extends State<LiveCallPage> {
                 (previous is ActiveCallLive ? previous.gift.noticeSeq : 0),
         listener: (context, state) {
           if (state is ActiveCallLive) _onGiftNotice(state);
+        },
+      ),
+      BlocListener<ActiveCallBloc, ActiveCallState>(
+        listenWhen: (previous, next) =>
+            next is ActiveCallLive &&
+            next.controlSeq > 0 &&
+            next.controlSeq !=
+                (previous is ActiveCallLive ? previous.controlSeq : 0),
+        listener: (context, state) {
+          if (state is ActiveCallLive) {
+            _onControlIssue(state.controlIssue);
+          }
         },
       ),
       BlocListener<ActiveCallBloc, ActiveCallState>(
@@ -291,7 +449,50 @@ class _LiveCallPageState extends State<LiveCallPage> {
             (next is ActiveCallIdle || next is ActiveCallStartFailed)),
     listener: (context, state) =>
         _leave(state is ActiveCallEnded ? state : null),
-    builder: (context, state) => PopScope(
+    builder: (context, state) =>
+        BlocConsumer<CallSummaryBloc, CallSummaryState>(
+          listenWhen: (previous, next) =>
+              next is CallSummaryFinished ||
+              (previous is CallSummarySubmitting &&
+                  next is CallSummaryReady &&
+                  next.failure != null &&
+                  next.failure!.kind != FailureKind.validation),
+          listener: _onSummaryChanged,
+          builder: (context, summary) => BlocBuilder<CallPipBloc, CallPipState>(
+            builder: (context, pip) => _screen(context, state, summary, pip),
+          ),
+        ),
+  );
+
+  Widget _screen(
+    BuildContext context,
+    ActiveCallState state,
+    CallSummaryState summary,
+    CallPipState pip,
+  ) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncPipEligibility());
+    if (summary is CallSummaryShown) {
+      if (pip is CallPipShowing) {
+        // The summary waits for the expanded window.
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: callOverlayStyle,
+          child: Scaffold(
+            backgroundColor: Palette.background,
+            body: CallPipCard(
+              name: callPeerName(context, summary.call.peer.name),
+              photoUrl: summary.call.peer.photo,
+              status: _endedLabel(summary.call.durationSeconds),
+              muted: false,
+            ),
+          ),
+        );
+      }
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: callOverlayStyle,
+        child: CallSummaryView(state: summary, onDone: _close),
+      );
+    }
+    return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _bloc.add(const ActiveCallHangUpRequested());
@@ -299,17 +500,39 @@ class _LiveCallPageState extends State<LiveCallPage> {
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: callOverlayStyle,
         child: Scaffold(
-          // No text field here; a gift sheet's keyboard must not squeeze the
-          // call layout behind it.
+          // No text field here; a gift sheet's keyboard must not
+          // squeeze the call layout behind it.
           resizeToAvoidBottomInset: false,
           backgroundColor: Palette.background,
-          body: _body(context, _LiveView.of(state)),
+          body: _body(context, _LiveView.of(state), pip),
         ),
       ),
-    ),
-  );
+    );
+  }
 
-  Widget _body(BuildContext context, _LiveView view) {
+  /// "Call ended", with the talk time when there was one.
+  String _endedLabel(int seconds) {
+    final text = appText.callsPipEnded;
+    if (seconds <= 0) return text;
+    final mm = (seconds ~/ 60).toString().padLeft(2, '0');
+    final ss = (seconds % 60).toString().padLeft(2, '0');
+    return '$text · $mm:$ss';
+  }
+
+  /// A rating went through or was skipped: close (a thank-you for a rating).
+  /// A refused rating or skip that is not a field error says why.
+  void _onSummaryChanged(BuildContext context, CallSummaryState summary) {
+    if (summary is CallSummaryFinished) {
+      if (summary.outcome == CallSummaryOutcome.rated) {
+        AppToast.success(context, appText.callsRatingThanks);
+      }
+      _close();
+    } else if (summary is CallSummaryReady && summary.failure != null) {
+      AppToast.error(context, appText.failureMessage(summary.failure!));
+    }
+  }
+
+  Widget _body(BuildContext context, _LiveView view, CallPipState pip) {
     final l10n = appText;
     final payload = view.call;
     final peer = payload?.peer;
@@ -322,7 +545,11 @@ class _LiveCallPageState extends State<LiveCallPage> {
     final remoteUid = view.remoteUid;
     final channel = view.channel;
     final remote =
-        video && !view.reconnecting && remoteUid != null && channel != null
+        video &&
+            !view.reconnecting &&
+            !view.remoteCameraOff &&
+            remoteUid != null &&
+            channel != null
         ? views?.remoteView(uid: remoteUid, channel: channel)
         : null;
     final local = video && !view.cameraOff ? views?.localView() : null;
@@ -361,6 +588,10 @@ class _LiveCallPageState extends State<LiveCallPage> {
     } else if (view.reconnecting) {
       headline = l10n.callsScreenStatusReconnecting;
       subline = l10n.callsLiveRestoring;
+    } else if (video && view.remoteCameraOff) {
+      // The peer's camera is off: their avatar instead of a black tile.
+      headline = peerName;
+      subline = l10n.callsLivePeerCameraOff(otherName);
     } else if (video) {
       headline = l10n.callsLiveWaitingVideo;
       subline = l10n.callsLiveConnectingTo(otherName);
@@ -459,6 +690,63 @@ class _LiveCallPageState extends State<LiveCallPage> {
     }
     return LayoutBuilder(
       builder: (context, box) {
+        if (pip is CallPipShowing) {
+          // Same Stack, same first child: the remote view stays mounted (a
+          // second view for the same uid would black one of them out).
+          final pipVideo = showRemote && !view.ending;
+          final warn =
+              view.lowBalance || view.timeWarning != CallTimeWarning.none;
+          final String status;
+          if (view.ending) {
+            status = _endedLabel(
+              view.elapsedSeconds > 0
+                  ? view.elapsedSeconds
+                  : (view.call?.durationSeconds ?? 0),
+            );
+          } else if (connectingIncoming) {
+            status = l10n.callsScreenStatusConnecting;
+          } else if (ringing) {
+            // Before the remote-video check: an outgoing video call that still
+            // rings has no remote uid yet either.
+            status = l10n.callsPipRinging;
+          } else if (video && remoteUid == null) {
+            status = l10n.callsScreenStatusConnecting;
+          } else if (view.reconnecting) {
+            status = l10n.callsScreenStatusReconnecting;
+          } else {
+            status = '$mm:$ss';
+          }
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              if (pipVideo)
+                remote
+              else
+                CallPipCard(
+                  name: peerName,
+                  photoUrl: peer?.photo,
+                  status: status,
+                  muted: view.muted,
+                ),
+              if (pipVideo && warn)
+                Positioned(
+                  top: 6,
+                  left: 6,
+                  right: 6,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: CallPipWarningPill(
+                      label:
+                          view.timeWarning != CallTimeWarning.none &&
+                              view.talkSecondsRemaining != null
+                          ? l10n.callsTimeWarningTitle
+                          : l10n.callsScreenLowBalance,
+                    ),
+                  ),
+                ),
+            ],
+          );
+        }
         final compact = box.maxHeight < 520;
         final scale =
             MediaQuery.textScalerOf(context).scale(14).clamp(14, 28) / 14;
@@ -529,6 +817,15 @@ class _LiveCallPageState extends State<LiveCallPage> {
                             subtitle: subtitle,
                             chip: chip,
                             chipColor: chipColor,
+                            onMinimize:
+                                pip is CallPipFullScreen &&
+                                    pip.canMinimize &&
+                                    payload != null &&
+                                    !view.ending
+                                ? () => context.read<CallPipBloc>().add(
+                                    const CallPipMinimizeRequested(),
+                                  )
+                                : null,
                           ),
                           CoinPill(
                             compact: compact,
@@ -538,6 +835,8 @@ class _LiveCallPageState extends State<LiveCallPage> {
                                 ? _openWallet
                                 : null,
                           ),
+                          if (view.peerMuted && !ringing && !view.ending)
+                            PeerMutedPill(name: otherName),
                           if (giftOpen)
                             _giftOverlay(
                               gift,
@@ -606,8 +905,16 @@ class _LiveCallPageState extends State<LiveCallPage> {
                                 _bloc.add(const ActiveCallSpeakerToggled()),
                             onCamera: () =>
                                 _bloc.add(const ActiveCallCameraToggled()),
-                            onFlip: () =>
-                                _bloc.add(const ActiveCallCameraSwitched()),
+                            // Nothing to flip while the camera is off or the
+                            // call is still being set up.
+                            onFlip:
+                                view.cameraOff ||
+                                    view.ending ||
+                                    view.call == null
+                                ? null
+                                : () => _bloc.add(
+                                    const ActiveCallCameraSwitched(),
+                                  ),
                             onEnd: () =>
                                 _bloc.add(const ActiveCallHangUpRequested()),
                             giftLabel: giftLabel,
@@ -703,6 +1010,8 @@ class _LiveView {
     required this.lowBalance,
     required this.secondsRemaining,
     required this.balance,
+    this.remoteCameraOff = false,
+    this.peerMuted = false,
     this.talkSecondsRemaining,
     this.timeWarning = CallTimeWarning.none,
     this.gift,
@@ -719,6 +1028,8 @@ class _LiveView {
       cameraOff: state.cameraOff,
       speakerOn: state.speakerOn,
       remoteUid: state.remoteUid,
+      remoteCameraOff: state.remoteCameraOff,
+      peerMuted: state.remoteMuted,
       reconnecting: state.reconnecting,
       elapsedSeconds: state.elapsedSeconds,
       lowBalance: state.lowBalance,
@@ -728,22 +1039,28 @@ class _LiveView {
       timeWarning: state.timeWarning,
       gift: state.gift,
     ),
-    ActiveCallStarting(:final video, :final speakerOn) => _LiveView(
-      call: null,
-      channel: null,
-      video: video,
-      ringing: true,
-      ending: false,
-      muted: false,
-      cameraOff: false,
-      speakerOn: speakerOn,
-      remoteUid: null,
-      reconnecting: false,
-      elapsedSeconds: 0,
-      lowBalance: false,
-      secondsRemaining: null,
-      balance: null,
-    ),
+    ActiveCallStarting(
+      :final video,
+      :final speakerOn,
+      :final muted,
+      :final cameraOff,
+    ) =>
+      _LiveView(
+        call: null,
+        channel: null,
+        video: video,
+        ringing: true,
+        ending: false,
+        muted: muted,
+        cameraOff: cameraOff,
+        speakerOn: speakerOn,
+        remoteUid: null,
+        reconnecting: false,
+        elapsedSeconds: 0,
+        lowBalance: false,
+        secondsRemaining: null,
+        balance: null,
+      ),
     ActiveCallEnded(:final call) => _LiveView.idle(call),
     _ => _LiveView.idle(null),
   };
@@ -777,6 +1094,8 @@ class _LiveView {
   final bool cameraOff;
   final bool speakerOn;
   final int? remoteUid;
+  final bool remoteCameraOff;
+  final bool peerMuted;
   final bool reconnecting;
   final int elapsedSeconds;
   final bool lowBalance;

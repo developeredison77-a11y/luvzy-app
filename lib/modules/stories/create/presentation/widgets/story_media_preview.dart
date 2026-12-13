@@ -6,89 +6,36 @@ import 'package:video_player/video_player.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
-import '../../../../../shared/style/app_dimens.dart';
+import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../domain/entities/story.dart';
 import '../../../domain/entities/story_media_file.dart';
 
-/// The chosen photo or video, shown as it will look, with compact Replace
-/// and Remove actions over it. Videos show their first frame (muted) with a
+/// The chosen photo or video, edge to edge as it will look in the story
+/// viewer. Fills its parent. Videos show their first frame (muted) with a
 /// play overlay and a duration badge.
 class StoryMediaPreview extends StatelessWidget {
-  const StoryMediaPreview({
-    required this.media,
-    required this.enabled,
-    required this.onReplace,
-    required this.onRemove,
-    super.key,
-  });
+  const StoryMediaPreview({required this.media, super.key});
 
   final StoryMediaFile media;
 
-  /// False while the file is being shared: it cannot be changed then.
-  final bool enabled;
-  final VoidCallback onReplace;
-  final VoidCallback onRemove;
-
   @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final maxHeight = MediaQuery.sizeOf(context).height * .6;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final height = (constraints.maxWidth * 1.25).clamp(200.0, maxHeight);
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(AppDimens.radius),
-          child: SizedBox(
-            height: height,
+  Widget build(BuildContext context) => ColoredBox(
+    color: AppColors.of(context).surface,
+    child: media.kind == StoryMedia.video
+        ? _VideoPreview(key: ValueKey(media.path), media: media)
+        : Image.file(
+            File(media.path),
+            key: ValueKey(media.path),
+            fit: BoxFit.cover,
             width: double.infinity,
-            child: ColoredBox(
-              color: colors.surface,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (media.kind == StoryMedia.video)
-                    _VideoPreview(key: ValueKey(media.path), media: media)
-                  else
-                    Image.file(
-                      File(media.path),
-                      key: ValueKey(media.path),
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, _, _) => _Placeholder(
-                        icon: Icons.image_outlined,
-                        label: media.filename,
-                      ),
-                    ),
-                  PositionedDirectional(
-                    top: 10,
-                    end: 10,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _Pill(
-                          icon: Icons.swap_horiz_rounded,
-                          label: appText.storiesAddReplace,
-                          onTap: enabled ? onReplace : null,
-                        ),
-                        const SizedBox(width: 8),
-                        _Pill(
-                          icon: Icons.close_rounded,
-                          label: appText.storiesAddRemove,
-                          onTap: enabled ? onRemove : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            height: double.infinity,
+            errorBuilder: (context, _, _) =>
+                _Placeholder(icon: Icons.image_outlined, label: media.filename),
           ),
-        );
-      },
-    );
-  }
+  );
 }
 
 class _Placeholder extends StatelessWidget {
@@ -116,51 +63,6 @@ class _Placeholder extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    ),
-  );
-}
-
-/// A small dark pill button that stays readable over any picture.
-class _Pill extends StatelessWidget {
-  const _Pill({required this.icon, required this.label, required this.onTap});
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    enabled: onTap != null,
-    label: label,
-    excludeSemantics: true,
-    child: AnimatedOpacity(
-      opacity: onTap == null ? .5 : 1,
-      duration: const Duration(milliseconds: 180),
-      child: Material(
-        color: Palette.black.withValues(alpha: .55),
-        shape: const StadiumBorder(),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 16, color: Palette.white),
-                const SizedBox(width: 5),
-                Text(
-                  label,
-                  style: Styles.quicksand12Medium.copyWith(
-                    color: Palette.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     ),
   );
@@ -273,6 +175,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: Palette.black.withValues(alpha: .55),
+                      border: Border.all(color: Glass.border),
                     ),
                     child: Icon(
                       playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
@@ -292,6 +195,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
               decoration: BoxDecoration(
                 color: Palette.black.withValues(alpha: .55),
                 borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: Glass.hairline),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(

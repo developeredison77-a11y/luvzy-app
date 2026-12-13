@@ -2,12 +2,16 @@ import 'dart:async';
 
 import 'package:luvzy_app/core/api/media_auth.dart';
 import 'package:luvzy_app/modules/auth/data/datasources/auth_remote_data_source.dart';
+import 'package:luvzy_app/modules/auth/data/datasources/session_id_store.dart';
 import 'package:luvzy_app/modules/auth/data/repositories/auth_repository_impl.dart';
 import 'package:luvzy_app/modules/auth/domain/usecases/get_current_account.dart';
 import 'package:luvzy_app/modules/auth/domain/usecases/refresh_session.dart';
 import 'package:luvzy_app/modules/auth/domain/usecases/sign_out.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_activity.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_activity.dart';
+import 'package:luvzy_app/modules/ratings/data/datasources/ratings_remote_data_source.dart';
+import 'package:luvzy_app/modules/ratings/data/repositories/ratings_repository_impl.dart';
+import 'package:luvzy_app/modules/ratings/domain/usecases/get_host_ratings.dart';
 import 'package:luvzy_app/modules/profile/data/datasources/profile_remote_data_source.dart';
 import 'package:luvzy_app/modules/profile/data/repositories/profile_repository_impl.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/get_my_profile.dart';
@@ -20,6 +24,7 @@ import 'package:luvzy_app/modules/profile/domain/usecases/watch_profile_changes.
 import 'package:luvzy_app/modules/profile/edit_profile/presentation/bloc/edit_profile_bloc.dart';
 import 'package:luvzy_app/modules/profile/my_profile/presentation/bloc/my_profile_bloc.dart';
 
+import '../core/memory_secure_storage.dart';
 import '../support/module_test_kit.dart';
 
 /// A call-activity source the test can push into, standing in for the calls
@@ -40,6 +45,7 @@ class ProfileKit {
     auth = AuthRepositoryImpl(
       remote: AuthRemoteDataSource(kit.api),
       realtime: kit.hub,
+      sessionIds: SessionIdStore(MemorySecureStorage()),
     );
     repository = ProfileRepositoryImpl(
       ProfileRemoteDataSource(kit.api),
@@ -61,6 +67,9 @@ class ProfileKit {
   MyProfileBloc myProfileBloc() => MyProfileBloc(
     getMyProfile: getMyProfile,
     getPhotoStatus: GetProfilePhotoStatus(repository),
+    getRatings: GetHostRatings(
+      RatingsRepositoryImpl(RatingsRemoteDataSource(kit.api), kit.hub),
+    ),
     setPresence: SetPresence(repository),
     signOut: SignOut(auth),
     watchChanges: WatchProfileChanges(repository),

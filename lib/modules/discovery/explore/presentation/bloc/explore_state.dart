@@ -7,21 +7,36 @@ import '../../../domain/entities/member_profile.dart';
 /// Every explore state knows the scope and filters it stands for, so the
 /// page can show them while loading or after a failure.
 sealed class ExploreState extends Equatable {
-  const ExploreState({required this.scope, required this.filters});
+  const ExploreState({
+    required this.scope,
+    required this.filters,
+    this.viewerIsGirl = false,
+  });
 
   final ExploreScope scope;
   final ExploreFilters filters;
 
+  /// A girl browsing boys: the age and "Available for" filters are hidden.
+  final bool viewerIsGirl;
+
   @override
-  List<Object?> get props => [scope, filters];
+  List<Object?> get props => [scope, filters, viewerIsGirl];
 }
 
 final class ExploreInitial extends ExploreState {
-  const ExploreInitial({required super.scope, required super.filters});
+  const ExploreInitial({
+    required super.scope,
+    required super.filters,
+    super.viewerIsGirl,
+  });
 }
 
 final class ExploreLoading extends ExploreState {
-  const ExploreLoading({required super.scope, required super.filters});
+  const ExploreLoading({
+    required super.scope,
+    required super.filters,
+    super.viewerIsGirl,
+  });
 }
 
 final class ExploreFailure extends ExploreState {
@@ -29,6 +44,7 @@ final class ExploreFailure extends ExploreState {
     required this.failure,
     required super.scope,
     required super.filters,
+    super.viewerIsGirl,
   });
 
   final Failure failure;
@@ -43,13 +59,12 @@ final class ExploreLoaded extends ExploreState {
   const ExploreLoaded({
     required super.scope,
     required super.filters,
+    super.viewerIsGirl,
     required this.items,
-    required this.currentPage,
-    required this.lastPage,
+    required this.hasMore,
     required this.total,
     required this.cities,
     required this.interests,
-    required this.viewerIsGirl,
     this.refreshing = false,
     this.loadingMore = false,
     this.loadMoreFailure,
@@ -57,33 +72,34 @@ final class ExploreLoaded extends ExploreState {
   });
 
   final List<MemberProfile> items;
-  final int currentPage;
-  final int lastPage;
+
+  /// Whether the server may have more pages after the loaded ones.
+  final bool hasMore;
   final int total;
   final List<String> cities;
   final List<String> interests;
-  final bool viewerIsGirl;
   final bool refreshing;
   final bool loadingMore;
 
   /// Why the next page (or a background reload) failed; the list stays.
+  /// Auto-load pauses while it is set.
   final Failure? loadMoreFailure;
 
   /// Members whose interest is being withdrawn.
   final Set<int> pending;
 
-  bool get hasMore => currentPage < lastPage;
+  /// Whether scrolling near the end may ask for the next page.
+  bool get canLoadMore =>
+      hasMore && !loadingMore && !refreshing && loadMoreFailure == null;
 
   @override
   List<Object?> get props => [
     ...super.props,
     items,
-    currentPage,
-    lastPage,
+    hasMore,
     total,
     cities,
     interests,
-    viewerIsGirl,
     refreshing,
     loadingMore,
     loadMoreFailure,
@@ -97,13 +113,15 @@ final class ExploreActionFailed extends ExploreLoaded {
     required this.failure,
     required super.scope,
     required super.filters,
+    super.viewerIsGirl,
     required super.items,
-    required super.currentPage,
-    required super.lastPage,
+    required super.hasMore,
     required super.total,
     required super.cities,
     required super.interests,
-    required super.viewerIsGirl,
+    super.refreshing,
+    super.loadingMore,
+    super.loadMoreFailure,
     super.pending,
   });
 
@@ -111,4 +129,31 @@ final class ExploreActionFailed extends ExploreLoaded {
 
   @override
   List<Object?> get props => [...super.props, failure];
+}
+
+/// Interest in [member] was sent or withdrawn (shown once as a toast).
+/// [interested] is the state the server confirmed.
+final class ExploreInterestChanged extends ExploreLoaded {
+  const ExploreInterestChanged({
+    required this.member,
+    required this.interested,
+    required super.scope,
+    required super.filters,
+    super.viewerIsGirl,
+    required super.items,
+    required super.hasMore,
+    required super.total,
+    required super.cities,
+    required super.interests,
+    super.refreshing,
+    super.loadingMore,
+    super.loadMoreFailure,
+    super.pending,
+  });
+
+  final MemberProfile member;
+  final bool interested;
+
+  @override
+  List<Object?> get props => [...super.props, member, interested];
 }

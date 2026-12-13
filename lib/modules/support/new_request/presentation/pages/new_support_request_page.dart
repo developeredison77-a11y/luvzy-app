@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../../../../core/errors/failure.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
+import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/edited_fields.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../domain/entities/support_request.dart';
@@ -36,12 +38,17 @@ class _NewSupportRequestPageState extends State<NewSupportRequestPage> {
     super.dispose();
   }
 
-  void _changed(String _) => context.read<NewSupportRequestBloc>().add(
-    NewSupportFieldsChanged(subject: _subject.text, message: _message.text),
-  );
+  /// A refusal's per-field messages the member has edited since.
+  final _fields = EditedFields();
+
+  void _changed(String field) {
+    if (_fields.edited(field)) setState(() {});
+    context.read<NewSupportRequestBloc>().add(NewSupportFieldsChanged(field));
+  }
 
   void _submit() {
     FocusScope.of(context).unfocus();
+    setState(_fields.reset);
     context.read<NewSupportRequestBloc>().add(
       NewSupportSubmitted(subject: _subject.text, message: _message.text),
     );
@@ -77,7 +84,8 @@ class _NewSupportRequestPageState extends State<NewSupportRequestPage> {
                 );
               case NewSupportRequestFailure(:final failure):
                 if (_subjectServerError(failure) == null &&
-                    _messageServerError(failure) == null) {
+                    _messageServerError(failure) == null &&
+                    _topicServerError(failure) == null) {
                   AppToast.error(context, _formError(l10n, failure));
                 }
               default:
@@ -92,6 +100,9 @@ class _NewSupportRequestPageState extends State<NewSupportRequestPage> {
                 ? state.failure
                 : null;
             final editing = state is NewSupportRequestEditing ? state : null;
+            final topicError = failure == null
+                ? null
+                : _fields.visible('topic', _topicServerError(failure));
             final bloc = context.read<NewSupportRequestBloc>();
             return PageScroll(
               children: [
@@ -114,22 +125,36 @@ class _NewSupportRequestPageState extends State<NewSupportRequestPage> {
                         selected: state.topic == topic,
                         onSelected: busy
                             ? null
-                            : (_) => bloc.add(NewSupportTopicSelected(topic)),
+                            : (_) {
+                                if (_fields.edited('topic')) setState(() {});
+                                bloc.add(NewSupportTopicSelected(topic));
+                              },
                       ),
                   ],
                 ),
+                if (topicError != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                    child: Text(
+                      topicError,
+                      style: Styles.quicksand12.copyWith(color: Palette.danger),
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: _subject,
                   enabled: !busy,
                   maxLength: SupportRules.subjectMax,
                   textInputAction: TextInputAction.next,
-                  onChanged: _changed,
+                  onChanged: (_) => _changed('subject'),
                   decoration: InputDecoration(
                     labelText: l10n.supportSubjectLabel,
                     hintText: l10n.supportSubjectHint,
                     errorText: failure != null
-                        ? _subjectServerError(failure)
+                        ? _fields.visible(
+                            'subject',
+                            _subjectServerError(failure),
+                          )
                         : _issueText(
                             l10n,
                             editing?.subjectIssue,
@@ -146,13 +171,16 @@ class _NewSupportRequestPageState extends State<NewSupportRequestPage> {
                   maxLength: SupportRules.messageMax,
                   minLines: 4,
                   maxLines: 8,
-                  onChanged: _changed,
+                  onChanged: (_) => _changed('message'),
                   decoration: InputDecoration(
                     labelText: l10n.supportMessageLabel,
                     hintText: l10n.supportMessageHint,
                     alignLabelWithHint: true,
                     errorText: failure != null
-                        ? _messageServerError(failure)
+                        ? _fields.visible(
+                            'message',
+                            _messageServerError(failure),
+                          )
                         : _issueText(
                             l10n,
                             editing?.messageIssue,
@@ -189,11 +217,14 @@ class _NewSupportRequestPageState extends State<NewSupportRequestPage> {
   static String? _messageServerError(Failure failure) =>
       failure.fieldError('message');
 
-  /// A refusal that is not about the subject or message: the topic, the
-  /// rate limit (5 a minute), or the connection.
+  static String? _topicServerError(Failure failure) =>
+      failure.fieldError('topic');
+
+  /// A refusal that is not about a field: the rate limit (5 a minute), or
+  /// the connection.
   static String _formError(AppText l10n, Failure failure) {
     if (failure.kind == FailureKind.rateLimited) return l10n.errorsRateLimited;
-    return failure.fieldError('topic') ?? l10n.failureMessage(failure);
+    return l10n.failureMessage(failure);
   }
 
   static String? _issueText(

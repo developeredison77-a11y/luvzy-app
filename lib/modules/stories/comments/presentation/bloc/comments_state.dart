@@ -28,39 +28,59 @@ final class CommentsFailure extends CommentsState {
   List<Object?> get props => [failure];
 }
 
-/// Comments (newest first) with the replies loaded so far.
+/// The replies of one comment loaded so far (oldest first).
+final class ReplyThread extends Equatable {
+  const ReplyThread({
+    required this.items,
+    required this.hasMore,
+    this.loadingMore = false,
+    this.failure,
+  });
+
+  final List<StoryComment> items;
+  final bool hasMore;
+  final bool loadingMore;
+
+  /// Why the last reply page failed; the page shows an inline retry.
+  final Failure? failure;
+
+  @override
+  List<Object?> get props => [items, hasMore, loadingMore, failure];
+}
+
+/// Comments (newest first) with the reply threads opened so far.
 class CommentsLoaded extends CommentsState {
   const CommentsLoaded({
     required this.items,
     required this.replies,
-    required this.currentPage,
-    required this.lastPage,
+    required this.hasMore,
     this.loadingMore = false,
+    this.loadMoreFailure,
     this.posting = false,
     this.loadingReplies = const {},
   });
 
   final List<StoryComment> items;
 
-  /// Loaded replies by parent comment id, oldest first.
-  final Map<int, List<StoryComment>> replies;
-  final int currentPage;
-  final int lastPage;
+  /// Opened reply threads by parent comment id.
+  final Map<int, ReplyThread> replies;
+  final bool hasMore;
   final bool loadingMore;
+
+  /// Why the last page of comments failed; the page shows an inline retry.
+  final Failure? loadMoreFailure;
   final bool posting;
 
-  /// Parent ids whose replies are being loaded.
+  /// Parent ids whose first page of replies is being loaded.
   final Set<int> loadingReplies;
-
-  bool get hasMore => currentPage < lastPage;
 
   @override
   List<Object?> get props => [
     items,
     replies,
-    currentPage,
-    lastPage,
+    hasMore,
     loadingMore,
+    loadMoreFailure,
     posting,
     loadingReplies,
   ];
@@ -72,18 +92,32 @@ final class CommentPosted extends CommentsLoaded {
     : super(
         items: from.items,
         replies: from.replies,
-        currentPage: from.currentPage,
-        lastPage: from.lastPage,
+        hasMore: from.hasMore,
         loadingMore: from.loadingMore,
+        loadMoreFailure: from.loadMoreFailure,
+        posting: from.posting,
+        loadingReplies: from.loadingReplies,
+      );
+}
+
+/// A comment or reply was deleted on the server (shown once as a toast).
+final class CommentDeleted extends CommentsLoaded {
+  CommentDeleted(CommentsLoaded from)
+    : super(
+        items: from.items,
+        replies: from.replies,
+        hasMore: from.hasMore,
+        loadingMore: from.loadingMore,
+        loadMoreFailure: from.loadMoreFailure,
         posting: from.posting,
         loadingReplies: from.loadingReplies,
       );
 }
 
 /// What a failed comment request was.
-enum CommentsAction { post, delete, loadMore, loadReplies }
+enum CommentsAction { post, delete, loadReplies }
 
-/// Posting, deleting or loading more failed.
+/// Posting, deleting or opening a reply thread failed.
 final class CommentsActionFailed extends CommentsLoaded {
   CommentsActionFailed(
     CommentsLoaded from, {
@@ -92,14 +126,15 @@ final class CommentsActionFailed extends CommentsLoaded {
   }) : super(
          items: from.items,
          replies: from.replies,
-         currentPage: from.currentPage,
-         lastPage: from.lastPage,
+         hasMore: from.hasMore,
          loadingMore: from.loadingMore,
+         loadMoreFailure: from.loadMoreFailure,
          posting: from.posting,
          loadingReplies: from.loadingReplies,
        );
 
   final CommentsAction action;
+
   final Failure failure;
 
   @override

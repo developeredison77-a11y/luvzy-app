@@ -1,7 +1,7 @@
 import '../entities/interaction.dart';
 import '../repositories/discovery_repository.dart';
 
-/// Likes, shows interest in, follows or blocks a member, or takes it back.
+/// Likes, shows interest in or blocks a member, or takes it back.
 /// Returns the state the server applied.
 class SetInteraction {
   const SetInteraction(this._repository);
