@@ -128,7 +128,13 @@ class _WalletPageState extends State<WalletPage> {
     switch (state) {
       case PurchaseSucceeded(:final balance):
         if (balance != null) wallet.add(WalletBalanceApplied(balance));
-        wallet.add(WalletRefreshRequested(includeSummary: balance == null));
+        // Packages reload too: a first purchase removes the Welcome plan.
+        wallet.add(
+          WalletRefreshRequested(
+            includeSummary: balance == null,
+            includePackages: true,
+          ),
+        );
       case PurchasePending():
         wallet.add(const WalletRefreshRequested());
       default:

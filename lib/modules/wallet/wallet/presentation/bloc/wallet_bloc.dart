@@ -90,7 +90,9 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     await _changes?.cancel();
     await _calls?.cancel();
     _changes = _watchChanges().listen(
-      (_) => add(const WalletRefreshRequested()),
+      // A purchase credited elsewhere (another device, the website, a
+      // late gateway confirmation) can remove the Welcome plan.
+      (_) => add(const WalletRefreshRequested(includePackages: true)),
     );
     _calls = _watchCallActivity().listen((activity) {
       switch (activity) {
@@ -131,7 +133,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
       if (state is! WalletReady) return;
       await Future.wait([
         if (event.includeSummary) _loadSummary(emit),
-        if (event.includePackages) _loadPackages(emit),
+        if (event.includePackages) _loadPackages(emit, background: true),
         _loadFirst(_tx, emit, background: true),
         if (_orders.started) _loadFirst(_orders, emit, background: true),
       ]);
@@ -202,7 +204,11 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     );
   }
 
-  Future<void> _loadPackages(Emitter<WalletState> emit) async {
+  /// [background] reloads keep the list on screen when the reload fails.
+  Future<void> _loadPackages(
+    Emitter<WalletState> emit, {
+    bool background = false,
+  }) async {
     final before = _ready;
     if (before.packages is SectionFailed) {
       emit(
@@ -222,6 +228,11 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     }
     if (isClosed) return;
     final current = _ready;
+    if (background &&
+        next is SectionFailed &&
+        current.packages is SectionLoaded) {
+      return;
+    }
     emit(
       WalletReady(
         summary: current.summary,

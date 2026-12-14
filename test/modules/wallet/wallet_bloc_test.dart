@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_activity.dart';
 import 'package:luvzy_app/modules/calls/domain/repositories/call_repository.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_activity.dart';
@@ -69,6 +70,7 @@ const pageInfo = PageInfo(currentPage: 1, lastPage: 1);
 
 void main() {
   ledgerTests();
+  packageRefreshTests();
   test(
     'call balance is retained when an older wallet refresh finishes later',
     () async {
@@ -228,5 +230,80 @@ void ledgerTests() {
     bloc.add(const WalletOrdersOpened());
     await bloc.stream.firstWhere((s) => s is WalletReady && s.orders.isEmpty);
     expect(repo.ordersAsked, [1]);
+  });
+}
+
+CoinPackage _pack(int id, String code) => CoinPackage(
+  id: id,
+  code: code,
+  name: code,
+  coins: 100,
+  bonusCoins: 0,
+  totalCoins: 100,
+  priceMinor: 900,
+  currency: 'INR',
+);
+
+/// Packages the test can change or make fail between reads.
+class _Packs extends _Wallet {
+  List<CoinPackage> list = [_pack(1, 'welcome'), _pack(2, 'spark-plus')];
+  bool fail = false;
+  int packageReads = 0;
+  @override
+  Future<List<CoinPackage>> packages() async {
+    packageReads++;
+    if (fail) throw const Failure(FailureKind.network);
+    return list;
+  }
+}
+
+List<String> _codes(WalletState state) => switch (state) {
+  WalletReady(packages: SectionLoaded(:final data)) => [
+    for (final p in data) p.code,
+  ],
+  _ => const [],
+};
+
+void packageRefreshTests() {
+  Future<(WalletBloc, _Packs)> started() async {
+    final repo = _Packs();
+    final calls = _Calls();
+    final bloc = WalletBloc(
+      getSummary: GetWalletSummary(repo),
+      getPackages: GetCoinPackages(repo),
+      getTransactions: GetWalletTransactions(repo),
+      getOrders: GetWalletOrders(repo),
+      watchChanges: WatchWalletChanges(repo),
+      watchCallActivity: WatchCallActivity(calls),
+    );
+    addTearDown(() async {
+      await bloc.close();
+      await repo.updates.close();
+      await calls.events.close();
+    });
+    final loaded = bloc.stream.firstWhere((s) => _codes(s).length == 2);
+    bloc.add(const WalletStarted());
+    await loaded;
+    return (bloc, repo);
+  }
+
+  test('a realtime wallet change reloads the packages: the Welcome plan '
+      'disappears after a first purchase made elsewhere', () async {
+    final (bloc, repo) = await started();
+    repo.list = [_pack(2, 'spark-plus')];
+    final reloaded = bloc.stream.firstWhere((s) => _codes(s).length == 1);
+    repo.updates.add(null);
+    await reloaded;
+    expect(_codes(bloc.state), ['spark-plus']);
+  });
+
+  test('a failed background package reload keeps the shown packages', () async {
+    final (bloc, repo) = await started();
+    repo.fail = true;
+    final done = Completer<void>();
+    bloc.add(WalletRefreshRequested(includePackages: true, done: done));
+    await done.future;
+    expect(repo.packageReads, 2);
+    expect(_codes(bloc.state), ['welcome', 'spark-plus']);
   });
 }
