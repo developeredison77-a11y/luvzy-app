@@ -225,6 +225,14 @@ ScrollableState _pageScroll(WidgetTester tester) {
   throw StateError('no vertical scrollable in HomePage');
 }
 
+/// The sticky button hides while the hero button is on screen; scrolls the
+/// page until the hero is out of view so the sticky is live.
+Future<void> _pastHero(WidgetTester tester) async {
+  final position = _pageScroll(tester).position;
+  position.jumpTo(position.maxScrollExtent);
+  await tester.pumpAndSettle();
+}
+
 /// Scrolls the page to its end in steps, failing on any exception raised
 /// on the way (an overflow is reported as one).
 Future<void> _scrollToEnd(WidgetTester tester) async {
@@ -604,6 +612,7 @@ void main() {
     ) async {
       final page = await _pump(tester, setup: _populate);
       final requests = _recordCallRequests(page);
+      await _pastHero(tester);
       await tester.tap(find.byKey(_sticky));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
@@ -617,6 +626,7 @@ void main() {
       ) async {
         final page = await _pump(tester, setup: _populate);
         final requests = _recordCallRequests(page);
+        await _pastHero(tester);
         final target = part == 'circle'
             ? find.descendant(
                 of: find.byKey(_sticky),
@@ -643,6 +653,7 @@ void main() {
       final handle = tester.ensureSemantics();
       final page = await _pump(tester, setup: _populate);
       final requests = _recordCallRequests(page);
+      await _pastHero(tester);
       final node = tester.getSemantics(find.byKey(_sticky));
       expect(node.label, _en.randomCallStickyLabel);
       expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
@@ -655,6 +666,7 @@ void main() {
 
     testWidgets('the sticky circle shrinks while pressed', (tester) async {
       await _pump(tester, setup: _populate);
+      await _pastHero(tester);
       double scale() => tester
           .widget<AnimatedScale>(
             find.descendant(
@@ -683,8 +695,11 @@ void main() {
       tester,
     ) async {
       await _pump(tester, setup: _populate);
+      await _pastHero(tester);
       final top = tester.getTopLeft(find.byKey(_sticky));
-      _pageScroll(tester).position.jumpTo(300);
+      _pageScroll(
+        tester,
+      ).position.jumpTo(_pageScroll(tester).position.maxScrollExtent - 100);
       await tester.pump();
       expect(tester.getTopLeft(find.byKey(_sticky)), top);
       await _scrollToEnd(tester);

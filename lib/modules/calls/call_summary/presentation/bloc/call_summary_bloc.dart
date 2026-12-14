@@ -15,7 +15,9 @@ class CallSummaryBloc extends Bloc<CallSummaryEvent, CallSummaryState> {
     required GetCall getCall,
     required RateCall rateCall,
     required SkipCallRating skipRating,
+    List<Duration> pollDelays = defaultPollDelays,
   }) : _getCall = getCall,
+       _pollDelays = pollDelays,
        _rateCall = rateCall,
        _skipRating = skipRating,
        super(const CallSummaryHidden()) {
@@ -27,6 +29,22 @@ class CallSummaryBloc extends Bloc<CallSummaryEvent, CallSummaryState> {
   }
 
   static const _maxStars = 5;
+
+  /// Pauses between the server checks while it still reports the call as
+  /// running after the client ended it (about 70 s in all, past the server's
+  /// 60 s heartbeat_stale, when it settles a call the client lost).
+  static const defaultPollDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 3),
+    Duration(seconds: 5),
+    Duration(seconds: 8),
+    Duration(seconds: 13),
+    Duration(seconds: 18),
+    Duration(seconds: 20),
+  ];
+
+  final List<Duration> _pollDelays;
 
   /// Bumped when a summary opens or is dismissed; an answer that arrives for
   /// an older summary is dropped.
@@ -42,16 +60,55 @@ class CallSummaryBloc extends Bloc<CallSummaryEvent, CallSummaryState> {
   ) async {
     final generation = ++_generation;
     emit(CallSummaryRefreshing(call: event.call, reason: event.reason));
-    try {
-      final fresh = await _getCall(event.call.id);
-      if (generation != _generation) return;
-      emit(CallSummaryReady(call: fresh, reason: event.reason));
-    } on Failure {
-      if (generation != _generation) return;
-      // The snapshot stays; without the server's word no rating is offered.
-      emit(CallSummaryReady(call: event.call, reason: event.reason));
+    var shownSnapshot = false;
+    for (var attempt = 0; ; attempt++) {
+      var retry = !event.call.status.isTerminal;
+      try {
+        final fresh = await _getCall(event.call.id);
+        if (generation != _generation || emit.isDone) return;
+        if (state is! CallSummaryRefreshing && state is! CallSummaryReady) {
+          return;
+        }
+        if (fresh.status.isTerminal) {
+          emit(CallSummaryReady(call: fresh, reason: event.reason));
+          return;
+        }
+        // The server has not settled a call the client ended on its own
+        // (lost connection, timeout): keep asking until it does.
+        retry = true;
+      } on Failure catch (failure) {
+        if (generation != _generation || emit.isDone) return;
+        // The snapshot stays; without the server's word no rating is offered.
+        if (!_isTransient(failure)) retry = false;
+      }
+      if (!retry || attempt >= _pollDelays.length) {
+        if (!shownSnapshot) {
+          emit(CallSummaryReady(call: event.call, reason: event.reason));
+        }
+        return;
+      }
+      if (!shownSnapshot) {
+        // Show the local numbers now; the server's replace them in place.
+        shownSnapshot = true;
+        emit(CallSummaryReady(call: event.call, reason: event.reason));
+      }
+      await Future<void>.delayed(_pollDelays[attempt]);
+      if (generation != _generation || emit.isDone) return;
+      if (state is! CallSummaryReady) return;
     }
   }
+
+  /// A failure that another try may fix (no network, timeout, server trouble).
+  static bool _isTransient(Failure failure) => switch (failure.kind) {
+    FailureKind.network ||
+    FailureKind.timeout ||
+    FailureKind.rateLimited ||
+    FailureKind.unavailable ||
+    FailureKind.server ||
+    FailureKind.badResponse ||
+    FailureKind.unknown => true,
+    _ => false,
+  };
 
   void _onDismissed(
     CallSummaryDismissed event,

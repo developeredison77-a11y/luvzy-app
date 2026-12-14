@@ -39,4 +39,8 @@ abstract interface class ProfileRepository {
   /// Presence the server applied after each successful [setPresence] in
   /// this app, so every screen showing it stays in step without a socket.
   Stream<bool> watchPresence();
+
+  /// Fires when the server set the host offline after missed calls (realtime
+  /// `host_auto_offline`), so the app can tell her why.
+  Stream<void> watchAutoOffline();
 }

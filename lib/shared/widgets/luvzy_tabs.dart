@@ -66,18 +66,36 @@ class LuvzyTabs<T> extends StatelessWidget {
         ],
       );
     }
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      // The scroll view clips at its edges, so scrolling pills get a tighter
-      // glow (see LuvzyTabPill.fit) that fades out inside this padding.
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          for (final (index, item) in items.indexed) ...[
-            if (index > 0) const SizedBox(width: 10),
-            pill(item),
-          ],
+    // The trailing edge fades out so a row wider than the screen shows that
+    // more tabs follow; the matching end padding lets the last pill scroll
+    // fully clear of the fade.
+    const fade = 28.0;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) => LinearGradient(
+        begin: rtl ? Alignment.centerRight : Alignment.centerLeft,
+        end: rtl ? Alignment.centerLeft : Alignment.centerRight,
+        stops: [
+          0,
+          bounds.width <= fade ? 0 : (bounds.width - fade) / bounds.width,
+          1,
         ],
+        colors: const [Colors.black, Colors.black, Colors.transparent],
+      ).createShader(bounds),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        // The scroll view clips at its edges, so scrolling pills get a tighter
+        // glow (see LuvzyTabPill.fit) that fades out inside this padding.
+        padding: const EdgeInsetsDirectional.only(bottom: 12, end: fade),
+        child: Row(
+          children: [
+            for (final (index, item) in items.indexed) ...[
+              if (index > 0) const SizedBox(width: 10),
+              pill(item),
+            ],
+          ],
+        ),
       ),
     );
   }

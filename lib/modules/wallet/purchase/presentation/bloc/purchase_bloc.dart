@@ -148,6 +148,10 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
       _gateway.open(created.checkout.toCheckoutOptions());
     } on Failure catch (failure) {
       if (isClosed) return;
+      // 409: the order behind this key was closed on the server (expired, or
+      // replaced by a newer welcome order). A fresh key lets the next tap
+      // create a new order instead of replaying the dead one.
+      if (failure.kind == FailureKind.conflict) _keys.remove(package.id);
       _clearOrder();
       final withheld =
           failure.kind == FailureKind.unavailable ||

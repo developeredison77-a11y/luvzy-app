@@ -72,6 +72,20 @@ final class ShellPresenceChanged extends ShellReady {
   });
 }
 
+/// The server set the host offline after calls she declined or missed in a
+/// row (shown once as a toast).
+final class ShellAutoOffline extends ShellReady {
+  const ShellAutoOffline({
+    required super.role,
+    required super.name,
+    required super.online,
+    super.photoUrl,
+    super.balance,
+    super.unreadNotifications,
+    super.unreadChats,
+  });
+}
+
 /// The server refused a presence change; the switch is back where it was.
 final class ShellPresenceFailed extends ShellReady {
   const ShellPresenceFailed({

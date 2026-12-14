@@ -8,6 +8,7 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/glass/glass_icon_badge.dart';
 import '../../../../../shared/widgets/app_card.dart';
+import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../domain/entities/call_record.dart';
 import '../../../live_call/presentation/widgets/call_visuals.dart';
 
@@ -69,12 +70,21 @@ class CallHistoryTile extends StatelessWidget {
   const CallHistoryTile({
     required this.call,
     required this.onRemove,
+    this.callTypes = const [],
+    this.onCall,
     this.now,
     super.key,
   });
 
   final CallRecord call;
   final VoidCallback onRemove;
+
+  /// The call types offered for this member (audio first, then video). Empty
+  /// or a null [onCall] hides every call action.
+  final List<CallType> callTypes;
+
+  /// Starts a call of the chosen type.
+  final void Function(CallType type)? onCall;
 
   /// The clock for the relative time (tests pin it); defaults to now.
   final DateTime? now;
@@ -138,11 +148,19 @@ class CallHistoryTile extends StatelessWidget {
               final chipWidth = chip == null
                   ? 0.0
                   : _DurationChip.width(chip, inherited, scaler) + _chipGap;
-              final room =
+              final types = _types;
+              final baseRoom =
                   constraints.maxWidth -
                   _KindBadge.size -
                   _badgeGap -
                   _chevronWidth;
+              // Two buttons need the text column to keep a readable minimum
+              // (scaled with the text); else they fold into one menu button.
+              final pair =
+                  types.length == 2 &&
+                  baseRoom - 2 * _callAgainWidth >= scaler.scale(_minTextWidth);
+              final buttons = types.isEmpty ? 0 : (pair ? 2 : 1);
+              final room = baseRoom - buttons * _callAgainWidth;
               final inline = chip == null || textWidth + chipWidth <= room;
               final chipWidget = chip == null
                   ? null
@@ -176,6 +194,21 @@ class CallHistoryTile extends StatelessWidget {
                     const SizedBox(width: _chipGap),
                     chipWidget,
                   ],
+                  if (types.isNotEmpty && pair)
+                    for (final type in types)
+                      _CallAgainButton(
+                        type: type,
+                        name: name,
+                        onPressed: () => onCall!(type),
+                      )
+                  else if (types.length == 1)
+                    _CallAgainButton(
+                      type: types.single,
+                      name: name,
+                      onPressed: () => onCall!(types.single),
+                    )
+                  else if (types.length == 2)
+                    _CallMenuButton(name: name, onSelected: onCall!),
                   const SizedBox(width: 4),
                   Icon(
                     Icons.chevron_right_rounded,
@@ -197,6 +230,22 @@ class CallHistoryTile extends StatelessWidget {
   /// The chevron and the gap before it.
   static const _chevronWidth = 24.0;
 
+  /// The call-again button: a full 48px tap target.
+  static const _callAgainWidth = 48.0;
+
+  /// The least width (before text scaling) the title column keeps when two
+  /// call buttons share the row.
+  static const _minTextWidth = 100.0;
+
+  /// The offered types, audio first, empty when calling is off.
+  List<CallType> get _types {
+    if (onCall == null) return const [];
+    return [
+      for (final type in CallType.values)
+        if (callTypes.contains(type)) type,
+    ];
+  }
+
   static double _textWidth(String text, TextStyle style, TextScaler scaler) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
@@ -211,16 +260,35 @@ class CallHistoryTile extends StatelessWidget {
 
   void _showDetails(BuildContext context, String name) {
     final when = _when(context);
+    final types = _types;
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(name),
-        content: Text(
-          [
-            _kindLine(context),
-            _coins(context),
-            if (when.isNotEmpty) when,
-          ].join('\n'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              [
+                _kindLine(context),
+                _coins(context),
+                if (when.isNotEmpty) when,
+              ].join('\n'),
+            ),
+            for (final type in types) ...[
+              const SizedBox(height: 12),
+              AppOutlineButton(
+                key: ValueKey('call-details-${type.name}'),
+                label: _typeLabel(type),
+                icon: _typeIcon(type),
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  onCall!(type);
+                },
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(
@@ -281,6 +349,93 @@ class CallHistoryTile extends StatelessWidget {
     return '${DateFormat.MMMd(locale).format(at)} · '
         '${DateFormat.jm(locale).format(at)}';
   }
+}
+
+String _typeLabel(CallType type) => type == CallType.video
+    ? appText.callsSummaryTypeVideo
+    : appText.callsSummaryTypeAudio;
+
+IconData _typeIcon(CallType type) =>
+    type == CallType.video ? Icons.videocam_rounded : Icons.call_outlined;
+
+/// The 36px violet disc inside a 48px tap target.
+class _CallDisc extends StatelessWidget {
+  const _CallDisc({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 36,
+    height: 36,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: Palette.violet.withValues(alpha: .18),
+    ),
+    child: Icon(icon, size: 20, color: Palette.violet),
+  );
+}
+
+/// The round call-again button for one type: a 36px visual in a 48px tap
+/// target.
+class _CallAgainButton extends StatelessWidget {
+  const _CallAgainButton({
+    required this.type,
+    required this.name,
+    required this.onPressed,
+  });
+
+  final CallType type;
+  final String name;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appText;
+    return IconButton(
+      key: ValueKey('call-again-${type.name}'),
+      onPressed: onPressed,
+      tooltip: type == CallType.video
+          ? l10n.callsCallAgainVideo(name)
+          : l10n.callsCallAgainAudio(name),
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      padding: EdgeInsets.zero,
+      icon: _CallDisc(icon: _typeIcon(type)),
+    );
+  }
+}
+
+/// One round call button that opens an anchored menu with both call types,
+/// for rows too narrow for two buttons.
+class _CallMenuButton extends StatelessWidget {
+  const _CallMenuButton({required this.name, required this.onSelected});
+
+  final String name;
+  final void Function(CallType type) onSelected;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<CallType>(
+    key: const ValueKey('call-again-menu'),
+    tooltip: appText.callsCallMenuTooltip(name),
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints(minWidth: 180),
+    icon: const _CallDisc(icon: Icons.call_outlined),
+    onSelected: onSelected,
+    itemBuilder: (context) => [
+      for (final type in CallType.values)
+        PopupMenuItem<CallType>(
+          key: ValueKey('call-menu-${type.name}'),
+          value: type,
+          child: Row(
+            children: [
+              Icon(_typeIcon(type), size: 20, color: Palette.violet),
+              const SizedBox(width: 12),
+              Flexible(child: Text(_typeLabel(type))),
+            ],
+          ),
+        ),
+    ],
+  );
 }
 
 /// The round call-kind badge: violet for answered calls, red for missed.

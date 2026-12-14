@@ -241,6 +241,9 @@ void main() {
     expect(find.byType(BoyHomeSkeleton), findsNothing);
     expect(tester.getRect(find.byType(ShellNavBar)), navBefore);
     expect(tester.getRect(find.byType(HomePage)), bodyBefore);
+    // The sticky hides while the hero button is on screen: scroll past it.
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pumpAndSettle();
     final stickyAfter = tester.getRect(find.byKey(_real));
     expect(stickyAfter.center.dx, closeTo(stickyBefore.center.dx, .5));
     expect(stickyAfter.bottom, closeTo(stickyBefore.bottom, 1));

@@ -31,6 +31,7 @@ class ShellModule extends AppModule {
         watchProfileChanges: sl(),
         setPresence: sl(),
         watchPresence: sl(),
+        watchAutoOffline: sl(),
         getUnreadNotifications: sl(),
         watchNotificationChanges: sl(),
         getChatUnread: sl(),

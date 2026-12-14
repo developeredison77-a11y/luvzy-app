@@ -1,8 +1,8 @@
 import '../entities/call_record.dart';
 import '../repositories/call_repository.dart';
 
-/// The caller answers a gift request: [accept] (optionally with another
-/// amount) or [decline].
+/// The caller answers a gift request: [accept] (the gift as asked, never
+/// another one) or [decline].
 class RespondToCallGiftRequest {
   const RespondToCallGiftRequest(this._repository);
 
@@ -11,12 +11,10 @@ class RespondToCallGiftRequest {
   Future<CallRecord> accept(
     int id,
     int requestId, {
-    int? coins,
     required String idempotencyKey,
   }) => _repository.acceptGiftRequest(
     id,
     requestId,
-    coins: coins,
     idempotencyKey: idempotencyKey,
   );
 

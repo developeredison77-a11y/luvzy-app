@@ -23,6 +23,7 @@ import 'package:luvzy_app/shared/style/app_theme.dart';
 import 'package:luvzy_app/shared/widgets/rating_stars.dart';
 
 import '../../fakes/calls/call_harness.dart';
+import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/calls/call_widgets.dart';
 import '../../helpers/field_error_finders.dart';
 import '../../helpers/pump_app.dart';
@@ -207,6 +208,62 @@ void main() {
       h.api.release('/calls/5');
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(bloc.state, isA<CallSummaryHidden>());
+    });
+
+    test('a call the client ended locally shows its local numbers, then the '
+        'server final once it is settled', () async {
+      final polling = callSummaryBlocFor(
+        h.repository,
+        pollDelays: const [
+          Duration(milliseconds: 1),
+          Duration(milliseconds: 1),
+        ],
+      );
+      addTearDown(polling.close);
+      var answers = 0;
+      h.api.on('GET', '/calls/5', (_) {
+        answers++;
+        return FakeResponse.json(
+          200,
+          callBody(
+            answers < 3
+                ? callJson(status: 'ongoing', answered: true, duration: 76)
+                : _ended(),
+          ),
+        );
+      });
+      final states = <CallSummaryState>[];
+      final sub = polling.stream.listen(states.add);
+      polling.add(
+        CallSummaryOpened(
+          callRecord(
+            callJson(
+              status: 'ongoing',
+              answered: true,
+              duration: 76,
+              billedMinutes: 2,
+              coinsCharged: 40,
+            ),
+          ),
+          CallEndReason.connectionLost,
+        ),
+      );
+      await _next(
+        polling,
+        (s) => s is CallSummaryReady && s.call.durationSeconds == 140,
+      );
+      await sub.cancel();
+      expect(states.first, isA<CallSummaryRefreshing>());
+      // Local numbers first, in place, while the server still says ongoing.
+      final first = states[1] as CallSummaryReady;
+      expect(first.call.durationSeconds, 76);
+      expect(first.call.coinsCharged, 40);
+      final last = states.last as CallSummaryReady;
+      expect(last.call.status.name, 'ended');
+      expect(last.call.billedMinutes, 3);
+      expect(last.call.coinsCharged, 120);
+      expect(last.reason, CallEndReason.connectionLost);
+      expect(answers, 3);
     });
 
     test('skip posts to /rating/skip and finishes', () async {

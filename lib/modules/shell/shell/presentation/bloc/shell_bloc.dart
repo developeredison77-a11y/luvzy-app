@@ -14,6 +14,7 @@ import '../../../../notifications/domain/usecases/watch_notification_changes.dar
 import '../../../../profile/domain/entities/my_profile.dart';
 import '../../../../profile/domain/usecases/get_my_profile.dart';
 import '../../../../profile/domain/usecases/set_presence.dart';
+import '../../../../profile/domain/usecases/watch_auto_offline.dart';
 import '../../../../profile/domain/usecases/watch_presence.dart';
 import '../../../../profile/domain/usecases/watch_profile_changes.dart';
 import '../../../../wallet/domain/usecases/get_wallet_summary.dart';
@@ -31,6 +32,7 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
     required WatchProfileChanges watchProfileChanges,
     required SetPresence setPresence,
     required WatchPresence watchPresence,
+    required WatchAutoOffline watchAutoOffline,
     required GetUnreadNotificationCount getUnreadNotifications,
     required WatchNotificationChanges watchNotificationChanges,
     required GetChatUnreadCount getChatUnread,
@@ -43,6 +45,7 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
        _watchProfileChanges = watchProfileChanges,
        _setPresence = setPresence,
        _watchPresence = watchPresence,
+       _watchAutoOffline = watchAutoOffline,
        _getUnreadNotifications = getUnreadNotifications,
        _watchNotificationChanges = watchNotificationChanges,
        _getChatUnread = getChatUnread,
@@ -67,12 +70,14 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
     on<ShellChatsRead>(_onChatsRead);
     on<ShellPresenceToggled>(_onPresenceToggled);
     on<ShellPresenceApplied>(_onPresenceApplied);
+    on<ShellAutoOfflineReported>(_onAutoOffline);
   }
 
   final GetMyProfile _getMyProfile;
   final WatchProfileChanges _watchProfileChanges;
   final SetPresence _setPresence;
   final WatchPresence _watchPresence;
+  final WatchAutoOffline _watchAutoOffline;
   final GetUnreadNotificationCount _getUnreadNotifications;
   final WatchNotificationChanges _watchNotificationChanges;
   final GetChatUnreadCount _getChatUnread;
@@ -106,6 +111,7 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
     Emitter<ShellState> emit, {
     Failure? presenceFailure,
     bool presenceChanged = false,
+    bool autoOffline = false,
   }) {
     if (isClosed) return;
     final profile = _profile;
@@ -120,6 +126,18 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
           photoUrl: profile.photoUrl,
           online: _online,
           balance: _balance,
+          unreadNotifications: _notifications,
+          unreadChats: _chats,
+        ),
+      );
+    } else if (autoOffline) {
+      emit(
+        ShellAutoOffline(
+          role: profile.role,
+          name: profile.name,
+          photoUrl: profile.photoUrl,
+          online: _online,
+          balance: _isBoy ? _balance : null,
           unreadNotifications: _notifications,
           unreadChats: _chats,
         ),
@@ -163,6 +181,11 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
       )
       ..add(
         _watchPresence().listen((online) => add(ShellPresenceApplied(online))),
+      )
+      ..add(
+        _watchAutoOffline().listen(
+          (_) => add(const ShellAutoOfflineReported()),
+        ),
       )
       ..add(
         _watchNotificationChanges(
@@ -319,6 +342,19 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
       _presenceBusy = false;
       _emitModel(emit, presenceFailure: failure);
     }
+  }
+
+  /// The server set the host offline after missed calls: the switch shows it
+  /// at once and the page tells her why (the profile reload that follows
+  /// confirms it).
+  void _onAutoOffline(
+    ShellAutoOfflineReported event,
+    Emitter<ShellState> emit,
+  ) {
+    final profile = _profile;
+    if (profile == null || !profile.isGirl) return;
+    _online = false;
+    _emitModel(emit, autoOffline: true);
   }
 
   void _onPresenceApplied(

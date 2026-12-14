@@ -75,7 +75,14 @@ class AgoraRtcEngineGateway implements RtcEngineGateway, RtcVideoViews {
     final engine = await _ensureEngine(appId);
     if (_released) return;
     final handler = RtcEngineEventHandler(
-      onJoinChannelSuccess: (connection, elapsed) => _emit(const RtcJoined()),
+      onJoinChannelSuccess: (connection, elapsed) {
+        _emit(const RtcJoined());
+        // The local audio route is ready only now; a sync made earlier
+        // (right after joinChannel returned) may have hit ERR_NOT_READY.
+        if (_joined) {
+          unawaited(_attempt('speaker', () => _syncSpeaker(explicit: false)));
+        }
+      },
       onUserJoined: (connection, remoteUid, elapsed) =>
           _emit(RtcRemoteJoined(remoteUid)),
       onUserOffline: (connection, remoteUid, reason) => _emit(
@@ -338,8 +345,39 @@ class AgoraRtcEngineGateway implements RtcEngineGateway, RtcVideoViews {
     final engine = _engine;
     if (engine == null || !_joined || _released) return;
     if (!_route.mayApply(explicit: explicit)) return;
-    await engine.setEnableSpeakerphone(_route.speakerWish);
+    // The default route was set before the join; skip the call when the
+    // route already is the wished one (some devices answer it with
+    // ERR_NOT_READY although nothing has to change).
+    if (await _speakerIs(engine, _route.speakerWish)) return;
+    try {
+      await engine.setEnableSpeakerphone(_route.speakerWish);
+    } on AgoraRtcException catch (error) {
+      if (error.code != _errNotReady) rethrow;
+      // ERR_NOT_READY: the audio route is not up yet. One retry.
+      await Future<void>.delayed(_notReadyRetryDelay);
+      if (_released || _engine != engine) return;
+      if (await _speakerIs(engine, _route.speakerWish)) return;
+      try {
+        await engine.setEnableSpeakerphone(_route.speakerWish);
+      } on AgoraRtcException catch (retryError) {
+        if (retryError.code != _errNotReady) rethrow;
+        // Still not ready: the default route set before the join applies,
+        // and the next route change syncs it again. Not a failure.
+      }
+    }
   });
+
+  /// Whether the speakerphone already is [on]; false when it cannot be read.
+  Future<bool> _speakerIs(RtcEngine engine, bool on) async {
+    try {
+      return await engine.isSpeakerphoneEnabled() == on;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static const _errNotReady = -3;
+  static const _notReadyRetryDelay = Duration(milliseconds: 400);
 
   static RtcLinkState _mapState(ConnectionStateType state) => switch (state) {
     ConnectionStateType.connectionStateConnecting => RtcLinkState.connecting,

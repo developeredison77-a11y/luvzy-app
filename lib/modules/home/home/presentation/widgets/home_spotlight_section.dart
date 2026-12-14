@@ -101,6 +101,49 @@ BoxDecoration _cardDecoration(BuildContext context, {bool highlight = false}) =>
       borderColor: highlight ? Glass.borderStrong : Glass.border,
     ).copyWith(boxShadow: Glass.glow());
 
+/// The girl's two Featured buttons: an equal-width pair on one row, stacked
+/// when the card is very narrow or the text is large.
+class _GirlActions extends StatelessWidget {
+  const _GirlActions({required this.interestButton, required this.chatButton});
+
+  final Widget interestButton;
+  final Widget chatButton;
+
+  static const narrowWidth = 300.0;
+  static const largeTextScale = 1.3;
+  static const _pairGap = 10.0;
+  static const _stackGap = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < narrowWidth || scale > largeTextScale) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              interestButton,
+              const SizedBox(height: _stackGap),
+              chatButton,
+            ],
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: interestButton),
+              const SizedBox(width: _pairGap),
+              Expanded(child: chatButton),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _FeaturedCard extends StatelessWidget {
   const _FeaturedCard({
     required this.member,
@@ -345,29 +388,37 @@ class _FeaturedCard extends StatelessWidget {
                 ],
                 const SizedBox(height: 14),
                 if (forGirl)
-                  AppOutlineButton(
-                    label: isInterested
-                        ? text.discoveryOnlineInterested
-                        : text.discoveryProfileSendInterest,
-                    icon: isInterested
-                        ? Icons.check_rounded
-                        : Icons.favorite_border_rounded,
-                    onPressed: interested == null || interestBusy
-                        ? null
-                        : onToggleInterest,
+                  _GirlActions(
+                    interestButton: AppOutlineButton(
+                      label: isInterested
+                          ? text.discoveryOnlineInterested
+                          : text.discoveryProfileSendInterest,
+                      icon: isInterested
+                          ? Icons.check_rounded
+                          : Icons.favorite_border_rounded,
+                      onPressed: interested == null || interestBusy
+                          ? null
+                          : onToggleInterest,
+                    ),
+                    chatButton: AppOutlineButton(
+                      label: text.homeSpotlightChatNow,
+                      icon: LucideIcons.messageCircle,
+                      onPressed: onChat,
+                    ),
                   )
-                else
+                else ...[
                   GradientButton(
                     label: text.homeSpotlightVideoCall,
                     icon: Icons.videocam_rounded,
                     onPressed: onVideoCall,
                   ),
-                const SizedBox(height: 8),
-                AppOutlineButton(
-                  label: text.homeSpotlightChatNow,
-                  icon: LucideIcons.messageCircle,
-                  onPressed: onChat,
-                ),
+                  const SizedBox(height: 8),
+                  AppOutlineButton(
+                    label: text.homeSpotlightChatNow,
+                    icon: LucideIcons.messageCircle,
+                    onPressed: onChat,
+                  ),
+                ],
                 if (invite)
                   Align(
                     alignment: AlignmentDirectional.centerStart,

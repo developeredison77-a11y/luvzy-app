@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
@@ -81,7 +83,13 @@ class _MoreFiltersSheetState extends State<_MoreFiltersSheet> {
         20,
         0,
         20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
+        // Clear the keyboard or, when it is closed, the system navigation
+        // bar, so "Show results" is never drawn underneath it.
+        20 +
+            math.max(
+              MediaQuery.viewInsetsOf(context).bottom,
+              MediaQuery.paddingOf(context).bottom,
+            ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

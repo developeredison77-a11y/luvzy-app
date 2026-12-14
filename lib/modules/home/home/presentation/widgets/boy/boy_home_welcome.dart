@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../../../core/text/text.dart';
 import '../../../../../../shared/style/text_styles.dart';
 import '../../../../../../shared/widgets/skeletons.dart';
+import '../../../../../../shared/widgets/hero_call_anchor.dart';
 import '../../../../../calls/random/presentation/random_call_action.dart';
 import '../../bloc/home_state.dart';
 import 'boy_home_parts.dart';
@@ -55,14 +57,16 @@ class BoyHomeWelcome extends StatelessWidget {
         RandomCallAction(
           readRole: readRole,
           builder: (context, view) => view.eligible
-              ? BoyButtonPair(
-                  primaryLabel: text.homeHeroStartRandomCall,
-                  primaryIcon: Icons.videocam_rounded,
-                  primaryBusy: view.busy,
-                  onPrimary: view.start,
-                  secondaryLabel: text.homeHeroExplore,
-                  secondaryIcon: Icons.explore_outlined,
-                  onSecondary: onExplore,
+              ? HeroCallAnchor(
+                  child: BoyButtonPair(
+                    primaryLabel: text.homeHeroStartRandomCall,
+                    primaryIcon: Icons.videocam_rounded,
+                    primaryBusy: view.busy,
+                    onPrimary: view.start,
+                    secondaryLabel: text.homeHeroExplore,
+                    secondaryIcon: Icons.explore_outlined,
+                    onSecondary: onExplore,
+                  ),
                 )
               : SizedBox(
                   width: double.infinity,
@@ -169,7 +173,7 @@ class BoyHomeActivity extends StatelessWidget {
       ),
       _Item(
         key: const ValueKey('home-activity-chats'),
-        icon: Icons.chat_bubble_outline_rounded,
+        icon: LucideIcons.messageCircle,
         iconColor: BoyHomeTokens.accent,
         count: unread,
         label: text.homeActivityUnreadChats,

@@ -28,6 +28,7 @@ import 'package:luvzy_app/modules/calls/domain/usecases/open_call_permission_set
 import 'package:luvzy_app/modules/calls/domain/usecases/rate_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/reject_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/renew_call_token.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/get_gift_catalog.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/request_call_gift.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/respond_to_call_gift_request.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/report_call_activity.dart';
@@ -95,6 +96,55 @@ Map<String, Object?> callJson({
   if (giftOptions != null) 'gift_options': giftOptions,
   if (giftRequest != null) 'gift_request': giftRequest,
   if (rating != null) 'rating': rating,
+};
+
+/// One gift of the catalog as the server lists it.
+Map<String, Object?> giftJson({
+  int id = 1,
+  String code = 'rose',
+  String name = 'Rose',
+  int price = 5,
+  String? imageUrl,
+}) => {
+  'id': id,
+  'code': code,
+  'name': name,
+  'coin_price': price,
+  'image_url': imageUrl,
+};
+
+/// The catalog most tests run with: 5, 10, 100 and 500 coins.
+List<Map<String, Object?>> defaultGifts() => [
+  giftJson(),
+  giftJson(id: 2, code: 'bouquet', name: 'Bouquet', price: 10),
+  giftJson(id: 3, code: 'ring', name: 'Ring', price: 100),
+  giftJson(id: 4, code: 'crown', name: 'Crown', price: 500),
+];
+
+/// The `GET /calls/gift-catalog` body.
+Map<String, Object?> giftCatalogBody([List<Map<String, Object?>>? gifts]) => {
+  'data': {'gifts': gifts ?? defaultGifts(), 'reserve_coins': 100},
+};
+
+/// A gift request as the server reports it (the Ring by default).
+Map<String, Object?> giftRequestJson({
+  int id = 7,
+  int giftId = 3,
+  String name = 'Ring',
+  int coins = 100,
+  String? imageUrl,
+  bool mine = false,
+  int expiresInSeconds = 58,
+}) => {
+  'id': id,
+  'gift_id': giftId,
+  'name': name,
+  'image_url': imageUrl,
+  'coins': coins,
+  'status': 'pending',
+  'expires_at': '2026-11-19T10:01:00+00:00',
+  'expires_in_seconds': expiresInSeconds,
+  'mine': mine,
 };
 
 Map<String, Object?> rtcJson([String token = 'tok1']) => {
@@ -173,6 +223,8 @@ class CallHarness {
        systemControls = ongoingControls ?? FakeOngoingCallControls(),
        permissions = FakePermissions(permission) {
     ApiSupport.configure(const AppEnv(apiBaseUrl: testApiBase));
+    // A call with gift options loads the catalog at once.
+    api.reply('GET', '/calls/gift-catalog', 200, giftCatalogBody());
     api.reply(
       'GET',
       '/calls/config',
@@ -210,6 +262,7 @@ class CallHarness {
       systemControls: systemControls,
       pictureInPicture: pip,
       ringback: ringback,
+      getGiftCatalog: GetGiftCatalog(repository),
       sendGift: SendCallGift(repository),
       requestGift: RequestCallGift(repository),
       respondToGiftRequest: RespondToCallGiftRequest(repository),
@@ -344,12 +397,15 @@ class CallHarness {
 }
 
 /// The call summary bloc over [repository].
-CallSummaryBloc callSummaryBlocFor(CallRepositoryImpl repository) =>
-    CallSummaryBloc(
-      getCall: GetCall(repository),
-      rateCall: RateCall(repository),
-      skipRating: SkipCallRating(repository),
-    );
+CallSummaryBloc callSummaryBlocFor(
+  CallRepositoryImpl repository, {
+  List<Duration> pollDelays = const [],
+}) => CallSummaryBloc(
+  getCall: GetCall(repository),
+  rateCall: RateCall(repository),
+  skipRating: SkipCallRating(repository),
+  pollDelays: pollDelays,
+);
 
 /// Use cases for a [CallsBloc] over [repository].
 CallsBloc callsBlocFor(CallRepositoryImpl repository) => CallsBloc(

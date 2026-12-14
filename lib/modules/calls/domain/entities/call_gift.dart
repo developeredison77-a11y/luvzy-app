@@ -1,52 +1,81 @@
 import 'package:equatable/equatable.dart';
 
+/// The gift a request, a sent gift or a notice is about, as the server froze
+/// it when it happened (name, picture and coins do not follow later catalog
+/// edits).
+class CallGiftInfo extends Equatable {
+  const CallGiftInfo({
+    required this.name,
+    required this.coins,
+    this.giftId,
+    this.imageUrl,
+  });
+
+  /// Null for a gift sent before the catalog existed.
+  final int? giftId;
+  final String name;
+  final int coins;
+  final String? imageUrl;
+
+  @override
+  List<Object?> get props => [giftId, name, coins, imageUrl];
+}
+
 /// A pending gift request from the callee, as the server reports it.
 class CallGiftRequest extends Equatable {
   const CallGiftRequest({
     required this.id,
-    required this.coins,
+    required this.gift,
     required this.mine,
     this.expiresAt,
     this.expiresInSeconds,
   });
 
   final int id;
-  final int coins;
+  final CallGiftInfo gift;
 
   /// True when the signed-in member made the request (the callee).
   final bool mine;
   final DateTime? expiresAt;
   final int? expiresInSeconds;
 
+  int get coins => gift.coins;
+
   @override
-  List<Object?> get props => [id, coins, mine, expiresAt, expiresInSeconds];
+  List<Object?> get props => [id, gift, mine, expiresAt, expiresInSeconds];
+}
+
+/// The newest gift of a call; a new [id] means a new gift arrived.
+class CallGiftEvent extends Equatable {
+  const CallGiftEvent({
+    required this.id,
+    required this.gift,
+    this.fromRequest = false,
+    this.createdAt,
+  });
+
+  final int id;
+  final CallGiftInfo gift;
+  final bool fromRequest;
+  final DateTime? createdAt;
+
+  @override
+  List<Object?> get props => [id, gift, fromRequest, createdAt];
 }
 
 /// The constraint that sets the caller's `maxSendable`, as the server names
 /// it. Null on [CallGiftOptions.limit] means an older server.
 enum CallGiftLimit { balance, dailyCap, pairCap, paused }
 
-/// The default `manual_max` (overall gift maximum), and the value used when
-/// the server sends none.
-const int callGiftDefaultManualMax = 1000;
-
-/// The smallest `manual_max` the client accepts.
-const int callGiftMinManualMax = 50;
-
 /// What the signed-in member may do with gifts right now. The caller side
-/// fills [canSend], [minCoins], [maxSendable] and [reserveCoins]; the callee
-/// side fills [canRequest], [minCoins], [maxCoins] and [cooldownUntil]. The
-/// server owns every limit.
+/// fills [canSend], [maxSendable] and [reserveCoins]; the callee side fills
+/// [canRequest] and [cooldownUntil]. The server owns every limit.
 class CallGiftOptions extends Equatable {
   const CallGiftOptions({
     this.canSend = false,
     this.canRequest = false,
-    this.minCoins = 0,
     this.maxSendable = 0,
     this.reserveCoins = 0,
-    this.maxCoins = 0,
-    this.manualMax = callGiftDefaultManualMax,
-    this.packages = const [],
     this.cooldownUntil,
     this.limit,
     this.dailyRemaining,
@@ -56,21 +85,12 @@ class CallGiftOptions extends Equatable {
 
   final bool canSend;
   final bool canRequest;
-  final int minCoins;
 
-  /// Caller only: the most coins that can be sent now (0 when none).
+  /// Caller only: the most coins one gift may cost now (0 when none).
   final int maxSendable;
 
   /// Caller only: coins that always stay on the balance.
   final int reserveCoins;
-
-  /// Callee only: the largest amount she may ask for.
-  final int maxCoins;
-
-  /// The admin-set maximum for every gift amount, sent or requested, typed or
-  /// picked from [packages].
-  final int manualMax;
-  final List<int> packages;
 
   /// Callee only: when she may ask again after a decline or expiry.
   final DateTime? cooldownUntil;
@@ -90,12 +110,8 @@ class CallGiftOptions extends Equatable {
   List<Object?> get props => [
     canSend,
     canRequest,
-    minCoins,
     maxSendable,
     reserveCoins,
-    maxCoins,
-    manualMax,
-    packages,
     cooldownUntil,
     limit,
     dailyRemaining,
@@ -105,13 +121,14 @@ class CallGiftOptions extends Equatable {
 }
 
 /// Gift totals of one call. The caller sees [coinsSent]; the callee sees
-/// [coinsReceived] and her earnings from gifts.
+/// [coinsReceived] and her earnings from gifts. [latest] is the newest gift.
 class CallGiftSummary extends Equatable {
   const CallGiftSummary({
     this.coinsSent = 0,
     this.coinsReceived = 0,
     this.earningsPaise,
     this.earningsAmount,
+    this.latest,
   });
 
   final int coinsSent;
@@ -120,6 +137,7 @@ class CallGiftSummary extends Equatable {
 
   /// Rupee amount as formatted by the server.
   final String? earningsAmount;
+  final CallGiftEvent? latest;
 
   @override
   List<Object?> get props => [
@@ -127,5 +145,6 @@ class CallGiftSummary extends Equatable {
     coinsReceived,
     earningsPaise,
     earningsAmount,
+    latest,
   ];
 }

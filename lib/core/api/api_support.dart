@@ -138,6 +138,7 @@ abstract final class ApiSupport {
   static String callToken(Object id) => '/calls/$id/token';
   static String callRating(Object id) => '/calls/$id/rating';
   static String callRatingSkip(Object id) => '/calls/$id/rating/skip';
+  static const callGiftCatalog = '/calls/gift-catalog';
   static String callGifts(Object id) => '/calls/$id/gifts';
   static String callGiftRequests(Object id) => '/calls/$id/gift-requests';
   static String callGiftRequestAccept(Object id, Object requestId) =>

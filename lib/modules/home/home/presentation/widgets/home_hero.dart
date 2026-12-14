@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
@@ -6,6 +7,7 @@ import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/hero_call_anchor.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../../../../calls/random/presentation/random_call_action.dart';
@@ -86,11 +88,13 @@ class HomeHero extends StatelessWidget {
                   builder: (context, view) => view.eligible
                       ? Padding(
                           padding: const EdgeInsets.only(bottom: 10),
-                          child: GradientButton(
-                            label: text.homeHeroStartRandomCall,
-                            icon: Icons.videocam_rounded,
-                            busy: view.busy,
-                            onPressed: view.start,
+                          child: HeroCallAnchor(
+                            child: GradientButton(
+                              label: text.homeHeroStartRandomCall,
+                              icon: Icons.videocam_rounded,
+                              busy: view.busy,
+                              onPressed: view.start,
+                            ),
                           ),
                         )
                       : const SizedBox.shrink(),
@@ -137,7 +141,7 @@ class HomeHero extends StatelessWidget {
             ),
             _ActivityRow(
               key: const ValueKey('home-activity-chats'),
-              icon: Icons.chat_bubble_outline_rounded,
+              icon: LucideIcons.messageCircle,
               iconColor: Palette.violet,
               count: unread,
               label: text.homeUnreadChats,

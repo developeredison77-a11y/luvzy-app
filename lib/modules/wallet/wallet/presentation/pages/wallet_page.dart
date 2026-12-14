@@ -29,8 +29,8 @@ import '../bloc/wallet_bloc.dart';
 import '../bloc/wallet_event.dart';
 import '../bloc/wallet_state.dart';
 import '../format/coin_formats.dart';
-import '../widgets/balance_card.dart';
-import '../widgets/coin_pack_card.dart';
+import '../widgets/balance_pill.dart';
+import '../widgets/coin_pack_grid.dart';
 import '../widgets/history_section.dart';
 import '../widgets/order_tile.dart';
 import '../widgets/transaction_tile.dart';
@@ -59,6 +59,9 @@ class _WalletPageState extends State<WalletPage> {
   final _historyScroll = ScrollController();
   ScrollController? _ordersScroll;
   _Tab _tab = _Tab.history;
+
+  /// The pack whose purchase was last started, for its button's spinner.
+  int? _buyingId;
 
   ScrollController get _scroll =>
       _tab == _Tab.history ? _historyScroll : _ordersScroll!;
@@ -110,6 +113,7 @@ class _WalletPageState extends State<WalletPage> {
       confirm: l10n.walletConfirmPackConfirm,
     );
     if (yes == true) {
+      _buyingId = package.id;
       purchase.add(
         PurchaseRequested(package, platform: summary?.payments.platform),
       );
@@ -237,7 +241,7 @@ class _WalletPageState extends State<WalletPage> {
             title: l10n.walletScreenTitle,
             subtitle: l10n.walletScreenSubtitle,
           ),
-          BalanceCard(balance: summary?.balance),
+          BalancePill(balance: summary?.balance),
           ..._availability(context, state, summary),
           const SizedBox(height: 20),
           Semantics(
@@ -337,7 +341,7 @@ class _WalletPageState extends State<WalletPage> {
         !checkoutEnabled || summary == null || !summary.payments.enabled;
     switch (state.packages) {
       case SectionLoading():
-        return const [SkeletonList(count: 2, itemHeight: 140, radius: 22)];
+        return const [CoinPackGridSkeleton()];
       case SectionFailed(:final failure):
         return [
           ErrorNote(
@@ -357,16 +361,13 @@ class _WalletPageState extends State<WalletPage> {
           ];
         }
         return [
-          for (final package in data)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: CoinPackCard(
-                package: package,
-                onBuy: busy || unavailable
-                    ? null
-                    : () => _buy(context, package, summary),
-              ),
-            ),
+          CoinPackGrid(
+            packages: data,
+            busyId: busy ? _buyingId : null,
+            onBuy: busy || unavailable
+                ? null
+                : (package) => _buy(context, package, summary),
+          ),
         ];
     }
   }

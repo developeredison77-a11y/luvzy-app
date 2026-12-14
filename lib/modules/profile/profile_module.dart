@@ -15,6 +15,7 @@ import 'domain/usecases/set_presence.dart';
 import 'domain/usecases/update_my_profile.dart';
 import 'domain/usecases/upload_profile_photo.dart';
 import 'domain/usecases/watch_profile_changes.dart';
+import 'domain/usecases/watch_auto_offline.dart';
 import 'domain/usecases/watch_presence.dart';
 import 'edit_profile/presentation/bloc/edit_profile_bloc.dart';
 import 'edit_profile/presentation/bloc/edit_profile_event.dart';
@@ -49,6 +50,7 @@ class ProfileModule extends AppModule {
       ..registerLazySingleton(() => UploadProfilePhoto(sl()))
       ..registerLazySingleton(() => WatchProfileChanges(sl()))
       ..registerLazySingleton(() => WatchPresence(sl()))
+      ..registerLazySingleton(() => WatchAutoOffline(sl()))
       ..registerFactory(
         () => MyProfileBloc(
           getMyProfile: sl(),

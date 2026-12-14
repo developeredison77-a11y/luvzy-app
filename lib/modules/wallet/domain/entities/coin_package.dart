@@ -13,6 +13,7 @@ class CoinPackage extends Equatable {
     required this.priceMinor,
     required this.currency,
     this.label,
+    this.imageUrl,
   });
 
   final int id;
@@ -25,6 +26,10 @@ class CoinPackage extends Equatable {
   final String currency;
   final String? label;
 
+  /// Admin-uploaded coin picture (public, versioned http(s) URL), or null to
+  /// show the built-in tier art.
+  final String? imageUrl;
+
   @override
   List<Object?> get props => [
     id,
@@ -36,5 +41,6 @@ class CoinPackage extends Equatable {
     priceMinor,
     currency,
     label,
+    imageUrl,
   ];
 }

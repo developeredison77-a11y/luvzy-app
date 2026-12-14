@@ -2,6 +2,7 @@ import '../entities/call_activity.dart';
 import '../entities/call_config.dart';
 import '../entities/call_record.dart';
 import '../entities/call_target.dart';
+import '../entities/gift_catalog_item.dart';
 
 /// Calls on the LUVZY server. Every method throws `Failure` on error.
 abstract class CallRepository {
@@ -33,22 +34,27 @@ abstract class CallRepository {
   /// The caller skips rating a finished call.
   Future<CallRecord> skipRating(int id);
 
-  /// Sends [coins] to the callee. [idempotencyKey] is reused only to retry
-  /// the same attempt. Returns the call as the server now reports it.
+  /// The active gift catalog, in the server's order.
+  Future<List<GiftCatalogItem>> giftCatalog();
+
+  /// Sends the catalog gift [giftId] to the callee. [expectedCoins] is the
+  /// price the member saw (the server answers 409 when it changed).
+  /// [idempotencyKey] is reused only to retry the same attempt. Returns the
+  /// call as the server now reports it.
   Future<CallRecord> sendGift(
     int id, {
-    required int coins,
+    required int giftId,
+    required int expectedCoins,
     required String idempotencyKey,
   });
 
-  /// The callee asks the caller for a gift of [coins].
-  Future<CallRecord> requestGift(int id, {required int coins});
+  /// The callee asks the caller for the catalog gift [giftId].
+  Future<CallRecord> requestGift(int id, {required int giftId});
 
-  /// The caller accepts a request; [coins] overrides the requested amount.
+  /// The caller accepts a request; the server charges the gift as asked.
   Future<CallRecord> acceptGiftRequest(
     int id,
     int requestId, {
-    int? coins,
     required String idempotencyKey,
   });
 

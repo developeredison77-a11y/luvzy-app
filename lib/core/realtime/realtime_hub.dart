@@ -57,6 +57,11 @@ class RealtimeHub {
   /// Fires after the socket came back from a drop.
   Stream<void> get reconnected => _client.reconnected;
 
+  /// Fires only when the server announced a change to one of [resources]: no
+  /// trigger on reconnect, for events that must not fire on a guess.
+  Stream<void> updatesOf(Set<RealtimeResource> resources) =>
+      updates.where((changed) => changed.any(resources.contains)).map((_) {});
+
   /// Fires when any of [resources] changed, or after a reconnect (updates may
   /// have been missed).
   Stream<void> changesOf(Set<RealtimeResource> resources) {

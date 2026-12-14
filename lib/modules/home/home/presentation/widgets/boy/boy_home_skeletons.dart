@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../../stories/rail/presentation/widgets/story_ring_tile.dart';
 import '../../../../../../core/text/text.dart';
@@ -102,7 +103,7 @@ class BoyActivitySkeleton extends StatelessWidget {
         label: text.homeActivityLikedYou,
       ),
       (
-        icon: Icons.chat_bubble_outline_rounded,
+        icon: LucideIcons.messageCircle,
         size: 18.0,
         label: text.homeActivityUnreadChats(0),
       ),

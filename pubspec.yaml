@@ -38,6 +38,7 @@ flutter:
   assets:
     - .env
     - assets/images/
+    - assets/images/coin_packs/
     - assets/fonts/OFL.txt
   fonts:
     - family: Quicksand

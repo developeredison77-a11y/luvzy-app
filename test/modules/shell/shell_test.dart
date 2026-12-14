@@ -331,6 +331,41 @@ void main() {
       expect(s.kit.adapter.sent('GET', '/wallet'), isEmpty);
     });
 
+    testWidgets('a server-side offline after missed calls flips the dot and '
+        'shows the toast', (tester) async {
+      final s = await _pump(tester, role: 'girl');
+      expect(find.byTooltip(_en.commonPresenceOnline), findsOneWidget);
+      // The server sets her offline and tells the app over realtime.
+      s.shell.online = false;
+      s.kit.pushUpdate(['presence', 'account', 'host_auto_offline']);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(_en.commonPresenceOffline), findsOneWidget);
+      expect(find.byTooltip(_en.commonPresenceOnline), findsNothing);
+      expect(find.text(_en.commonToastAutoOffline), findsOneWidget);
+      await settleToasts(tester);
+    });
+
+    testWidgets('a socket reconnect neither flips the dot nor shows the '
+        'auto-offline toast', (tester) async {
+      final s = await _pump(tester, role: 'girl');
+      s.kit.socket.reconnectedController.add(null);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(_en.commonPresenceOnline), findsOneWidget);
+      expect(find.text(_en.commonToastAutoOffline), findsNothing);
+      await settleToasts(tester);
+    });
+
+    testWidgets('an offline from another source flips the dot without the '
+        'missed-calls toast', (tester) async {
+      final s = await _pump(tester, role: 'girl');
+      s.shell.online = false;
+      s.kit.pushUpdate(['presence', 'account']);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(_en.commonPresenceOffline), findsOneWidget);
+      expect(find.text(_en.commonToastAutoOffline), findsNothing);
+      await settleToasts(tester);
+    });
+
     testWidgets('toggling sends PATCH /home/presence and flips the dot', (
       tester,
     ) async {
@@ -738,6 +773,36 @@ void main() {
         expect(states.first, isA<ShellReady>());
         expect((states.first as ShellReady).presenceBusy, isTrue);
         expect((states.first as ShellReady).online, isFalse);
+      },
+    );
+
+    test('a socket reconnect does not emit ShellAutoOffline', () async {
+      bloc.add(const ShellStarted());
+      await bloc.stream.firstWhere(
+        (s) => s is ShellReady && s.unreadChats == 3,
+      );
+      final states = <ShellState>[];
+      final sub = bloc.stream.listen(states.add);
+      kit.socket.reconnectedController.add(null);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await sub.cancel();
+      expect(states.whereType<ShellAutoOffline>(), isEmpty);
+    });
+
+    test(
+      'an auto-offline report emits ShellAutoOffline with the switch off',
+      () async {
+        bloc.add(const ShellStarted());
+        await bloc.stream.firstWhere(
+          (s) => s is ShellReady && s.unreadChats == 3,
+        );
+        expect((bloc.state as ShellReady).online, isTrue);
+        shell.online = false;
+        kit.pushUpdate(['presence', 'host_auto_offline']);
+        final state =
+            await bloc.stream.firstWhere((s) => s is ShellAutoOffline)
+                as ShellAutoOffline;
+        expect(state.online, isFalse);
       },
     );
 

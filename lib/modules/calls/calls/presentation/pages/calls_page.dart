@@ -19,6 +19,8 @@ import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/skeletons.dart';
 import '../../../domain/entities/call_record.dart';
+import '../../../domain/entities/call_target.dart';
+import '../../../live_call/presentation/start_call.dart';
 import '../../../random/presentation/random_call_action.dart';
 import '../../../call_alerts/presentation/widgets/call_alerts_banner.dart';
 import '../bloc/calls_bloc.dart';
@@ -66,6 +68,17 @@ class _CallsPageState extends State<CallsPage> {
         AppToast.success(context, appText.callsToastRemoved),
     child: _consumer(context),
   );
+
+  /// Only for finished calls: every call type the member currently accepts,
+  /// whatever the type of that earlier call.
+  List<CallType> _callTypes(CallRecord record) {
+    final options = record.peer.callOptions;
+    if (!record.status.isTerminal || options == null) return const [];
+    return [
+      for (final type in CallType.values)
+        if (options.allows(type)) type,
+    ];
+  }
 
   Widget _consumer(BuildContext context) => BlocConsumer<CallsBloc, CallsState>(
     listenWhen: (previous, next) =>
@@ -200,6 +213,17 @@ class _CallsPageState extends State<CallsPage> {
                   ),
                   call: record,
                   onRemove: () => bloc.add(CallHideRequested(record)),
+                  callTypes: _callTypes(record),
+                  onCall: (type) => startCall(
+                    context,
+                    StartCallRequest.callee(
+                      record.peer.id,
+                      type: type,
+                      peerName: record.peer.name,
+                      peerPhoto: record.peer.photo,
+                      peerAge: record.peer.age,
+                    ),
+                  ),
                 ),
               );
             },

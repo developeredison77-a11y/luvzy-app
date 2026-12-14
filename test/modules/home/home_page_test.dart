@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
@@ -30,6 +31,7 @@ import 'package:luvzy_app/modules/home/home/presentation/widgets/home_active_sec
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_event.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
+import 'package:luvzy_app/shared/widgets/gradient_button.dart';
 import 'package:luvzy_app/shared/widgets/member_avatar.dart';
 
 import '../../fakes/calls/call_harness.dart';
@@ -1026,6 +1028,84 @@ void main() {
       });
       expect(find.text('Send interest'), findsOneWidget);
       await settleToasts(tester);
+    });
+
+    group('girl Featured buttons', () {
+      Finder interest() =>
+          find.widgetWithText(AppOutlineButton, 'Send interest');
+      Finder chat() => find.widgetWithText(AppOutlineButton, 'Chat now');
+
+      Future<void> pumpFeatured(
+        WidgetTester tester, {
+        double width = 414,
+        double scale = 1,
+      }) async {
+        await _pump(
+          tester,
+          role: 'girl',
+          size: Size(width, 3000),
+          textScale: scale,
+          setup: (home) => home.featured = featuredJson(),
+        );
+        await tester.ensureVisible(interest().first);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('sit side by side with equal widths at a normal width', (
+        tester,
+      ) async {
+        await pumpFeatured(tester);
+        final a = tester.getRect(interest());
+        final b = tester.getRect(chat());
+        expect(a.top, b.top);
+        expect(a.height, b.height);
+        expect(a.width, b.width);
+        expect(a.right, lessThan(b.left));
+        final shared = find.ancestor(
+          of: interest(),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Row && widget.children.length == 3,
+          ),
+        );
+        expect(
+          find.descendant(of: shared.first, matching: chat()),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('stack in a column below 300 wide', (tester) async {
+        await pumpFeatured(tester, width: 280);
+        final a = tester.getRect(interest());
+        final b = tester.getRect(chat());
+        expect(a.top, lessThan(b.top));
+        expect(a.left, b.left);
+        expect(a.width, b.width);
+      });
+
+      testWidgets('stack in a column above 1.3x text', (tester) async {
+        await pumpFeatured(tester, scale: 1.4);
+        final a = tester.getRect(interest());
+        final b = tester.getRect(chat());
+        expect(a.top, lessThan(b.top));
+        expect(a.width, b.width);
+      });
+    });
+
+    testWidgets('Today\'s Activity chats use the lucide message icon', (
+      tester,
+    ) async {
+      for (final role in ['boy', 'girl']) {
+        await _pump(tester, role: role);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('home-activity-chats')),
+            matching: find.byIcon(LucideIcons.messageCircle),
+          ),
+          findsOneWidget,
+          reason: role,
+        );
+        expect(find.byIcon(Icons.chat_bubble_outline_rounded), findsNothing);
+      }
     });
 
     testWidgets('a changed featured member does not inherit the old state', (

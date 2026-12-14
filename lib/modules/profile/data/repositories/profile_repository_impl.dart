@@ -103,5 +103,9 @@ class ProfileRepositoryImpl implements ProfileRepository {
   @override
   Stream<bool> watchPresence() => _presence.stream;
 
+  @override
+  Stream<void> watchAutoOffline() =>
+      _realtime.updatesOf(const {RealtimeResource.hostAutoOffline});
+
   Future<void> dispose() => _presence.close();
 }

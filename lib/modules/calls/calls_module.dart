@@ -42,6 +42,7 @@ import 'domain/usecases/get_call.dart';
 import 'domain/usecases/get_call_config.dart';
 import 'domain/usecases/get_call_history.dart';
 import 'domain/usecases/get_call_member_role.dart';
+import 'domain/usecases/get_gift_catalog.dart';
 import 'domain/usecases/get_incoming_call.dart';
 import 'domain/usecases/hide_call.dart';
 import 'domain/usecases/open_call_permission_settings.dart';
@@ -128,6 +129,7 @@ class CallsModule extends AppModule {
       ..registerLazySingleton(() => SkipCallRating(sl()))
       ..registerLazySingleton(() => SendCallHeartbeat(sl()))
       ..registerLazySingleton(() => RenewCallToken(sl()))
+      ..registerLazySingleton(() => GetGiftCatalog(sl()))
       ..registerLazySingleton(() => SendCallGift(sl()))
       ..registerLazySingleton(() => RequestCallGift(sl()))
       ..registerLazySingleton(() => RespondToCallGiftRequest(sl()))
@@ -167,6 +169,7 @@ class CallsModule extends AppModule {
           systemControls: sl(),
           pictureInPicture: sl(),
           ringback: sl(),
+          getGiftCatalog: sl(),
           sendGift: sl(),
           requestGift: sl(),
           respondToGiftRequest: sl(),

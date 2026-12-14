@@ -10,6 +10,7 @@ import 'package:luvzy_app/modules/notifications/data/repositories/notifications_
 import 'package:luvzy_app/modules/notifications/domain/usecases/get_unread_notification_count.dart';
 import 'package:luvzy_app/modules/notifications/domain/usecases/watch_notification_changes.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/set_presence.dart';
+import 'package:luvzy_app/modules/profile/domain/usecases/watch_auto_offline.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/watch_presence.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/watch_profile_changes.dart';
 import 'package:luvzy_app/modules/shell/shell/presentation/bloc/shell_bloc.dart';
@@ -117,6 +118,7 @@ class ShellKit {
     watchProfileChanges: WatchProfileChanges(profile.repository),
     setPresence: SetPresence(profile.repository),
     watchPresence: WatchPresence(profile.repository),
+    watchAutoOffline: WatchAutoOffline(profile.repository),
     getUnreadNotifications: GetUnreadNotificationCount(notifications),
     watchNotificationChanges: WatchNotificationChanges(notifications),
     getChatUnread: GetChatUnreadCount(chat),

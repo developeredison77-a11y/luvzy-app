@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_gift.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/gift_catalog_item.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_event.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
 
@@ -13,31 +14,43 @@ import '../../fakes/core/fake_http_adapter.dart';
 
 const _callerOptions = {
   'can_send': true,
-  'min_coins': 50,
   'max_sendable': 400,
   'reserve_coins': 100,
-  'packages': [100, 300, 500],
 };
-const _calleeOptions = {
-  'can_request': true,
-  'min_coins': 50,
-  'max_coins': 100000,
-  'packages': [100, 300, 500],
-  'cooldown_until': null,
-};
+const _calleeOptions = {'can_request': true, 'cooldown_until': null};
 
+// Catalog gifts as the default fake catalog lists them.
+const _ring = GiftCatalogItem(
+  id: 3,
+  code: 'ring',
+  name: 'Ring',
+  coinPrice: 100,
+);
+const _bouquet = GiftCatalogItem(
+  id: 2,
+  code: 'bouquet',
+  name: 'Bouquet',
+  coinPrice: 10,
+);
+const _crown = GiftCatalogItem(
+  id: 4,
+  code: 'crown',
+  name: 'Crown',
+  coinPrice: 500,
+);
+
+/// A pending request for the Ring (100 coins) unless told otherwise.
 Map<String, Object?> _request({
   int id = 7,
-  int coins = 300,
+  int coins = 100,
   bool mine = false,
   int expiresIn = 60,
-}) => {
-  'id': id,
-  'coins': coins,
-  'expires_at': '2026-12-06T10:01:00+00:00',
-  'expires_in_seconds': expiresIn,
-  'mine': mine,
-};
+}) => giftRequestJson(
+  id: id,
+  coins: coins,
+  mine: mine,
+  expiresInSeconds: expiresIn,
+);
 
 /// An ongoing call from the member's side.
 Map<String, Object?> _json({
@@ -45,12 +58,15 @@ Map<String, Object?> _json({
   int sent = 0,
   int received = 0,
   Map<String, Object?>? request,
+  Map<String, Object?>? latest,
   int talk = 600,
 }) => callJson(
   status: 'ongoing',
   direction: callee ? 'incoming' : 'outgoing',
   billing: callee ? null : billing(120, talk: talk),
-  gifts: callee ? {'coins_received': received} : {'coins_sent': sent},
+  gifts: callee
+      ? {'coins_received': received, if (latest != null) 'latest': latest}
+      : {'coins_sent': sent, if (latest != null) 'latest': latest},
   giftOptions: callee ? _calleeOptions : _callerOptions,
   giftRequest: request,
 );
@@ -127,66 +143,41 @@ Future<void> _settle(WidgetTester tester) => tester.pump(tick);
 
 void main() {
   group('caller', () {
-    testWidgets('send: posts coins and a key, notices "sent", billing follows '
-        'the response', (tester) async {
+    testWidgets('send: posts gift_id, price and a key, notices "sent", billing '
+        'follows the response', (tester) async {
       final rig = await _caller(tester);
       expect(rig.live.talkSecondsRemaining, 600);
       rig.h.api.reply(
         'POST',
         '/calls/5/gifts',
         201,
-        callBody(_json(callee: false, sent: 300, talk: 480)),
+        callBody(_json(callee: false, sent: 100, talk: 480)),
       );
 
-      rig.h.bloc.add(const CallGiftSendRequested(300));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
 
       expect(rig.h.api.sent('POST', '/calls/5/gifts').single.json, {
-        'coins': 300,
+        'gift_id': 3,
+        'expected_coins': 100,
         'idempotency_key': 'key-1',
       });
       expect(rig.gift.busy, CallGiftBusy.none);
       expect(rig.gift.notice, CallGiftNotice.sent);
-      expect(rig.gift.noticeCoins, 300);
+      expect(rig.gift.noticeCoins, 100);
+      expect(
+        rig.gift.noticeGift,
+        const CallGiftInfo(giftId: 3, name: 'Ring', coins: 100),
+      );
       expect(rig.gift.noticeSeq, 1);
-      expect(rig.gift.summary?.coinsSent, 300);
+      expect(rig.gift.summary?.coinsSent, 100);
       expect(rig.gift.options?.maxSendable, 400);
       expect(rig.live.talkSecondsRemaining, 480);
       await rig.h.close(tester);
     });
 
-    testWidgets('accept: coins override and the request clears', (
-      tester,
-    ) async {
-      final rig = await _caller(
-        tester,
-        first: _json(callee: false, request: _request()),
-      );
-      await rig.serverChanges(tester, rig.current);
-      expect(rig.gift.request?.id, 7);
-      rig.h.api.reply(
-        'POST',
-        '/calls/5/gift-requests/7/accept',
-        200,
-        callBody(_json(callee: false, sent: 100, talk: 540)),
-      );
-
-      rig.h.bloc.add(const CallGiftRequestAccepted(7, coins: 100));
-      await _settle(tester);
-
-      expect(
-        rig.h.api.sent('POST', '/calls/5/gift-requests/7/accept').single.json,
-        {'coins': 100, 'idempotency_key': 'key-1'},
-      );
-      expect(rig.gift.request, isNull);
-      expect(rig.gift.notice, CallGiftNotice.sent);
-      expect(rig.gift.noticeCoins, 100);
-      expect(rig.live.talkSecondsRemaining, 540);
-      await rig.h.close(tester);
-    });
-
-    testWidgets('accept without coins sends no coins and notices the asked '
-        'amount', (tester) async {
+    testWidgets('accept: posts only the key, the request clears and the asked '
+        'gift is noticed', (tester) async {
       final rig = await _caller(
         tester,
         first: _json(callee: false, request: _request()),
@@ -195,7 +186,7 @@ void main() {
         'POST',
         '/calls/5/gift-requests/7/accept',
         200,
-        callBody(_json(callee: false, sent: 300)),
+        callBody(_json(callee: false, sent: 100)),
       );
 
       rig.h.bloc.add(const CallGiftRequestAccepted(7));
@@ -205,8 +196,10 @@ void main() {
         rig.h.api.sent('POST', '/calls/5/gift-requests/7/accept').single.json,
         {'idempotency_key': 'key-1'},
       );
+      expect(rig.gift.request, isNull);
       expect(rig.gift.notice, CallGiftNotice.sent);
-      expect(rig.gift.noticeCoins, 300);
+      expect(rig.gift.noticeCoins, 100);
+      expect(rig.gift.noticeGift?.name, 'Ring');
       await rig.h.close(tester);
     });
 
@@ -242,7 +235,7 @@ void main() {
     testWidgets('roles: the caller cannot request or cancel', (tester) async {
       final rig = await _caller(tester);
       rig.h.bloc
-        ..add(const CallGiftRequestSubmitted(100))
+        ..add(const CallGiftRequestSubmitted(_ring))
         ..add(const CallGiftRequestCancelled(7));
       await _settle(tester);
       expect(rig.h.api.sent('POST', '/calls/5/gift-requests'), isEmpty);
@@ -261,7 +254,7 @@ void main() {
       h.api.reply('GET', '/calls/5', 200, callBody(callJson()));
       await h.placeCall(tester);
       expect(h.phase, CallPhase.ringing);
-      h.bloc.add(const CallGiftSendRequested(100));
+      h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       expect(h.api.sent('POST', '/calls/5/gifts'), isEmpty);
       await h.close(tester);
@@ -280,11 +273,11 @@ void main() {
         )
         ..hold('/calls/5/gifts');
 
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       expect(rig.gift.busy, CallGiftBusy.sending);
       rig.h.bloc
-        ..add(const CallGiftSendRequested(100))
+        ..add(const CallGiftSendRequested(_ring))
         ..add(const CallGiftRequestDeclined(7));
       await _settle(tester);
       rig.h.api.release('/calls/5/gifts');
@@ -312,11 +305,11 @@ void main() {
         callBody(_json(callee: true, request: _request(mine: true))),
       );
 
-      rig.h.bloc.add(const CallGiftRequestSubmitted(300));
+      rig.h.bloc.add(const CallGiftRequestSubmitted(_ring));
       await _settle(tester);
 
       expect(rig.h.api.sent('POST', '/calls/5/gift-requests').single.json, {
-        'coins': 300,
+        'gift_id': 3,
       });
       expect(rig.gift.request?.mine, isTrue);
       expect(rig.gift.busy, CallGiftBusy.none);
@@ -345,13 +338,15 @@ void main() {
     ) async {
       final rig = await _callee(tester);
       rig.h.bloc
-        ..add(const CallGiftSendRequested(100))
+        ..add(const CallGiftSendRequested(_ring))
         ..add(const CallGiftRequestAccepted(7))
         ..add(const CallGiftRequestDeclined(7));
       await _settle(tester);
       expect(rig.h.api.sent('POST', '/calls/5/gifts'), isEmpty);
       expect(
-        rig.h.api.requests.where((r) => r.path.contains('/gift')),
+        rig.h.api.requests.where(
+          (r) => r.method == 'POST' && r.path.contains('/gift'),
+        ),
         isEmpty,
       );
       await rig.h.close(tester);
@@ -383,7 +378,7 @@ void main() {
           _json(callee: true, request: _request(mine: true), received: 300),
         ),
       );
-      rig.h.bloc.add(const CallGiftRequestSubmitted(300));
+      rig.h.bloc.add(const CallGiftRequestSubmitted(_ring));
       await _settle(tester);
 
       expect(rig.gift.notice, CallGiftNotice.requested);
@@ -400,14 +395,14 @@ void main() {
         201,
         callBody(_json(callee: true, request: _request(mine: true))),
       );
-      rig.h.bloc.add(const CallGiftRequestSubmitted(300));
+      rig.h.bloc.add(const CallGiftRequestSubmitted(_ring));
       await _settle(tester);
 
       await rig.serverChanges(tester, _json(callee: true));
 
       expect(rig.gift.request, isNull);
       expect(rig.gift.notice, CallGiftNotice.declined);
-      expect(rig.gift.noticeCoins, 300);
+      expect(rig.gift.noticeCoins, 100);
       await rig.h.close(tester);
     });
 
@@ -423,7 +418,7 @@ void main() {
           _json(callee: true, request: _request(mine: true, expiresIn: 10)),
         ),
       );
-      rig.h.bloc.add(const CallGiftRequestSubmitted(300));
+      rig.h.bloc.add(const CallGiftRequestSubmitted(_ring));
       await _settle(tester);
       await tester.pump(const Duration(seconds: 9));
 
@@ -463,7 +458,7 @@ void main() {
 
       expect(rig.gift.request, isNull);
       expect(rig.gift.notice, CallGiftNotice.expired);
-      expect(rig.gift.noticeCoins, 300);
+      expect(rig.gift.noticeCoins, 100);
       expect(rig.gift.noticeSeq, 1);
       expect(rig.gets, greaterThan(before));
       await rig.h.close(tester);
@@ -478,7 +473,8 @@ void main() {
       await rig.serverChanges(tester, withRequest);
       expect(rig.gift.request?.id, 7);
       expect(rig.gift.notice, CallGiftNotice.incomingRequest);
-      expect(rig.gift.noticeCoins, 300);
+      expect(rig.gift.noticeCoins, 100);
+      expect(rig.gift.noticeGift?.name, 'Ring');
       expect(rig.gift.noticeSeq, 1);
 
       await rig.serverChanges(tester, withRequest);
@@ -543,13 +539,13 @@ void main() {
         rig.h.api.reply('POST', '/calls/5/gifts', status, {
           'message': 'Not now.',
           'errors': {
-            'coins': ['Not now.'],
+            'gift_id': ['Not now.'],
           },
         });
         final before = rig.gets;
         rig.current = _json(callee: false, talk: 300);
 
-        rig.h.bloc.add(const CallGiftSendRequested(900));
+        rig.h.bloc.add(const CallGiftSendRequested(_crown));
         await _settle(tester);
 
         expect(rig.gift.failureSeq, 1);
@@ -569,7 +565,7 @@ void main() {
       rig.h.api.reply('POST', '/calls/5/gifts', 422, {
         'message': message,
         'errors': {
-          'coins': [message],
+          'gift_id': [message],
         },
       });
       final before = rig.gets;
@@ -589,7 +585,7 @@ void main() {
         },
       );
 
-      rig.h.bloc.add(const CallGiftSendRequested(300));
+      rig.h.bloc.add(const CallGiftSendRequested(_crown));
       await _settle(tester);
 
       expect(rig.gift.failureSeq, 1);
@@ -613,7 +609,7 @@ void main() {
       );
       final before = rig.gets;
 
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
 
       expect(rig.gift.failureSeq, 1);
@@ -634,9 +630,9 @@ void main() {
         (_) => throw const SocketException('down'),
       );
 
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       expect(
         api
@@ -651,7 +647,7 @@ void main() {
         201,
         callBody(_json(callee: false, sent: 100)),
       );
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       expect(
         api.sent('POST', '/calls/5/gifts').last.json['idempotency_key'],
@@ -659,14 +655,14 @@ void main() {
       );
 
       api.reply('POST', '/calls/5/gifts', 422, {'message': 'Too much.'});
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       expect(
         api.sent('POST', '/calls/5/gifts').last.json['idempotency_key'],
         'key-2',
       );
 
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       expect(
         api.sent('POST', '/calls/5/gifts').last.json['idempotency_key'],
@@ -676,7 +672,7 @@ void main() {
       await rig.h.close(tester);
     });
 
-    testWidgets('a different amount after a network failure gets a new key', (
+    testWidgets('a different gift after a network failure gets a new key', (
       tester,
     ) async {
       final rig = await _caller(tester);
@@ -685,9 +681,9 @@ void main() {
         '/calls/5/gifts',
         (_) => throw const SocketException('down'),
       );
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
-      rig.h.bloc.add(const CallGiftSendRequested(300));
+      rig.h.bloc.add(const CallGiftSendRequested(_bouquet));
       await _settle(tester);
       expect(rig.h.giftKeyLog, ['key-1', 'key-2']);
       await rig.h.close(tester);
@@ -708,8 +704,8 @@ void main() {
 
       // No pump between the two taps.
       rig.h.bloc
-        ..add(const CallGiftSendRequested(100))
-        ..add(const CallGiftSendRequested(100));
+        ..add(const CallGiftSendRequested(_ring))
+        ..add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       rig.h.api.release('/calls/5/gifts');
       await _settle(tester);
@@ -735,8 +731,8 @@ void main() {
         )
         ..hold('/calls/5/gift-requests/7/accept');
       rig.h.bloc
-        ..add(const CallGiftRequestAccepted(7, coins: 300))
-        ..add(const CallGiftRequestAccepted(7, coins: 300));
+        ..add(const CallGiftRequestAccepted(7))
+        ..add(const CallGiftRequestAccepted(7));
       await _settle(tester);
       rig.h.api.release('/calls/5/gift-requests/7/accept');
       await _settle(tester);
@@ -787,12 +783,14 @@ void main() {
       expect(rig.h.phase, CallPhase.ended);
 
       rig.h.bloc
-        ..add(const CallGiftSendRequested(100))
-        ..add(const CallGiftRequestAccepted(7, coins: 100))
+        ..add(const CallGiftSendRequested(_ring))
+        ..add(const CallGiftRequestAccepted(7))
         ..add(const CallGiftRequestDeclined(7));
       await _settle(tester);
       expect(
-        rig.h.api.requests.where((r) => r.path.contains('/gift')),
+        rig.h.api.requests.where(
+          (r) => r.method == 'POST' && r.path.contains('/gift'),
+        ),
         isEmpty,
       );
       await rig.h.close(tester);
@@ -810,7 +808,7 @@ void main() {
           callBody(_json(callee: false, sent: 100)),
         )
         ..hold('/calls/5/gifts');
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       expect(rig.gift.busy, CallGiftBusy.sending);
 
@@ -850,11 +848,11 @@ void main() {
       expect(rig.gift.noticeSeq, 1);
       await rig.serverChanges(
         tester,
-        _json(callee: false, request: _request(id: 8, coins: 100)),
+        _json(callee: false, request: _request(id: 8, coins: 10)),
       );
       expect(rig.gift.request?.id, 8);
       expect(rig.gift.noticeSeq, 2);
-      expect(rig.gift.noticeCoins, 100);
+      expect(rig.gift.noticeCoins, 10);
       await rig.h.close(tester);
     });
 
@@ -869,7 +867,7 @@ void main() {
         201,
         callBody(_json(callee: true, request: req)),
       );
-      rig.h.bloc.add(const CallGiftRequestSubmitted(300));
+      rig.h.bloc.add(const CallGiftRequestSubmitted(_ring));
       await _settle(tester);
       rig.current = _json(callee: true, request: req);
 
@@ -978,7 +976,7 @@ void main() {
         '/calls/5/gifts',
         (_) => throw const SocketException('down'),
       );
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       expect(rig.gift.failureKind, FailureKind.network);
 
@@ -1004,15 +1002,15 @@ void main() {
         '/calls/5/gifts',
         (_) => throw const SocketException('down'),
       );
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       await tester.pump(const Duration(seconds: 10));
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       expect(rig.h.giftKeyLog, ['key-1'], reason: 'a quick retry reuses it');
 
       await tester.pump(const Duration(seconds: 31));
-      rig.h.bloc.add(const CallGiftSendRequested(100));
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
       await _settle(tester);
       expect(rig.h.giftKeyLog, ['key-1', 'key-2']);
       await rig.h.close(tester);
@@ -1068,6 +1066,275 @@ void main() {
       expect(rig.gets, before + 1);
       expect(rig.gift.options?.canRequest, isTrue);
       expect(rig.gift.options?.cooldownUntil, isNull);
+      await rig.h.close(tester);
+    });
+  });
+
+  group('catalog', () {
+    testWidgets('loads once when a call has gift options', (tester) async {
+      final rig = await _caller(tester);
+      await _settle(tester);
+
+      expect(rig.gift.catalogStatus, CallGiftCatalogStatus.loaded);
+      expect(rig.gift.catalog.map((g) => g.name), [
+        'Rose',
+        'Bouquet',
+        'Ring',
+        'Crown',
+      ]);
+      expect(rig.gift.catalog[2], _ring);
+      expect(rig.h.api.sent('GET', '/calls/gift-catalog'), hasLength(1));
+
+      // Later server changes do not fetch it again.
+      await rig.serverChanges(tester, rig.current);
+      expect(rig.h.api.sent('GET', '/calls/gift-catalog'), hasLength(1));
+      await rig.h.close(tester);
+    });
+
+    testWidgets('the callee loads it too', (tester) async {
+      final rig = await _callee(tester);
+      await _settle(tester);
+      expect(rig.gift.catalogStatus, CallGiftCatalogStatus.loaded);
+      expect(rig.gift.catalog, hasLength(4));
+      await rig.h.close(tester);
+    });
+
+    testWidgets('a call without gift options never loads it', (tester) async {
+      final rig = await _caller(
+        tester,
+        first: callJson(status: 'ongoing', billing: billing(120)),
+      );
+      await _settle(tester);
+      expect(rig.gift.catalogStatus, CallGiftCatalogStatus.idle);
+      expect(rig.h.api.sent('GET', '/calls/gift-catalog'), isEmpty);
+      await rig.h.close(tester);
+    });
+
+    testWidgets('a failed load can be retried', (tester) async {
+      final h = CallHarness();
+      h.api.reply('GET', '/calls/gift-catalog', 500, {'message': 'Down.'});
+      final rig = _Rig(h, _json(callee: false));
+      h.api.reply('POST', '/calls', 201, sessionBody(callJson()));
+      _serve(rig);
+      await h.placeCall(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await _settle(tester);
+      expect(rig.gift.catalogStatus, CallGiftCatalogStatus.failed);
+      expect(rig.gift.catalog, isEmpty);
+
+      h.api.reply('GET', '/calls/gift-catalog', 200, giftCatalogBody());
+      h.bloc.add(const ActiveCallGiftCatalogRequested());
+      await _settle(tester);
+
+      expect(rig.gift.catalogStatus, CallGiftCatalogStatus.loaded);
+      expect(rig.gift.catalog, hasLength(4));
+      await h.close(tester);
+    });
+
+    testWidgets('409 gift_price_changed: reloads the list and keeps the '
+        'server message', (tester) async {
+      final rig = await _caller(tester);
+      await _settle(tester);
+      rig.h.api.reply('POST', '/calls/5/gifts', 409, {
+        'message': "This gift's price just changed. Check it and send again.",
+        'gift': {'id': 3, 'name': 'Ring', 'image_url': null, 'coin_price': 150},
+      });
+      rig.h.api.reply(
+        'GET',
+        '/calls/gift-catalog',
+        200,
+        giftCatalogBody([
+          giftJson(id: 3, code: 'ring', name: 'Ring', price: 150),
+        ]),
+      );
+
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
+      await _settle(tester);
+      await _settle(tester);
+
+      expect(rig.h.api.sent('POST', '/calls/5/gifts').single.json, {
+        'gift_id': 3,
+        'expected_coins': 100,
+        'idempotency_key': 'key-1',
+      });
+      expect(rig.gift.failureKind, FailureKind.conflict);
+      expect(
+        rig.gift.failureMessage,
+        "This gift's price just changed. Check it and send again.",
+      );
+      expect(rig.h.api.sent('GET', '/calls/gift-catalog'), hasLength(2));
+      expect(rig.gift.catalog.single.coinPrice, 150);
+      expect(rig.gift.notice, CallGiftNotice.none);
+      await rig.h.close(tester);
+    });
+
+    testWidgets('422 gift_unknown: reloads the list', (tester) async {
+      final rig = await _caller(tester);
+      await _settle(tester);
+      rig.h.api.reply('POST', '/calls/5/gifts', 422, {
+        'message': 'This gift is no longer available.',
+        'errors': {
+          'gift_id': ['This gift is no longer available.'],
+        },
+      });
+      rig.h.api.reply(
+        'GET',
+        '/calls/gift-catalog',
+        200,
+        giftCatalogBody([giftJson()]),
+      );
+
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
+      await _settle(tester);
+      await _settle(tester);
+
+      expect(rig.gift.failureMessage, 'This gift is no longer available.');
+      expect(rig.h.api.sent('GET', '/calls/gift-catalog'), hasLength(2));
+      expect(rig.gift.catalog.map((g) => g.id), [1]);
+      await rig.h.close(tester);
+    });
+
+    testWidgets('422 not enough coins: shows the server message and leaves '
+        'the list alone', (tester) async {
+      final rig = await _caller(tester);
+      await _settle(tester);
+      const message =
+          "You don't have enough coins for this gift. 100 coins always stay "
+          'in your balance.';
+      rig.h.api.reply('POST', '/calls/5/gifts', 422, {
+        'message': message,
+        'errors': {
+          'gift_id': [message],
+        },
+        'balance': 400,
+        'reserve_coins': 100,
+        'max_sendable': 300,
+      });
+
+      rig.h.bloc.add(const CallGiftSendRequested(_crown));
+      await _settle(tester);
+      await _settle(tester);
+
+      expect(rig.gift.failureMessage, message);
+      expect(rig.gift.failureKind, FailureKind.validation);
+      expect(rig.h.api.sent('GET', '/calls/gift-catalog'), hasLength(1));
+      await rig.h.close(tester);
+    });
+
+    testWidgets('a request for a gift that is gone reloads the list', (
+      tester,
+    ) async {
+      final rig = await _callee(tester);
+      await _settle(tester);
+      rig.h.api.reply('POST', '/calls/5/gift-requests', 422, {
+        'message': 'This gift is no longer available.',
+        'errors': {
+          'gift_id': ['This gift is no longer available.'],
+        },
+      });
+
+      rig.h.bloc.add(const CallGiftRequestSubmitted(_ring));
+      await _settle(tester);
+      await _settle(tester);
+
+      expect(rig.gift.failureSeq, 1);
+      expect(rig.h.api.sent('GET', '/calls/gift-catalog'), hasLength(2));
+      await rig.h.close(tester);
+    });
+  });
+
+  group('gift notices', () {
+    testWidgets('a gift received names the newest gift from the server', (
+      tester,
+    ) async {
+      final rig = await _callee(tester);
+      await rig.serverChanges(
+        tester,
+        _json(
+          callee: true,
+          received: 100,
+          latest: {
+            'id': 91,
+            'gift_id': 3,
+            'name': 'Ring',
+            'image_url': null,
+            'coins': 100,
+            'from_request': false,
+          },
+        ),
+      );
+      expect(rig.gift.notice, CallGiftNotice.received);
+      expect(rig.gift.noticeCoins, 100);
+      expect(
+        rig.gift.noticeGift,
+        const CallGiftInfo(giftId: 3, name: 'Ring', coins: 100),
+      );
+      expect(rig.gift.summary?.latest?.id, 91);
+
+      // The same newest gift again names nothing new.
+      await rig.serverChanges(
+        tester,
+        _json(
+          callee: true,
+          received: 200,
+          latest: {
+            'id': 91,
+            'gift_id': 3,
+            'name': 'Ring',
+            'coins': 100,
+            'from_request': false,
+          },
+        ),
+      );
+      expect(rig.gift.noticeSeq, 2);
+      expect(rig.gift.noticeGift, isNull);
+      await rig.h.close(tester);
+    });
+
+    testWidgets('a send shows the newest gift the server reports', (
+      tester,
+    ) async {
+      final rig = await _caller(tester);
+      rig.h.api.reply(
+        'POST',
+        '/calls/5/gifts',
+        201,
+        callBody(
+          _json(
+            callee: false,
+            sent: 10,
+            latest: {
+              'id': 92,
+              'gift_id': 2,
+              'name': 'Bouquet',
+              'image_url': 'https://cdn.luvzy.test/gifts/2/b.png',
+              'coins': 10,
+              'from_request': false,
+            },
+          ),
+        ),
+      );
+      rig.h.bloc.add(const CallGiftSendRequested(_bouquet));
+      await _settle(tester);
+      expect(rig.gift.notice, CallGiftNotice.sent);
+      expect(rig.gift.noticeGift?.name, 'Bouquet');
+      expect(
+        rig.gift.noticeGift?.imageUrl,
+        'https://cdn.luvzy.test/gifts/2/b.png',
+      );
+      await rig.h.close(tester);
+    });
+
+    testWidgets('the request card shows the gift the callee asked for', (
+      tester,
+    ) async {
+      final rig = await _caller(
+        tester,
+        first: _json(callee: false, request: _request()),
+      );
+      await rig.serverChanges(tester, rig.current);
+      expect(rig.gift.request?.gift.name, 'Ring');
+      expect(rig.gift.request?.coins, 100);
       await rig.h.close(tester);
     });
   });

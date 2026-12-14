@@ -1,4 +1,4 @@
-// Gift data layer: JSON parsing, the five endpoints and error mapping.
+// Gift data layer: JSON parsing, the catalog and gift endpoints, error mapping.
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +11,9 @@ import 'package:luvzy_app/modules/calls/data/datasources/call_remote_data_source
 import 'package:luvzy_app/modules/calls/data/models/call_models.dart';
 import 'package:luvzy_app/modules/calls/data/repositories/call_repository_impl.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_gift.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/gift_catalog_item.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/cancel_call_gift_request.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/get_gift_catalog.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/request_call_gift.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/respond_to_call_gift_request.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/send_call_gift.dart';
@@ -28,20 +30,18 @@ const _calleeGifts = {
 };
 const _callerOptions = {
   'can_send': true,
-  'min_coins': 50,
   'max_sendable': 400,
   'reserve_coins': 100,
-  'packages': [100, 300, 500],
 };
 const _calleeOptions = {
   'can_request': true,
-  'min_coins': 50,
-  'max_coins': 100000,
-  'packages': [100, 300, 500],
   'cooldown_until': '2026-12-06T10:00:20+00:00',
 };
 const _request = {
   'id': 7,
+  'gift_id': 3,
+  'name': 'Heart',
+  'image_url': 'https://cdn.luvzy.test/gifts/3/heart.png',
   'coins': 300,
   'expires_at': '2026-12-06T10:01:00+00:00',
   'expires_in_seconds': 58,
@@ -64,17 +64,20 @@ void main() {
         call.giftOptions,
         const CallGiftOptions(
           canSend: true,
-          minCoins: 50,
           maxSendable: 400,
           reserveCoins: 100,
-          packages: [100, 300, 500],
         ),
       );
       expect(
         call.giftRequest,
         CallGiftRequest(
           id: 7,
-          coins: 300,
+          gift: const CallGiftInfo(
+            giftId: 3,
+            name: 'Heart',
+            coins: 300,
+            imageUrl: 'https://cdn.luvzy.test/gifts/3/heart.png',
+          ),
           mine: false,
           expiresAt: DateTime.parse('2026-12-06T10:01:00+00:00'),
           expiresInSeconds: 58,
@@ -82,16 +85,101 @@ void main() {
       );
     });
 
-    test('manual_max: parsed, defaults to 1000, never goes below 50', () {
-      int manualMax(Object? value) => CallModels.giftOptions({
-        'can_send': true,
-        if (value != null) 'manual_max': value,
-      })!.manualMax;
-      expect(manualMax(150), 150);
-      expect(manualMax(null), 1000);
-      expect(callGiftDefaultManualMax, 1000);
-      expect(manualMax(10), 50);
-      expect(manualMax('abc'), 1000);
+    test('a request without a name or picture reads as a Coins gift', () {
+      final call = CallModels.call(
+        callJson(
+          status: 'ongoing',
+          giftRequest: {'id': 8, 'coins': 120, 'mine': false},
+        ),
+      );
+      expect(
+        call.giftRequest?.gift,
+        const CallGiftInfo(name: 'Coins gift', coins: 120),
+      );
+      expect(call.giftRequest?.gift.imageUrl, isNull);
+      expect(call.giftRequest?.gift.giftId, isNull);
+    });
+
+    test('the newest gift parses, and reads as a Coins gift when legacy', () {
+      final call = CallModels.call(
+        callJson(
+          status: 'ongoing',
+          gifts: {
+            'coins_sent': 5,
+            'latest': {
+              'id': 91,
+              'gift_id': 1,
+              'name': 'Rose',
+              'image_url': null,
+              'coins': 5,
+              'from_request': true,
+              'created_at': '2026-12-06T10:00:30+00:00',
+            },
+          },
+        ),
+      );
+      expect(
+        call.gifts?.latest,
+        CallGiftEvent(
+          id: 91,
+          gift: const CallGiftInfo(giftId: 1, name: 'Rose', coins: 5),
+          fromRequest: true,
+          createdAt: DateTime.parse('2026-12-06T10:00:30+00:00'),
+        ),
+      );
+      final legacy = CallModels.call(
+        callJson(
+          status: 'ongoing',
+          gifts: {
+            'coins_sent': 50,
+            'latest': {'id': 5, 'coins': 50, 'name': null, 'gift_id': null},
+          },
+        ),
+      );
+      expect(legacy.gifts?.latest?.gift.name, 'Coins gift');
+      expect(legacy.gifts?.latest?.fromRequest, isFalse);
+      expect(
+        CallModels.call(
+          callJson(status: 'ongoing', gifts: _callerGifts),
+        ).gifts?.latest,
+        isNull,
+      );
+    });
+
+    test('the catalog parses in order and skips rows without an id', () {
+      final items = CallModels.giftCatalog({
+        'data': {
+          'gifts': [
+            {
+              'id': 1,
+              'code': 'rose',
+              'name': 'Rose',
+              'coin_price': 5,
+              'image_url': null,
+            },
+            {'code': 'broken'},
+            {
+              'id': 2,
+              'code': 'bouquet',
+              'name': 'Bouquet',
+              'coin_price': 10,
+              'image_url': 'https://cdn.luvzy.test/gifts/2/b.png',
+            },
+          ],
+          'reserve_coins': 100,
+        },
+      });
+      expect(items, const [
+        GiftCatalogItem(id: 1, code: 'rose', name: 'Rose', coinPrice: 5),
+        GiftCatalogItem(
+          id: 2,
+          code: 'bouquet',
+          name: 'Bouquet',
+          coinPrice: 10,
+          imageUrl: 'https://cdn.luvzy.test/gifts/2/b.png',
+        ),
+      ]);
+      expect(CallModels.giftCatalog({}), isEmpty);
     });
 
     test('callee payload: earnings, options and her own request', () {
@@ -123,7 +211,6 @@ void main() {
       );
       expect(call.giftOptions?.canRequest, isTrue);
       expect(call.giftOptions?.canSend, isFalse);
-      expect(call.giftOptions?.maxCoins, 100000);
       expect(
         call.giftOptions?.cooldownUntil,
         DateTime.parse('2026-12-06T10:00:20+00:00'),
@@ -251,27 +338,53 @@ void main() {
 
     final updated = callBody(callJson(status: 'ongoing', gifts: _callerGifts));
 
-    test('send posts coins and the idempotency key', () async {
-      api.reply('POST', '/calls/5/gifts', 201, {
+    test('the catalog is fetched from /calls/gift-catalog', () async {
+      api.reply('GET', '/calls/gift-catalog', 200, {
         'data': {
-          'call': callJson(status: 'ongoing', gifts: _callerGifts),
-          'gift': {'id': 1, 'coins': 300},
+          'gifts': [
+            {
+              'id': 1,
+              'code': 'rose',
+              'name': 'Rose',
+              'coin_price': 5,
+              'image_url': null,
+            },
+          ],
+          'reserve_coins': 100,
         },
       });
-      final call = await SendCallGift(repository)(
-        5,
-        coins: 300,
-        idempotencyKey: 'key-0123456789abcd',
-      );
-      expect(call.gifts?.coinsSent, 300);
-      final sent = api.sent('POST', '/calls/5/gifts').single;
-      expect(sent.json, {
-        'coins': 300,
-        'idempotency_key': 'key-0123456789abcd',
-      });
+      final gifts = await GetGiftCatalog(repository)();
+      expect(gifts.single.name, 'Rose');
+      expect(gifts.single.coinPrice, 5);
+      expect(api.sent('GET', '/calls/gift-catalog'), hasLength(1));
     });
 
-    test('request posts coins and returns the call', () async {
+    test(
+      'send posts gift_id, expected_coins and the key, never coins',
+      () async {
+        api.reply('POST', '/calls/5/gifts', 201, {
+          'data': {
+            'call': callJson(status: 'ongoing', gifts: _callerGifts),
+            'gift': {'id': 1, 'gift_id': 3, 'name': 'Heart', 'coins': 300},
+          },
+        });
+        final call = await SendCallGift(repository)(
+          5,
+          giftId: 3,
+          expectedCoins: 300,
+          idempotencyKey: 'key-0123456789abcd',
+        );
+        expect(call.gifts?.coinsSent, 300);
+        final sent = api.sent('POST', '/calls/5/gifts').single;
+        expect(sent.json, {
+          'gift_id': 3,
+          'expected_coins': 300,
+          'idempotency_key': 'key-0123456789abcd',
+        });
+      },
+    );
+
+    test('request posts gift_id and returns the call', () async {
       api.reply('POST', '/calls/5/gift-requests', 201, {
         'data': {
           'call': callJson(
@@ -282,31 +395,26 @@ void main() {
           'gift_request': _request,
         },
       });
-      final call = await RequestCallGift(repository)(5, coins: 300);
+      final call = await RequestCallGift(repository)(5, giftId: 3);
       expect(call.giftRequest?.id, 7);
+      expect(call.giftRequest?.gift.name, 'Heart');
       expect(call.giftRequest?.mine, isTrue);
       expect(api.sent('POST', '/calls/5/gift-requests').single.json, {
-        'coins': 300,
+        'gift_id': 3,
       });
     });
 
-    test('accept posts the key, and coins only when changed', () async {
+    test('accept posts only the key', () async {
       api.reply('POST', '/calls/5/gift-requests/7/accept', 200, updated);
-      final respond = RespondToCallGiftRequest(repository);
-      await respond.accept(5, 7, idempotencyKey: 'key-0123456789abcd');
-      await respond.accept(
-        5,
-        7,
-        coins: 100,
-        idempotencyKey: 'key-0123456789abce',
-      );
+      await RespondToCallGiftRequest(
+        repository,
+      ).accept(5, 7, idempotencyKey: 'key-0123456789abcd');
       final bodies = api
           .sent('POST', '/calls/5/gift-requests/7/accept')
           .map((r) => r.json)
           .toList();
       expect(bodies, [
         {'idempotency_key': 'key-0123456789abcd'},
-        {'coins': 100, 'idempotency_key': 'key-0123456789abce'},
       ]);
     });
 
@@ -329,18 +437,19 @@ void main() {
       '422 maps to a validation failure with message and field error',
       () async {
         api.reply('POST', '/calls/5/gifts', 422, {
-          'message': 'Send at least 50 coins.',
+          'message': "You don't have enough coins for this gift.",
           'errors': {
-            'coins': ['Send at least 50 coins.'],
+            'gift_id': ["You don't have enough coins for this gift."],
           },
-          'min_coins': 50,
+          'reserve_coins': 100,
           'max_sendable': 400,
           'balance': 500,
         });
         await expectLater(
           repository.sendGift(
             5,
-            coins: 10,
+            giftId: 3,
+            expectedCoins: 600,
             idempotencyKey: 'key-0123456789abcd',
           ),
           throwsA(
@@ -350,12 +459,12 @@ void main() {
                 .having(
                   (f) => f.serverMessage,
                   'message',
-                  'Send at least 50 coins.',
+                  "You don't have enough coins for this gift.",
                 )
                 .having(
-                  (f) => f.fieldError('coins'),
-                  'coins error',
-                  'Send at least 50 coins.',
+                  (f) => f.fieldError('gift_id'),
+                  'gift error',
+                  "You don't have enough coins for this gift.",
                 )
                 .having((f) => f.balance, 'balance', 500),
           ),
@@ -393,7 +502,7 @@ void main() {
           'retry_after_seconds': 12,
         });
         await expectLater(
-          repository.requestGift(5, coins: 100),
+          repository.requestGift(5, giftId: 3),
           throwsA(
             isA<Failure>()
                 .having((f) => f.kind, 'kind', FailureKind.rateLimited)

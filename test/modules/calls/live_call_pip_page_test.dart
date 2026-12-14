@@ -14,6 +14,7 @@ import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_outcomes.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/gift_catalog_item.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/ongoing_call_ui.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
@@ -680,11 +681,8 @@ void main() {
           status: 'ongoing',
           giftOptions: const {
             'can_send': true,
-            'min_coins': 50,
             'max_sendable': 400,
             'reserve_coins': 100,
-            'manual_max': 100000,
-            'packages': [100, 300, 500],
           },
         ),
         'rate_coins_per_minute': 40,
@@ -693,7 +691,14 @@ void main() {
         tester,
         _ongoing(
           call: call,
-          gift: CallGiftPanel(options: call.giftOptions),
+          gift: CallGiftPanel(
+            options: call.giftOptions,
+            // Loaded, so the sheet has no spinner and the page can settle.
+            catalog: const [
+              GiftCatalogItem(id: 1, code: 'rose', name: 'Rose', coinPrice: 5),
+            ],
+            catalogStatus: CallGiftCatalogStatus.loaded,
+          ),
         ),
       );
       expect(page.pip.allowedLog.last, isTrue);

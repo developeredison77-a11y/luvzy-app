@@ -24,6 +24,7 @@ import '../bloc/call_pip_bloc.dart';
 import '../bloc/call_pip_event.dart';
 import '../bloc/call_pip_state.dart';
 import '../widgets/call_gift_sheets.dart';
+import '../widgets/gift_burst_overlay.dart';
 import '../widgets/call_messages.dart';
 import '../widgets/call_pip_view.dart';
 import '../widgets/call_visuals.dart';
@@ -57,6 +58,10 @@ class _LiveCallPageState extends State<LiveCallPage> {
   bool _closePending = false;
   bool _walletOpen = false;
   bool _giftSheetOpen = false;
+
+  // The gift pop-up: counts up with every gift sent or received.
+  int _burstSeq = 0;
+  CallGiftInfo? _burstGift;
   final _alertTag = Object();
 
   // The overlay sections the floating preview must clear; measured after
@@ -260,6 +265,15 @@ class _LiveCallPageState extends State<LiveCallPage> {
 
   void _onGiftNotice(ActiveCallLive state) {
     final gift = state.gift;
+    if (gift.notice == CallGiftNotice.sent ||
+        gift.notice == CallGiftNotice.received) {
+      if (mounted && !_left && !_inPip) {
+        setState(() {
+          _burstSeq++;
+          _burstGift = gift.noticeGift;
+        });
+      }
+    }
     if (gift.notice == CallGiftNotice.none || !_toastAllowed) return;
     final l10n = appText;
     final call = state.call;
@@ -268,26 +282,46 @@ class _LiveCallPageState extends State<LiveCallPage> {
       case CallGiftNotice.none:
         return;
       case CallGiftNotice.sent:
+        final sentGift = gift.noticeGift;
         AppToast.show(
           context,
-          l10n.callsGiftSent(gift.noticeCoins),
+          sentGift == null
+              ? l10n.callsGiftSent(gift.noticeCoins)
+              : l10n.callsGiftSentNamed(sentGift.name),
           type: AppToastType.success,
           tag: _alertTag,
         );
       case CallGiftNotice.received:
         unawaited(HapticFeedback.mediumImpact());
         final total = call?.earningsTotalAmount;
+        final gotGift = gift.noticeGift;
         AppToast.show(
           context,
-          total == null
-              ? l10n.callsGiftReceived(gift.noticeCoins)
-              : l10n.callsGiftReceivedEarned(gift.noticeCoins, total),
+          gotGift == null
+              ? (total == null
+                    ? l10n.callsGiftReceived(gift.noticeCoins)
+                    : l10n.callsGiftReceivedEarned(gift.noticeCoins, total))
+              : (total == null
+                    ? l10n.callsGiftReceivedNamed(name, gotGift.name)
+                    : l10n.callsGiftReceivedNamedEarned(
+                        name,
+                        gotGift.name,
+                        total,
+                      )),
           type: AppToastType.success,
           tag: _alertTag,
         );
       case CallGiftNotice.incomingRequest:
-        // The card on the call screen is the message.
+        // The card on the call screen carries the details.
         unawaited(HapticFeedback.mediumImpact());
+        final asked = gift.noticeGift;
+        if (asked != null) {
+          AppToast.show(
+            context,
+            l10n.callsGiftAsks(name, asked.name),
+            tag: _alertTag,
+          );
+        }
       case CallGiftNotice.declined:
         AppToast.show(context, l10n.callsGiftDeclined(name), tag: _alertTag);
       case CallGiftNotice.expired:
@@ -930,6 +964,9 @@ class _LiveCallPageState extends State<LiveCallPage> {
                 ),
               ),
             ),
+            Center(
+              child: GiftBurstOverlay(seq: _burstSeq, gift: _burstGift),
+            ),
             if (video)
               DraggablePreview(
                 area: box.biggest,
@@ -977,17 +1014,9 @@ extension on _LiveCallPageState {
       options: options,
       busy: gift.isBusy,
       compact: compact,
-      // Always the amount on the card: the server charges what he saw.
-      onAccept: () =>
-          _bloc.add(CallGiftRequestAccepted(request.id, coins: request.coins)),
-      onChange: () => _openGiftSheet(
-        () => showGiftSendSheet(
-          context,
-          peerName: name,
-          requestId: request.id,
-          requestedCoins: request.coins,
-        ),
-      ),
+      // The gift on the card, at the price he saw: the server charges the
+      // request as asked.
+      onSend: () => _bloc.add(CallGiftRequestAccepted(request.id)),
       onDecline: () => _bloc.add(CallGiftRequestDeclined(request.id)),
     );
   }

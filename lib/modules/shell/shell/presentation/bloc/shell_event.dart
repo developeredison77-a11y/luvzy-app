@@ -50,6 +50,11 @@ final class ShellChatsRead extends ShellEvent {
   List<Object?> get props => [count];
 }
 
+/// The server reported that it set the host offline after missed calls.
+final class ShellAutoOfflineReported extends ShellEvent {
+  const ShellAutoOfflineReported();
+}
+
 /// The girl switched her presence in the header.
 final class ShellPresenceToggled extends ShellEvent {
   const ShellPresenceToggled(this.online);

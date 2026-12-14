@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
@@ -13,10 +12,12 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../domain/entities/call_gift.dart';
+import '../../../domain/entities/gift_catalog_item.dart';
 import '../bloc/active_call_bloc.dart';
 import '../bloc/active_call_event.dart';
 import '../bloc/active_call_state.dart';
 import 'call_visuals.dart';
+import 'gift_image.dart';
 import 'live_call_sections.dart' show callSecondaryText;
 
 /// `m:ss` for a countdown.
@@ -25,24 +26,13 @@ String giftClock(int seconds) {
   return '${safe ~/ 60}:${(safe % 60).toString().padLeft(2, '0')}';
 }
 
-/// Opens the sheet where the caller sends a gift. With [requestId] it is the
-/// "Change amount" sheet of an incoming request: [requestedCoins] (capped to
-/// what he can send) is prefilled and the amount is sent as an accept.
+/// Opens the sheet where the caller picks a gift to send.
 Future<void> showGiftSendSheet(
   BuildContext context, {
   required String peerName,
-  int? requestId,
-  int? requestedCoins,
-}) => _showGiftSheet(
-  context,
-  GiftSendSheet(
-    peerName: peerName,
-    requestId: requestId,
-    requestedCoins: requestedCoins,
-  ),
-);
+}) => _showGiftSheet(context, GiftSendSheet(peerName: peerName));
 
-/// Opens the sheet where the callee asks for a gift.
+/// Opens the sheet where the callee picks a gift to ask for.
 Future<void> showGiftRequestSheet(
   BuildContext context, {
   required String peerName,
@@ -66,29 +56,19 @@ Future<void> _showGiftSheet(BuildContext context, Widget sheet) {
   );
 }
 
-/// The caller picks how many coins to send. See [showGiftSendSheet].
+/// The caller picks a gift from the catalog and sends it. See
+/// [showGiftSendSheet].
 class GiftSendSheet extends StatelessWidget {
-  const GiftSendSheet({
-    required this.peerName,
-    this.requestId,
-    this.requestedCoins,
-    super.key,
-  });
+  const GiftSendSheet({required this.peerName, super.key});
 
   final String peerName;
-  final int? requestId;
-  final int? requestedCoins;
 
   @override
-  Widget build(BuildContext context) => _GiftSheet(
-    mode: requestId == null ? _GiftMode.send : _GiftMode.change,
-    peerName: peerName,
-    requestId: requestId,
-    requestedCoins: requestedCoins,
-  );
+  Widget build(BuildContext context) =>
+      _GiftSheet(mode: _GiftMode.send, peerName: peerName);
 }
 
-/// The callee picks how many coins to ask for.
+/// The callee picks a gift from the catalog and asks for it.
 class GiftRequestSheet extends StatelessWidget {
   const GiftRequestSheet({required this.peerName, super.key});
 
@@ -99,30 +79,24 @@ class GiftRequestSheet extends StatelessWidget {
       _GiftSheet(mode: _GiftMode.ask, peerName: peerName);
 }
 
-enum _GiftMode { send, change, ask }
+enum _GiftMode { send, ask }
 
 class _GiftSheet extends StatefulWidget {
-  const _GiftSheet({
-    required this.mode,
-    required this.peerName,
-    this.requestId,
-    this.requestedCoins,
-  });
+  const _GiftSheet({required this.mode, required this.peerName});
 
   final _GiftMode mode;
   final String peerName;
-  final int? requestId;
-  final int? requestedCoins;
 
   @override
   State<_GiftSheet> createState() => _GiftSheetState();
 }
 
 class _GiftSheetState extends State<_GiftSheet> {
-  final _controller = TextEditingController();
+  // The gift tapped, by id; its price and name come from the live catalog.
+  int? _selectedId;
 
-  // The failure number this sheet has already shown or outdated by an edit;
-  // a newer one is the server's answer to the amount just submitted.
+  // The failure number this sheet has already shown or outdated by a new
+  // pick; a newer one is the server's answer to the gift just submitted.
   int _seenFailureSeq = 0;
 
   // The sheet pops itself once. A second pop during the exit animation would
@@ -138,69 +112,48 @@ class _GiftSheetState extends State<_GiftSheet> {
   @override
   void initState() {
     super.initState();
-    final state = context.read<ActiveCallBloc>().state;
-    if (state is ActiveCallLive) _seenFailureSeq = state.gift.failureSeq;
-    final requested = widget.requestedCoins;
-    if (widget.mode == _GiftMode.change &&
-        requested != null &&
-        state is ActiveCallLive) {
-      final options = state.gift.options;
-      final max = options?.maxSendable ?? requested;
-      final min = options?.minCoins ?? 0;
-      final prefill = math.min(requested, max);
-      if (prefill >= min && prefill > 0) _controller.text = '$prefill';
+    final bloc = context.read<ActiveCallBloc>();
+    final state = bloc.state;
+    if (state is ActiveCallLive) {
+      _seenFailureSeq = state.gift.failureSeq;
+      // Normally loaded already; ask again if it never was.
+      if (state.gift.catalogStatus == CallGiftCatalogStatus.idle) {
+        bloc.add(const ActiveCallGiftCatalogRequested());
+      }
     }
   }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  int? get _value => int.tryParse(_controller.text);
 
   void _dismissServerError() {
     final state = context.read<ActiveCallBloc>().state;
     if (state is ActiveCallLive) _seenFailureSeq = state.gift.failureSeq;
   }
 
-  void _submit(int coins) {
+  void _pick(int id) => setState(() {
+    _dismissServerError();
+    _selectedId = id;
+  });
+
+  void _submit(GiftCatalogItem gift) {
     final bloc = context.read<ActiveCallBloc>();
     switch (widget.mode) {
       case _GiftMode.send:
-        bloc.add(CallGiftSendRequested(coins));
-      case _GiftMode.change:
-        bloc.add(CallGiftRequestAccepted(widget.requestId!, coins: coins));
+        bloc.add(CallGiftSendRequested(gift));
       case _GiftMode.ask:
-        bloc.add(CallGiftRequestSubmitted(coins));
+        bloc.add(CallGiftRequestSubmitted(gift));
     }
   }
-
-  void _pick(int coins) => setState(() {
-    _dismissServerError();
-    _controller.text = '$coins';
-    _controller.selection = TextSelection.collapsed(
-      offset: _controller.text.length,
-    );
-  });
 
   @override
   Widget build(BuildContext context) =>
       BlocConsumer<ActiveCallBloc, ActiveCallState>(
         // Closes after a successful action (busy ends without a new failure)
-        // and when the sheet no longer applies (call over, request gone).
+        // and when the sheet no longer applies (call over).
         listenWhen: (previous, next) {
           if (next is! ActiveCallLive || next.gift.options == null) return true;
-          if (widget.mode == _GiftMode.change &&
-              next.gift.request == null &&
-              !next.gift.isBusy) {
-            return true;
-          }
           if (previous is! ActiveCallLive) return false;
           // The gift went through, seen as the answer or, after a lost
           // answer, as a refresh: either way there is nothing left to send.
-          if (widget.mode != _GiftMode.ask &&
+          if (widget.mode == _GiftMode.send &&
               next.gift.notice == CallGiftNotice.sent &&
               next.gift.noticeSeq != previous.gift.noticeSeq) {
             return true;
@@ -222,205 +175,231 @@ class _GiftSheetState extends State<_GiftSheet> {
     final l10n = appText;
     final colors = AppColors.of(context);
     final options = live.gift.options!;
-    final mode = widget.mode;
-    final ask = mode == _GiftMode.ask;
+    final ask = widget.mode == _GiftMode.ask;
     final busy = live.gift.isBusy;
-    final min = options.minCoins;
-    final max = ask ? options.maxCoins : options.maxSendable;
+    final now = context.read<ActiveCallBloc>().clock;
+    final cooldown = ask ? _cooldownLeft(live.gift, options, now) : null;
     final open = ask ? options.canRequest : options.canSend;
-    final capReached = !ask && _giftCapReached(options);
-    final capText = ask ? null : _giftCapText(options);
     final name = callPeerName(context, widget.peerName);
-    final value = _value;
-    final text = _controller.text;
-    // Every amount is capped by the admin's manual maximum, packages too.
-    final manualMax = options.manualMax;
-    final packages = [
-      for (final coins in options.packages)
-        if (coins <= manualMax) coins,
-    ];
-    final customMax = math.min(max, manualMax);
-    final withinRange =
-        open &&
-        !capReached &&
-        max >= min &&
-        value != null &&
-        value >= min &&
-        value <= max &&
-        value <= manualMax;
+    final maxSendable = options.maxSendable;
+
+    // A tile is on only when gifts are on and (to send) the price fits.
+    bool enabled(GiftCatalogItem gift) =>
+        open && !busy && (ask || gift.coinPrice <= maxSendable);
+
+    GiftCatalogItem? selected;
+    for (final gift in live.gift.catalog) {
+      if (gift.id == _selectedId && enabled(gift)) selected = gift;
+    }
     final serverMessage = live.gift.failureSeq != _seenFailureSeq && !busy
         ? (live.gift.failureMessage?.trim().isNotEmpty ?? false
               ? live.gift.failureMessage!
               : l10n.callsGiftFailed)
         : null;
-    String? error;
-    if (open && !capReached && text.isNotEmpty && !withinRange) {
-      error = value == null || value < min
-          ? l10n.callsGiftErrorMin(min)
-          : (value > manualMax
-                ? l10n.callsGiftErrorManualMax(manualMax)
-                : ask
-                ? l10n.callsGiftErrorMaxAsk(max)
-                : (capText ?? l10n.callsGiftErrorMax(max)));
-    }
-    if (error == null && open && !capReached) error = serverMessage;
-    final String? helper = !open
-        ? null
-        : (capText ??
-              (manualMax < max
-                  ? l10n.callsGiftManualMaxHelper(customMax)
-                  : (ask
-                        ? l10n.callsGiftRangeHelperAsk(min, max)
-                        : l10n.callsGiftRangeHelper(min, max))));
     final muted = Styles.quicksand12.copyWith(color: colors.textMuted);
-    final String title;
-    final String subtitle;
-    switch (mode) {
-      case _GiftMode.send:
-        title = l10n.callsGiftSendTitle;
-        subtitle = l10n.callsGiftSendSubtitle(name);
-      case _GiftMode.change:
-        title = l10n.callsGiftChangeTitle;
-        subtitle = l10n.callsGiftChangeSubtitle(name);
-      case _GiftMode.ask:
-        title = l10n.callsGiftAskTitle;
-        subtitle = l10n.callsGiftAskSubtitle(name);
-    }
-    final String action = withinRange
-        ? (ask
-              ? l10n.callsGiftAskAction(value)
-              : l10n.callsGiftSendAction(value))
-        : (ask ? l10n.callsGiftAskActionEmpty : l10n.callsGiftSendActionEmpty);
-    final now = context.read<ActiveCallBloc>().clock;
     final rate = live.call?.rateCoinsPerMinute ?? 0;
-    final minutes = !ask && withinRange
-        ? _minutesAfter(live, value, rate)
+    final minutes = !ask && selected != null
+        ? _minutesAfter(live, selected.coinPrice, rate)
         : null;
     final balance = live.balance;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: Styles.quicksandDynamic(
-                    size: 22,
-                    weight: FontWeight.w800,
-                  ),
+    final String? limitNote;
+    if (ask || !open) {
+      limitNote = null;
+    } else {
+      limitNote =
+          _giftCapText(options) ??
+          (live.gift.catalog.any((gift) => gift.coinPrice > maxSendable)
+              ? l10n.callsGiftMaxNote(maxSendable)
+              : null);
+    }
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                ask ? l10n.callsGiftAskTitle : l10n.callsGiftSendTitle,
+                style: Styles.quicksandDynamic(
+                  size: 22,
+                  weight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(subtitle, style: muted),
-              if (!ask && balance != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  l10n.callsGiftBalance(balance),
-                  style: Styles.quicksandDynamic(
-                    size: 14,
-                    weight: FontWeight.w700,
-                    color: Palette.gold,
-                  ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              ask
+                  ? l10n.callsGiftAskSubtitle(name)
+                  : l10n.callsGiftSendSubtitle(name),
+              style: muted,
+            ),
+            if (!ask && balance != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                l10n.callsGiftBalance(balance),
+                style: Styles.quicksandDynamic(
+                  size: 14,
+                  weight: FontWeight.w700,
+                  color: Palette.gold,
                 ),
-              ],
-              const SizedBox(height: 14),
-              if (!open &&
-                  ask &&
-                  _cooldownLeft(live.gift, options, now) != null)
-                _CooldownNote(until: options.cooldownUntil!, now: now)
-              else if (!open)
-                _UnavailableNote(
-                  text: ask
-                      ? _askUnavailable(live.gift, options)
-                      : giftLimitReason(options),
-                )
-              else
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final coins in packages)
-                      _AmountChip(
-                        coins: coins,
-                        selected: value == coins,
-                        enabled:
-                            !busy &&
-                            !capReached &&
-                            coins >= min &&
-                            coins <= max,
-                        note: ask || coins <= max
-                            ? _ChipNote.none
-                            : (_giftCapRemaining(options) != null
-                                  ? _ChipNote.overLimit
-                                  : _ChipNote.needsMore),
-                        onTap: () => _pick(coins),
-                      ),
-                  ],
-                ),
-              const SizedBox(height: 14),
-              TextField(
-                key: const ValueKey('gift-amount'),
-                controller: _controller,
-                enabled: open && !capReached && !busy,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(7),
-                ],
-                decoration: InputDecoration(
-                  labelText: l10n.callsGiftCustomLabel,
-                  helperText: helper,
-                  helperMaxLines: 2,
-                  errorText: error,
-                  errorMaxLines: 2,
-                ),
-                onChanged: (_) => setState(_dismissServerError),
-                onSubmitted: (_) {
-                  if (withinRange && !busy) _submit(value);
-                },
-              ),
-              if (minutes != null) ...[
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    const Icon(Icons.schedule, size: 16, color: Palette.violet),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        l10n.callsGiftTimePreview(minutes),
-                        style: muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (!ask && options.reserveCoins > 0) ...[
-                const SizedBox(height: 6),
-                Text(
-                  l10n.callsGiftKeepReserve(options.reserveCoins),
-                  style: muted,
-                ),
-              ],
-              const SizedBox(height: 16),
-              GradientButton(
-                label: action,
-                icon: Icons.card_giftcard,
-                busy: busy,
-                onPressed: withinRange ? () => _submit(value) : null,
               ),
             ],
-          ),
+            const SizedBox(height: 14),
+            if (!open && ask && cooldown != null)
+              _CooldownNote(until: options.cooldownUntil!, now: now)
+            else if (!open)
+              _UnavailableNote(
+                text: ask
+                    ? _askUnavailable(live.gift, options)
+                    : giftLimitReason(options),
+              ),
+            if (!open) const SizedBox(height: 12),
+            _catalogView(live.gift, enabled, selected),
+            if (limitNote != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                limitNote,
+                style: Styles.quicksandDynamic(
+                  size: 12,
+                  weight: FontWeight.w600,
+                  color: Palette.gold,
+                ),
+              ),
+            ],
+            if (minutes != null) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Icon(Icons.schedule, size: 16, color: Palette.violet),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      l10n.callsGiftTimePreview(minutes),
+                      style: muted,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (!ask && options.reserveCoins > 0) ...[
+              const SizedBox(height: 6),
+              Text(
+                l10n.callsGiftKeepReserve(options.reserveCoins),
+                style: muted,
+              ),
+            ],
+            if (serverMessage != null) ...[
+              const SizedBox(height: 10),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  serverMessage,
+                  style: Styles.quicksandDynamic(
+                    size: 13,
+                    weight: FontWeight.w700,
+                    color: Palette.danger,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            GradientButton(
+              label: selected == null
+                  ? (ask
+                        ? l10n.callsGiftAskActionEmpty
+                        : l10n.callsGiftSendActionEmpty)
+                  : (ask
+                        ? l10n.callsGiftAskAction(selected.name)
+                        : l10n.callsGiftSendAction(
+                            selected.name,
+                            selected.coinPrice,
+                          )),
+              icon: Icons.card_giftcard,
+              busy: busy,
+              onPressed: selected == null || busy
+                  ? null
+                  : () => _submit(selected!),
+            ),
+          ],
         ),
       ),
     );
+  }
+
+  /// The grid, or what stands in for it while the catalog is not there.
+  Widget _catalogView(
+    CallGiftPanel gift,
+    bool Function(GiftCatalogItem) enabled,
+    GiftCatalogItem? selected,
+  ) {
+    final l10n = appText;
+    switch (gift.catalogStatus) {
+      case CallGiftCatalogStatus.idle:
+      case CallGiftCatalogStatus.loading:
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 28),
+          child: Center(
+            child: Semantics(
+              label: l10n.callsGiftCatalogLoading,
+              child: const SizedBox(
+                key: ValueKey('gift-catalog-loading'),
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(strokeWidth: 3),
+              ),
+            ),
+          ),
+        );
+      case CallGiftCatalogStatus.failed:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _UnavailableNote(text: l10n.callsGiftCatalogFailed),
+            const SizedBox(height: 10),
+            AppOutlineButton(
+              label: l10n.callsGiftCatalogRetry,
+              onPressed: () => context.read<ActiveCallBloc>().add(
+                const ActiveCallGiftCatalogRequested(),
+              ),
+            ),
+          ],
+        );
+      case CallGiftCatalogStatus.loaded:
+        if (gift.catalog.isEmpty) {
+          return _UnavailableNote(text: l10n.callsGiftCatalogEmpty);
+        }
+        return LayoutBuilder(
+          builder: (context, box) {
+            const gap = 8.0;
+            // Four across on phones; fewer when the sheet is very narrow.
+            final columns = box.maxWidth >= 300
+                ? 4
+                : (box.maxWidth >= 220 ? 3 : 2);
+            final width = (box.maxWidth - gap * (columns - 1)) / columns;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final item in gift.catalog)
+                  SizedBox(
+                    width: width,
+                    child: _GiftTile(
+                      key: ValueKey('gift-tile-${item.id}'),
+                      gift: item,
+                      selected: selected?.id == item.id,
+                      enabled: enabled(item),
+                      onTap: () => _pick(item.id),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+    }
   }
 
   /// Seconds until she may ask again, or null with no cooldown running.
@@ -466,6 +445,110 @@ class _GiftSheetState extends State<_GiftSheet> {
   }
 }
 
+/// One gift of the grid: picture, name and price.
+class _GiftTile extends StatelessWidget {
+  const _GiftTile({
+    required this.gift,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+    super.key,
+  });
+
+  final GiftCatalogItem gift;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = appText;
+    final colors = AppColors.of(context);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      selected: selected,
+      excludeSemantics: true,
+      label: enabled
+          ? l10n.callsGiftTileSemantic(gift.name, gift.coinPrice)
+          : l10n.callsGiftTileSemanticOff(gift.name, gift.coinPrice),
+      onTap: enabled ? onTap : null,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: enabled ? onTap : null,
+            borderRadius: BorderRadius.circular(16),
+            child: Ink(
+              decoration: BoxDecoration(
+                gradient: selected ? Palette.gradient : null,
+                color: selected ? null : Glass.pillFill,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: selected ? Colors.transparent : Glass.fieldBorder,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+                child: LayoutBuilder(
+                  builder: (context, box) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      GiftImage(
+                        imageUrl: gift.imageUrl,
+                        size: (box.maxWidth * .75).clamp(32.0, 64.0),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        gift.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: Styles.quicksandDynamic(
+                          size: 12,
+                          weight: FontWeight.w700,
+                          color: selected ? Palette.white : colors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.monetization_on_rounded,
+                            size: 12,
+                            color: Palette.gold,
+                          ),
+                          const SizedBox(width: 2),
+                          Flexible(
+                            child: Text(
+                              '${gift.coinPrice}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Styles.quicksandDynamic(
+                                size: 12,
+                                weight: FontWeight.w800,
+                                color: selected
+                                    ? Palette.white
+                                    : colors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Coins left under the cap that sets the send limit, or null when no cap
 /// does (or an older server sent none).
 int? _giftCapRemaining(CallGiftOptions options) => switch (options.limit) {
@@ -474,10 +557,10 @@ int? _giftCapRemaining(CallGiftOptions options) => switch (options.limit) {
   _ => null,
 };
 
-/// A cap leaves less than the smallest gift.
+/// A cap leaves nothing to send.
 bool _giftCapReached(CallGiftOptions options) {
   final left = _giftCapRemaining(options);
-  return left != null && left < options.minCoins;
+  return left != null && left <= 0;
 }
 
 /// When the daily caps reset, in the device's local time and 12/24h setting;
@@ -509,7 +592,7 @@ String? _giftCapText(CallGiftOptions options) {
   final left = _giftCapRemaining(options);
   if (left == null) return null;
   final l10n = appText;
-  final reached = left < options.minCoins;
+  final reached = left <= 0;
   return switch (options.limit) {
     CallGiftLimit.dailyCap =>
       reached
@@ -588,96 +671,6 @@ class _CooldownNoteState extends State<_CooldownNote> {
   }
 }
 
-/// The small caption under a disabled chip: the balance is short, or a cap
-/// is in the way.
-enum _ChipNote { none, needsMore, overLimit }
-
-class _AmountChip extends StatelessWidget {
-  const _AmountChip({
-    required this.coins,
-    required this.selected,
-    required this.enabled,
-    required this.note,
-    required this.onTap,
-  });
-
-  final int coins;
-  final bool selected;
-  final bool enabled;
-  final _ChipNote note;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = appText;
-    final colors = AppColors.of(context);
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      selected: selected,
-      excludeSemantics: true,
-      label: switch (note) {
-        _ChipNote.needsMore => l10n.callsGiftChipSemanticDisabled(coins),
-        _ChipNote.overLimit => l10n.callsGiftChipSemanticOverLimit(coins),
-        _ChipNote.none => l10n.callsGiftChipSemantic(coins),
-      },
-      onTap: enabled ? onTap : null,
-      child: Opacity(
-        opacity: enabled ? 1 : 0.5,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: enabled ? onTap : null,
-            borderRadius: BorderRadius.circular(16),
-            child: Ink(
-              decoration: BoxDecoration(
-                gradient: selected ? Palette.gradient : null,
-                color: selected ? null : Glass.pillFill,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: selected ? Colors.transparent : Glass.fieldBorder,
-                ),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 88, minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '$coins',
-                        style: Styles.quicksandDynamic(
-                          size: 16,
-                          weight: FontWeight.w800,
-                          color: selected ? Palette.white : colors.textPrimary,
-                        ),
-                      ),
-                      if (note != _ChipNote.none)
-                        Text(
-                          note == _ChipNote.overLimit
-                              ? l10n.callsGiftChipOverLimit
-                              : l10n.callsGiftChipNeedMore,
-                          style: Styles.quicksandDynamic(
-                            size: 10,
-                            color: colors.textMuted,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Counts down from [seconds] once a second and builds [builder] with the
 /// `m:ss` text. Excluded from semantics: it must not be announced each tick.
 class _GiftCountdown extends StatefulWidget {
@@ -718,21 +711,22 @@ class _GiftCountdownState extends State<_GiftCountdown> {
       ExcludeSemantics(child: widget.builder(giftClock(_left)));
 }
 
-/// How long Accept and Change stay off after a request first appears, so a
-/// request swapped under his finger cannot be accepted by mistake.
+/// How long Send stays off after a request first appears, so a request
+/// swapped under his finger cannot be accepted by mistake.
 const giftRequestArmDelay = Duration(milliseconds: 1500);
 
-/// The caller's overlay card for a gift request from the callee. Accept and
-/// Change wake up [giftRequestArmDelay] after the request id first shows (a
-/// new id starts the delay again); Decline is always ready.
+/// The caller's overlay card for a gift request from the callee: the gift's
+/// picture, name and coins, with Send and Decline. Send wakes up
+/// [giftRequestArmDelay] after the request id first shows (a new id starts
+/// the delay again); Decline is always ready. There is no way to change the
+/// gift or its price: he sends what was asked or declines.
 class IncomingGiftRequestCard extends StatefulWidget {
   const IncomingGiftRequestCard({
     required this.name,
     required this.request,
     required this.options,
     required this.busy,
-    required this.onAccept,
-    required this.onChange,
+    required this.onSend,
     required this.onDecline,
     this.compact = false,
     super.key,
@@ -742,10 +736,9 @@ class IncomingGiftRequestCard extends StatefulWidget {
   final CallGiftRequest request;
   final CallGiftOptions? options;
 
-  /// Accepting or declining is in flight.
+  /// Sending or declining is in flight.
   final bool busy;
-  final VoidCallback onAccept;
-  final VoidCallback onChange;
+  final VoidCallback onSend;
   final VoidCallback onDecline;
   final bool compact;
 
@@ -791,49 +784,39 @@ class _IncomingGiftRequestCardState extends State<IncomingGiftRequestCard> {
     final options = widget.options;
     final busy = widget.busy;
     final compact = widget.compact;
-    final onAccept = widget.onAccept;
-    final onChange = widget.onChange;
-    final onDecline = widget.onDecline;
     final name = widget.name;
-    final canSend = options?.canSend ?? false;
     final max = options?.maxSendable ?? 0;
     final capReached = options != null && _giftCapReached(options);
     final capText = options == null ? null : _giftCapText(options);
-    final declineOnly = !canSend || capReached;
-    final tooMuch = canSend && request.coins > max;
+    // Judged against this request's own coins, not `canSend`: the request
+    // keeps the price it was asked at, even if the cheapest gift in the list
+    // now costs more (or the list is empty).
+    final declineOnly = options == null || max <= 0 || capReached;
+    final tooMuch = !declineOnly && request.coins > max;
     final String? hint = declineOnly
         ? (options == null
               ? l10n.callsGiftUnavailableNoCoins
               : giftLimitReason(options))
         : (tooMuch ? (capText ?? l10n.callsGiftRequestMaxHint(max)) : null);
     final canAccept = !declineOnly && !tooMuch && !busy && !_arming;
-    final title = l10n.callsGiftRequestTitle(name, request.coins);
+    final title = l10n.callsGiftRequestTitle(name, request.gift.name);
     // Fades in while the delay runs; spoken as "available in a moment".
-    Widget arming(Widget button) => Semantics(
+    final send = Semantics(
       hint: _arming ? l10n.callsGiftArmingHint : null,
       child: AnimatedOpacity(
         opacity: _arming ? 0.55 : 1,
         duration: const Duration(milliseconds: 300),
-        child: button,
-      ),
-    );
-    final accept = arming(
-      GradientButton(
-        label: l10n.callsGiftAccept,
-        compact: compact,
-        busy: busy,
-        onPressed: canAccept ? onAccept : null,
-      ),
-    );
-    final change = arming(
-      AppOutlineButton(
-        label: l10n.callsGiftChange,
-        onPressed: busy || _arming ? null : onChange,
+        child: GradientButton(
+          label: l10n.callsGiftCardSend,
+          compact: compact,
+          busy: busy,
+          onPressed: canAccept ? widget.onSend : null,
+        ),
       ),
     );
     final decline = AppOutlineButton(
       label: l10n.callsGiftDecline,
-      onPressed: busy ? null : onDecline,
+      onPressed: busy ? null : widget.onDecline,
     );
     // On short screens a long cap message shows two lines and ellipsizes;
     // screen readers still get all of it.
@@ -861,7 +844,10 @@ class _IncomingGiftRequestCardState extends State<IncomingGiftRequestCard> {
         children: [
           Row(
             children: [
-              const _GiftBadge(),
+              GiftImage(
+                imageUrl: request.gift.imageUrl,
+                size: compact ? 40 : 52,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -881,9 +867,26 @@ class _IncomingGiftRequestCardState extends State<IncomingGiftRequestCard> {
                     _GiftCountdown(
                       key: ValueKey('countdown-${request.id}'),
                       seconds: request.expiresInSeconds ?? 60,
-                      builder: (time) => Text(
-                        l10n.callsGiftRequestExpires(time),
-                        style: callSecondaryText(12),
+                      builder: (time) => Row(
+                        children: [
+                          Text(
+                            l10n.callsGiftCoins(request.coins),
+                            style: Styles.quicksandDynamic(
+                              size: 13,
+                              weight: FontWeight.w800,
+                              color: Palette.gold,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              l10n.callsGiftRequestExpires(time),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: callSecondaryText(12),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -895,27 +898,14 @@ class _IncomingGiftRequestCardState extends State<IncomingGiftRequestCard> {
           SizedBox(height: compact ? 4 : 12),
           if (declineOnly)
             decline
-          else if (compact)
+          else
             Row(
               children: [
-                Expanded(child: accept),
-                const SizedBox(width: 6),
-                Expanded(child: change),
-                const SizedBox(width: 6),
-                Expanded(child: decline),
-              ],
-            )
-          else ...[
-            accept,
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(child: change),
-                const SizedBox(width: 8),
+                Expanded(child: send),
+                SizedBox(width: compact ? 6 : 8),
                 Expanded(child: decline),
               ],
             ),
-          ],
         ],
       ),
     );
@@ -946,14 +936,14 @@ class PendingGiftRequestChip extends StatelessWidget {
       compact: compact,
       child: Row(
         children: [
-          const _GiftBadge(),
+          GiftImage(imageUrl: request.gift.imageUrl, size: 36),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  l10n.callsGiftPendingTitle(name, request.coins),
+                  l10n.callsGiftPendingTitle(name, request.gift.name),
                   style: Styles.quicksandDynamic(
                     size: compact ? 13 : 14,
                     weight: FontWeight.w700,
@@ -984,22 +974,6 @@ class PendingGiftRequestChip extends StatelessWidget {
       ),
     );
   }
-}
-
-class _GiftBadge extends StatelessWidget {
-  const _GiftBadge();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 36,
-    height: 36,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      gradient: Palette.gradient,
-      boxShadow: Glass.buttonGlow,
-    ),
-    child: const Icon(Icons.card_giftcard, size: 19, color: Palette.white),
-  );
 }
 
 class _GiftOverlayShell extends StatelessWidget {

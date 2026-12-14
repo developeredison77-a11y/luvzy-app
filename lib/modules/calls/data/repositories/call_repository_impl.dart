@@ -8,6 +8,7 @@ import '../../domain/entities/call_activity.dart';
 import '../../domain/entities/call_config.dart';
 import '../../domain/entities/call_record.dart';
 import '../../domain/entities/call_target.dart';
+import '../../domain/entities/gift_catalog_item.dart';
 import '../../domain/repositories/call_repository.dart';
 import '../datasources/call_remote_data_source.dart';
 import '../models/call_models.dart';
@@ -109,34 +110,38 @@ class CallRepositoryImpl implements CallRepository {
   );
 
   @override
+  Future<List<GiftCatalogItem>> giftCatalog() =>
+      guardApi(() async => CallModels.giftCatalog(await _remote.giftCatalog()));
+
+  @override
   Future<CallRecord> sendGift(
     int id, {
-    required int coins,
+    required int giftId,
+    required int expectedCoins,
     required String idempotencyKey,
   }) => guardApi(
     () async => CallModels.callResponse(
       await _remote.sendGift(id, {
-        'coins': coins,
+        'gift_id': giftId,
+        'expected_coins': expectedCoins,
         'idempotency_key': idempotencyKey,
       }),
     ),
   );
 
   @override
-  Future<CallRecord> requestGift(int id, {required int coins}) => guardApi(
-    () async => CallModels.callResponse(await _remote.requestGift(id, coins)),
+  Future<CallRecord> requestGift(int id, {required int giftId}) => guardApi(
+    () async => CallModels.callResponse(await _remote.requestGift(id, giftId)),
   );
 
   @override
   Future<CallRecord> acceptGiftRequest(
     int id,
     int requestId, {
-    int? coins,
     required String idempotencyKey,
   }) => guardApi(
     () async => CallModels.callResponse(
       await _remote.acceptGiftRequest(id, requestId, {
-        if (coins != null) 'coins': coins,
         'idempotency_key': idempotencyKey,
       }),
     ),

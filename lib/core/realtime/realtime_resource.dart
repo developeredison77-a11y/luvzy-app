@@ -10,6 +10,9 @@ enum RealtimeResource {
   favorites('favorites'),
   likes('likes'),
   presence('presence'),
+
+  /// The server set the host offline after calls she declined or left unanswered.
+  hostAutoOffline('host_auto_offline'),
   chat('chat'),
   calls('calls'),
   wallet('wallet'),

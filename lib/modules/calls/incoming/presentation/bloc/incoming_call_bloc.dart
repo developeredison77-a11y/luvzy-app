@@ -156,6 +156,8 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
             current.call.id == action.callId) {
           emit(const IncomingCallIdle());
         }
+        // The decline can change her presence (missed-call streak): refresh her profile like any ring that ended.
+        _reportActivity(const IncomingRingEnded());
     }
   }
 
@@ -309,6 +311,9 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
       await _rejectCall(call.id);
     } on Failure {
       // The call expires on its own if the rejection could not be recorded.
+    } finally {
+      // A decline can change her presence (missed-call streak): refresh her profile.
+      _reportActivity(const IncomingRingEnded());
     }
   }
 

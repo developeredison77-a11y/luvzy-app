@@ -3,6 +3,7 @@ import '../../../../core/utils/json_read.dart';
 import '../../domain/entities/call_config.dart';
 import '../../domain/entities/call_gift.dart';
 import '../../domain/entities/call_record.dart';
+import '../../domain/entities/gift_catalog_item.dart';
 
 /// Maps `/calls` JSON to domain entities. Media URLs are re-rooted on the
 /// API origin so authenticated photos reach the same host as the API.
@@ -22,6 +23,15 @@ abstract final class CallModels {
     return photo == null ? null : ApiSupport.resolveMediaUrl(photo);
   }
 
+  static CallOptions? _callOptions(Object? json) {
+    if (json is! Map) return null;
+    final map = asMap(json);
+    return CallOptions(
+      audio: asBool(map['audio']),
+      video: asBool(map['video']),
+    );
+  }
+
   static CallPeer peer(Object? json) {
     final map = asMap(json);
     return CallPeer(
@@ -30,6 +40,7 @@ abstract final class CallModels {
       age: asIntOrNull(map['age']),
       photo: _photo(map['photo']),
       role: asStringOrNull(map['role']),
+      callOptions: _callOptions(map['call_options']),
     );
   }
 
@@ -45,6 +56,61 @@ abstract final class CallModels {
     );
   }
 
+  /// Name of a gift row that predates the catalog (the server sends none).
+  static const _legacyGiftName = 'Coins gift';
+
+  /// The gift fields the server repeats on requests, sent gifts and the
+  /// newest-gift block: `gift_id`, `name`, `image_url`, `coins`.
+  static CallGiftInfo giftInfo(Map<String, Object?> map) {
+    final name = asStringOrNull(map['name']);
+    return CallGiftInfo(
+      giftId: asIntOrNull(map['gift_id']),
+      name: name == null || name.trim().isEmpty ? _legacyGiftName : name,
+      coins: asInt(map['coins']),
+      imageUrl: _giftImage(map['image_url']),
+    );
+  }
+
+  /// Gift pictures are public absolute URLs: kept as sent, no re-rooting.
+  static String? _giftImage(Object? value) {
+    final url = asStringOrNull(value);
+    return url == null || url.isEmpty ? null : url;
+  }
+
+  static GiftCatalogItem? giftCatalogItem(Object? json) {
+    if (json is! Map) return null;
+    final map = asMap(json);
+    final id = asIntOrNull(map['id']);
+    if (id == null) return null;
+    return GiftCatalogItem(
+      id: id,
+      code: asString(map['code']),
+      name: asString(map['name']),
+      coinPrice: asInt(map['coin_price']),
+      imageUrl: _giftImage(map['image_url']),
+    );
+  }
+
+  /// `{data: {gifts: [...], reserve_coins}}`.
+  static List<GiftCatalogItem> giftCatalog(Map<String, Object?> response) =>
+      asList(asMap(response['data'])['gifts'])
+          .map(giftCatalogItem)
+          .whereType<GiftCatalogItem>()
+          .toList(growable: false);
+
+  static CallGiftEvent? giftEvent(Object? json) {
+    if (json is! Map) return null;
+    final map = asMap(json);
+    final id = asIntOrNull(map['id']);
+    if (id == null) return null;
+    return CallGiftEvent(
+      id: id,
+      gift: giftInfo(map),
+      fromRequest: asBool(map['from_request']),
+      createdAt: asDate(map['created_at']),
+    );
+  }
+
   static CallGiftRequest? giftRequest(Object? json) {
     if (json is! Map) return null;
     final map = asMap(json);
@@ -52,7 +118,7 @@ abstract final class CallModels {
     if (id == null) return null;
     return CallGiftRequest(
       id: id,
-      coins: asInt(map['coins']),
+      gift: giftInfo(map),
       mine: asBool(map['mine']),
       expiresAt: asDate(map['expires_at']),
       expiresInSeconds: asIntOrNull(map['expires_in_seconds']),
@@ -65,18 +131,8 @@ abstract final class CallModels {
     return CallGiftOptions(
       canSend: asBool(map['can_send']),
       canRequest: asBool(map['can_request']),
-      minCoins: asInt(map['min_coins']),
       maxSendable: asInt(map['max_sendable']),
       reserveCoins: asInt(map['reserve_coins']),
-      maxCoins: asInt(map['max_coins']),
-      manualMax: switch (asIntOrNull(map['manual_max'])) {
-        final int value when value >= callGiftMinManualMax => value,
-        final int _ => callGiftMinManualMax,
-        _ => callGiftDefaultManualMax,
-      },
-      packages: asList(
-        map['packages'],
-      ).map(asIntOrNull).whereType<int>().toList(growable: false),
       cooldownUntil: asDate(map['cooldown_until']),
       limit: switch (asStringOrNull(map['limit'])) {
         'balance' => CallGiftLimit.balance,
@@ -104,6 +160,7 @@ abstract final class CallModels {
       earningsAmount: earnings is Map
           ? asStringOrNull(asMap(earnings)['amount'])
           : null,
+      latest: giftEvent(map['latest']),
     );
   }
 

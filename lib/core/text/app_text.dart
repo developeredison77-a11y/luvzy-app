@@ -342,6 +342,18 @@ class AppText {
     return '$kind · $summary';
   }
 
+  String callsCallAgainAudio(Object name) {
+    return 'Call $name again';
+  }
+
+  String callsCallAgainVideo(Object name) {
+    return 'Video call $name again';
+  }
+
+  String callsCallMenuTooltip(Object name) {
+    return 'Call $name';
+  }
+
   String get callsIncomingAcceptSemantic => 'Accept call';
 
   String callsIncomingBodyAudio(Object name) {
@@ -574,9 +586,9 @@ class AppText {
 
   String get callsGiftAskButton => 'Ask gift';
 
-  String get callsGiftButtonSemantic => 'Send a gift of coins';
+  String get callsGiftButtonSemantic => 'Send a gift';
 
-  String get callsGiftAskButtonSemantic => 'Ask for a gift of coins';
+  String get callsGiftAskButtonSemantic => 'Ask for a gift';
 
   String callsGiftButtonUnavailable(Object label, Object reason) {
     return '$label, unavailable: $reason';
@@ -594,59 +606,37 @@ class AppText {
 
   String get callsGiftSendTitle => 'Send a gift';
 
-  String get callsGiftChangeTitle => 'Change amount';
-
   String callsGiftSendSubtitle(Object name) {
-    return 'Show $name some love. The coins reach them right away.';
-  }
-
-  String callsGiftChangeSubtitle(Object name) {
-    return 'Choose how many coins to send $name instead.';
+    return 'Pick a gift for $name. It reaches them right away.';
   }
 
   String callsGiftBalance(Object balance) {
     return 'Your balance: $balance coins';
   }
 
-  String get callsGiftChipNeedMore => 'Needs more coins';
-
-  String callsGiftChipSemantic(Object coins) {
+  String callsGiftCoins(Object coins) {
     return '$coins coins';
   }
 
-  String callsGiftChipSemanticDisabled(Object coins) {
-    return '$coins coins, needs more coins';
+  String callsGiftTileSemantic(Object name, Object coins) {
+    return '$name, $coins coins';
   }
 
-  String get callsGiftCustomLabel => 'Other amount';
-
-  String callsGiftRangeHelper(Object min, Object max) {
-    return 'You can send $min–$max coins';
+  String callsGiftTileSemanticOff(Object name, Object coins) {
+    return '$name, $coins coins, not available';
   }
 
-  String callsGiftRangeHelperAsk(Object min, Object max) {
-    return 'You can ask for $min–$max coins';
+  String callsGiftMaxNote(Object max) {
+    return 'You can send gifts up to $max coins right now.';
   }
 
-  String callsGiftManualMaxHelper(Object max) {
-    return 'Max $max coins';
-  }
+  String get callsGiftCatalogLoading => 'Loading gifts';
 
-  String callsGiftErrorManualMax(Object max) {
-    return 'You can send or request at most $max coins.';
-  }
+  String get callsGiftCatalogFailed => 'The gifts could not be loaded.';
 
-  String callsGiftErrorMin(Object min) {
-    return 'Enter at least $min coins';
-  }
+  String get callsGiftCatalogRetry => 'Try again';
 
-  String callsGiftErrorMax(Object max) {
-    return 'You can send up to $max coins';
-  }
-
-  String callsGiftErrorMaxAsk(Object max) {
-    return 'You can ask for up to $max coins';
-  }
+  String get callsGiftCatalogEmpty => 'No gifts are available right now.';
 
   String callsGiftDailyCapLeft(Object n) {
     return 'You can send up to $n more coins today.';
@@ -666,12 +656,6 @@ class AppText {
 
   String get callsGiftResetsMidnightIst => 'midnight (IST)';
 
-  String get callsGiftChipOverLimit => "Over today's limit";
-
-  String callsGiftChipSemanticOverLimit(Object coins) {
-    return "$coins coins, over today's limit";
-  }
-
   String callsGiftButtonUnavailableShort(Object label) {
     return '$label, unavailable';
   }
@@ -684,8 +668,8 @@ class AppText {
     return 'We keep $reserve coins on your balance so your call can go on.';
   }
 
-  String callsGiftSendAction(Object coins) {
-    return 'Send $coins coins';
+  String callsGiftSendAction(Object name, Object coins) {
+    return 'Send $name · $coins coins';
   }
 
   String get callsGiftSendActionEmpty => 'Send gift';
@@ -696,8 +680,8 @@ class AppText {
     return '$name decides whether to send it. You will not see their balance.';
   }
 
-  String callsGiftAskAction(Object coins) {
-    return 'Ask for $coins coins';
+  String callsGiftAskAction(Object name) {
+    return 'Ask for $name';
   }
 
   String get callsGiftAskActionEmpty => 'Ask for a gift';
@@ -706,36 +690,26 @@ class AppText {
     return 'You can ask again in ${seconds}s';
   }
 
-  String callsGiftRequestTitle(Object name, Object coins) {
-    return '$name asked for $coins coins';
+  String callsGiftRequestTitle(Object name, Object gift) {
+    return '$name asked for a $gift';
   }
 
   String callsGiftRequestExpires(Object time) {
     return 'Expires in $time';
   }
 
-  String get callsGiftAccept => 'Accept';
+  String get callsGiftCardSend => 'Send';
 
   String get callsGiftArmingHint => 'Available in a moment';
 
-  String get callsGiftChange => 'Change';
-
   String get callsGiftDecline => 'Decline';
-
-  String callsGiftAcceptSemantic(Object coins) {
-    return 'Accept and send $coins coins';
-  }
-
-  String get callsGiftChangeSemantic => 'Change the amount before sending';
-
-  String get callsGiftDeclineSemantic => 'Decline this gift request';
 
   String callsGiftRequestMaxHint(Object max) {
     return 'You can send up to $max coins';
   }
 
-  String callsGiftPendingTitle(Object name, Object coins) {
-    return 'Waiting for $name… $coins coins';
+  String callsGiftPendingTitle(Object name, Object gift) {
+    return 'Waiting for $name… $gift';
   }
 
   String get callsGiftCancel => 'Cancel';
@@ -746,12 +720,28 @@ class AppText {
     return 'Gift sent: $coins coins';
   }
 
+  String callsGiftSentNamed(Object gift) {
+    return 'You sent a $gift';
+  }
+
   String callsGiftReceived(Object coins) {
     return 'You received $coins coins';
   }
 
   String callsGiftReceivedEarned(Object coins, Object amount) {
     return 'You received $coins coins. Earned ₹$amount so far';
+  }
+
+  String callsGiftReceivedNamed(Object name, Object gift) {
+    return '$name sent you a $gift';
+  }
+
+  String callsGiftReceivedNamedEarned(Object name, Object gift, Object amount) {
+    return '$name sent you a $gift. Earned ₹$amount so far';
+  }
+
+  String callsGiftAsks(Object name, Object gift) {
+    return '$name asks for a $gift';
   }
 
   String callsGiftDeclined(Object name) {
@@ -1217,6 +1207,9 @@ class AppText {
 
   String get commonToastPresenceOnline => 'You are online now.';
 
+  String get commonToastAutoOffline =>
+      "You declined or missed several calls in a row, so we set you offline. Go online again when you're ready to take calls.";
+
   String get commonPresenceOnline => 'Online';
   String get presenceConfirmOnlineTitle => 'Go online?';
   String get presenceConfirmOnlineMessage =>
@@ -1434,7 +1427,7 @@ class AppText {
 
   String get discoveryProfileAudioCall => 'Audio call';
 
-  String get discoveryProfileBack => 'Back to explore';
+  String get discoveryProfileBack => 'Back';
 
   String get discoveryProfileBlockSubtitle =>
       'You will no longer see each other';
@@ -2698,9 +2691,6 @@ class AppText {
 
   String get walletBalanceLabel => 'AVAILABLE CALLING BALANCE';
 
-  String get walletBalanceNote =>
-      'Purchased coins are for calls only. They cannot be withdrawn.';
-
   String get walletCheckoutSecureMessage =>
       'Payments are processed securely by Razorpay. Your card or UPI details never reach LUVZY.';
 
@@ -2746,15 +2736,15 @@ class AppText {
 
   String get walletHistoryUnavailableTitle => 'History unavailable';
 
-  String walletPackCallingCoins(Object coins) {
-    return '$coins calling coins';
+  String get walletPackBuyHint => 'Buy';
+
+  String walletPackBonusFlat(Object bonus) {
+    return '+$bonus bonus';
   }
 
-  String walletPackCoinsWithBonus(Object coins, Object bonus) {
-    return '$coins + $bonus bonus coins';
+  String walletPackBonusPercent(Object percent) {
+    return '$percent% More';
   }
-
-  String get walletPackGetCoins => 'Get coins';
 
   String walletPackTotalCoins(Object coins) {
     return '$coins coins';

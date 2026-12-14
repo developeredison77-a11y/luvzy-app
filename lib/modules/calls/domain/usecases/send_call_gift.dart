@@ -1,8 +1,10 @@
 import '../entities/call_record.dart';
 import '../repositories/call_repository.dart';
 
-/// Sends coins from the caller to the callee during an ongoing call.
-/// [idempotencyKey] is reused only to retry the same attempt.
+/// Sends the catalog gift [giftId] from the caller to the callee during an
+/// ongoing call. [expectedCoins] is the price the member saw; the server
+/// refuses when it changed. [idempotencyKey] is reused only to retry the same
+/// attempt.
 class SendCallGift {
   const SendCallGift(this._repository);
 
@@ -10,7 +12,13 @@ class SendCallGift {
 
   Future<CallRecord> call(
     int id, {
-    required int coins,
+    required int giftId,
+    required int expectedCoins,
     required String idempotencyKey,
-  }) => _repository.sendGift(id, coins: coins, idempotencyKey: idempotencyKey);
+  }) => _repository.sendGift(
+    id,
+    giftId: giftId,
+    expectedCoins: expectedCoins,
+    idempotencyKey: idempotencyKey,
+  );
 }

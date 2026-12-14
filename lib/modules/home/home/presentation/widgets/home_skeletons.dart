@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../stories/rail/presentation/widgets/story_ring_tile.dart';
 import '../../../../../core/text/text.dart';
@@ -132,7 +133,7 @@ class GirlHeroSkeleton extends StatelessWidget {
     final rows = [
       (icon: Icons.circle, size: 10.0),
       (icon: Icons.favorite_rounded, size: 18.0),
-      (icon: Icons.chat_bubble_outline_rounded, size: 18.0),
+      (icon: LucideIcons.messageCircle, size: 18.0),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

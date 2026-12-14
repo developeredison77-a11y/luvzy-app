@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/modules/calls/data/services/method_channel_incoming_call_system_ui.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/call_activity.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/incoming_call_system_action.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_incoming_call.dart';
@@ -239,6 +240,32 @@ void main() {
     bloc.add(const IncomingCallDeclined());
     await pumpEventQueue();
     expect(systemUi.dismissed, [7, 5]);
+  });
+
+  test('declining in-app reports the ring ended, even if the server '
+      'could not record it', () async {
+    api.reply('POST', '/calls/5/reject', 500);
+    incomingJson = {'data': callJson(direction: 'incoming')};
+    start();
+    signIn();
+    await pumpEventQueue();
+    bloc.add(const IncomingCallDeclined());
+    await pumpEventQueue();
+
+    expect(h.activity, contains(const IncomingRingEnded()));
+  });
+
+  test('declining from the notification reports the ring ended', () async {
+    incomingJson = {'data': callJson(direction: 'incoming')};
+    start();
+    signIn();
+    await pumpEventQueue();
+    h.activity.clear();
+
+    systemUi.raise(IncomingCallSystemActionKind.decline, 5);
+    await pumpEventQueue();
+
+    expect(h.activity, contains(const IncomingRingEnded()));
   });
 
   test('the poll does not ring a call whose answer is being read', () async {

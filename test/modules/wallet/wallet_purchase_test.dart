@@ -463,6 +463,30 @@ void main() {
     expect(rig.gateway.opened, isEmpty);
   });
 
+  test('a closed order (409) drops its idempotency key', () async {
+    adapter.reply('POST', '/wallet/orders', 409, {
+      'message': 'This order has expired.',
+    });
+    await buy<PurchaseFailed>();
+    await acknowledge();
+    adapter.reply('POST', '/wallet/orders', 201, {
+      'data': {'order': orderJson('created'), 'checkout': checkoutJson},
+    });
+    await startCheckout();
+    expect(orderKeys().toSet(), hasLength(2));
+  });
+
+  test('a refused order (422) keeps its idempotency key', () async {
+    adapter.reply('POST', '/wallet/orders', 422, {'message': 'Bad pack.'});
+    await buy<PurchaseFailed>();
+    await acknowledge();
+    adapter.reply('POST', '/wallet/orders', 201, {
+      'data': {'order': orderJson('created'), 'checkout': checkoutJson},
+    });
+    await startCheckout();
+    expect(orderKeys().toSet(), hasLength(1));
+  });
+
   test('a refused order (422) fails as a request failure', () async {
     adapter.reply('POST', '/wallet/orders', 422, {'message': 'Bad pack.'});
     final failed = await buy<PurchaseFailed>();

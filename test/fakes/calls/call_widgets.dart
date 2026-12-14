@@ -21,6 +21,7 @@ import 'package:luvzy_app/modules/calls/domain/usecases/get_incoming_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/open_call_permission_settings.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/reject_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/renew_call_token.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/get_gift_catalog.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/request_call_gift.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/respond_to_call_gift_request.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/report_call_activity.dart';
@@ -72,6 +73,7 @@ class ScriptedActiveCallBloc extends ActiveCallBloc {
          systemControls: h.systemControls,
          pictureInPicture: h.pip,
          ringback: h.ringback,
+         getGiftCatalog: GetGiftCatalog(h.repository),
          sendGift: SendCallGift(h.repository),
          requestGift: RequestCallGift(h.repository),
          respondToGiftRequest: RespondToCallGiftRequest(h.repository),

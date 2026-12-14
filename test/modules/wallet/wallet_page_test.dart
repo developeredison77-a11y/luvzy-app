@@ -133,6 +133,14 @@ Future<_Gateway> _pumpWallet(
   return gateway;
 }
 
+/// Pumps a little while the buying tile shows its (endless) spinner, which
+/// would make pumpAndSettle time out.
+Future<void> _pumpWhileBusy(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   final en = appText;
 
@@ -204,20 +212,20 @@ void main() {
       final gateway = await _pumpWallet(tester, kit, checkout: true);
 
       expect(find.text('610'), findsOneWidget);
-      expect(find.text(en.walletPackTotalCoins('110')), findsOneWidget);
-      expect(find.text('100 + 10 bonus coins'), findsOneWidget);
+      expect(find.text('110'), findsOneWidget);
+      expect(find.text('10% More'), findsOneWidget);
       expect(find.text('₹20'), findsOneWidget);
       expect(find.text('Popular'), findsOneWidget);
       expect(find.text(en.walletCheckoutTestTitle), findsOneWidget);
       expect(find.text('Coin purchase · Starter'), findsOneWidget);
       expect(find.text('+110'), findsOneWidget);
 
-      await tester.ensureVisible(find.text(en.walletPackGetCoins));
-      await tester.tap(find.text(en.walletPackGetCoins));
+      await tester.ensureVisible(find.text('₹20'));
+      await tester.tap(find.text('₹20'));
       await tester.pumpAndSettle();
       expect(find.text(en.walletConfirmPackTitle), findsOneWidget);
       await tester.tap(find.text(en.walletConfirmPackConfirm));
-      await tester.pumpAndSettle();
+      await _pumpWhileBusy(tester);
       expect(gateway.opened.single['order_id'], 'order_ABC');
       expect(gateway.opened.single['key'], 'rzp_test_abc');
     },
@@ -321,11 +329,11 @@ void main() {
     }
 
     Future<void> buyPack(WidgetTester tester) async {
-      await tester.ensureVisible(find.text(en.walletPackGetCoins));
-      await tester.tap(find.text(en.walletPackGetCoins));
+      await tester.ensureVisible(find.text('₹20'));
+      await tester.tap(find.text('₹20'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(en.walletConfirmPackConfirm));
-      await tester.pumpAndSettle();
+      await _pumpWhileBusy(tester);
     }
 
     testWidgets(
@@ -678,7 +686,7 @@ void main() {
         await _pumpWallet(tester, kit, checkout: true, tall: false);
         final orders = find.text(en.walletOrdersHeading);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -450));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
         await tester.pumpAndSettle();
         final switchTop = tester.getTopLeft(orders).dy;
         expect(switchTop, inInclusiveRange(0, 800));
@@ -688,7 +696,7 @@ void main() {
         expect(orders, findsOneWidget);
         expect(tester.getTopLeft(orders).dy, closeTo(switchTop, 1));
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -100));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -60));
         await tester.pumpAndSettle();
         await tester.tap(find.text(en.walletHistoryHeading));
         await tester.pumpAndSettle();

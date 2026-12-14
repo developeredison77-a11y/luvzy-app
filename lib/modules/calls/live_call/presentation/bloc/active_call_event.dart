@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../../domain/entities/call_record.dart';
 import '../../../domain/entities/call_target.dart';
+import '../../../domain/entities/gift_catalog_item.dart';
 import '../../../domain/services/rtc_engine.dart';
 
 sealed class ActiveCallEvent extends Equatable {
@@ -83,25 +84,30 @@ final class ActiveCallPermissionSettingsRequested extends ActiveCallEvent {
 // ongoing, or on the wrong side: only the caller sends, accepts and
 // declines; only the callee requests and cancels) ----
 
-/// The caller sends [coins] to the callee.
+/// The caller sends [gift] (at the catalog price he saw) to the callee.
 final class CallGiftSendRequested extends ActiveCallEvent {
-  const CallGiftSendRequested(this.coins);
+  const CallGiftSendRequested(this.gift);
 
-  final int coins;
+  final GiftCatalogItem gift;
 
   @override
-  List<Object?> get props => [coins];
+  List<Object?> get props => [gift];
 }
 
-/// The caller accepts request [requestId], optionally for another [coins].
+/// The caller accepts request [requestId]: the gift as asked, nothing else.
 final class CallGiftRequestAccepted extends ActiveCallEvent {
-  const CallGiftRequestAccepted(this.requestId, {this.coins});
+  const CallGiftRequestAccepted(this.requestId);
 
   final int requestId;
-  final int? coins;
 
   @override
-  List<Object?> get props => [requestId, coins];
+  List<Object?> get props => [requestId];
+}
+
+/// Load the gift catalog (again): the first time gifts are on, after a
+/// failed load, and when the server said a gift or its price changed.
+final class ActiveCallGiftCatalogRequested extends ActiveCallEvent {
+  const ActiveCallGiftCatalogRequested();
 }
 
 /// The caller declines request [requestId].
@@ -114,14 +120,14 @@ final class CallGiftRequestDeclined extends ActiveCallEvent {
   List<Object?> get props => [requestId];
 }
 
-/// The callee asks the caller for [coins].
+/// The callee asks the caller for [gift].
 final class CallGiftRequestSubmitted extends ActiveCallEvent {
-  const CallGiftRequestSubmitted(this.coins);
+  const CallGiftRequestSubmitted(this.gift);
 
-  final int coins;
+  final GiftCatalogItem gift;
 
   @override
-  List<Object?> get props => [coins];
+  List<Object?> get props => [gift];
 }
 
 /// The callee withdraws her pending request [requestId].

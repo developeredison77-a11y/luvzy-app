@@ -14,6 +14,9 @@ import 'package:luvzy_app/modules/calls/calls/presentation/bloc/calls_state.dart
 import 'package:luvzy_app/modules/calls/calls/presentation/pages/calls_page.dart';
 import 'package:luvzy_app/modules/calls/calls/presentation/widgets/call_history_tile.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart'
+    show CallType;
+import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
 
@@ -595,5 +598,91 @@ void main() {
         });
       }
     }
+  });
+
+  group('call again from the log', () {
+    Map<String, Object?> row(
+      int id, {
+      String type = 'video',
+      String status = 'ended',
+      Object? options = const {'audio': true, 'video': true},
+    }) =>
+        callJson(id: id, status: status, type: type, answered: true)
+          ..['peer'] = {
+            'id': 100 + id,
+            'name': 'Peer$id',
+            'age': 24,
+            'photo': null,
+            'role': 'girl',
+            'call_options': options,
+          };
+
+    final audio = find.byKey(const ValueKey('call-again-audio'));
+    final video = find.byKey(const ValueKey('call-again-video'));
+
+    testWidgets('offers every allowed type, whatever the call type, and '
+        'starts the chosen one', (tester) async {
+      _ignoreTestFontOverflow();
+      final (h, _) = await _pumpCalls(
+        tester,
+        _api(
+          () => [
+            row(1, type: 'audio'),
+            row(2, options: {'audio': false, 'video': true}),
+            row(3, options: null),
+            row(4, status: 'ongoing'),
+            row(5, options: {'audio': false, 'video': false}),
+          ],
+        ),
+      );
+      // Row 1 has both buttons, row 2 only video; rows 3-5 none.
+      expect(audio, findsOneWidget);
+      expect(video, findsNWidgets(2));
+      final requests = <StartCallRequest>[];
+      final sub = h.bloc.stream.listen((state) {
+        if (state is ActiveCallPreparing) requests.add(state.request);
+      });
+      addTearDown(sub.cancel);
+      await tester.tap(audio);
+      await tester.pump();
+      expect(requests, hasLength(1));
+      expect(requests.single.type, CallType.audio);
+      expect(requests.single.target, const CallTarget.callee(101));
+      expect(requests.single.peerName, 'Peer1');
+    });
+
+    testWidgets('a video-only member starts a video call from an audio row', (
+      tester,
+    ) async {
+      _ignoreTestFontOverflow();
+      final (h, _) = await _pumpCalls(
+        tester,
+        _api(
+          () => [
+            row(2, type: 'audio', options: {'audio': false, 'video': true}),
+          ],
+        ),
+      );
+      expect(audio, findsNothing);
+      final requests = <StartCallRequest>[];
+      final sub = h.bloc.stream.listen((state) {
+        if (state is ActiveCallPreparing) requests.add(state.request);
+      });
+      addTearDown(sub.cancel);
+      await tester.tap(video);
+      await tester.pump();
+      expect(requests.single.type, CallType.video);
+    });
+
+    testWidgets('never shows for a girl viewer (null options)', (tester) async {
+      _ignoreTestFontOverflow();
+      await _pumpCalls(
+        tester,
+        _api(() => [row(1, options: null)]),
+        role: 'girl',
+      );
+      expect(audio, findsNothing);
+      expect(video, findsNothing);
+    });
   });
 }

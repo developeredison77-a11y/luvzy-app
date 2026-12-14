@@ -23,6 +23,20 @@ enum CallStatus {
   bool get isTerminal => this != ringing && this != ongoing;
 }
 
+/// Which call types a boy may start again with this member, as the server
+/// reports them on history rows.
+class CallOptions extends Equatable {
+  const CallOptions({required this.audio, required this.video});
+
+  final bool audio;
+  final bool video;
+
+  bool allows(CallType type) => type == CallType.video ? video : audio;
+
+  @override
+  List<Object?> get props => [audio, video];
+}
+
 /// The other member on a call.
 class CallPeer extends Equatable {
   const CallPeer({
@@ -31,6 +45,7 @@ class CallPeer extends Equatable {
     this.age,
     this.photo,
     this.role,
+    this.callOptions,
   });
 
   final int id;
@@ -41,8 +56,11 @@ class CallPeer extends Equatable {
   final String? photo;
   final String? role;
 
+  /// Null unless the viewer is a boy looking at a girl on a history row.
+  final CallOptions? callOptions;
+
   @override
-  List<Object?> get props => [id, name, age, photo, role];
+  List<Object?> get props => [id, name, age, photo, role, callOptions];
 }
 
 /// What the server reports about the caller's coins for a running call.

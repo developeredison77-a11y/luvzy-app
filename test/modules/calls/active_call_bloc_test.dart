@@ -2032,6 +2032,55 @@ void main() {
       await h.close(tester);
     });
 
+    testWidgets('an accept whose reply failed with a 500 is retried once and '
+        'reaches the ongoing call', (tester) async {
+      final h = CallHarness(role: 'girl');
+      var accepts = 0;
+      h.api
+        ..on('POST', '/calls/5/accept', (_) {
+          accepts++;
+          return accepts == 1
+              ? const FakeResponse(500)
+              : FakeResponse.json(
+                  200,
+                  sessionBody(
+                    callJson(status: 'ongoing', direction: 'incoming'),
+                  ),
+                );
+        })
+        ..reply(
+          'POST',
+          '/calls/5/heartbeat',
+          200,
+          callBody(callJson(status: 'ongoing')),
+        );
+      h.bloc.add(
+        IncomingCallAcceptRequested(
+          callRecord(callJson(direction: 'incoming', type: 'video')),
+        ),
+      );
+      await tester.pump(tick);
+      await tester.pump(const Duration(seconds: 1));
+      expect(accepts, 2);
+      expect(h.phase, CallPhase.ongoing);
+      await h.close(tester);
+    });
+
+    testWidgets('a rejected accept (409) is not retried', (tester) async {
+      final h = CallHarness(role: 'girl');
+      h.api.reply('POST', '/calls/5/accept', 409, {'message': 'expired'});
+      h.bloc.add(
+        IncomingCallAcceptRequested(
+          callRecord(callJson(direction: 'incoming', type: 'video')),
+        ),
+      );
+      await tester.pump(tick);
+      await tester.pump(const Duration(seconds: 1));
+      expect(h.api.sent('POST', '/calls/5/accept'), hasLength(1));
+      expect(h.state, isA<ActiveCallStartFailed>());
+      await h.close(tester);
+    });
+
     testWidgets('declining rejects on the server and does not resurface', (
       tester,
     ) async {

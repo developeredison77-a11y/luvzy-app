@@ -41,8 +41,11 @@ class CallRemoteDataSource {
   Future<Map<String, Object?>> sendGift(int id, Map<String, Object?> body) =>
       _api.post(ApiSupport.callGifts(id), body: body);
 
-  Future<Map<String, Object?>> requestGift(int id, int coins) =>
-      _api.post(ApiSupport.callGiftRequests(id), body: {'coins': coins});
+  Future<Map<String, Object?>> giftCatalog() =>
+      _api.get(ApiSupport.callGiftCatalog);
+
+  Future<Map<String, Object?>> requestGift(int id, int giftId) =>
+      _api.post(ApiSupport.callGiftRequests(id), body: {'gift_id': giftId});
 
   Future<Map<String, Object?>> acceptGiftRequest(
     int id,

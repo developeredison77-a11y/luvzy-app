@@ -6,6 +6,7 @@ import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/hero_call_anchor.dart';
 import '../../../../calls/random/presentation/sticky_random_call_button.dart';
 import '../bloc/shell_bloc.dart';
 import '../bloc/shell_state.dart';
@@ -33,7 +34,7 @@ double _stickyReserve(BuildContext context) =>
 
 /// The signed-in frame: header on top, the current tab's page ([child]) and
 /// the bottom navigation. [location] is the router's current path.
-class ShellPage extends StatelessWidget {
+class ShellPage extends StatefulWidget {
   const ShellPage({
     required this.location,
     required this.child,
@@ -51,12 +52,36 @@ class ShellPage extends StatelessWidget {
   final String? roleHint;
 
   @override
+  State<ShellPage> createState() => _ShellPageState();
+}
+
+class _ShellPageState extends State<ShellPage> {
+  /// True while the Home hero's Start Random Call button is on screen (the
+  /// hero anchor writes it). The floating button hides meanwhile.
+  final ValueNotifier<bool> _heroInView = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    // After the hero anchor's own post-frame reset (it registers first).
+    WidgetsBinding.instance.addPostFrameCallback((_) => _heroInView.dispose());
+    super.dispose();
+  }
+
+  String get location => widget.location;
+  Widget get child => widget.child;
+  String? get roleHint => widget.roleHint;
+
+  @override
   Widget build(BuildContext context) => BlocConsumer<ShellBloc, ShellState>(
     listenWhen: (previous, next) =>
-        next is ShellPresenceFailed || next is ShellPresenceChanged,
+        next is ShellPresenceFailed ||
+        next is ShellPresenceChanged ||
+        next is ShellAutoOffline,
     listener: (context, state) {
       if (state is ShellPresenceFailed) {
         AppToast.error(context, appText.failureMessage(state.failure));
+      } else if (state is ShellAutoOffline) {
+        AppToast.info(context, appText.commonToastAutoOffline);
       } else if (state is ShellPresenceChanged) {
         AppToast.success(
           context,
@@ -104,7 +129,10 @@ class ShellPage extends StatelessWidget {
                             bottom: sticky ? _stickyReserve(context) : 0,
                           ),
                         ),
-                        child: child,
+                        child: HeroCallScope(
+                          notifier: _heroInView,
+                          child: child,
+                        ),
                       ),
                     ),
                   ),
@@ -118,21 +146,25 @@ class ShellPage extends StatelessWidget {
                   right: 0,
                   bottom: 0,
                   height: _stickyReserve(context) + 16,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        // Solid from about the circle's middle down, so the
-                        // label never sits on top of page content.
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: const [0, .58],
-                          colors: [
-                            AppColors.of(
-                              context,
-                            ).background.withValues(alpha: 0),
-                            AppColors.of(context).background,
-                          ],
+                  child: _HeroFade(
+                    notifier: _heroInView,
+                    active: onHome,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          // Solid from about the circle's middle down, so the
+                          // label never sits on top of page content.
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0, .58],
+                            colors: [
+                              AppColors.of(
+                                context,
+                              ).background.withValues(alpha: 0),
+                              AppColors.of(context).background,
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -145,10 +177,14 @@ class ShellPage extends StatelessWidget {
                 right: 0,
                 bottom: 12,
                 child: Center(
-                  child: StickyRandomCallButton(
-                    visible: sticky,
-                    placeholder: placeholders,
-                    readRole: () => role,
+                  child: _HeroFade(
+                    notifier: _heroInView,
+                    active: onHome,
+                    child: StickyRandomCallButton(
+                      visible: sticky,
+                      placeholder: placeholders,
+                      readRole: () => role,
+                    ),
                   ),
                 ),
               ),
@@ -166,4 +202,50 @@ class ShellPage extends StatelessWidget {
       );
     },
   );
+}
+
+/// Hides [child] with a short fade and shrink while [active] (the Home tab)
+/// and the hero's Start Random Call button is on screen. Hidden, it takes no
+/// taps and has no semantics; it keeps its place, so nothing shifts.
+class _HeroFade extends StatelessWidget {
+  const _HeroFade({
+    required this.notifier,
+    required this.active,
+    required this.child,
+  });
+
+  final ValueNotifier<bool> notifier;
+  final bool active;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+    return ValueListenableBuilder<bool>(
+      valueListenable: notifier,
+      child: child,
+      builder: (context, heroInView, child) {
+        final hidden = active && heroInView;
+        return IgnorePointer(
+          ignoring: hidden,
+          child: ExcludeSemantics(
+            excluding: hidden,
+            child: AnimatedOpacity(
+              opacity: hidden ? 0 : 1,
+              duration: duration,
+              curve: Curves.easeOut,
+              child: AnimatedScale(
+                scale: hidden ? .8 : 1,
+                duration: duration,
+                curve: Curves.easeOut,
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

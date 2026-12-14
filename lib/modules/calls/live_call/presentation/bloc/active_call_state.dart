@@ -5,9 +5,14 @@ import '../../../domain/entities/call_gift.dart';
 import '../../../domain/entities/call_outcomes.dart';
 import '../../../domain/entities/call_record.dart';
 import '../../../domain/entities/call_target.dart';
+import '../../../domain/entities/gift_catalog_item.dart';
 
 /// How close a paid call is to running out of coins (caller side).
 enum CallTimeWarning { none, twoMinutes, oneMinute, thirtySeconds }
+
+/// Where the gift catalog stands. It loads once gifts are on, and again when
+/// the server says a gift or its price changed.
+enum CallGiftCatalogStatus { idle, loading, loaded, failed }
 
 /// The gift action in flight, if any.
 enum CallGiftBusy { none, sending, requesting, responding, cancelling }
@@ -16,10 +21,10 @@ enum CallGiftBusy { none, sending, requesting, responding, cancelling }
 enum CallGiftNotice {
   none,
 
-  /// The caller's gift went through (noticeCoins = coins sent).
+  /// The caller's gift went through (noticeGift = what was sent).
   sent,
 
-  /// The callee received a gift (noticeCoins = coins received).
+  /// The callee received a gift (noticeGift = what arrived, when known).
   received,
 
   /// The caller has a new request from the callee (noticeCoins = asked).
@@ -70,7 +75,10 @@ class CallGiftPanel extends Equatable {
     this.failureSeq = 0,
     this.notice = CallGiftNotice.none,
     this.noticeCoins = 0,
+    this.noticeGift,
     this.noticeSeq = 0,
+    this.catalog = const [],
+    this.catalogStatus = CallGiftCatalogStatus.idle,
   });
 
   /// The pending request, if any (hidden once it ran out locally).
@@ -88,8 +96,16 @@ class CallGiftPanel extends Equatable {
   final CallGiftNotice notice;
   final int noticeCoins;
 
+  /// The gift the [notice] is about (sent or received), when known.
+  final CallGiftInfo? noticeGift;
+
   /// Counts up with every new [notice], so a page reacts exactly once.
   final int noticeSeq;
+
+  /// The active gifts in the server's order; empty until [catalogStatus] is
+  /// loaded.
+  final List<GiftCatalogItem> catalog;
+  final CallGiftCatalogStatus catalogStatus;
 
   bool get isBusy => busy != CallGiftBusy.none;
 
@@ -104,7 +120,10 @@ class CallGiftPanel extends Equatable {
     failureSeq,
     notice,
     noticeCoins,
+    noticeGift,
     noticeSeq,
+    catalog,
+    catalogStatus,
   ];
 }
 

@@ -51,6 +51,7 @@ class CoinPackageModel extends CoinPackage {
     required super.priceMinor,
     required super.currency,
     super.label,
+    super.imageUrl,
   });
 
   factory CoinPackageModel.fromJson(Object? json) {
@@ -67,6 +68,7 @@ class CoinPackageModel extends CoinPackage {
       priceMinor: asInt(map['price_minor']),
       currency: asString(map['currency'], 'INR'),
       label: asStringOrNull(map['label']),
+      imageUrl: _httpUrlOrNull(map['image_url']),
     );
   }
 }
@@ -177,4 +179,15 @@ PagedResult<T> pagedFromJson<T>(
       lastPage: asInt(meta['last_page'], 1),
     ),
   );
+}
+
+/// [value] when it is a non-empty http(s) URL with a host; otherwise null
+/// (missing, empty, not a string, or another scheme).
+String? _httpUrlOrNull(Object? value) {
+  if (value is! String) return null;
+  final text = value.trim();
+  final uri = Uri.tryParse(text);
+  if (uri == null || !uri.hasAuthority || uri.host.isEmpty) return null;
+  final scheme = uri.scheme.toLowerCase();
+  return scheme == 'http' || scheme == 'https' ? text : null;
 }
