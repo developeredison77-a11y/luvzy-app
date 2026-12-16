@@ -53,6 +53,30 @@ android {
         }
     }
 
+    // APK size: compress native libs inside the APK (libs are extracted at install).
+    // Flutter ships no x86 release engine, so x86 devices cannot run the app; drop Agora's x86 libs.
+    // The 11 excluded Agora extensions are unused by the calling code (audio/video calls only).
+    // Re-enable one here if a feature needs it (beauty, virtual background, screen share, etc.).
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            excludes += "lib/x86/**"
+            excludes += listOf(
+                "**/libagora_clear_vision_extension.so",
+                "**/libagora_lip_sync_extension.so",
+                "**/libagora_spatial_audio_extension.so",
+                "**/libagora_segmentation_extension.so",
+                "**/libagora_face_capture_extension.so",
+                "**/libagora_audio_beauty_extension.so",
+                "**/libagora_content_inspect_extension.so",
+                "**/libagora_video_quality_analyzer_extension.so",
+                "**/libagora_video_av1_encoder_extension.so",
+                "**/libagora_face_detection_extension.so",
+                "**/libagora_screen_capture_extension.so",
+            )
+        }
+    }
+
     buildTypes {
         release {
             if (releaseSigningReady) {

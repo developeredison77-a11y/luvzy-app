@@ -260,7 +260,7 @@ class _CoinPicture extends StatelessWidget {
   static const _maxTileWidth = 160.0;
 
   Widget _tierArt() => Image.asset(
-    'assets/images/coin_packs/tier_$tier.png',
+    'assets/images/coin_packs/tier_$tier.webp',
     fit: BoxFit.contain,
     excludeFromSemantics: true,
     errorBuilder: (_, _, _) => const Center(

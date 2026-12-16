@@ -100,4 +100,7 @@ print(f'Release registrant: excluded {len(dev_names)} dev plugin(s), kept {len(f
 PY
 
 # Obfuscate Dart symbols; archive build/symbols privately (needed to decode crash stacks), never ship it.
-"$flutter_bin" build apk --release --no-pub --obfuscate --split-debug-info=build/symbols
+# Per-ABI APKs: ship app-arm64-v8a-release.apk for modern phones and app-armeabi-v7a-release.apk for old 32-bit ones
+# (app-x86_64-release.apk is for emulators and x86 Chromebooks). Split APKs carry ABI-offset versionCodes
+# (v7a +1000, arm64 +2000), so keep shipping split APKs; a device on a split build cannot drop back to a universal APK.
+"$flutter_bin" build apk --release --no-pub --obfuscate --split-debug-info=build/symbols --split-per-abi

@@ -105,7 +105,7 @@ void main() {
       final image = tester.widget<Image>(find.byType(Image));
       expect(
         (image.image as AssetImage).assetName,
-        'assets/images/coin_packs/tier_4.png',
+        'assets/images/coin_packs/tier_4.webp',
       );
     });
   });

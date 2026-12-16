@@ -502,7 +502,7 @@ Future<void> _runScenario(
   await tester.runAsync(() async {
     final context = tester.element(find.byType(Scaffold).first);
     await precacheImage(
-      const AssetImage('assets/images/luvzy_logo.png'),
+      const AssetImage('assets/images/luvzy_logo.webp'),
       context,
     );
     await Future<void>.delayed(const Duration(milliseconds: 150));

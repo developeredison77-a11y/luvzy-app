@@ -48,3 +48,6 @@ app.*.map.json
 
 # Local app configuration (see .env.example)
 .env
+
+# Firebase client config: keep local, never commit
+android/app/google-services.json

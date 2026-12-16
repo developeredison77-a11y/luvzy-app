@@ -16,7 +16,7 @@ class LuvzyWordmark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Image.asset(
-    'assets/images/luvzy_logo.png',
+    'assets/images/luvzy_logo.webp',
     width: width,
     height: height,
     fit: BoxFit.contain,
