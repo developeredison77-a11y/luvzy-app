@@ -57,4 +57,19 @@ void main() {
       isEmpty,
     );
   });
+
+  test('the last API headers are known without waiting; foreign URLs need '
+      'none', () async {
+    final client = testClient(
+      FakeHttpAdapter(),
+      tokens: MemoryTokenStore('abc123'),
+    );
+    addTearDown(client.dispose);
+    final media = MediaAuth(client);
+    const api = 'https://api.test/api/v1/home/profiles/9/photo';
+    expect(media.knownHeadersFor(api), isNull, reason: 'nothing read yet');
+    expect(media.knownHeadersFor('https://cdn.example.com/a.png'), isEmpty);
+    await media.headersFor(api);
+    expect(media.knownHeadersFor(api), {'authorization': 'Bearer abc123'});
+  });
 }

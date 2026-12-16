@@ -12,12 +12,14 @@ import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/luvzy_tabs.dart';
+import '../../../../../shared/widgets/luvzy_tabs_skeleton.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../bloc/help_bloc.dart';
 import '../bloc/help_event.dart';
 import '../bloc/help_state.dart';
 import '../widgets/faq_tile.dart';
+import '../widgets/help_placeholders.dart';
 
 /// Help & FAQ from the server (`GET /documents/faq`), with topic chips,
 /// search, and the way to contact the LUVZY team. Website:
@@ -70,7 +72,18 @@ class HelpPage extends StatelessWidget {
     final bloc = context.read<HelpBloc>();
     switch (state) {
       case HelpInitial() || HelpLoading():
-        return const [SkeletonList(count: 4, itemHeight: 56, radius: 18)];
+        return [
+          PageSkeleton(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _loaded(
+                context,
+                HelpPlaceholders.loaded,
+                skeleton: true,
+              ),
+            ),
+          ),
+        ];
       case HelpFailure(:final failure):
         return [
           PageFailure(
@@ -80,47 +93,66 @@ class HelpPage extends StatelessWidget {
           ),
         ];
       case HelpLoaded():
-        final items = state.visibleItems;
-        return [
-          TextField(
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              labelText: l10n.helpSearchLabel,
-              prefixIcon: const Icon(Icons.search_rounded),
-            ),
-            onChanged: (query) => bloc.add(HelpQueryChanged(query)),
-          ),
-          const SizedBox(height: 12),
-          LuvzyTabs<String?>(
-            expand: false,
-            items: [
-              LuvzyTab(value: null, label: l10n.helpTopicAll),
-              for (final category in state.document.categories)
-                LuvzyTab(value: category.id, label: category.label),
-            ],
-            selected: state.categoryId,
-            onSelected: (id) => bloc.add(HelpCategorySelected(id)),
-          ),
-          const SizedBox(height: 2),
-          if (items.isEmpty)
-            EmptyState(
-              icon: Icons.search_off_rounded,
-              title: l10n.helpNoResultsTitle,
-              message: l10n.helpNoResultsMessage,
-            ),
-          for (final category in state.visibleCategories) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 6, bottom: 8),
-              child: Semantics(
-                header: true,
-                child: Text(category.label, style: Styles.quicksand16Bold),
-              ),
-            ),
-            for (final item in items)
-              if (item.categoryId == category.id) FaqTile(item: item),
-          ],
-        ];
+        return _loaded(context, state);
     }
+  }
+
+  /// The loaded FAQ; [skeleton] draws it for a [PageSkeleton] (no live Bloc).
+  List<Widget> _loaded(
+    BuildContext context,
+    HelpLoaded state, {
+    bool skeleton = false,
+  }) {
+    final l10n = appText;
+    final bloc = context.read<HelpBloc>();
+    final items = state.visibleItems;
+    return [
+      TextField(
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          labelText: l10n.helpSearchLabel,
+          prefixIcon: const Icon(Icons.search_rounded),
+        ),
+        onChanged: (query) => bloc.add(HelpQueryChanged(query)),
+      ),
+      const SizedBox(height: 12),
+      if (skeleton)
+        LuvzyTabsSkeleton(
+          labels: [
+            l10n.helpTopicAll,
+            for (final category in state.document.categories) category.label,
+          ],
+        )
+      else
+        LuvzyTabs<String?>(
+          expand: false,
+          items: [
+            LuvzyTab(value: null, label: l10n.helpTopicAll),
+            for (final category in state.document.categories)
+              LuvzyTab(value: category.id, label: category.label),
+          ],
+          selected: state.categoryId,
+          onSelected: (id) => bloc.add(HelpCategorySelected(id)),
+        ),
+      const SizedBox(height: 2),
+      if (items.isEmpty)
+        EmptyState(
+          icon: Icons.search_off_rounded,
+          title: l10n.helpNoResultsTitle,
+          message: l10n.helpNoResultsMessage,
+        ),
+      for (final category in state.visibleCategories) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 8),
+          child: Semantics(
+            header: true,
+            child: Text(category.label, style: Styles.quicksand16Bold),
+          ),
+        ),
+        for (final item in items)
+          if (item.categoryId == category.id) FaqTile(item: item),
+      ],
+    ];
   }
 }
 

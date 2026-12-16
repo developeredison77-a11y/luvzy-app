@@ -632,6 +632,112 @@ void main() {
     });
   });
 
+  group('system back', () {
+    testWidgets('minimizes the call instead of hanging up', (tester) async {
+      final page = await _pump(tester, _ongoing());
+      await tester.binding.handlePopRoute();
+      await tester.pump(tick);
+      await tester.pump(tick);
+      expect(page.pip.minimizes, 1);
+      expect(page.bloc.hangUps, 0);
+      expect(find.byType(LiveCallPage), findsOneWidget);
+      await _end(tester);
+    });
+
+    testWidgets('asks before ending when the device cannot minimize', (
+      tester,
+    ) async {
+      final page = await _pump(tester, _ongoing(), canMinimize: false);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('End this call?'), findsOneWidget);
+      expect(page.bloc.hangUps, 0);
+      expect(page.pip.minimizes, 0);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('End this call?'), findsNothing);
+      expect(page.bloc.hangUps, 0);
+      expect(find.byType(LiveCallPage), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('End call'),
+        ),
+      );
+      await tester.pump(tick);
+      expect(page.bloc.hangUps, 1);
+      await _end(tester);
+    });
+
+    testWidgets('Back on the dialog closes only the dialog', (tester) async {
+      final page = await _pump(tester, _ongoing(), canMinimize: false);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('End this call?'), findsNothing);
+      expect(page.bloc.hangUps, 0);
+      expect(find.byType(LiveCallPage), findsOneWidget);
+      await _end(tester);
+    });
+
+    Future<_Page> openDialogThenEnd(WidgetTester tester) async {
+      final page = await _pump(tester, _ongoing(), canMinimize: false);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('End this call?'), findsOneWidget);
+      // The call ends unanswered while the dialog covers the screen.
+      page.bloc.show(const ActiveCallEnded(reason: CallEndReason.noAnswer));
+      await tester.pump(tick);
+      await tester.pump(tick);
+      expect(find.text('End this call?'), findsOneWidget);
+      return page;
+    }
+
+    testWidgets('a call ending under the dialog closes on Cancel', (
+      tester,
+    ) async {
+      final page = await openDialogThenEnd(tester);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveCallPage), findsNothing);
+      expect(find.text('home'), findsOneWidget);
+      expect(page.bloc.hangUps, 0);
+      await _end(tester);
+    });
+
+    testWidgets('a call ending under the dialog closes on End', (tester) async {
+      final page = await openDialogThenEnd(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('End call'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveCallPage), findsNothing);
+      expect(find.text('home'), findsOneWidget);
+      expect(page.bloc.hangUps, 0);
+      await _end(tester);
+    });
+
+    testWidgets(
+      'a call ending under the dialog closes when Back dismisses it',
+      (tester) async {
+        await openDialogThenEnd(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(LiveCallPage), findsNothing);
+        expect(find.text('home'), findsOneWidget);
+        await _end(tester);
+      },
+    );
+  });
+
   group('auto-enter eligibility', () {
     testWidgets('is allowed on a ringing or running call', (tester) async {
       final page = await _pump(tester, _ongoing());

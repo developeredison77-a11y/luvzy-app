@@ -112,5 +112,5 @@ class WalletRepositoryImpl implements WalletRepository {
   Stream<void> watchChanges() => _realtime.changesOf(const {
     RealtimeResource.wallet,
     RealtimeResource.calls,
-  });
+  }, ownChannelOnly: true);
 }

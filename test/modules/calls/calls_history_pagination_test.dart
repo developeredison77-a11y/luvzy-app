@@ -17,7 +17,7 @@ import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart'
     show CallRecord;
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
-import 'package:luvzy_app/shared/widgets/skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 
 import '../../fakes/calls/call_alerts_fakes.dart';
 import '../../fakes/calls/call_fakes.dart';
@@ -156,14 +156,14 @@ void main() {
       }
       expect(server.pages.where((p) => p == 2), hasLength(1));
       expect((bloc.state as CallsLoaded).historyLoadingMore, isTrue);
-      expect(find.byType(LoadingSkeleton), findsNWidgets(2));
+      expect(find.byType(PageSkeleton), findsOneWidget);
       // The rows already shown stay while the next page loads.
       expect(_ids(bloc), hasLength(20));
 
       gate.complete();
       await _settle(tester);
       expect(_ids(bloc), hasLength(40));
-      expect(find.byType(LoadingSkeleton), findsNothing);
+      expect(find.byType(PageSkeleton), findsNothing);
     });
 
     testWidgets('a failed page shows the reason and Try again, then appends', (

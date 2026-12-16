@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
 
+import '../../../../../core/text/formats.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/glass.dart';
@@ -9,6 +9,7 @@ import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/glass/glass_icon_badge.dart';
 import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/call_record.dart';
 import '../../../live_call/presentation/widgets/call_visuals.dart';
 
@@ -41,16 +42,16 @@ String callTimeLabel(DateTime at, DateTime now) {
     }
     return l10n.callsTimeHoursAgo(ago.inHours);
   }
-  final time = DateFormat.jm(locale).format(local);
+  final time = jmFormat(locale).format(local);
   final day = DateTime.utc(local.year, local.month, local.day);
   final today = DateTime.utc(current.year, current.month, current.day);
   final days = today.difference(day).inDays;
   if (days == 0) return l10n.callsTimeToday(time);
   if (days == 1) return l10n.callsTimeYesterday(time);
   if (local.year == current.year) {
-    return '${DateFormat.MMMd(locale).format(local)}, $time';
+    return '${mmmdFormat(locale).format(local)}, $time';
   }
-  return DateFormat.yMMMd(locale).format(local);
+  return yMMMdFormat(locale).format(local);
 }
 
 /// A talk time for the duration chip: "45s", "2m 15s" or "1h 5m".
@@ -346,8 +347,8 @@ class CallHistoryTile extends StatelessWidget {
     final at = call.createdAt?.toLocal();
     if (at == null) return '';
     final locale = appText.localeName;
-    return '${DateFormat.MMMd(locale).format(at)} · '
-        '${DateFormat.jm(locale).format(at)}';
+    return '${mmmdFormat(locale).format(at)} · '
+        '${jmFormat(locale).format(at)}';
   }
 }
 
@@ -365,14 +366,16 @@ class _CallDisc extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 36,
-    height: 36,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: Palette.violet.withValues(alpha: .18),
+  Widget build(BuildContext context) => SkeletonBone(
+    child: Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Palette.violet.withValues(alpha: .18),
+      ),
+      child: Icon(icon, size: 20, color: Palette.violet),
     ),
-    child: Icon(icon, size: 20, color: Palette.violet),
   );
 }
 
@@ -449,6 +452,21 @@ class _KindBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = kind == CallKind.missed ? Palette.danger : Palette.violet;
+    // A skeleton draws a plain disc: the badge's soft shadow cannot be united
+    // into a bone.
+    if (inPageSkeleton(context)) {
+      return SkeletonBone(
+        child: SizedBox.square(
+          dimension: size,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: tint.withValues(alpha: .14),
+            ),
+          ),
+        ),
+      );
+    }
     return GlassIconBadge(
       icon: switch (kind) {
         CallKind.incoming => Icons.phone_callback_rounded,
@@ -492,23 +510,25 @@ class _DurationChip extends StatelessWidget {
     final fill = incoming
         ? Palette.good.withValues(alpha: .16)
         : const Color(0xFF6366F1).withValues(alpha: .2);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 5),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.schedule_rounded, size: _iconSize, color: tint),
-          const SizedBox(width: _iconGap),
-          Text(
-            label,
-            maxLines: 1,
-            style: DefaultTextStyle.of(context).style.merge(_style(tint)),
-          ),
-        ],
+    return SkeletonBone(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 5),
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.schedule_rounded, size: _iconSize, color: tint),
+            const SizedBox(width: _iconGap),
+            Text(
+              label,
+              maxLines: 1,
+              style: DefaultTextStyle.of(context).style.merge(_style(tint)),
+            ),
+          ],
+        ),
       ),
     );
   }

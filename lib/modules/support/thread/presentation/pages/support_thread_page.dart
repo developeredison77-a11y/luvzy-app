@@ -16,9 +16,10 @@ import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/support_rules.dart';
 import '../../../requests/presentation/widgets/support_labels.dart';
+import '../../../requests/presentation/widgets/support_placeholders.dart';
 import '../bloc/support_thread_bloc.dart';
 import '../bloc/support_thread_event.dart';
 import '../bloc/support_thread_state.dart';
@@ -127,9 +128,12 @@ class _SupportThreadPageState extends State<SupportThreadPage> {
             }
           },
           builder: (context, state) => switch (state) {
-            SupportThreadInitial() || SupportThreadLoading() => const Padding(
-              padding: EdgeInsets.all(20),
-              child: _ThreadSkeleton(),
+            SupportThreadInitial() || SupportThreadLoading() => PageSkeleton(
+              child: _thread(
+                context,
+                SupportThreadLoaded(SupportPlaceholders.thread),
+                skeleton: true,
+              ),
             ),
             SupportThreadNotFound() => Padding(
               padding: const EdgeInsets.all(20),
@@ -161,7 +165,12 @@ class _SupportThreadPageState extends State<SupportThreadPage> {
     );
   }
 
-  Widget _thread(BuildContext context, SupportThreadLoaded state) {
+  /// The loaded thread; [skeleton] draws it for a [PageSkeleton] (no live Bloc).
+  Widget _thread(
+    BuildContext context,
+    SupportThreadLoaded state, {
+    bool skeleton = false,
+  }) {
     final l10n = appText;
     final colors = AppColors.of(context);
     final thread = state.thread;
@@ -221,7 +230,7 @@ class _SupportThreadPageState extends State<SupportThreadPage> {
                 const SizedBox(height: 14),
                 for (final message in thread.messages)
                   SupportMessageBubble(
-                    key: ValueKey(message.id),
+                    key: skeleton ? null : ValueKey(message.id),
                     message: message,
                   ),
               ],
@@ -307,37 +316,4 @@ class _Composer extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Chat-bubble placeholders: alternating support and member messages.
-class _ThreadSkeleton extends StatelessWidget {
-  const _ThreadSkeleton();
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    label: appText.commonLoading,
-    child: const ExcludeSemantics(
-      child: SkeletonShimmer(
-        child: Column(
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: LoadingSkeleton(height: 64, width: 240, radius: 18),
-            ),
-            SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: LoadingSkeleton(height: 48, width: 200, radius: 18),
-            ),
-            SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: LoadingSkeleton(height: 80, width: 260, radius: 18),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'core/api/media_auth.dart';
 import 'core/composition/app_module.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'core/navigation/app_back_handler.dart';
 import 'core/navigation/app_navigator.dart';
 import 'injection_container.dart';
 import 'modules/modules.dart';
@@ -47,7 +48,12 @@ class _LuvzyAppState extends State<LuvzyApp> {
           for (final module in widget.modules.reversed) {
             wrapped = module.wrapApp(wrapped, _navigator);
           }
-          return wrapped;
+          return AppBackHandler(
+            router: _navigator.router,
+            navigatorKey: _navigator.navigatorKey,
+            blockers: _navigator.backBlockers,
+            child: wrapped,
+          );
         },
       ),
     ),

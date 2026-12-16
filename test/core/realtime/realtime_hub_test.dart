@@ -138,8 +138,81 @@ void main() {
       expect(changes, 1);
       client.reconnectedController.add(null);
       async.flushMicrotasks();
+      expect(changes, 1, reason: 'a reconnect waits for the debounce');
+      async.elapse(const Duration(milliseconds: 300));
       expect(changes, 2);
       subscription.cancel();
+      hub.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('a reconnect burst gives one emission per watcher', () {
+    fakeAsync((async) {
+      final client = FakeReverbClient();
+      final hub = RealtimeHub(client: client, sessionSignals: signals.stream);
+      var changes = 0;
+      var ownChanges = 0;
+      final a = hub.changesOf({RealtimeResource.chat}).listen((_) => changes++);
+      final b = hub
+          .changesOf({RealtimeResource.wallet}, ownChannelOnly: true)
+          .listen((_) => ownChanges++);
+      client.reconnectedController
+        ..add(null)
+        ..add(null);
+      async.elapse(const Duration(milliseconds: 100));
+      client.reconnectedController.add(null);
+      client.eventController.add(_update(['chat']));
+      async.elapse(const Duration(milliseconds: 299));
+      expect(changes, 0);
+      expect(ownChanges, 0);
+      async.elapse(const Duration(milliseconds: 1));
+      expect(changes, 1);
+      expect(ownChanges, 1);
+      async.elapse(const Duration(seconds: 1));
+      expect(changes, 1);
+      expect(ownChanges, 1);
+      a.cancel();
+      b.cancel();
+      hub.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('ownChannelOnly ignores hints from the shared members channel', () {
+    fakeAsync((async) {
+      final client = FakeReverbClient();
+      final hub = RealtimeHub(client: client, sessionSignals: signals.stream);
+      hub.start(userId: 7, role: 'boy', membersChannel: true);
+      async.flushMicrotasks();
+      var shared = 0;
+      var own = 0;
+      final a = hub
+          .changesOf({RealtimeResource.presence})
+          .listen((_) => shared++);
+      final b = hub
+          .changesOf({RealtimeResource.presence}, ownChannelOnly: true)
+          .listen((_) => own++);
+      ReverbEvent on(String channel) => ReverbEvent(
+        channel: channel,
+        event: 'member.page.updated',
+        data: const {
+          'resources': ['presence'],
+        },
+      );
+      client.eventController.add(on('private-App.Members.boy'));
+      async.elapse(const Duration(milliseconds: 300));
+      expect((shared, own), (1, 0));
+      client.eventController.add(on(_user));
+      async.elapse(const Duration(milliseconds: 300));
+      expect((shared, own), (2, 1));
+      client.eventController
+        ..add(on('private-App.Members.boy'))
+        ..add(_update(['presence']));
+      async.elapse(const Duration(milliseconds: 300));
+      expect((shared, own), (3, 2), reason: 'one batch, one emission');
+      a.cancel();
+      b.cancel();
       hub.dispose();
       async.flushMicrotasks();
     });

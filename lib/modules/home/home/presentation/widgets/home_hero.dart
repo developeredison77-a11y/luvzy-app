@@ -9,9 +9,10 @@ import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/hero_call_anchor.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
-import '../../../../calls/random/presentation/random_call_action.dart';
 import '../bloc/home_state.dart';
+import 'home_placeholders.dart';
+import 'home_random_call.dart';
+import 'home_skeleton_style.dart';
 
 /// The Home hero: the welcome, the Start Random Call (boys) and Explore
 /// People buttons, and the "Today's Activity" panel with how many members
@@ -83,7 +84,7 @@ class HomeHero extends StatelessWidget {
               ),
               if (onExplore case final explore?) ...[
                 const SizedBox(height: 16),
-                RandomCallAction(
+                HomeRandomCall(
                   readRole: readRole,
                   builder: (context, view) => view.eligible
                       ? Padding(
@@ -254,9 +255,13 @@ class _ActivityRow extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: switch (section) {
-                HomeSectionLoading<int>() => const Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SkeletonLine(width: 120),
+                // A placeholder count in the label's own line, as a bone.
+                HomeSectionLoading<int>() => HomeSkeletonStyle.part(
+                  context,
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _label(context, label(HomePlaceholders.count)),
+                  ),
                 ),
                 HomeSectionFailed<int>() => _label(context, unknownLabel),
                 HomeSectionReady<int>(:final value) => _label(

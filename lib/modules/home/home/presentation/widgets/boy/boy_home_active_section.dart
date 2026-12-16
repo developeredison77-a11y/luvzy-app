@@ -5,10 +5,10 @@ import '../../../../../../shared/style/text_styles.dart';
 import '../../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../discovery/domain/entities/active_profile.dart';
 import '../../bloc/home_state.dart';
+import '../home_placeholders.dart';
 import '../home_skeleton_style.dart';
 import 'boy_active_card.dart';
 import 'boy_home_parts.dart';
-import 'boy_home_skeletons.dart';
 import 'boy_home_tokens.dart';
 
 /// "Active Girls" on the boy's Home: the members online now in a horizontal
@@ -43,29 +43,19 @@ class BoyHomeActiveSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = appText;
-    final online = switch (section) {
+    final loading = section is HomeSectionLoading<ActiveProfiles>;
+    // Loading draws the real pill row and strip with placeholder members.
+    final shown = loading
+        ? HomeSectionReady(HomePlaceholders.active())
+        : section;
+    final online = switch (shown) {
       HomeSectionReady<ActiveProfiles>(:final value) => value.online,
       _ => null,
     };
-    return Column(
+    final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        BoySectionHeader(
-          eyebrow: text.discoveryOnlineEyebrow,
-          dot: true,
-          title: text.homeActiveGirlsTitle,
-          body: text.homeActiveText,
-        ),
-        const SizedBox(height: 12),
-        if (section is HomeSectionLoading<ActiveProfiles>)
-          HomeSkeletonStyle.group(
-            BoyPillRowSkeleton(
-              pillLabel: text.homeActiveCount(0),
-              linkLabel: text.homeViewAllOnline,
-              dot: true,
-            ),
-          )
-        else if (online != null)
+        if (online != null)
           BoyPillRow(
             pill: BoyPill(
               label: text.homeActiveCount(online),
@@ -79,12 +69,8 @@ class BoyHomeActiveSection extends StatelessWidget {
         LayoutBuilder(
           builder: (context, constraints) {
             final width = BoyActiveStrip.tileWidth(constraints.maxWidth);
-            return switch (section) {
-              HomeSectionLoading<ActiveProfiles>() => _loading(
-                context,
-                width,
-                constraints.maxWidth,
-              ),
+            return switch (shown) {
+              HomeSectionLoading<ActiveProfiles>() => const SizedBox.shrink(),
               HomeSectionFailed<ActiveProfiles>() => _error(),
               HomeSectionReady<ActiveProfiles>(:final value) =>
                 value.profiles.isEmpty
@@ -93,6 +79,22 @@ class BoyHomeActiveSection extends StatelessWidget {
             };
           },
         ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BoySectionHeader(
+          eyebrow: text.discoveryOnlineEyebrow,
+          dot: true,
+          title: text.homeActiveGirlsTitle,
+          body: text.homeActiveText,
+        ),
+        const SizedBox(height: 12),
+        if (loading)
+          HomeSkeletonStyle.part(context, body, label: text.homeActiveLoading)
+        else
+          body,
       ],
     );
   }
@@ -104,14 +106,6 @@ class BoyHomeActiveSection extends StatelessWidget {
     maxWidth: contentWidth + 2 * BoyActiveStrip.bleed,
     child: list,
   );
-
-  Widget _loading(BuildContext context, double width, double contentWidth) =>
-      Semantics(
-        label: appText.homeActiveLoading,
-        child: HomeSkeletonStyle.group(
-          BoyActiveStripSkeleton(width: width, contentWidth: contentWidth),
-        ),
-      );
 
   Widget _strip(
     BuildContext context,

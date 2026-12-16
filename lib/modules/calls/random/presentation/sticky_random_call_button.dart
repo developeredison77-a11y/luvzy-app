@@ -1,51 +1,32 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/text/text.dart';
-import '../../../../shared/style/app_colors.dart';
-import '../../../../shared/style/glass.dart';
 import '../../../../shared/style/palette.dart';
-import '../../../../shared/style/text_styles.dart';
 import '../../../../shared/widgets/busy_spinner.dart';
 import '../../../../shared/widgets/skeletons.dart';
 import 'random_call_action.dart';
 
-/// The round sticky button's circle size, the space between the circle and
-/// its label, and the largest text scale the label follows.
-const double roundRandomCallDiameter = 60;
-const double roundRandomCallGap = 6;
-const double roundRandomCallMaxTextScale = 1.3;
+/// The glossy sphere's size and the size of the glowing ring around it (the
+/// whole button).
+const double roundRandomCallDiameter = 62;
+const double roundRandomCallRingDiameter = 76;
 
-// An explicit line height, so the reserve the shell measures matches the
-// label as drawn (the page's default text style would add its own).
-TextStyle _roundLabelStyle() =>
-    Styles.quicksand13Bold.copyWith(letterSpacing: .2, height: 1.3);
+/// Height of the round button (its ring). Kept as a function so callers do
+/// not depend on how the button is drawn.
+double roundRandomCallHeight(BuildContext context) =>
+    roundRandomCallRingDiameter;
 
-/// Height of the round sticky button (circle, gap and one label line) at the
-/// current text scale.
-double roundRandomCallHeight(BuildContext context) {
-  final painter = TextPainter(
-    text: TextSpan(text: 'Ag', style: _roundLabelStyle()),
-    textDirection: TextDirection.ltr,
-    textScaler: MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: roundRandomCallMaxTextScale),
-    maxLines: 1,
-  )..layout();
-  final height = roundRandomCallDiameter + roundRandomCallGap + painter.height;
-  painter.dispose();
-  return height.ceilToDouble();
-}
-
-/// The floating round "Start Random Call" button: a 60 dp gradient circle
-/// with its label underneath, the same on every page. Shows only for a
-/// member who may start random calls and while [visible] (the shell hides
-/// it on the Calls tab, forms and while the keyboard is open); fades and
+/// The round Random Call button raised in the middle of a boy's bottom
+/// navigation: a glossy violet-to-magenta sphere with the video icon inside a
+/// dark, glowing ring. No visible label (screen readers hear "Start Random
+/// Call"). Shows only for a member who may start random calls and while
+/// [visible] (the shell hides it while the keyboard is open); fades and
 /// slides in and out.
 ///
-/// With [placeholder], a bone circle and label bar of the same size stand in
-/// while the button is [visible] but the member is not known to be eligible
-/// yet (the profile is still loading). The real button replaces them in
-/// place with a short fade, without the slide.
+/// With [placeholder], a bone circle of the same size stands in while the
+/// button is [visible] but the member is not known to be eligible yet (the
+/// profile is still loading). The real button replaces it in place with a
+/// short fade, without the slide.
 class StickyRandomCallButton extends StatelessWidget {
   const StickyRandomCallButton({
     required this.visible,
@@ -115,51 +96,26 @@ class _Slot extends StatelessWidget {
   );
 }
 
-/// Bones for the round button: the circle, the gap and a label bar in a slot
-/// as high as the real label line, so nothing moves when the real button
-/// arrives. Not focusable, not tappable.
+/// A bone circle of the button's full size, so nothing moves when the real
+/// button arrives. Not focusable, not tappable.
 class _RoundRandomCallPlaceholder extends StatelessWidget {
   const _RoundRandomCallPlaceholder({super.key});
 
-  static const double _barWidth = 128;
-  static const double _barHeight = 12;
-
   @override
-  Widget build(BuildContext context) {
-    final labelSlot =
-        roundRandomCallHeight(context) -
-        roundRandomCallDiameter -
-        roundRandomCallGap;
-    return ExcludeSemantics(
-      child: IgnorePointer(
-        child: SkeletonShimmer(
-          color: Skeletons.raisedBone,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SkeletonCircle(size: roundRandomCallDiameter),
-                const SizedBox(height: roundRandomCallGap),
-                SizedBox(
-                  height: labelSlot,
-                  child: const Center(
-                    child: SkeletonLine(width: _barWidth, height: _barHeight),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => const ExcludeSemantics(
+    child: IgnorePointer(
+      child: SkeletonShimmer(
+        color: Skeletons.raisedBone,
+        child: SkeletonCircle(size: roundRandomCallRingDiameter),
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// The round sticky button: a gradient circle with the video icon and the
-/// label underneath. The circle and label are one tap target; a press
-/// shrinks and darkens the circle slightly. While a call is being placed the
-/// circle shows a spinner and taps are ignored.
+/// The round button: the dark ring with its violet glow and lit rim, and the
+/// glossy sphere with the video icon. The whole ring is the tap target; a
+/// press shrinks and darkens the sphere slightly. While a call is being
+/// placed the sphere shows a spinner and taps are ignored.
 class _RoundRandomCall extends StatefulWidget {
   const _RoundRandomCall({required this.view, super.key});
 
@@ -171,6 +127,41 @@ class _RoundRandomCall extends StatefulWidget {
 
 class _RoundRandomCallState extends State<_RoundRandomCall> {
   bool _pressed = false;
+
+  /// The sphere: blue-violet at the top left into magenta at the bottom right.
+  static const _sphere = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF6D5BFF), Palette.violet, Color(0xFFE94BD8)],
+    stops: [0, .5, 1],
+  );
+
+  /// The glass shine on the sphere's upper left.
+  static const _shine = RadialGradient(
+    center: Alignment(-.45, -.6),
+    radius: .75,
+    colors: [Color(0x66FFFFFF), Color(0x00FFFFFF)],
+  );
+
+  /// The same while pressed: a faint shine over a slight shade.
+  static const _shinePressed = RadialGradient(
+    center: Alignment(-.45, -.6),
+    radius: 1.2,
+    colors: [Color(0x26FFFFFF), Color(0x1F000000)],
+  );
+
+  /// The lit rim of the ring: lavender at the top fading to violet and pink.
+  static const _rim = SweepGradient(
+    colors: [
+      Color(0xFFE9D5FF),
+      Palette.violet,
+      Palette.pink,
+      Palette.purple,
+      Color(0xFFE9D5FF),
+    ],
+    stops: [0, .3, .55, .8, 1],
+    transform: GradientRotation(-1.9),
+  );
 
   void _setPressed(bool value) {
     if (_pressed != value) setState(() => _pressed = value);
@@ -209,13 +200,29 @@ class _RoundRandomCallState extends State<_RoundRandomCall> {
         child: AnimatedOpacity(
           opacity: enabled || view.busy ? 1 : .5,
           duration: const Duration(milliseconds: 180),
-          child: Padding(
-            // Widens the tap area a little past the label's ends.
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedScale(
+          // The ring: a thin lit rim around a dark well, glowing violet.
+          child: Container(
+            width: roundRandomCallRingDiameter,
+            height: roundRandomCallRingDiameter,
+            padding: const EdgeInsets.all(1.6),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: _rim,
+              boxShadow: [
+                BoxShadow(
+                  color: Palette.violet.withValues(alpha: _pressed ? .3 : .55),
+                  blurRadius: _pressed ? 14 : 26,
+                  spreadRadius: -2,
+                ),
+              ],
+            ),
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFF120A2C),
+              ),
+              child: Center(
+                child: AnimatedScale(
                   scale: _pressed ? .92 : 1,
                   duration: motion,
                   curve: Curves.easeOut,
@@ -226,47 +233,35 @@ class _RoundRandomCallState extends State<_RoundRandomCall> {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: Palette.gradient,
-                      // The glass ring, and a soft violet glow that dims
-                      // while pressed.
-                      border: Border.all(color: Glass.border),
-                      boxShadow: Glass.glow(
-                        alpha: _pressed ? .22 : .4,
-                        blur: _pressed ? 12 : 22,
+                      gradient: _sphere,
+                      border: Border.all(
+                        color: Palette.white.withValues(alpha: .28),
                       ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Palette.pink.withValues(alpha: .35),
+                          blurRadius: 16,
+                          spreadRadius: -4,
+                          offset: const Offset(2, 4),
+                        ),
+                      ],
                     ),
+                    // The shine; a press dims it (with the smaller glow and
+                    // scale, that reads as pushed in).
                     foregroundDecoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Palette.black.withValues(
-                        alpha: _pressed ? .12 : 0,
-                      ),
+                      gradient: _pressed ? _shinePressed : _shine,
                     ),
                     child: view.busy
                         ? const BusySpinner(color: Palette.white)
                         : const Icon(
                             Icons.videocam_rounded,
-                            size: 28,
+                            size: 30,
                             color: Palette.white,
                           ),
                   ),
                 ),
-                const SizedBox(height: roundRandomCallGap),
-                // One line, growing with the text size up to 130%.
-                MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: roundRandomCallMaxTextScale,
-                  child: Text(
-                    view.busy
-                        ? text.randomCallStarting
-                        : text.randomCallStickyLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: _roundLabelStyle().copyWith(
-                      color: AppColors.of(context).textPrimary,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),

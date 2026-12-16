@@ -32,6 +32,16 @@ class ModuleTestKit {
       sessionSignals: _signals.stream,
       debounce: Duration.zero,
     );
+    // The session's own channel, so [pushUpdate] counts as the member's own
+    // data changing (own-data watchers ignore the shared members channel).
+    // The socket itself stays "down" (tests opt in with `socket.running`).
+    unawaited(
+      hub.start(userId: 1, role: 'boy', membersChannel: false).then((_) {
+        socket
+          ..running = false
+          ..starts = 0;
+      }),
+    );
   }
 
   final adapter = FakeHttpAdapter();

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../shared/widgets/boot_view.dart';
 import '../composition/app_module.dart';
+import 'app_back_handler.dart';
 import 'app_routes.dart';
 
 /// The app's [GoRouter], built from every module's routes. Core never
@@ -28,6 +29,9 @@ class AppNavigator {
   final List<AppModule> _modules;
   final GlobalKey<NavigatorState> navigatorKey;
   late final GoRouter router;
+
+  /// Screens that swallow the system Back button (see [AppBackHandler]).
+  final backBlockers = AppBackBlockers();
 
   /// Re-runs the redirects (call when the auth gate changes).
   void refresh() => router.refresh();

@@ -13,7 +13,7 @@ import 'package:luvzy_app/modules/chat/chats/presentation/bloc/chats_state.dart'
 import 'package:luvzy_app/modules/chat/chats/presentation/pages/chats_page.dart';
 import 'package:luvzy_app/modules/chat/domain/entities/chat_activity.dart';
 import 'package:luvzy_app/modules/chat/domain/usecases/report_chat_activity.dart';
-import 'package:luvzy_app/shared/widgets/skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 
 import '../../fakes/chat/chat_kit.dart';
 import '../../fakes/core/fake_http_adapter.dart';
@@ -137,11 +137,11 @@ void main() {
     await _scrollToEnd(tester);
     expect(_pagesAsked(kit), [1, 2]);
     expect((_state(tester) as ChatsLoaded).loadingMore, isTrue);
-    expect(find.byType(SkeletonListTile), findsNWidgets(2));
+    expect(find.byType(PageSkeleton), findsOneWidget);
 
     gate.complete();
     await tester.pumpAndSettle();
-    expect(find.byType(SkeletonListTile), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
     expect(_loadedIds(tester), [for (var i = 1; i <= 40; i++) i]);
 
     await _scrollToEnd(tester);

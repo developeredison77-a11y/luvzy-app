@@ -38,5 +38,5 @@ class HostPlansRepositoryImpl implements HostPlansRepository {
     RealtimeResource.earnings,
     RealtimeResource.profile,
     RealtimeResource.account,
-  });
+  }, ownChannelOnly: true);
 }

@@ -26,6 +26,8 @@
     <string name="notif_channel_account_description">Wallet, withdrawal and verification updates.</string>
     <string name="notif_channel_offers">Offers and announcements</string>
     <string name="notif_channel_offers_description">Special offers and news from LUVZY.</string>
+    <string name="notif_channel_hosts_online">Hosts online</string>
+    <string name="notif_channel_hosts_online_description">When a host you may like comes online.</string>
     <string name="notif_fallback_title">LUVZY</string>
     <string name="notif_public_title">New LUVZY notification</string>
 </resources>

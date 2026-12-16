@@ -3,7 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/modules/notifications/domain/entities/app_notification.dart';
 import 'package:luvzy_app/modules/notifications/domain/usecases/get_unread_notification_count.dart';
+import 'package:luvzy_app/modules/notifications/domain/usecases/get_notification_preferences.dart';
 import 'package:luvzy_app/modules/notifications/domain/usecases/set_notifications_enabled.dart';
+import 'package:luvzy_app/modules/notifications/domain/usecases/set_offline_alerts_enabled.dart';
 import 'package:luvzy_app/modules/notifications/inbox/presentation/bloc/inbox_bloc.dart';
 import 'package:luvzy_app/modules/notifications/inbox/presentation/bloc/inbox_event.dart';
 import 'package:luvzy_app/modules/notifications/inbox/presentation/bloc/inbox_state.dart';
@@ -443,6 +445,37 @@ void main() {
         'meta': {'unread_count': 5},
       });
       expect(await GetUnreadNotificationCount(notifications.repository)(), 5);
+    });
+
+    test('preferences parse the host-only offline alerts flag', () async {
+      kit.adapter.reply('GET', '/notification-preferences', 200, {
+        'notifications_enabled': true,
+        'promotional_notifications_enabled': false,
+        'offline_alerts_enabled': false,
+      });
+      final host = await GetNotificationPreferences(notifications.repository)();
+      expect(host.offlineAlertsEnabled, isFalse);
+      expect(host.promotionalEnabled, isFalse);
+
+      kit.adapter.reply('GET', '/notification-preferences', 200, {
+        'notifications_enabled': true,
+        'promotional_notifications_enabled': true,
+      });
+      final boy = await GetNotificationPreferences(notifications.repository)();
+      expect(boy.offlineAlertsEnabled, isNull);
+    });
+
+    test('SetOfflineAlertsEnabled patches only its own field', () async {
+      kit.adapter.reply('PATCH', '/notification-preferences', 200, {
+        'offline_alerts_enabled': true,
+      });
+      final saved = await SetOfflineAlertsEnabled(notifications.repository)(
+        true,
+      );
+      expect(saved, isTrue);
+      expect(kit.adapter.requests.single.json, {
+        'offline_alerts_enabled': true,
+      });
     });
 
     test('SetNotificationsEnabled patches the preference', () async {

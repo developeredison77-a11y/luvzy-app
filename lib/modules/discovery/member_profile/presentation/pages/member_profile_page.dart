@@ -15,6 +15,7 @@ import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../calls/domain/entities/call_record.dart';
 import '../../../../safety/block/presentation/widgets/block_member_sheet.dart';
 import '../../../../safety/domain/entities/blocked_member.dart';
@@ -22,8 +23,8 @@ import '../../../../safety/report/presentation/widgets/report_member_sheet.dart'
 import '../../../../safety/safety_module.dart';
 import '../../../domain/entities/interaction.dart';
 import '../../../domain/entities/member_profile.dart';
-import '../../../presentation/widgets/discovery_skeletons.dart';
-import '../../../presentation/widgets/explore_access.dart';
+import '../../../presentation/widgets/discovery_placeholders.dart';
+import '../../../../auth/gate/presentation/bloc/viewer_role.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../../../presentation/widgets/member_title.dart';
 import '../bloc/member_profile_bloc.dart';
@@ -161,7 +162,7 @@ class MemberProfilePage extends StatelessWidget {
           back,
           ...switch (state) {
             MemberProfileInitial() ||
-            MemberProfileLoading() => const [MemberProfileSkeleton()],
+            MemberProfileLoading() => [_skeleton(context)],
             MemberProfileFailure(:final failure) => [
               PageFailure(
                 title: l10n.discoveryProfileUnavailable,
@@ -178,7 +179,28 @@ class MemberProfilePage extends StatelessWidget {
     );
   }
 
-  List<Widget> _profile(BuildContext context, MemberProfileLoaded state) {
+  /// The loaded profile, drawn with placeholder content and painted as bones.
+  Widget _skeleton(BuildContext context) => PageSkeleton(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: _profile(
+        context,
+        MemberProfileLoaded(
+          member: DiscoveryPlaceholders.profile,
+          liked: false,
+          interested: false,
+          viewerIsGirl: isGirlMember(context),
+        ),
+        skeleton: true,
+      ),
+    ),
+  );
+
+  List<Widget> _profile(
+    BuildContext context,
+    MemberProfileLoaded state, {
+    bool skeleton = false,
+  }) {
     final l10n = appText;
     final colors = AppColors.of(context);
     final member = state.member;
@@ -193,13 +215,16 @@ class MemberProfilePage extends StatelessWidget {
       DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
-          boxShadow: [
-            BoxShadow(
-              color: Palette.violet.withValues(alpha: .35),
-              blurRadius: 22,
-              spreadRadius: -2,
-            ),
-          ],
+          // A glow would show through the translucent photo bone.
+          boxShadow: skeleton
+              ? null
+              : [
+                  BoxShadow(
+                    color: Palette.violet.withValues(alpha: .35),
+                    blurRadius: 22,
+                    spreadRadius: -2,
+                  ),
+                ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(22),
@@ -209,15 +234,17 @@ class MemberProfilePage extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 MemberPhoto(name: member.name, photoUrl: member.photoUrl),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Palette.background.withValues(alpha: .87),
-                      ],
+                SkeletonIgnore(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Palette.background.withValues(alpha: .87),
+                        ],
+                      ),
                     ),
                   ),
                 ),

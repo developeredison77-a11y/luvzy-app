@@ -131,13 +131,27 @@ class HostPlanCard extends StatelessWidget {
                 label: l10n.hostPlansCurrentPlan,
                 onPressed: null,
               )
+            else if (!plan.eligible)
+              AppOutlineButton(
+                label: 'Locked',
+                icon: Icons.lock_outline_rounded,
+                onPressed: null,
+              )
             else
               GradientButton(
                 label: l10n.hostPlansChoose(plan.name),
                 icon: Icons.arrow_forward_rounded,
                 onPressed: onChoose,
               ),
-            if (!isCurrent && switchOn != null)
+            if (!isCurrent && !plan.eligible)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Unlocks after ${formatRupeesThreshold(locale, plan.minimumLifetimeWithdrawalMinor)} withdrawn',
+                  style: Styles.quicksand12.copyWith(color: colors.textMuted),
+                ),
+              ),
+            if (!isCurrent && plan.eligible && switchOn != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(

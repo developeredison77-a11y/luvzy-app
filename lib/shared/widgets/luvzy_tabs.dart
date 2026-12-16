@@ -4,6 +4,7 @@ import '../style/app_colors.dart';
 import '../style/glass.dart';
 import '../style/palette.dart';
 import '../style/text_styles.dart';
+import 'page_skeleton.dart';
 
 /// One tab of a [LuvzyTabs] switcher.
 class LuvzyTab<T> {
@@ -153,46 +154,49 @@ class LuvzyTabPill extends StatelessWidget {
       selected: selected,
       label: semanticLabel,
       excludeSemantics: semanticLabel != null,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          gradient: selected ? Palette.gradient : null,
-          color: selected ? null : Glass.pillFill,
-          border: selected ? null : Border.all(color: Glass.border),
-          boxShadow: selected
-              ? [
-                  // Expanded tabs sit in an unclipped row and get the full
-                  // glow; scrolling tabs a tighter one that ends within the
-                  // scroll view's bottom padding.
-                  fit
-                      ? BoxShadow(
-                          color: Palette.violet.withValues(alpha: .32),
-                          blurRadius: 16,
-                          spreadRadius: -4,
-                          offset: const Offset(0, 6),
-                        )
-                      : BoxShadow(
-                          color: Palette.violet.withValues(alpha: .32),
-                          blurRadius: 8,
-                          spreadRadius: -4,
-                          offset: const Offset(0, 3),
-                        ),
-                ]
-              : null,
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
+      child: SkeletonBone(
+        radius: 16,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
             borderRadius: radius,
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: fit ? 8 : 16,
-                  vertical: 12,
+            gradient: selected ? Palette.gradient : null,
+            color: selected ? null : Glass.pillFill,
+            border: selected ? null : Border.all(color: Glass.border),
+            boxShadow: selected && !inPageSkeleton(context)
+                ? [
+                    // Expanded tabs sit in an unclipped row and get the full
+                    // glow; scrolling tabs a tighter one that ends within the
+                    // scroll view's bottom padding.
+                    fit
+                        ? BoxShadow(
+                            color: Palette.violet.withValues(alpha: .32),
+                            blurRadius: 16,
+                            spreadRadius: -4,
+                            offset: const Offset(0, 6),
+                          )
+                        : BoxShadow(
+                            color: Palette.violet.withValues(alpha: .32),
+                            blurRadius: 8,
+                            spreadRadius: -4,
+                            offset: const Offset(0, 3),
+                          ),
+                  ]
+                : null,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: fit ? 8 : 16,
+                    vertical: 12,
+                  ),
+                  child: Center(widthFactor: fit ? null : 1, child: content),
                 ),
-                child: Center(widthFactor: fit ? null : 1, child: content),
               ),
             ),
           ),

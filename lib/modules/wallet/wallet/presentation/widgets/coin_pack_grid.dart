@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../shared/widgets/entrance_animation.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/coin_package.dart';
 import 'coin_pack_card.dart';
+import 'wallet_placeholders.dart';
 
 const _gap = 10.0;
 const _aspect = .66;
@@ -34,6 +35,7 @@ class CoinPackGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    WalletPlaceholders.remember(packages);
     final tiers = coinPackTiers(packages);
     return _Rows(
       count: packages.length,
@@ -55,18 +57,23 @@ class CoinPackGrid extends StatelessWidget {
   }
 }
 
-/// Tile-shaped placeholders while the packs load.
+/// The real pack tiles of placeholder packs, painted as bones, while the
+/// packs load.
 class CoinPackGridSkeleton extends StatelessWidget {
   const CoinPackGridSkeleton({super.key});
 
   @override
-  Widget build(BuildContext context) => SkeletonShimmer(
-    child: _Rows(
-      count: 6,
-      itemBuilder: (context, i) =>
-          const LoadingSkeleton(height: double.infinity, radius: 16),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final packs = WalletPlaceholders.packs;
+    final tiers = coinPackTiers(packs);
+    return PageSkeleton(
+      child: _Rows(
+        count: packs.length,
+        itemBuilder: (context, i) =>
+            CoinPackCard(package: packs[i], tier: tiers[i], onBuy: null),
+      ),
+    );
+  }
 }
 
 class _Rows extends StatelessWidget {

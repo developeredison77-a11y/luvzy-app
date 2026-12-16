@@ -11,10 +11,12 @@ import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/luvzy_tabs.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/luvzy_tabs_skeleton.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../bloc/support_requests_bloc.dart';
 import '../bloc/support_requests_event.dart';
 import '../bloc/support_requests_state.dart';
+import '../widgets/support_placeholders.dart';
 import '../widgets/support_request_tile.dart';
 
 /// The member's contact requests with the LUVZY team. Website:
@@ -87,7 +89,18 @@ class SupportRequestsPage extends StatelessWidget {
     final bloc = context.read<SupportRequestsBloc>();
     switch (state) {
       case SupportRequestsInitial() || SupportRequestsLoading():
-        return const [SkeletonList(count: 3, itemHeight: 96)];
+        return [
+          PageSkeleton(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _list(
+                context,
+                SupportRequestsLoaded(SupportPlaceholders.requests(4)),
+                skeleton: true,
+              ),
+            ),
+          ),
+        ];
       case SupportRequestsFailure(:final failure):
         return [
           PageFailure(
@@ -106,42 +119,60 @@ class SupportRequestsPage extends StatelessWidget {
             ),
           ];
         }
-        final shown = state.shown;
-        return [
-          LuvzyTabs<SupportRequestFilter>(
-            expand: false,
-            items: [
-              for (final filter in SupportRequestFilter.values)
-                LuvzyTab(
-                  value: filter,
-                  label: _filterLabel(l10n, filter, state.count(filter)),
-                ),
-            ],
-            selected: state.filter,
-            onSelected: (filter) =>
-                bloc.add(SupportRequestsFilterChanged(filter)),
-          ),
-          const SizedBox(height: 4),
-          if (shown.isEmpty)
-            EmptyState(
-              icon: Icons.filter_alt_off_outlined,
-              title: l10n.supportRequestsNoneInFilter,
-              message: l10n.supportRequestsNoneInFilterMessage,
-            ),
-          for (final request in shown)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: SupportRequestTile(
-                key: ValueKey(request.reference),
-                request: request,
-                onTap: () => _open(
-                  context,
-                  AppRoutes.supportThreadFor(request.reference),
-                ),
-              ),
-            ),
-        ];
+        return _list(context, state);
     }
+  }
+
+  /// The filter tabs and the requests; [skeleton] draws them for a
+  /// [PageSkeleton] (no live Bloc).
+  List<Widget> _list(
+    BuildContext context,
+    SupportRequestsLoaded state, {
+    bool skeleton = false,
+  }) {
+    final l10n = appText;
+    final bloc = context.read<SupportRequestsBloc>();
+    final shown = state.shown;
+    return [
+      if (skeleton)
+        LuvzyTabsSkeleton(
+          labels: [
+            for (final filter in SupportRequestFilter.values)
+              _filterLabel(l10n, filter, state.count(filter)),
+          ],
+        )
+      else
+        LuvzyTabs<SupportRequestFilter>(
+          expand: false,
+          items: [
+            for (final filter in SupportRequestFilter.values)
+              LuvzyTab(
+                value: filter,
+                label: _filterLabel(l10n, filter, state.count(filter)),
+              ),
+          ],
+          selected: state.filter,
+          onSelected: (filter) =>
+              bloc.add(SupportRequestsFilterChanged(filter)),
+        ),
+      const SizedBox(height: 4),
+      if (shown.isEmpty)
+        EmptyState(
+          icon: Icons.filter_alt_off_outlined,
+          title: l10n.supportRequestsNoneInFilter,
+          message: l10n.supportRequestsNoneInFilterMessage,
+        ),
+      for (final request in shown)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: SupportRequestTile(
+            key: skeleton ? null : ValueKey(request.reference),
+            request: request,
+            onTap: () =>
+                _open(context, AppRoutes.supportThreadFor(request.reference)),
+          ),
+        ),
+    ];
   }
 
   static String _filterLabel(

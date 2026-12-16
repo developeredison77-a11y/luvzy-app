@@ -7,6 +7,7 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/glass/glass_card.dart';
 import '../../../../../shared/widgets/glass/glass_icon_badge.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 
 /// What Spotlight is, in plain words, and the three steps to get it (boys).
 class SpotlightIntro extends StatelessWidget {
@@ -17,7 +18,7 @@ class SpotlightIntro extends StatelessWidget {
     final text = appText;
     final colors = AppColors.of(context);
     return GlassCard(
-      glow: true,
+      glow: !inPageSkeleton(context),
       gradient: Glass.heroFill,
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -25,11 +26,7 @@ class SpotlightIntro extends StatelessWidget {
         children: [
           Row(
             children: [
-              const GlassIconBadge(
-                icon: Icons.auto_awesome_rounded,
-                color: Palette.pink,
-                size: 46,
-              ),
+              const _IconBadge(),
               const SizedBox(width: 12),
               Expanded(
                 child: Semantics(
@@ -92,7 +89,7 @@ class SpotlightGirlInfo extends StatelessWidget {
     final text = appText;
     final colors = AppColors.of(context);
     return GlassCard(
-      glow: true,
+      glow: !inPageSkeleton(context),
       gradient: Glass.heroFill,
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -100,11 +97,7 @@ class SpotlightGirlInfo extends StatelessWidget {
         children: [
           Row(
             children: [
-              const GlassIconBadge(
-                icon: Icons.auto_awesome_rounded,
-                color: Palette.pink,
-                size: 46,
-              ),
+              const _IconBadge(),
               const SizedBox(width: 12),
               Expanded(
                 child: Semantics(
@@ -146,6 +139,31 @@ class SpotlightGirlInfo extends StatelessWidget {
   }
 }
 
+/// The pink sparkle badge of the cards. While a skeleton draws it, it is one
+/// plain bone: a bone cannot be made of a widget that paints a blurred glow.
+class _IconBadge extends StatelessWidget {
+  const _IconBadge();
+
+  @override
+  Widget build(BuildContext context) => inPageSkeleton(context)
+      ? const SkeletonBone(
+          child: SizedBox.square(
+            dimension: 46,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Palette.pink,
+              ),
+            ),
+          ),
+        )
+      : const GlassIconBadge(
+          icon: Icons.auto_awesome_rounded,
+          color: Palette.pink,
+          size: 46,
+        );
+}
+
 /// One numbered step, joined to the next by a thin line.
 class _Step extends StatelessWidget {
   const _Step({
@@ -169,18 +187,24 @@ class _Step extends StatelessWidget {
         children: [
           Column(
             children: [
-              Container(
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: Palette.gradient,
-                  boxShadow: Glass.glow(alpha: .35, blur: 10),
-                ),
-                child: Text(
-                  '$number',
-                  style: Styles.quicksand13Bold.copyWith(color: Palette.white),
+              SkeletonBone(
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: Palette.gradient,
+                    boxShadow: inPageSkeleton(context)
+                        ? null
+                        : Glass.glow(alpha: .35, blur: 10),
+                  ),
+                  child: Text(
+                    '$number',
+                    style: Styles.quicksand13Bold.copyWith(
+                      color: Palette.white,
+                    ),
+                  ),
                 ),
               ),
               if (!last)

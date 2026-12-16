@@ -69,6 +69,13 @@ class NotificationsRepositoryImpl implements NotificationsRepository {
   });
 
   @override
+  Future<bool> setOfflineAlertsEnabled(bool enabled) => guardApi(() async {
+    final json = await _remote.setOfflineAlertsEnabled(enabled);
+    final saved = json['offline_alerts_enabled'];
+    return saved == null ? enabled : asBool(saved);
+  });
+
+  @override
   Future<bool> setPromotionalEnabled(bool enabled) => guardApi(() async {
     final json = await _remote.setPromotionalEnabled(enabled);
     final saved = json['promotional_notifications_enabled'];
@@ -81,6 +88,10 @@ class NotificationsRepositoryImpl implements NotificationsRepository {
     return NotificationPreferences(
       notificationsEnabled: _flag(json['notifications_enabled']),
       promotionalEnabled: _flag(json['promotional_notifications_enabled']),
+      // Absent for boys: the switch is not offered.
+      offlineAlertsEnabled: json['offline_alerts_enabled'] == null
+          ? null
+          : asBool(json['offline_alerts_enabled']),
     );
   });
 

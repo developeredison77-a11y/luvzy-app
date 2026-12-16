@@ -123,15 +123,9 @@ void main() {
       await pumpApp(
         tester,
         const Column(
-          children: [
-            LoadingSkeleton(height: 40, width: 100),
-            SkeletonCircle(size: 32),
-            SkeletonLine(width: 80),
-            SkeletonListTile(trailing: true),
-          ],
+          children: [SkeletonCircle(size: 32), SkeletonLine(width: 80)],
         ),
       );
-      expect(tester.getSize(find.byType(LoadingSkeleton).first).height, 40);
       expect(
         tester.getSize(find.byType(SkeletonCircle).first),
         const Size(32, 32),
@@ -140,20 +134,15 @@ void main() {
         tester.getSize(find.byType(SkeletonLine).first),
         const Size(80, 12),
       );
-      // 12 + 8 + 12 content vs 48 avatar, plus 16 padding.
-      expect(tester.getSize(find.byType(SkeletonListTile)).height, 48 + 16);
     });
 
-    testWidgets('tile list and card list announce loading', (tester) async {
+    testWidgets('card list announces loading', (tester) async {
       final handle = tester.ensureSemantics();
       await pumpApp(
         tester,
-        const SingleChildScrollView(
-          child: Column(children: [SkeletonTileList(), SkeletonList()]),
-        ),
+        const SingleChildScrollView(child: Column(children: [SkeletonList()])),
       );
-      expect(find.byType(SkeletonListTile), findsNWidgets(5));
-      expect(find.bySemanticsLabel('Loading…'), findsNWidgets(2));
+      expect(find.bySemanticsLabel('Loading…'), findsOneWidget);
       handle.dispose();
     });
 
@@ -210,7 +199,7 @@ void main() {
         const Column(
           children: [
             SkeletonList(count: 2, itemHeight: 40),
-            LoadingSkeleton(height: 10),
+            SkeletonLine(width: 40),
           ],
         ),
       );

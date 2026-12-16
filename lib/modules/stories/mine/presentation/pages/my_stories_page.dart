@@ -11,11 +11,13 @@ import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/busy_spinner.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
+import '../../../domain/entities/story.dart';
 import '../../../presentation/story_labels.dart';
 import '../bloc/mine_bloc.dart';
 import '../bloc/mine_event.dart';
 import '../bloc/mine_state.dart';
+import '../widgets/mine_placeholders.dart';
 
 class MyStoriesPage extends StatelessWidget {
   const MyStoriesPage({super.key});
@@ -54,9 +56,14 @@ class MyStoriesPage extends StatelessWidget {
               ),
             )
           : state is! MineLoaded
-          ? const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: SkeletonTileList(count: 5, avatar: 48),
+          ? PageSkeleton(
+              child: ListView(
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (var i = 0; i < 8; i++)
+                    _tile(context, MinePlaceholders.story(i)),
+                ],
+              ),
             )
           : state.stories.isEmpty
           ? Center(
@@ -70,58 +77,70 @@ class MyStoriesPage extends StatelessWidget {
           : ListView(
               children: [
                 for (final story in state.stories)
-                  ListTile(
-                    title: Text(
-                      story.caption ?? appText.storiesTileYours,
-                      style: Styles.quicksand14Bold,
-                    ),
-                    subtitle: Text(
-                      storyStatusLabel(appText, story),
-                      style: Styles.quicksand12.copyWith(
-                        color: AppColors.of(context).textMuted,
-                      ),
-                    ),
+                  _tile(
+                    context,
+                    story,
+                    deleting: state.deleting.contains(story.id),
                     onTap: story.isPublic
                         ? () => context.push(AppRoutes.storyViewerFor(story.id))
                         : null,
-                    trailing: IconButton(
-                      icon: state.deleting.contains(story.id)
-                          ? const BusySpinner(size: 20, color: Palette.violet)
-                          : const Icon(Icons.delete_outline),
-                      tooltip: appText.storiesDeleteConfirm,
-                      onPressed: state.deleting.contains(story.id)
-                          ? null
-                          : () async {
-                              final confirmed = await showDialog<bool>(
-                                context: context,
-                                builder: (context) => AlertDialog(
-                                  title: Text(appText.storiesDeleteTitle),
-                                  content: Text(appText.storiesDeleteMessage),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(context, false),
-                                      child: Text(appText.commonActionCancel),
-                                    ),
-                                    GradientButton(
-                                      compact: true,
-                                      label: appText.storiesDeleteConfirm,
-                                      onPressed: () =>
-                                          Navigator.pop(context, true),
-                                    ),
-                                  ],
-                                ),
-                              );
-                              if (confirmed == true && context.mounted) {
-                                context.read<MineBloc>().add(
-                                  MineDeleteRequested(story),
-                                );
-                              }
-                            },
-                    ),
+                    onDelete: () => _confirmDelete(context, story),
                   ),
               ],
             ),
     ),
   );
+
+  /// One of the member's stories: what the loaded list and the skeleton both
+  /// draw.
+  Widget _tile(
+    BuildContext context,
+    Story story, {
+    bool deleting = false,
+    VoidCallback? onTap,
+    VoidCallback? onDelete,
+  }) => ListTile(
+    title: Text(
+      story.caption ?? appText.storiesTileYours,
+      style: Styles.quicksand14Bold,
+    ),
+    subtitle: Text(
+      storyStatusLabel(appText, story),
+      style: Styles.quicksand12.copyWith(
+        color: AppColors.of(context).textMuted,
+      ),
+    ),
+    onTap: onTap,
+    trailing: IconButton(
+      icon: deleting
+          ? const BusySpinner(size: 20, color: Palette.violet)
+          : const Icon(Icons.delete_outline),
+      tooltip: appText.storiesDeleteConfirm,
+      onPressed: deleting ? null : onDelete,
+    ),
+  );
+
+  Future<void> _confirmDelete(BuildContext context, Story story) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(appText.storiesDeleteTitle),
+        content: Text(appText.storiesDeleteMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(appText.commonActionCancel),
+          ),
+          GradientButton(
+            compact: true,
+            label: appText.storiesDeleteConfirm,
+            onPressed: () => Navigator.pop(context, true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      context.read<MineBloc>().add(MineDeleteRequested(story));
+    }
+  }
 }

@@ -34,7 +34,9 @@ class _StoryViewerPageState extends State<StoryViewerPage>
   VideoPlayerController? video;
   int? storyId;
   int load = 0;
-  double progress = 0;
+
+  /// Fill of the current bar; only the bars rebuild on a tick.
+  final ValueNotifier<double> progress = ValueNotifier<double>(0);
 
   /// The member is holding a finger on the story.
   bool pressing = false;
@@ -78,6 +80,7 @@ class _StoryViewerPageState extends State<StoryViewerPage>
     load++;
     timer?.cancel();
     timer = null;
+    progress.dispose();
     video?.dispose();
     video = null;
     super.dispose();
@@ -103,7 +106,7 @@ class _StoryViewerPageState extends State<StoryViewerPage>
   Future<void> showStory(Story story) async {
     final generation = ++load;
     storyId = story.id;
-    progress = 0;
+    progress.value = 0;
     videoFailed = false;
     final old = video;
     video = null;
@@ -146,8 +149,8 @@ class _StoryViewerPageState extends State<StoryViewerPage>
       final seconds = state.story.isVideo && video?.value.isInitialized == true
           ? video!.value.duration.inMilliseconds.clamp(1000, 60000) / 1000
           : 6.5;
-      setState(() => progress += .065 / seconds);
-      if (progress >= 1) {
+      progress.value += .065 / seconds;
+      if (progress.value >= 1) {
         context.read<ViewerBloc>().add(const ViewerNextRequested());
       }
     });
@@ -390,10 +393,15 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                       child: Row(
                         children: [
                           Expanded(
-                            child: _StoryBars(
-                              count: state.group.stories.length,
-                              current: state.frame,
-                              progress: progress,
+                            child: RepaintBoundary(
+                              child: ValueListenableBuilder<double>(
+                                valueListenable: progress,
+                                builder: (context, value, _) => _StoryBars(
+                                  count: state.group.stories.length,
+                                  current: state.frame,
+                                  progress: value,
+                                ),
+                              ),
                             ),
                           ),
                           IconButton(

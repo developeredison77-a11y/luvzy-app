@@ -16,6 +16,7 @@ import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
+import 'package:luvzy_app/modules/calls/random/presentation/sticky_random_call_button.dart';
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_bloc.dart';
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_event.dart';
 import 'package:luvzy_app/modules/home/home/presentation/pages/home_page.dart';
@@ -34,6 +35,7 @@ import 'package:luvzy_app/modules/shell/shell/presentation/widgets/shell_header.
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_event.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
+import 'package:luvzy_app/shared/widgets/busy_spinner.dart';
 import 'package:luvzy_app/shared/widgets/member_avatar.dart';
 
 import '../../fakes/calls/call_harness.dart';
@@ -225,8 +227,8 @@ ScrollableState _pageScroll(WidgetTester tester) {
   throw StateError('no vertical scrollable in HomePage');
 }
 
-/// The sticky button hides while the hero button is on screen; scrolls the
-/// page until the hero is out of view so the sticky is live.
+/// Scrolls the page to its end, so the Random Call button in the navigation
+/// is tested with the hero out of view.
 Future<void> _pastHero(WidgetTester tester) async {
   final position = _pageScroll(tester).position;
   position.jumpTo(position.maxScrollExtent);
@@ -289,6 +291,13 @@ void _expectTarget(WidgetTester tester, Finder finder, String reason) {
   expect(size.height, greaterThanOrEqualTo(48), reason: '$reason height');
 }
 
+/// The placeholder cards the loading strip draws as bones.
+final _placeholderCards = find.byWidgetPredicate(
+  (widget) =>
+      widget is BoyActiveCard &&
+      widget.profile.profileKey.startsWith('placeholder-'),
+);
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -333,7 +342,7 @@ void main() {
             expect(box.left, greaterThanOrEqualTo(0));
             expect(box.right, lessThanOrEqualTo(width));
             if (state == 'loading') {
-              expect(find.byType(BoyActiveCardSkeleton), findsWidgets);
+              expect(_placeholderCards, findsWidgets);
             }
             if (state == 'populated') {
               expect(find.byType(BoyActiveCard), findsWidgets);
@@ -544,7 +553,6 @@ void main() {
       // No random call for her: no sticky, no start buttons.
       expect(find.byKey(_sticky), findsNothing);
       expect(find.text(_en.randomCallStickyLabel), findsNothing);
-      expect(find.text(_en.randomCallStickyLabel), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
@@ -620,30 +628,32 @@ void main() {
       expect(requests.single.target.random, isTrue);
     });
 
-    for (final part in const ['circle', 'label']) {
-      testWidgets('tapping the sticky $part starts one random call', (
+    // The sphere's centre, and the glowing ring just inside its edge.
+    for (final part in const ['sphere', 'ring']) {
+      testWidgets('tapping the button\'s $part starts one random call', (
         tester,
       ) async {
         final page = await _pump(tester, setup: _populate);
         final requests = _recordCallRequests(page);
         await _pastHero(tester);
-        final target = part == 'circle'
-            ? find.descendant(
-                of: find.byKey(_sticky),
-                matching: find.byIcon(Icons.videocam_rounded),
-              )
-            : find.descendant(
-                of: find.byKey(_sticky),
-                matching: find.text(_en.randomCallStickyLabel),
-              );
-        await tester.tap(target);
-        await tester.tap(target, warnIfMissed: false);
+        final centre = tester.getCenter(find.byKey(_sticky));
+        final point = part == 'sphere'
+            ? centre
+            : centre + const Offset(0, -roundRandomCallRingDiameter / 2 + 3);
+        await tester.tapAt(point);
+        await tester.tapAt(point);
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pump(const Duration(milliseconds: 50));
         expect(requests, hasLength(1));
         expect(requests.single.target.random, isTrue);
-        // While the call is placed the button says so and ignores taps.
-        expect(find.text(_en.randomCallStarting), findsOneWidget);
+        // While the call is placed the button spins and ignores taps.
+        expect(
+          find.descendant(
+            of: find.byKey(_sticky),
+            matching: find.byType(BusySpinner),
+          ),
+          findsOneWidget,
+        );
       });
     }
 
@@ -677,12 +687,7 @@ void main() {
           .scale;
       expect(scale(), 1);
       final gesture = await tester.startGesture(
-        tester.getCenter(
-          find.descendant(
-            of: find.byKey(_sticky),
-            matching: find.text(_en.randomCallStickyLabel),
-          ),
-        ),
+        tester.getCenter(find.byKey(_sticky)),
       );
       await tester.pump(const Duration(milliseconds: 150));
       expect(scale(), lessThan(1));

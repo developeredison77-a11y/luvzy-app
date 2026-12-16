@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../core/text/text.dart';
-import '../style/app_colors.dart';
 import '../style/palette.dart';
 
 /// Global switch for the skeleton shimmer.
@@ -206,24 +205,6 @@ class _Block extends StatelessWidget {
   );
 }
 
-/// A placeholder block while content loads.
-class LoadingSkeleton extends StatelessWidget {
-  const LoadingSkeleton({
-    required this.height,
-    this.width,
-    this.radius = 10,
-    super.key,
-  });
-
-  final double? width;
-  final double height;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) =>
-      _Block(width: width, height: height, radius: radius);
-}
-
 /// A circular placeholder (avatar).
 class SkeletonCircle extends StatelessWidget {
   const SkeletonCircle({required this.size, super.key});
@@ -247,90 +228,6 @@ class SkeletonLine extends StatelessWidget {
       _Block(width: width, height: height, radius: height / 2);
 }
 
-/// A list row placeholder: circle avatar, [lines] text lines (the last one
-/// about 60% wide) and an optional trailing pill. Height comes from content.
-class SkeletonListTile extends StatelessWidget {
-  const SkeletonListTile({
-    this.avatar = 48,
-    this.lines = 2,
-    this.trailing = false,
-    super.key,
-  });
-
-  final double avatar;
-  final int lines;
-  final bool trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final count = lines < 1 ? 1 : lines;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          SkeletonCircle(size: avatar),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < count; i++) ...[
-                  if (i > 0) const SizedBox(height: 8),
-                  if (i == count - 1 && count > 1)
-                    const FractionallySizedBox(
-                      widthFactor: .6,
-                      child: SkeletonLine(),
-                    )
-                  else
-                    const SkeletonLine(),
-                ],
-              ],
-            ),
-          ),
-          if (trailing) ...[
-            const SizedBox(width: 14),
-            const LoadingSkeleton(height: 26, width: 56, radius: 13),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// [count] stacked [SkeletonListTile]s sharing one shimmer, announced as
-/// "Loading…".
-class SkeletonTileList extends StatelessWidget {
-  const SkeletonTileList({
-    this.count = 5,
-    this.avatar = 48,
-    this.lines = 2,
-    super.key,
-  });
-
-  final int count;
-  final double avatar;
-  final int lines;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: appText.commonLoading,
-    child: ExcludeSemantics(
-      child: SkeletonShimmer(
-        child: Column(
-          children: [
-            for (var i = 0; i < count; i++) ...[
-              if (i > 0)
-                Divider(height: 1, color: AppColors.of(context).divider),
-              SkeletonListTile(avatar: avatar, lines: lines),
-            ],
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 /// [count] stacked card placeholders, announced as "Loading…".
 class SkeletonList extends StatelessWidget {
   const SkeletonList({
@@ -352,192 +249,10 @@ class SkeletonList extends StatelessWidget {
         children: [
           for (var i = 0; i < count; i++) ...[
             if (i > 0) const SizedBox(height: 12),
-            LoadingSkeleton(height: itemHeight, radius: radius),
+            _Block(height: itemHeight, radius: radius),
           ],
         ],
       ),
     ),
-  );
-}
-
-/// Bars for a piece of text: the real [text] is laid out invisibly in
-/// [style], so the placeholder takes exactly the height (and wrapping) the
-/// text will, and one rounded bar is drawn per line. Works inside
-/// `IntrinsicHeight` (no `LayoutBuilder`).
-class SkeletonText extends StatelessWidget {
-  const SkeletonText(
-    this.text, {
-    required this.style,
-    this.maxLines,
-    this.textAlign,
-    this.barFactor = .62,
-    this.widthFactor = 1,
-    super.key,
-  });
-
-  final String text;
-  final TextStyle style;
-  final int? maxLines;
-  final TextAlign? textAlign;
-
-  /// Bar thickness as a share of the line height.
-  final double barFactor;
-
-  /// Bar length as a share of the line's text width.
-  final double widthFactor;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Skeletons.boneColor(context);
-    return _Shimmering(
-      child: ExcludeSemantics(
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            Opacity(
-              opacity: 0,
-              child: Text(
-                text,
-                style: style,
-                maxLines: maxLines,
-                textAlign: textAlign,
-                overflow: maxLines == null ? null : TextOverflow.ellipsis,
-              ),
-            ),
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _TextBars(
-                  text: text,
-                  style: DefaultTextStyle.of(context).style.merge(style),
-                  maxLines: maxLines,
-                  textAlign: textAlign ?? TextAlign.start,
-                  textDirection: Directionality.of(context),
-                  textScaler: MediaQuery.textScalerOf(context),
-                  color: color,
-                  barFactor: barFactor,
-                  widthFactor: widthFactor,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TextBars extends CustomPainter {
-  _TextBars({
-    required this.text,
-    required this.style,
-    required this.maxLines,
-    required this.textAlign,
-    required this.textDirection,
-    required this.textScaler,
-    required this.color,
-    required this.barFactor,
-    required this.widthFactor,
-  });
-
-  final String text;
-  final TextStyle style;
-  final int? maxLines;
-  final TextAlign textAlign;
-  final TextDirection textDirection;
-  final TextScaler textScaler;
-  final Color color;
-  final double barFactor;
-  final double widthFactor;
-
-  Size? _laidOutFor;
-  List<RRect> _bars = const [];
-
-  void _layout(Size size) {
-    if (_laidOutFor == size) return;
-    _laidOutFor = size;
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: textDirection,
-      textScaler: textScaler,
-      textAlign: textAlign,
-      maxLines: maxLines,
-      ellipsis: maxLines == null ? null : '\u2026',
-    )..layout(maxWidth: size.width);
-    final bars = <RRect>[];
-    for (final line in painter.computeLineMetrics()) {
-      final thickness = line.height * barFactor;
-      final width = line.width * widthFactor;
-      final left = textDirection == TextDirection.rtl
-          ? line.left + line.width - width
-          : line.left;
-      final top = line.baseline - line.ascent + (line.height - thickness) / 2;
-      bars.add(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(left, top, width, thickness),
-          Radius.circular(thickness / 2),
-        ),
-      );
-    }
-    painter.dispose();
-    _bars = bars;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    _layout(size);
-    final paint = Paint()..color = color;
-    for (final bar in _bars) {
-      canvas.drawRRect(bar, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TextBars old) =>
-      old.text != text ||
-      old.style != style ||
-      old.maxLines != maxLines ||
-      old.textAlign != textAlign ||
-      old.textDirection != textDirection ||
-      old.textScaler != textScaler ||
-      old.color != color ||
-      old.barFactor != barFactor ||
-      old.widthFactor != widthFactor;
-}
-
-/// Lays out the real [child] invisibly (so the placeholder has exactly its
-/// size and cannot be tapped, focused or announced) and draws one bone, a
-/// rounded rectangle or a circle, over it ([inset] keeps the bone off the
-/// edges of a child whose painted part is smaller than its box, such as a
-/// chip with a padded tap target).
-class SkeletonGhost extends StatelessWidget {
-  const SkeletonGhost({
-    required this.child,
-    this.radius = 12,
-    this.circle = false,
-    this.inset = EdgeInsets.zero,
-    super.key,
-  });
-
-  final Widget child;
-  final double radius;
-  final bool circle;
-  final EdgeInsets inset;
-
-  @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.passthrough,
-    children: [
-      ExcludeSemantics(
-        child: ExcludeFocus(
-          child: IgnorePointer(child: Opacity(opacity: 0, child: child)),
-        ),
-      ),
-      Positioned.fill(
-        child: Padding(
-          padding: inset,
-          child: _Block(radius: radius, circle: circle),
-        ),
-      ),
-    ],
   );
 }

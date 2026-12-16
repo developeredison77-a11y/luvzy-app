@@ -17,6 +17,8 @@ import '../../../login/presentation/pages/login_page.dart';
 class WelcomePage extends StatelessWidget {
   const WelcomePage({super.key});
 
+  static const _gutter = EdgeInsets.symmetric(horizontal: 16);
+
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
@@ -28,7 +30,9 @@ class WelcomePage extends StatelessWidget {
           child: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) => SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                // No side padding: the poster runs edge to edge; the rest keeps
+                // the 16 px gutter.
+                padding: const EdgeInsets.only(top: 12, bottom: 16),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     minHeight: constraints.maxHeight - 28,
@@ -36,9 +40,17 @@ class WelcomePage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(children: [const LuvzyWordmark(), const Spacer()]),
+                      Padding(
+                        padding: _gutter,
+                        child: Row(
+                          children: [const LuvzyWordmark(), const Spacer()],
+                        ),
+                      ),
                       const SizedBox(height: 12),
-                      Eyebrow(l10n.authEyebrowConnectionStartsHere),
+                      Padding(
+                        padding: _gutter,
+                        child: Eyebrow(l10n.authEyebrowConnectionStartsHere),
+                      ),
                       const SizedBox(height: 12),
                       _Poster(
                         tagline: l10n.authWelcomeTagline,
@@ -46,41 +58,50 @@ class WelcomePage extends StatelessWidget {
                         subtitle: l10n.authWelcomeSubtitle,
                       ),
                       const SizedBox(height: 16),
-                      GradientButton(
-                        label: l10n.authWelcomeGetStarted,
-                        icon: Icons.arrow_forward_rounded,
-                        onPressed: () =>
-                            context.push(LoginPage.registerLocation),
-                      ),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            l10n.authSwitchHaveAccount,
-                            style: Styles.quicksand13.copyWith(
-                              color: colors.textMuted,
+                      Padding(
+                        padding: _gutter,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            GradientButton(
+                              label: l10n.authWelcomeGetStarted,
+                              icon: Icons.arrow_forward_rounded,
+                              onPressed: () =>
+                                  context.push(LoginPage.registerLocation),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: () => context.push(AppRoutes.login),
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(48, 48),
+                            const SizedBox(height: 4),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  l10n.authSwitchHaveAccount,
+                                  style: Styles.quicksand13.copyWith(
+                                    color: colors.textMuted,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      context.push(AppRoutes.login),
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                  ),
+                                  child: Text(
+                                    l10n.commonSignIn,
+                                    style: Styles.quicksand14Bold,
+                                  ),
+                                ),
+                              ],
                             ),
-                            child: Text(
-                              l10n.commonSignIn,
-                              style: Styles.quicksand14Bold,
+                            const SizedBox(height: 8),
+                            Text(
+                              l10n.authWelcomeFooter,
+                              textAlign: TextAlign.center,
+                              style: Styles.quicksand11.copyWith(
+                                color: colors.textDim,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        l10n.authWelcomeFooter,
-                        textAlign: TextAlign.center,
-                        style: Styles.quicksand11.copyWith(
-                          color: colors.textDim,
+                          ],
                         ),
                       ),
                     ],
@@ -107,8 +128,8 @@ class _Poster extends StatelessWidget {
   final String subtitle;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(26),
+  // Full width, so no rounded corners against the screen edges.
+  Widget build(BuildContext context) => ClipRect(
     child: AspectRatio(
       aspectRatio: 3 / 4,
       child: Stack(

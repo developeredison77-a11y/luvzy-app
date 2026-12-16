@@ -15,8 +15,8 @@ import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_bloc.dart';
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_event.dart';
 import 'package:luvzy_app/modules/home/home/presentation/pages/home_page.dart';
-import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_home_skeleton.dart';
-import 'package:luvzy_app/modules/home/home/presentation/widgets/girl_home_skeleton.dart';
+import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_home_welcome.dart';
+import 'package:luvzy_app/modules/home/home/presentation/widgets/home_hero.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/home_skeleton_hint.dart';
 import 'package:luvzy_app/modules/shell/shell/presentation/bloc/shell_bloc.dart';
 import 'package:luvzy_app/modules/shell/shell/presentation/bloc/shell_event.dart';
@@ -28,6 +28,7 @@ import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_ev
 import 'package:luvzy_app/modules/calls/random/presentation/sticky_random_call_button.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
 import 'package:luvzy_app/shared/widgets/member_avatar.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 
 import '../../fakes/calls/call_harness.dart';
 import '../../fakes/core/fake_http_adapter.dart';
@@ -38,6 +39,21 @@ import '../../fakes/support/module_test_kit.dart';
 import '../../helpers/app_fonts.dart';
 
 final _en = appText;
+
+/// The member's avatar in the shell header (Home's stories draw avatars too).
+final _headerAvatar = find.descendant(
+  of: find.byType(ShellHeader),
+  matching: find.byType(MemberAvatar),
+);
+
+/// The page skeleton Home draws while the member's profile loads: the one
+/// around the welcome (boy) or the hero (girl), not a section's own bones.
+final _homeSkeleton = find.ancestor(
+  of: find.byWidgetPredicate(
+    (widget) => widget is BoyHomeWelcome || widget is HomeHero,
+  ),
+  matching: find.byType(PageSkeleton),
+);
 
 const _real = ValueKey('sticky-random-call');
 const _bones = ValueKey('sticky-random-call-placeholder');
@@ -193,10 +209,10 @@ void main() {
     tester,
   ) async {
     final frame = await _pump(tester, role: 'boy');
-    expect(find.byType(BoyHomeSkeleton), findsOneWidget);
+    expect(_homeSkeleton, findsOneWidget);
     expect(find.byKey(_balanceBones), findsOneWidget);
     expect(find.byKey(_avatarBones), findsOneWidget);
-    expect(find.byType(MemberAvatar), findsNothing);
+    expect(_headerAvatar, findsNothing);
     expect(find.byKey(_bones), findsOneWidget);
     expect(find.byKey(_real), findsNothing);
     expect(_indicator, findsOneWidget);
@@ -205,7 +221,8 @@ void main() {
     final context = tester.element(find.byType(ShellNavBar));
     final tall = roundRandomCallHeight(context);
     expect(tester.getSize(find.byKey(_bones)).height, closeTo(tall, 1));
-    expect(frame.inset, 12 + tall + 16);
+    // The button lives in the navigation, below the body: no bottom reserve.
+    expect(frame.inset, 0);
     // The logo stays (real, not a bone).
     expect(find.byType(ShellHeader), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -237,8 +254,8 @@ void main() {
     expect(find.byKey(_bones), findsNothing);
     expect(find.byKey(_real), findsOneWidget);
     expect(find.text('🪙 610'), findsOneWidget);
-    expect(find.byType(MemberAvatar), findsOneWidget);
-    expect(find.byType(BoyHomeSkeleton), findsNothing);
+    expect(_headerAvatar, findsOneWidget);
+    expect(_homeSkeleton, findsNothing);
     expect(tester.getRect(find.byType(ShellNavBar)), navBefore);
     expect(tester.getRect(find.byType(HomePage)), bodyBefore);
     // The sticky hides while the hero button is on screen: scroll past it.
@@ -270,7 +287,7 @@ void main() {
     tester,
   ) async {
     final frame = await _pump(tester, role: 'girl');
-    expect(find.byType(GirlHomeSkeleton), findsOneWidget);
+    expect(_homeSkeleton, findsOneWidget);
     expect(find.byKey(_presenceBones), findsOneWidget);
     expect(find.byKey(_balanceBones), findsNothing);
     expect(find.byKey(_avatarBones), findsOneWidget);
@@ -295,18 +312,19 @@ void main() {
     await frame.finish();
   });
 
-  testWidgets('another route in ShellInitial keeps today\'s frame', (
-    tester,
-  ) async {
+  testWidgets('another route in ShellInitial: the header as today, the '
+      'navigation already shaped for the hinted boy', (tester) async {
     final frame = await _pump(tester, role: 'boy', initial: AppRoutes.explore);
     expect(find.text('page-explore'), findsOneWidget);
     expect(find.byKey(_balanceBones), findsNothing);
     expect(find.byKey(_presenceBones), findsNothing);
     expect(find.byKey(_avatarBones), findsNothing);
-    expect(find.byKey(_bones), findsNothing);
+    // The raised button's bones hold its place, so the bar keeps its height
+    // when the profile lands.
+    expect(find.byKey(_bones), findsOneWidget);
     expect(find.byKey(_real), findsNothing);
     expect(_indicator, findsOneWidget);
-    expect(find.byType(MemberAvatar), findsOneWidget);
+    expect(_headerAvatar, findsOneWidget);
     expect(find.text(_en.commonNavEarnings), findsNothing);
     await frame.finish();
   });
@@ -314,13 +332,13 @@ void main() {
   testWidgets('without a role hint Home keeps the neutral frame and the boy '
       'skeleton', (tester) async {
     final frame = await _pump(tester, role: 'boy', hint: false);
-    expect(find.byType(BoyHomeSkeleton), findsOneWidget);
+    expect(_homeSkeleton, findsOneWidget);
     expect(find.byKey(_balanceBones), findsNothing);
     expect(find.byKey(_avatarBones), findsNothing);
     expect(find.byKey(_bones), findsNothing);
     expect(find.byKey(_real), findsNothing);
     expect(_indicator, findsOneWidget);
-    expect(find.byType(MemberAvatar), findsOneWidget);
+    expect(_headerAvatar, findsOneWidget);
     expect(frame.inset, 0);
     await frame.finish();
   });

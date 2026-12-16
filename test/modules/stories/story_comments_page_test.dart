@@ -12,7 +12,7 @@ import 'package:luvzy_app/modules/stories/comments/presentation/bloc/comments_ev
 import 'package:luvzy_app/modules/stories/comments/presentation/pages/story_comments_page.dart';
 import 'package:luvzy_app/shared/style/app_theme.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
-import 'package:luvzy_app/shared/widgets/skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 
 import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/stories/stories_kit.dart';
@@ -113,7 +113,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 20));
     }
     expect(asked, [1, 2]);
-    expect(find.byType(SkeletonTileList), findsOneWidget);
+    expect(find.byType(PageSkeleton), findsOneWidget);
     gate.complete();
     await settle(tester);
     // 40 rows leave more than the threshold below, so page 3 waits for the

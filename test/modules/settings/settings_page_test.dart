@@ -158,6 +158,62 @@ void main() {
       await settleToasts(tester);
     });
 
+    testWidgets('a host sees Offline alerts and it PATCHes only its field', (
+      tester,
+    ) async {
+      settingsRoutes(kit, offlineAlerts: true);
+      kit.adapter.reply('PATCH', '/notification-preferences', 200, {
+        'offline_alerts_enabled': false,
+      });
+      await open(tester);
+      expect(
+        find.text("Get a phone notification when you're switched offline."),
+        findsOneWidget,
+      );
+      expect(switchOf(tester, 'Offline alerts').value, isTrue);
+      await tester.tap(find.widgetWithText(SwitchListTile, 'Offline alerts'));
+      await tester.pumpAndSettle();
+      expect(
+        kit.adapter.sent('PATCH', '/notification-preferences').single.json,
+        {'offline_alerts_enabled': false},
+      );
+      expect(switchOf(tester, 'Offline alerts').value, isFalse);
+      expect(find.text('Offline alerts turned off.'), findsOneWidget);
+      await settleToasts(tester);
+    });
+
+    testWidgets('a refused Offline alerts change reverts with a toast', (
+      tester,
+    ) async {
+      settingsRoutes(kit, offlineAlerts: true);
+      kit.adapter.reply('PATCH', '/notification-preferences', 500, {
+        'message': 'Could not save.',
+      });
+      await open(tester);
+      await tester.tap(find.widgetWithText(SwitchListTile, 'Offline alerts'));
+      await tester.pumpAndSettle();
+      expect(switchOf(tester, 'Offline alerts').value, isTrue);
+      expect(find.text('Could not save.'), findsOneWidget);
+      await settleToasts(tester);
+    });
+
+    testWidgets('Offline alerts is hidden for boys and when not offered', (
+      tester,
+    ) async {
+      settingsRoutes(kit, role: 'boy', offlineAlerts: true);
+      await open(tester);
+      expect(find.text('Offline alerts'), findsNothing);
+    });
+
+    testWidgets('a host without the server flag sees no Offline alerts', (
+      tester,
+    ) async {
+      settingsRoutes(kit);
+      await open(tester);
+      expect(find.text('Online availability'), findsOneWidget);
+      expect(find.text('Offline alerts'), findsNothing);
+    });
+
     testWidgets('promotional switch PATCHes only its field, then toasts', (
       tester,
     ) async {

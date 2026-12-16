@@ -124,7 +124,7 @@ void main() {
     );
   });
 
-  testWidgets('first items are staggered, later ones start at once', (
+  testWidgets('items appearing together are staggered up to the cap', (
     tester,
   ) async {
     final ids = [for (var i = 0; i < 10; i++) 'i$i'];
@@ -134,8 +134,122 @@ void main() {
     // Item 0 has started, item 5 waits for its 200 ms delay.
     expect(_opacityOf(tester, 'i0'), greaterThan(0));
     expect(_opacityOf(tester, 'i5'), 0);
-    // Item 7 is past the stagger cap, so it is not delayed.
+    // Item 7 is past the cap: it shares item 5's delay, not a longer one.
+    expect(_opacityOf(tester, 'i7'), 0);
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(_opacityOf(tester, 'i5'), greaterThan(0));
     expect(_opacityOf(tester, 'i7'), greaterThan(0));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a later batch starts its stagger from zero', (tester) async {
+    final ids = [for (var i = 0; i < 40; i++) 'r$i'];
+    await tester.pumpWidget(
+      _host(
+        EntranceScope(
+          child: ListView.builder(
+            itemExtent: 100,
+            itemCount: ids.length,
+            itemBuilder: (context, i) =>
+                EntranceAnimation(id: ids[i], index: i, child: Text(ids[i])),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Scroll one item in: index 6, far from the list start, starts at once.
+    await tester.drag(find.byType(ListView), const Offset(0, -100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(_opacityOf(tester, 'r6'), greaterThan(0));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('an item dropped before it was seen still animates later', (
+    tester,
+  ) async {
+    final ids = [for (var i = 0; i < 40; i++) 'd$i'];
+    await tester.pumpWidget(
+      _host(
+        EntranceScope(
+          child: ListView.builder(
+            itemExtent: 100,
+            cacheExtent: 250,
+            itemCount: ids.length,
+            itemBuilder: (context, i) =>
+                EntranceAnimation(id: ids[i], index: i, child: Text(ids[i])),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // d7 is built in the cache extent but never shown.
+    expect(find.text('d7', skipOffstage: false), findsOneWidget);
+    expect(_opacityOf(tester, 'd7'), 0);
+    // Rebuild the list from scratch: d7's state is dropped.
+    await tester.pumpWidget(_host(const SizedBox()));
+    await tester.pumpWidget(
+      _host(
+        EntranceScope(
+          child: ListView.builder(
+            itemExtent: 100,
+            itemCount: ids.length,
+            itemBuilder: (context, i) =>
+                EntranceAnimation(id: ids[i], index: i, child: Text(ids[i])),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(const Duration(milliseconds: 100));
+    final mid = _opacityOf(tester, 'd7');
+    expect(mid, greaterThan(0));
+    expect(mid, lessThan(1));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('items reached during a fast fling appear at once', (
+    tester,
+  ) async {
+    final ids = [for (var i = 0; i < 400; i++) 'f$i'];
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _host(
+        EntranceScope(
+          child: ListView.builder(
+            controller: controller,
+            itemExtent: 100,
+            itemCount: ids.length,
+            itemBuilder: (context, i) =>
+                EntranceAnimation(id: ids[i], index: i, child: Text(ids[i])),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // A fling with no drag first, at a phone's 60 frames per second. The
+    // first frame has no speed yet, so the row it reveals (up to f8) may
+    // animate; everything the fling reaches after that appears at once.
+    (controller.position as ScrollPositionWithSingleContext).goBallistic(8000);
+    await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final visible = find
+        .byType(Text)
+        .evaluate()
+        .map((e) => (e.widget as Text).data!)
+        .where((id) => int.parse(id.substring(1)) > 8)
+        .toList();
+    expect(visible, isNotEmpty);
+    for (final id in visible) {
+      expect(_opacityOf(tester, id), 1, reason: id);
+    }
     await tester.pumpAndSettle();
   });
 

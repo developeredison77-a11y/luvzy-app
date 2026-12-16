@@ -17,6 +17,7 @@ import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/luvzy_tabs.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../../shared/widgets/page_sliver_scroll.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
@@ -29,7 +30,7 @@ import '../widgets/activity_tiles.dart';
 import '../widgets/earnings_balance_card.dart';
 import '../widgets/earnings_chart_card.dart';
 import '../widgets/earnings_metric_row.dart';
-import '../widgets/earnings_skeletons.dart';
+import '../widgets/earnings_placeholders.dart';
 import '../widgets/payout_card.dart';
 
 enum _Tab { transactions, withdrawals }
@@ -155,8 +156,11 @@ class _EarningsPageState extends State<EarningsPage> {
                   ),
                   ..._header(context, state),
                 ],
-                body: (context, width) =>
-                    loaded == null ? const [] : _list(context, loaded),
+                body: (context, width) => loaded != null
+                    ? _list(context, loaded)
+                    : state is EarningsInitial || state is EarningsLoading
+                    ? [_box(_rowsSkeleton(3))]
+                    : const [],
               ),
             );
           },
@@ -171,7 +175,15 @@ class _EarningsPageState extends State<EarningsPage> {
     final bloc = context.read<EarningsBloc>();
     switch (state) {
       case EarningsInitial() || EarningsLoading():
-        return const [EarningsSkeleton()];
+        return [
+          PageSkeleton(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _summary(context, EarningsPlaceholders.data),
+            ),
+          ),
+          ..._tabs(context),
+        ];
       case final EarningsFailure failed:
         if (failed.notHost) {
           return [
@@ -190,14 +202,13 @@ class _EarningsPageState extends State<EarningsPage> {
           ),
         ];
       case final EarningsLoaded loaded:
-        return _summary(context, loaded);
+        return [..._summary(context, loaded.data), ..._tabs(context)];
     }
   }
 
-  List<Widget> _summary(BuildContext context, EarningsLoaded state) {
+  List<Widget> _summary(BuildContext context, EarningsData data) {
     final l10n = appText;
     final colors = AppColors.of(context);
-    final data = state.data;
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Semantics(
@@ -236,6 +247,13 @@ class _EarningsPageState extends State<EarningsPage> {
       const SizedBox(height: 16),
       _RatingsLink(onTap: () => context.push(AppRoutes.ratings)),
       const SizedBox(height: 16),
+    ];
+  }
+
+  /// The switch between the two lists.
+  List<Widget> _tabs(BuildContext context) {
+    final l10n = appText;
+    return [
       LuvzyTabs<_Tab>(
         key: _tabsKey,
         items: [
@@ -285,24 +303,14 @@ class _EarningsPageState extends State<EarningsPage> {
           loading: list.loadingMore,
           failure: list.moreFailure,
           onRetry: () => bloc.add(const EarningsMoreTransactionsRetried()),
-          skeleton: const EarningsRowsSkeleton(),
+          skeleton: _rowsSkeleton(2),
         ),
       ];
     }
     final list = state.withdrawals;
     switch (list.status) {
       case EarningsListStatus.idle || EarningsListStatus.loading:
-        return [
-          _box(
-            Semantics(
-              liveRegion: true,
-              label: l10n.commonLoading,
-              child: const ExcludeSemantics(
-                child: EarningsRowsSkeleton(count: 3),
-              ),
-            ),
-          ),
-        ];
+        return [_box(_rowsSkeleton(3))];
       case EarningsListStatus.failed:
         return [
           _box(
@@ -338,11 +346,33 @@ class _EarningsPageState extends State<EarningsPage> {
             loading: list.loadingMore,
             failure: list.moreFailure,
             onRetry: () => bloc.add(const EarningsMoreWithdrawalsRetried()),
-            skeleton: const EarningsRowsSkeleton(),
+            skeleton: _rowsSkeleton(2),
           ),
         ];
     }
   }
+
+  /// The real rows of the active tab filled with placeholder items, painted
+  /// as bones.
+  Widget _rowsSkeleton(int count) => PageSkeleton(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_tab == _Tab.transactions)
+          for (final item in EarningsPlaceholders.transactions(count))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: EarningsTransactionTile(item: item),
+            )
+        else
+          for (final record in EarningsPlaceholders.withdrawals(count))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: WithdrawalTile(record: record),
+            ),
+      ],
+    ),
+  );
 
   Widget _box(Widget child) => SliverToBoxAdapter(
     child: Column(
@@ -355,18 +385,26 @@ class _EarningsPageState extends State<EarningsPage> {
     List<T> items,
     Key Function(T item) keyOf,
     Widget Function(T item) tile,
-  ) => SliverList.builder(
-    itemCount: items.length,
-    itemBuilder: (context, i) => EntranceAnimation(
-      id: keyOf(items[i]),
-      index: i,
-      child: Padding(
-        key: keyOf(items[i]),
-        padding: const EdgeInsets.only(bottom: 8),
-        child: tile(items[i]),
+  ) {
+    final indexByKey = <Key, int>{
+      for (var i = 0; i < items.length; i++) keyOf(items[i]): i,
+    };
+    return SliverList.builder(
+      itemCount: items.length,
+      // EntranceAnimation's key is ValueKey<Object>(id) with id = keyOf(item).
+      findChildIndexCallback: (key) =>
+          key is ValueKey<Object> ? indexByKey[key.value] : null,
+      itemBuilder: (context, i) => EntranceAnimation(
+        id: keyOf(items[i]),
+        index: i,
+        child: Padding(
+          key: keyOf(items[i]),
+          padding: const EdgeInsets.only(bottom: 8),
+          child: tile(items[i]),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A host's way to the ratings members gave her (the ratings module's page).

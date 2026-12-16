@@ -36,6 +36,8 @@ class SettingsLoaded extends SettingsState {
     required this.isGirl,
     required this.notificationsEnabled,
     required this.online,
+    this.offlineAlertsEnabled,
+    this.offlineAlertsBusy = false,
     this.promotionalEnabled = true,
     this.promotionalBusy = false,
     this.notificationsBusy = false,
@@ -48,6 +50,13 @@ class SettingsLoaded extends SettingsState {
   final bool isGirl;
   final bool notificationsEnabled;
   final bool online;
+
+  /// A host's "Offline alerts" push switch; null when the server does not
+  /// offer it (boys, or it could not be read), so the row stays hidden.
+  final bool? offlineAlertsEnabled;
+
+  /// The offline-alerts switch is being saved.
+  final bool offlineAlertsBusy;
 
   /// Promotional notifications (offers and campaigns); essential ones follow
   /// [notificationsEnabled] only.
@@ -68,6 +77,8 @@ class SettingsLoaded extends SettingsState {
     isGirl,
     notificationsEnabled,
     online,
+    offlineAlertsEnabled,
+    offlineAlertsBusy,
     promotionalEnabled,
     promotionalBusy,
     communication,
@@ -82,6 +93,7 @@ class SettingsLoaded extends SettingsState {
 enum SettingsItem {
   notifications,
   promotional,
+  offlineAlerts,
   presence,
   communication,
   signOut,
@@ -92,6 +104,8 @@ final class SettingsSaved extends SettingsLoaded {
   SettingsSaved({required SettingsLoaded from, required this.item, this.kind})
     : super(
         isGirl: from.isGirl,
+        offlineAlertsEnabled: from.offlineAlertsEnabled,
+        offlineAlertsBusy: from.offlineAlertsBusy,
         notificationsEnabled: from.notificationsEnabled,
         promotionalEnabled: from.promotionalEnabled,
         promotionalBusy: from.promotionalBusy,
@@ -120,6 +134,8 @@ final class SettingsActionFailed extends SettingsLoaded {
     required this.failure,
   }) : super(
          isGirl: from.isGirl,
+         offlineAlertsEnabled: from.offlineAlertsEnabled,
+         offlineAlertsBusy: from.offlineAlertsBusy,
          notificationsEnabled: from.notificationsEnabled,
          promotionalEnabled: from.promotionalEnabled,
          promotionalBusy: from.promotionalBusy,

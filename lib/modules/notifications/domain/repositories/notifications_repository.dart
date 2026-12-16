@@ -29,6 +29,9 @@ abstract interface class NotificationsRepository {
   /// Turns promotional notifications on or off; returns the saved value.
   Future<bool> setPromotionalEnabled(bool enabled);
 
+  /// Turns a host's offline alerts on or off; returns the saved value.
+  Future<bool> setOfflineAlertsEnabled(bool enabled);
+
   /// `GET /notification-preferences`.
   Future<NotificationPreferences> preferences();
 

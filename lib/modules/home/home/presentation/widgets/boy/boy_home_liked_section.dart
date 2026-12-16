@@ -5,13 +5,12 @@ import '../../../../../../shared/style/text_styles.dart';
 import '../../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../../shared/widgets/profile_card/profile_card.dart';
 import '../../../../../../shared/widgets/profile_card/profile_card_grid.dart';
-import '../../../../../../shared/widgets/profile_card/profile_card_skeleton.dart';
 import '../../../../../discovery/domain/entities/received_like.dart';
 import '../../bloc/home_state.dart';
 import '../home_liked_section.dart' show likedAgo;
+import '../home_placeholders.dart';
 import '../home_skeleton_style.dart';
 import 'boy_home_parts.dart';
-import 'boy_home_skeletons.dart';
 import 'boy_home_tokens.dart';
 
 /// "Liked you" on the boy's Home: the newest few members who liked him or
@@ -34,10 +33,34 @@ class BoyHomeLikedSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = appText;
-    final total = switch (section) {
+    final loading = section is HomeSectionLoading<ReceivedLikesPage>;
+    // Loading draws the real pill row and grid with placeholder members.
+    final shown = loading
+        ? HomeSectionReady(HomePlaceholders.likes())
+        : section;
+    final total = switch (shown) {
       HomeSectionReady<ReceivedLikesPage>(:final value) => value.total,
       _ => null,
     };
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (total != null)
+          BoyPillRow(
+            pill: BoyPill(label: text.homeLikedCount(total)),
+            link: total > 0
+                ? BoyLink(label: text.homeLikedViewAll, onPressed: onViewAll)
+                : null,
+          ),
+        const SizedBox(height: BoyHomeTokens.gap),
+        switch (shown) {
+          HomeSectionLoading<ReceivedLikesPage>() => const SizedBox.shrink(),
+          HomeSectionFailed<ReceivedLikesPage>() => _error(),
+          HomeSectionReady<ReceivedLikesPage>(:final value) =>
+            value.items.isEmpty ? _empty() : _grid(value),
+        },
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -52,27 +75,10 @@ class BoyHomeLikedSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        if (section is HomeSectionLoading<ReceivedLikesPage>)
-          HomeSkeletonStyle.group(
-            BoyPillRowSkeleton(
-              pillLabel: text.homeLikedCount(0),
-              linkLabel: text.homeLikedViewAll,
-            ),
-          )
-        else if (total != null)
-          BoyPillRow(
-            pill: BoyPill(label: text.homeLikedCount(total)),
-            link: total > 0
-                ? BoyLink(label: text.homeLikedViewAll, onPressed: onViewAll)
-                : null,
-          ),
-        const SizedBox(height: BoyHomeTokens.gap),
-        switch (section) {
-          HomeSectionLoading<ReceivedLikesPage>() => _loading(),
-          HomeSectionFailed<ReceivedLikesPage>() => _error(),
-          HomeSectionReady<ReceivedLikesPage>(:final value) =>
-            value.items.isEmpty ? _empty() : _grid(value),
-        },
+        if (loading)
+          HomeSkeletonStyle.part(context, body, label: text.homeLikedLoading)
+        else
+          body,
       ],
     );
   }
@@ -86,13 +92,6 @@ class BoyHomeLikedSection extends StatelessWidget {
           _LikedCard(like: items[i], onTap: () => onOpen(items[i])),
     );
   }
-
-  Widget _loading() => ProfileCardGridSkeleton(
-    columns: 2,
-    details: boyLikedSkeletonDetails,
-    label: appText.homeLikedLoading,
-    boneColor: HomeSkeletonStyle.bone,
-  );
 
   Widget _error() => Semantics(
     liveRegion: true,

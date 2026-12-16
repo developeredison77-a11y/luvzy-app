@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/discovery/domain/entities/explore.dart';
@@ -11,7 +12,6 @@ import 'package:luvzy_app/modules/discovery/explore/presentation/bloc/explore_ev
 import 'package:luvzy_app/modules/discovery/online/presentation/pages/online_page.dart';
 import 'package:luvzy_app/modules/discovery/online/presentation/widgets/online_card.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
-import 'package:luvzy_app/shared/widgets/profile_card/profile_card_skeleton.dart';
 
 import '../../fakes/chat/chat_kit.dart' show pumpUntil;
 import '../../fakes/core/fake_http_adapter.dart';
@@ -352,11 +352,11 @@ void _pagingTests() {
           await tester.pump(const Duration(milliseconds: 50));
         }
         expect(pagesAsked(adapter).where((p) => p == 2), hasLength(1));
-        expect(find.byType(ProfileCardGridSkeleton), findsOneWidget);
+        expect(find.byType(PageSkeleton), findsOneWidget);
         expect(find.text(_en.discoveryListTryAgain), findsNothing);
         gate.complete();
         await tester.pumpAndSettle();
-        expect(find.byType(ProfileCardGridSkeleton), findsNothing);
+        expect(find.byType(PageSkeleton), findsNothing);
         expect(pagesAsked(adapter).where((p) => p == 2), hasLength(1));
       });
 

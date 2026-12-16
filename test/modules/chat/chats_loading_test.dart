@@ -5,7 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/modules/chat/chats/presentation/bloc/chats_event.dart';
 import 'package:luvzy_app/modules/chat/chats/presentation/pages/chats_page.dart';
-import 'package:luvzy_app/shared/widgets/skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 
 import '../../fakes/chat/chat_kit.dart';
 import '../../fakes/core/fake_http_adapter.dart';
@@ -49,18 +49,18 @@ void main() {
       mediaAuth: chat.mediaAuth,
     );
     await tester.pumpAndSettle();
-    expect(find.byType(SkeletonListTile), findsWidgets);
+    expect(find.byType(PageSkeleton), findsOneWidget);
     expect(find.text('Ananya'), findsNothing);
 
     gates[0].complete();
     await tester.pumpAndSettle();
-    expect(find.byType(SkeletonListTile), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
     expect(find.text('Ananya'), findsOneWidget);
 
     kit.pushUpdate(['chat']);
     await letRealtimeArrive(tester);
     expect(calls, 2);
-    expect(find.byType(SkeletonListTile), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
     expect(find.text('Ananya'), findsOneWidget);
     gates[1].complete();
     await tester.pumpAndSettle();

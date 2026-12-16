@@ -102,10 +102,12 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
   int _notificationsGeneration = 0;
   int _chatsGeneration = 0;
 
-  bool get _isBoy {
-    final profile = _profile;
-    return profile != null && !profile.isGirl;
-  }
+  /// The role the auth gate resolved, until the profile itself loads.
+  String? _roleHint;
+
+  String? get _role => _profile?.role ?? _roleHint;
+
+  bool get _isBoy => _role == 'boy';
 
   void _emitModel(
     Emitter<ShellState> emit, {
@@ -204,8 +206,14 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
         ),
       )
       ..add(_watchCallActivity().listen(_onCallActivity));
-    await _loadProfile(emit);
+    _roleHint = event.roleHint;
+    // Nothing waits on the profile: the badges and the balance (the role
+    // comes from the gate) load beside it.
     await Future.wait([
+      _loadProfile(emit, refresh: false).then((_) async {
+        // Without a role hint the balance waits for the profile's role.
+        if (event.roleHint == null && _profile != null) await _loadWallet(emit);
+      }),
       _loadNotifications(emit),
       _loadChats(emit),
       _loadWallet(emit),
@@ -240,15 +248,31 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
     Emitter<ShellState> emit,
   ) async {
     final hadProfile = _profile != null;
-    await _loadProfile(emit);
+    await _loadProfile(emit, refresh: true);
     // A late first profile makes the role known: the balance can load now.
-    if (!hadProfile && _profile != null) await _loadWallet(emit);
+    if (!hadProfile && _profile != null && _balance == null) {
+      await _loadWallet(emit);
+    }
   }
 
-  Future<void> _loadProfile(Emitter<ShellState> emit) async {
+  /// The `GET /home` details (only the girl's presence is read from them)
+  /// load for girls only. [refresh] reads the account from the server,
+  /// otherwise the cached one is used.
+  Future<MyProfile> _fetchProfile({required bool refresh}) async {
+    final girl = _role == MyProfile.roleGirl;
+    final profile = await _getMyProfile(refresh: refresh, details: girl);
+    if (girl || !profile.isGirl) return profile;
+    // The role was unknown or wrong: the presence still has to load.
+    return _getMyProfile(refresh: false, details: true);
+  }
+
+  Future<void> _loadProfile(
+    Emitter<ShellState> emit, {
+    required bool refresh,
+  }) async {
     final generation = ++_profileGeneration;
     try {
-      final profile = await _getMyProfile();
+      final profile = await _fetchProfile(refresh: refresh);
       if (generation != _profileGeneration || isClosed) return;
       _profile = profile;
       if (!_presenceBusy) _online = profile.online;
@@ -262,7 +286,7 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
   /// so the header's role-specific actions come back without a restart.
   Future<void> _recoverProfile(Emitter<ShellState> emit) async {
     if (_profile != null) return;
-    await _loadProfile(emit);
+    await _loadProfile(emit, refresh: true);
     if (_profile != null) await _loadWallet(emit);
   }
 

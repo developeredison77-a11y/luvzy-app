@@ -44,11 +44,12 @@ object GeneralNotificationPoster {
 
     /**
      * Delivers [payload]: to Flutter as an in-app event while the app is on
-     * screen, otherwise as a system notification. Returns true when a system
+     * screen, otherwise as a system notification. A `display=system` message
+     * always goes to the notification bar. Returns true when a system
      * notification was posted.
      */
     fun handle(context: Context, payload: GeneralNotificationPayload): Boolean {
-        if (AppVisibility.resumed) {
+        if (AppVisibility.resumed && !payload.showsInSystemBar) {
             NotificationTapEvents.dispatchForeground(payload)
             return false
         }
@@ -116,6 +117,7 @@ object GeneralNotificationPoster {
         GeneralChannel.MISSED_CALLS -> R.string.notif_channel_missed_calls
         GeneralChannel.ACCOUNT -> R.string.notif_channel_account
         GeneralChannel.OFFERS -> R.string.notif_channel_offers
+        GeneralChannel.HOSTS_ONLINE -> R.string.notif_channel_hosts_online
     }
 
     private fun descriptionRes(channel: GeneralChannel): Int = when (channel) {
@@ -123,6 +125,7 @@ object GeneralNotificationPoster {
         GeneralChannel.MISSED_CALLS -> R.string.notif_channel_missed_calls_description
         GeneralChannel.ACCOUNT -> R.string.notif_channel_account_description
         GeneralChannel.OFFERS -> R.string.notif_channel_offers_description
+        GeneralChannel.HOSTS_ONLINE -> R.string.notif_channel_hosts_online_description
     }
 
     private fun build(context: Context, payload: GeneralNotificationPayload): Notification {
@@ -171,6 +174,7 @@ object GeneralNotificationPoster {
         GeneralChannel.MISSED_CALLS -> NotificationCompat.CATEGORY_MISSED_CALL
         GeneralChannel.ACCOUNT -> NotificationCompat.CATEGORY_STATUS
         GeneralChannel.OFFERS -> NotificationCompat.CATEGORY_PROMO
+        GeneralChannel.HOSTS_ONLINE -> NotificationCompat.CATEGORY_STATUS
     }
 
     /** Direct activity PendingIntent; carries only the link, inbox id and delivery id. */

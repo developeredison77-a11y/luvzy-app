@@ -6,6 +6,7 @@ import '../../style/glass.dart';
 import '../../style/palette.dart';
 import '../../style/text_styles.dart';
 import '../busy_spinner.dart';
+import '../page_skeleton.dart';
 
 /// Height of a glass action pill.
 const glassPillHeight = 52.0;
@@ -66,42 +67,47 @@ class GlassPill extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(Glass.pillRadius),
-            boxShadow: primary ? Glass.buttonGlow : null,
+            boxShadow: primary && !inPageSkeleton(context)
+                ? Glass.buttonGlow
+                : null,
           ),
-          child: Material(
-            color: Colors.transparent,
-            shape: const StadiumBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: enabled ? onPressed : null,
-              customBorder: const StadiumBorder(),
-              child: Ink(
-                decoration: BoxDecoration(
-                  gradient: primary ? Palette.gradient : null,
-                  color: primary ? null : Glass.pillFill,
-                  borderRadius: BorderRadius.circular(Glass.pillRadius),
-                  border: primary
-                      ? null
-                      : Border.all(color: Glass.borderStrong),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: glassPillHeight - 16,
+          child: SkeletonBone(
+            radius: Glass.pillRadius,
+            child: Material(
+              color: Colors.transparent,
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: enabled ? onPressed : null,
+                customBorder: const StadiumBorder(),
+                child: Ink(
+                  decoration: BoxDecoration(
+                    gradient: primary ? Palette.gradient : null,
+                    color: primary ? null : Glass.pillFill,
+                    borderRadius: BorderRadius.circular(Glass.pillRadius),
+                    border: primary
+                        ? null
+                        : Border.all(color: Glass.borderStrong),
                   ),
-                  child: Center(
-                    child: busy
-                        ? Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Opacity(opacity: 0, child: content),
-                              const BusySpinner(),
-                            ],
-                          )
-                        : content,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: glassPillHeight - 16,
+                    ),
+                    child: Center(
+                      child: busy
+                          ? Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Opacity(opacity: 0, child: content),
+                                const BusySpinner(),
+                              ],
+                            )
+                          : content,
+                    ),
                   ),
                 ),
               ),
@@ -150,18 +156,21 @@ class GlassTagPill extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: Glass.pillFill,
-      borderRadius: BorderRadius.circular(Glass.pillRadius),
-      border: Border.all(color: Glass.borderStrong),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-      child: Text(
-        label,
-        style: Styles.quicksand15Medium.copyWith(
-          color: AppColors.of(context).textPrimary,
+  Widget build(BuildContext context) => SkeletonBone(
+    radius: Glass.pillRadius,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Glass.pillFill,
+        borderRadius: BorderRadius.circular(Glass.pillRadius),
+        border: Border.all(color: Glass.borderStrong),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+        child: Text(
+          label,
+          style: Styles.quicksand15Medium.copyWith(
+            color: AppColors.of(context).textPrimary,
+          ),
         ),
       ),
     ),

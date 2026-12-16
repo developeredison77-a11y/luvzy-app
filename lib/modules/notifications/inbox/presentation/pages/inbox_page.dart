@@ -16,11 +16,12 @@ import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/page_sliver_scroll.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/app_notification.dart';
 import '../bloc/inbox_bloc.dart';
 import '../bloc/inbox_event.dart';
 import '../bloc/inbox_state.dart';
+import '../widgets/inbox_placeholders.dart';
 import '../widgets/notification_tile.dart';
 
 /// The in-app notification inbox with category tabs, paging, mark read and
@@ -142,14 +143,31 @@ class _InboxPageState extends State<InboxPage> {
     }
   }
 
+  /// One notification row: what the loaded list and the skeleton both draw.
+  Widget _row(AppNotification item, {Key? key, VoidCallback? onTap}) => Padding(
+    padding: const EdgeInsets.only(bottom: 9),
+    child: NotificationTile(
+      key: key,
+      notification: item,
+      onTap: onTap ?? () {},
+    ),
+  );
+
+  /// [count] real rows of placeholder notifications, painted as bones.
+  Widget _skeleton(int count) => PageSkeleton(
+    child: Column(
+      children: [
+        for (var i = 0; i < count; i++) _row(InboxPlaceholders.notification(i)),
+      ],
+    ),
+  );
+
   List<Widget> _body(BuildContext context, InboxState state) {
     final l10n = appText;
     final bloc = context.read<InboxBloc>();
     switch (state) {
       case InboxInitial() || InboxLoading():
-        return const [
-          SliverToBoxAdapter(child: SkeletonTileList(count: 6, avatar: 44)),
-        ];
+        return [SliverToBoxAdapter(child: _skeleton(7))];
       case InboxFailure(:final failure):
         return [
           SliverToBoxAdapter(
@@ -172,18 +190,18 @@ class _InboxPageState extends State<InboxPage> {
             ),
           SliverList.builder(
             itemCount: state.items.length,
+            findChildIndexCallback: _indexFinder({
+              for (var i = 0; i < state.items.length; i++) state.items[i].id: i,
+            }),
             itemBuilder: (context, index) {
               final item = state.items[index];
               return EntranceAnimation(
                 id: item.id,
                 index: index,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 9),
-                  child: NotificationTile(
-                    key: ValueKey(item.id),
-                    notification: item,
-                    onTap: () => bloc.add(InboxNotificationOpened(item)),
-                  ),
+                child: _row(
+                  item,
+                  key: ValueKey(item.id),
+                  onTap: () => bloc.add(InboxNotificationOpened(item)),
                 ),
               );
             },
@@ -193,13 +211,21 @@ class _InboxPageState extends State<InboxPage> {
             loading: state.loadingMore,
             failure: state.loadMoreFailure,
             onRetry: () => bloc.add(const InboxLoadMoreRetried()),
-            skeleton: const SkeletonTileList(count: 2, avatar: 44),
+            skeleton: _skeleton(2),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 10)),
         ];
     }
   }
 }
+
+/// Maps a row key (an [EntranceAnimation] keyed by item id) to the row's new
+/// index, so a moved row keeps its element instead of being rebuilt.
+int? Function(Key) _indexFinder(Map<int, int> indexById) => (key) {
+  if (key is! ValueKey<Object>) return null;
+  final value = key.value;
+  return value is int ? indexById[value] : null;
+};
 
 class _CategoryTabs extends StatelessWidget {
   const _CategoryTabs({required this.selected, required this.onSelected});

@@ -7,6 +7,7 @@ import '../style/glass.dart';
 import '../style/palette.dart';
 import '../style/text_styles.dart';
 import 'busy_spinner.dart';
+import 'page_skeleton.dart';
 
 /// The primary action: brand gradient, white label. Disabled (dimmed) when
 /// [onPressed] is null. While [busy] the button keeps its exact size, shows a
@@ -50,49 +51,55 @@ class GradientButton extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppDimens.buttonRadius),
-            boxShadow: onPressed == null ? null : Glass.buttonGlow,
+            boxShadow: onPressed == null || inPageSkeleton(context)
+                ? null
+                : Glass.buttonGlow,
           ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: enabled ? onPressed : null,
-              borderRadius: BorderRadius.circular(AppDimens.buttonRadius),
-              child: Ink(
-                padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 14 : 18,
-                  vertical: compact ? 11 : 15,
-                ),
-                decoration: BoxDecoration(
-                  gradient: Palette.gradient,
-                  borderRadius: BorderRadius.circular(AppDimens.buttonRadius),
-                ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: compact ? 0 : AppDimens.minTapTarget - 30,
+          // One solid bone while a page skeleton draws it.
+          child: SkeletonBone(
+            radius: AppDimens.buttonRadius,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: enabled ? onPressed : null,
+                borderRadius: BorderRadius.circular(AppDimens.buttonRadius),
+                child: Ink(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 14 : 18,
+                    vertical: compact ? 11 : 15,
                   ),
-                  child: BusyContent(
-                    busy: busy,
-                    busyLabel: busyLabel,
-                    style: style,
-                    spinnerColor: Palette.white,
-                    idle: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: compact
-                          ? MainAxisSize.min
-                          : MainAxisSize.max,
-                      children: [
-                        if (icon != null) ...[
-                          Icon(icon, size: 18, color: Palette.white),
-                          const SizedBox(width: 8),
-                        ],
-                        Flexible(
-                          child: Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            style: style,
+                  decoration: BoxDecoration(
+                    gradient: Palette.gradient,
+                    borderRadius: BorderRadius.circular(AppDimens.buttonRadius),
+                  ),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: compact ? 0 : AppDimens.minTapTarget - 30,
+                    ),
+                    child: BusyContent(
+                      busy: busy,
+                      busyLabel: busyLabel,
+                      style: style,
+                      spinnerColor: Palette.white,
+                      idle: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: compact
+                            ? MainAxisSize.min
+                            : MainAxisSize.max,
+                        children: [
+                          if (icon != null) ...[
+                            Icon(icon, size: 18, color: Palette.white),
+                            const SizedBox(width: 8),
+                          ],
+                          Flexible(
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: style,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -142,24 +149,27 @@ class AppOutlineButton extends StatelessWidget {
       ),
     );
     final icon = this.icon;
-    final button = OutlinedButton(
-      onPressed: busy ? () {} : onPressed,
-      style: style,
-      child: BusyContent(
-        busy: busy,
-        busyLabel: busyLabel,
-        style: textStyle,
-        spinnerColor: colors.textPrimary,
-        idle: icon == null
-            ? Text(label)
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 18),
-                  const SizedBox(width: 8),
-                  Flexible(child: Text(label)),
-                ],
-              ),
+    final button = SkeletonBone(
+      radius: AppDimens.fieldRadius,
+      child: OutlinedButton(
+        onPressed: busy ? () {} : onPressed,
+        style: style,
+        child: BusyContent(
+          busy: busy,
+          busyLabel: busyLabel,
+          style: textStyle,
+          spinnerColor: colors.textPrimary,
+          idle: icon == null
+              ? Text(label)
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 18),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(label)),
+                  ],
+                ),
+        ),
       ),
     );
     if (!busy) return button;

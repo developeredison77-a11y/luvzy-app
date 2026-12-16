@@ -1,6 +1,6 @@
-// The floating Start Random Call button hides while the Home hero's own
-// button is on screen and returns once the hero scrolls out of view. Other
-// tabs are unaffected, and girls never see it.
+// The Random Call button in a boy's bottom navigation stays visible and
+// tappable whether or not the Home hero's own button is on screen, and on
+// every tab. Girls never get it.
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,26 +69,11 @@ Future<void> _pump(
 }
 
 void main() {
-  testWidgets('boy on Home at the top: sticky hidden, then shown after '
-      'scrolling past the hero, hidden again when back at the top', (
-    tester,
-  ) async {
+  testWidgets('boy on Home: the button shows with the hero in view and after '
+      'scrolling past it', (tester) async {
     await _pump(tester, role: 'boy', initial: AppRoutes.home);
     expect(find.byKey(_heroKey), findsOneWidget);
-    expect(find.byKey(_sticky).hitTestable(), findsNothing);
-    expect(
-      tester
-          .widget<AnimatedOpacity>(
-            find
-                .ancestor(
-                  of: find.byKey(_sticky),
-                  matching: find.byType(AnimatedOpacity),
-                )
-                .first,
-          )
-          .opacity,
-      0,
-    );
+    expect(find.byKey(_sticky).hitTestable(), findsOneWidget);
 
     await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pumpAndSettle();
@@ -96,24 +81,18 @@ void main() {
 
     await tester.drag(find.byType(ListView), const Offset(0, 600));
     await tester.pumpAndSettle();
-    expect(find.byKey(_sticky).hitTestable(), findsNothing);
-  });
-
-  testWidgets('boy on other tabs: sticky stays visible', (tester) async {
-    await _pump(tester, role: 'boy', initial: AppRoutes.explore);
     expect(find.byKey(_sticky).hitTestable(), findsOneWidget);
   });
 
-  testWidgets('switching from Home (hero in view) to another tab shows the '
-      'sticky', (tester) async {
-    await _pump(tester, role: 'boy', initial: AppRoutes.home);
-    expect(find.byKey(_sticky).hitTestable(), findsNothing);
-    GoRouter.of(tester.element(find.byKey(_heroKey))).go(AppRoutes.chats);
+  testWidgets('boy on other tabs: the button stays visible', (tester) async {
+    await _pump(tester, role: 'boy', initial: AppRoutes.explore);
+    expect(find.byKey(_sticky).hitTestable(), findsOneWidget);
+    GoRouter.of(tester.element(find.byKey(_sticky))).go(AppRoutes.chats);
     await tester.pumpAndSettle();
     expect(find.byKey(_sticky).hitTestable(), findsOneWidget);
   });
 
-  testWidgets('girl on Home: never a sticky button', (tester) async {
+  testWidgets('girl on Home: never a Random Call button', (tester) async {
     await _pump(tester, role: 'girl', initial: AppRoutes.home);
     expect(find.byKey(_sticky), findsNothing);
   });

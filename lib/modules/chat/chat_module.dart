@@ -3,6 +3,7 @@ import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/composition/app_module.dart';
+import '../../core/composition/session_hooks.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
 import 'chats/presentation/bloc/chats_bloc.dart';
@@ -110,6 +111,17 @@ class ChatModule extends AppModule {
       },
     ),
   ];
+
+  // A new session never joins a request the previous member started (its end
+  // hook may still be queued behind other modules).
+  @override
+  Future<void> onSessionStarted(SessionContext session) => onSessionEnded();
+
+  @override
+  Future<void> onSessionEnded() async {
+    final repository = sl<ChatRepository>();
+    if (repository is ChatRepositoryImpl) repository.sessionEnded();
+  }
 
   @override
   List<RouteBase> shellRoutes() => [

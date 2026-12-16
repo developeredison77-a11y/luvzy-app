@@ -29,6 +29,9 @@ ProfileCardAction _action(
 
 void _noop() {}
 
+Widget _skeletonCard(BuildContext context, int index) =>
+    ProfileCard(name: 'Name', title: 'Name, 2$index', actions: _three());
+
 List<ProfileCardAction> _three() => [
   _action(ProfileCardActionKind.video, onPressed: _noop),
   _action(ProfileCardActionKind.audio, onPressed: _noop),
@@ -646,38 +649,6 @@ void main() {
       expect(chatTop.dy, greaterThan(videoTop.dy));
     });
 
-    testWidgets('the skeleton is as tall as the card', (tester) async {
-      const details = [ProfileCardDetail('Liked you back')];
-      for (final scale in [1.0, 2.0]) {
-        await _pump(
-          tester,
-          ProfileCard(
-            name: 'A',
-            title: 'A, 20',
-            width: 164,
-            actions: _three(),
-            details: details,
-          ),
-          scale: scale,
-        );
-        final card = tester.getSize(find.byType(ProfileCard)).height;
-        await _pump(
-          tester,
-          const ProfileCardSkeleton(
-            width: 164,
-            actionCount: 3,
-            details: details,
-          ),
-          scale: scale,
-        );
-        expect(tester.takeException(), isNull);
-        expect(
-          tester.getSize(find.byType(ProfileCardSkeleton)).height,
-          closeTo(card, .01),
-        );
-      }
-    });
-
     testWidgets('reserveActionRow keeps the height of a card with actions', (
       tester,
     ) async {
@@ -747,12 +718,15 @@ void main() {
         tester,
         const SizedBox(
           width: 360,
-          child: ProfileCardGridSkeleton(columns: 2, actionCount: 3),
+          child: ProfileCardGridSkeleton(
+            columns: 2,
+            itemBuilder: _skeletonCard,
+          ),
         ),
         width: 360,
       );
       expect(tester.takeException(), isNull);
-      expect(find.byType(ProfileCardSkeleton), findsNWidgets(4));
+      expect(find.byType(ProfileCard), findsNWidgets(4));
       expect(find.bySemanticsLabel('Loading…'), findsOneWidget);
       handle.dispose();
     });

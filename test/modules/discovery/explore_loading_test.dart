@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 import 'package:luvzy_app/modules/discovery/explore/presentation/bloc/explore_event.dart';
 import 'package:luvzy_app/modules/discovery/explore/presentation/pages/explore_page.dart';
-import 'package:luvzy_app/shared/widgets/profile_card/profile_card_skeleton.dart';
 
 import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/discovery/discovery_kit.dart';
@@ -41,16 +41,16 @@ void main() {
       mediaAuth: discovery.mediaAuth,
     );
     await tester.pumpAndSettle();
-    expect(find.byType(ProfileCardSkeleton), findsWidgets);
+    expect(find.byType(PageSkeleton), findsWidgets);
 
     gates[0].complete();
     await tester.pumpAndSettle();
-    expect(find.byType(ProfileCardSkeleton), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
     expect(findProfileTitle('Mira', 26), findsOneWidget);
 
     kit.pushUpdate(['explore']);
     await letRealtimeArrive(tester);
-    expect(find.byType(ProfileCardSkeleton), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
     expect(findProfileTitle('Mira', 26), findsOneWidget);
     gates[1].complete();
     await tester.pumpAndSettle();

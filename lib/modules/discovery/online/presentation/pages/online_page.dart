@@ -7,14 +7,13 @@ import 'package:go_router/go_router.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/glass.dart';
-import '../../../../../shared/style/app_dimens.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/empty_state.dart';
-import '../../../../../shared/widgets/entrance_animation.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_sliver_scroll.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/profile_card/profile_card_grid.dart';
@@ -25,7 +24,8 @@ import '../../../explore/presentation/bloc/explore_bloc.dart';
 import '../../../explore/presentation/bloc/explore_event.dart';
 import '../../../explore/presentation/bloc/explore_state.dart';
 import '../../../explore/presentation/widgets/interest_changed_toast.dart';
-import '../../../presentation/widgets/explore_access.dart';
+import '../../../../auth/gate/presentation/bloc/viewer_role.dart';
+import '../../../presentation/widgets/discovery_placeholders.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../widgets/online_card.dart';
 
@@ -111,134 +111,101 @@ class _OnlinePageState extends State<OnlinePage> {
       },
       builder: (context, state) {
         final loaded = state is ExploreLoaded ? state : null;
-        return EntranceScope(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final side =
-                  ((constraints.maxWidth - AppDimens.maxContentWidth) / 2)
-                      .clamp(20.0, double.infinity);
-              final columns = ProfileCardGrid.columnsFor(
-                constraints.maxWidth - side * 2,
-              );
-              return LoadMoreTrigger(
-                controller: _scroll,
-                enabled: loaded?.canLoadMore ?? false,
-                itemCount: loaded?.items.length ?? 0,
-                onLoadMore: () => _bloc.add(const ExploreLoadMoreRequested()),
-                child: RefreshIndicator(
-                  color: Palette.violet,
-                  onRefresh: _refresh,
-                  child: CustomScrollView(
-                    controller: _scroll,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(side, 14, side, 0),
-                        sliver: SliverToBoxAdapter(
-                          child: _header(context, state, loaded),
-                        ),
-                      ),
-                      SliverPadding(
-                        // Room for what floats over the page (the shell reports the
-                        // sticky random-call button as bottom padding).
-                        padding: EdgeInsets.fromLTRB(
-                          side,
-                          7,
-                          side,
-                          28 + MediaQuery.paddingOf(context).bottom,
-                        ),
-                        sliver: _body(context, state, columns),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
+        return LoadMoreTrigger(
+          controller: _scroll,
+          enabled: loaded?.canLoadMore ?? false,
+          itemCount: loaded?.items.length ?? 0,
+          onLoadMore: () => _bloc.add(const ExploreLoadMoreRequested()),
+          child: PageSliverScroll(
+            controller: _scroll,
+            onRefresh: _refresh,
+            header: [
+              ..._header(context, state, loaded),
+              const SizedBox(height: 7),
+            ],
+            body: (context, width) => [
+              _body(context, state, ProfileCardGrid.columnsFor(width)),
+            ],
           ),
         );
       },
     );
   }
 
-  Widget _header(BuildContext context, ExploreState state, ExploreLoaded? l) {
+  List<Widget> _header(
+    BuildContext context,
+    ExploreState state,
+    ExploreLoaded? l,
+  ) {
     final l10n = appText;
     final filters = state.filters;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PageHeading(
-          eyebrow: l10n.discoveryOnlineEyebrow,
-          title: l10n.discoveryExploreOnlineNow,
-          subtitle: l10n.discoveryOnlineSubtitle,
+    return [
+      PageHeading(
+        eyebrow: l10n.discoveryOnlineEyebrow,
+        title: l10n.discoveryExploreOnlineNow,
+        subtitle: l10n.discoveryOnlineSubtitle,
+      ),
+      TextField(
+        controller: _search,
+        onChanged: _onSearch,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          prefixIcon: const Icon(Icons.search),
+          hintText: l10n.discoveryOnlineSearchHint,
         ),
-        TextField(
-          controller: _search,
-          onChanged: _onSearch,
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
-            hintText: l10n.discoveryOnlineSearchHint,
+      ),
+      const SizedBox(height: 10),
+      DropdownButtonFormField<String>(
+        value: filters.ageRange,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: l10n.discoveryOnlineAgeLabel),
+        dropdownColor: Glass.sheetFill,
+        iconEnabledColor: Palette.violet,
+        items: [
+          DropdownMenuItem(
+            value: ExploreFilters.anyAge,
+            child: Text(
+              l10n.discoveryOnlineAgeAny,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
-        DropdownButtonFormField<String>(
-          value: filters.ageRange,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: l10n.discoveryOnlineAgeLabel),
-          dropdownColor: Glass.sheetFill,
-          iconEnabledColor: Palette.violet,
-          items: [
+          for (final range in _ageRanges)
             DropdownMenuItem(
-              value: ExploreFilters.anyAge,
-              child: Text(
-                l10n.discoveryOnlineAgeAny,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              value: range,
+              child: Text(range, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: (v) => _filters(ageRange: v ?? ExploreFilters.anyAge),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final action in _actions)
+            FilterChip(
+              label: Text(switch (action) {
+                MemberProfile.actionVideo => l10n.discoveryOnlineActionVideo,
+                MemberProfile.actionAudio => l10n.discoveryOnlineActionAudio,
+                _ => l10n.discoveryOnlineActionChat,
+              }),
+              selected: filters.actions.contains(action),
+              materialTapTargetSize: MaterialTapTargetSize.padded,
+              onSelected: (on) => _filters(
+                actions: [
+                  for (final a in _actions)
+                    if (a == action ? on : filters.actions.contains(a)) a,
+                ],
               ),
             ),
-            for (final range in _ageRanges)
-              DropdownMenuItem(
-                value: range,
-                child: Text(
-                  range,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: (v) => _filters(ageRange: v ?? ExploreFilters.anyAge),
+        ],
+      ),
+      if (l?.refreshing ?? false)
+        const Padding(
+          padding: EdgeInsets.only(top: 4),
+          child: LinearProgressIndicator(minHeight: 2),
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final action in _actions)
-              FilterChip(
-                label: Text(switch (action) {
-                  MemberProfile.actionVideo => l10n.discoveryOnlineActionVideo,
-                  MemberProfile.actionAudio => l10n.discoveryOnlineActionAudio,
-                  _ => l10n.discoveryOnlineActionChat,
-                }),
-                selected: filters.actions.contains(action),
-                materialTapTargetSize: MaterialTapTargetSize.padded,
-                onSelected: (on) => _filters(
-                  actions: [
-                    for (final a in _actions)
-                      if (a == action ? on : filters.actions.contains(a)) a,
-                  ],
-                ),
-              ),
-          ],
-        ),
-        if (l?.refreshing ?? false)
-          const Padding(
-            padding: EdgeInsets.only(top: 4),
-            child: LinearProgressIndicator(minHeight: 2),
-          ),
-      ],
-    );
+    ];
   }
 
   bool _filtered(ExploreFilters f) =>
@@ -256,7 +223,15 @@ class _OnlinePageState extends State<OnlinePage> {
     );
     return switch (state) {
       ExploreInitial() || ExploreLoading() => box([
-        ProfileCardGridSkeleton(columns: columns, rows: 3, actionCount: 3),
+        ProfileCardGridSkeleton(
+          columns: columns,
+          rows: 3,
+          itemBuilder: (context, i) => DiscoveryPlaceholders.onlineCard(
+            i,
+            girl: !isGirlMember(context),
+            online: true,
+          ),
+        ),
       ]),
       ExploreFailure() => box([
         PageFailure(
@@ -314,7 +289,11 @@ class _OnlinePageState extends State<OnlinePage> {
             skeleton: ProfileCardGridSkeleton(
               columns: columns,
               rows: 1,
-              actionCount: 3,
+              itemBuilder: (context, i) => DiscoveryPlaceholders.onlineCard(
+                i,
+                girl: !isGirlMember(context),
+                online: true,
+              ),
             ),
             shown: state.items.length,
             total: state.total,

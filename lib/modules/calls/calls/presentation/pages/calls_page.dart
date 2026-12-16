@@ -3,7 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
-import '../../../../../shared/style/app_dimens.dart';
 import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/glass/glass_card.dart';
@@ -17,16 +16,18 @@ import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/page_sliver_scroll.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/call_record.dart';
 import '../../../domain/entities/call_target.dart';
 import '../../../live_call/presentation/start_call.dart';
+import '../../../../auth/gate/presentation/bloc/viewer_role.dart';
 import '../../../random/presentation/random_call_action.dart';
 import '../../../call_alerts/presentation/widgets/call_alerts_banner.dart';
 import '../bloc/calls_bloc.dart';
 import '../bloc/calls_event.dart';
 import '../bloc/calls_state.dart';
 import '../widgets/call_history_tile.dart';
+import '../widgets/calls_placeholders.dart';
 
 /// Calls: the random-call card (callers), the receive-calls note (hosts) and
 /// the call log with filters, swipe-to-remove and infinite scroll.
@@ -104,9 +105,7 @@ class _CallsPageState extends State<CallsPage> {
           ),
         ],
         body: (context, contentWidth) => switch (state) {
-          CallsInitial() => const [
-            SliverToBoxAdapter(child: SkeletonList(count: 3)),
-          ],
+          CallsInitial() => _loading(context),
           // No connection: the shared "Network Not Available" screen, like
           // the other tabs. Retry reloads the whole page.
           CallsLoaded(history: CallsSectionFailed(:final failure))
@@ -126,6 +125,94 @@ class _CallsPageState extends State<CallsPage> {
     },
   );
 
+  /// The top of the page: the card, the activity heading and the filter
+  /// tabs. Loaded, it carries the alerts [banner] and the unavailable note.
+  Widget _top(
+    BuildContext context, {
+    required bool receivesCalls,
+    required bool unavailable,
+    required Widget card,
+    Widget? banner,
+  }) {
+    final l10n = appText;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?banner,
+        if (unavailable) ...[
+          StateNote(
+            icon: Icons.phone_disabled,
+            title: l10n.callsUnavailableTitle,
+            message: l10n.callsUnavailableMessage,
+          ),
+          const SizedBox(height: 15),
+        ],
+        card,
+        const SizedBox(height: 26),
+        Text(
+          l10n.callsListActivityHeading,
+          style: Styles.quicksandDynamic(size: 20, weight: FontWeight.w800),
+        ),
+        const SizedBox(height: 14),
+        _CallFilterBar(
+          filters: CallKindFilter.forRole(receivesCalls: receivesCalls),
+          selected: _filter,
+          onSelected: (filter) => setState(() => _filter = filter),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  Widget _receiveCard() {
+    final l10n = appText;
+    return _LoungeCard(
+      key: const ValueKey('calls-receive-card'),
+      eyebrow: l10n.callsListReceiveEyebrow,
+      title: l10n.callsListReceiveTitle,
+      subtitle: l10n.callsListReceiveMessage,
+    );
+  }
+
+  /// The first load: the page as it will look, the card and the log rows
+  /// painted as bones. The role is read from the session (the bloc has not
+  /// answered yet).
+  List<Widget> _loading(BuildContext context) {
+    final receives = isGirlMember(context);
+    return [
+      SliverToBoxAdapter(
+        child: _top(
+          context,
+          receivesCalls: receives,
+          unavailable: false,
+          // Silent: the rows below announce Loading once for the page.
+          card: PageSkeleton(
+            label: '',
+            child: receives
+                ? _receiveCard()
+                : const _RandomCardView(enabled: false, busy: false),
+          ),
+        ),
+      ),
+      SliverToBoxAdapter(child: _rows(5, receivesCalls: receives)),
+    ];
+  }
+
+  /// [count] real log rows of placeholder calls, painted as bones.
+  Widget _rows(int count, {required bool receivesCalls}) => PageSkeleton(
+    child: Column(
+      children: [
+        for (var i = 0; i < count; i++)
+          CallHistoryTile(
+            call: CallsPlaceholders.call(i, receives: receivesCalls),
+            onRemove: () {},
+            callTypes: CallType.values,
+            onCall: (_) {},
+          ),
+      ],
+    ),
+  );
+
   List<Widget> _sections(BuildContext context, CallsLoaded state) {
     final l10n = appText;
     final bloc = context.read<CallsBloc>();
@@ -135,50 +222,24 @@ class _CallsPageState extends State<CallsPage> {
         .toList();
     return [
       SliverToBoxAdapter(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const CallAlertsBanner(),
-            if (unavailable) ...[
-              StateNote(
-                icon: Icons.phone_disabled,
-                title: l10n.callsUnavailableTitle,
-                message: l10n.callsUnavailableMessage,
-              ),
-              const SizedBox(height: 15),
-            ],
-            if (state.receivesCalls)
-              _LoungeCard(
-                key: const ValueKey('calls-receive-card'),
-                eyebrow: l10n.callsListReceiveEyebrow,
-                title: l10n.callsListReceiveTitle,
-                subtitle: l10n.callsListReceiveMessage,
-              )
-            else
-              _RandomCallCard(
-                enabled: !unavailable,
-                receivesCalls: state.receivesCalls,
-              ),
-            const SizedBox(height: 26),
-            Text(
-              l10n.callsListActivityHeading,
-              style: Styles.quicksandDynamic(size: 20, weight: FontWeight.w800),
-            ),
-            const SizedBox(height: 14),
-            _CallFilterBar(
-              filters: CallKindFilter.forRole(
-                receivesCalls: state.receivesCalls,
-              ),
-              selected: _filter,
-              onSelected: (filter) => setState(() => _filter = filter),
-            ),
-            const SizedBox(height: 16),
-          ],
+        child: _top(
+          context,
+          receivesCalls: state.receivesCalls,
+          unavailable: unavailable,
+          card: state.receivesCalls
+              ? _receiveCard()
+              : _RandomCallCard(
+                  enabled: !unavailable,
+                  receivesCalls: state.receivesCalls,
+                ),
+          banner: const CallAlertsBanner(),
         ),
       ),
       ...switch (state.history) {
-        CallsSectionLoading() => const [
-          SliverToBoxAdapter(child: _HistoryRowsSkeleton()),
+        CallsSectionLoading() => [
+          SliverToBoxAdapter(
+            child: _rows(5, receivesCalls: state.receivesCalls),
+          ),
         ],
         CallsSectionFailed(:final failure) => [
           SliverToBoxAdapter(
@@ -202,6 +263,9 @@ class _CallsPageState extends State<CallsPage> {
         CallsSectionReady(:final value) => [
           SliverList.builder(
             itemCount: records.length,
+            findChildIndexCallback: _indexFinder({
+              for (var i = 0; i < records.length; i++) records[i].id: i,
+            }),
             itemBuilder: (context, index) {
               final record = records[index];
               return EntranceAnimation(
@@ -263,7 +327,7 @@ class _CallsPageState extends State<CallsPage> {
           loading: state.historyLoadingMore,
           failure: state.historyMoreFailure,
           onRetry: () => bloc.add(const CallHistoryMoreRetried()),
-          skeleton: const _HistoryRowsSkeleton(),
+          skeleton: _rows(2, receivesCalls: state.receivesCalls),
         ),
       );
 }
@@ -329,20 +393,6 @@ class _CallFilterBar extends StatelessWidget {
   );
 }
 
-/// Two call-log rows while the next page loads.
-class _HistoryRowsSkeleton extends StatelessWidget {
-  const _HistoryRowsSkeleton();
-
-  @override
-  Widget build(BuildContext context) => const Column(
-    children: [
-      LoadingSkeleton(height: 74, radius: AppDimens.radius),
-      SizedBox(height: 10),
-      LoadingSkeleton(height: 74, radius: AppDimens.radius),
-    ],
-  );
-}
-
 /// The purple card at the top of Calls: an eyebrow, a title, a line of
 /// detail and an optional action on the right.
 class _LoungeCard extends StatelessWidget {
@@ -364,7 +414,7 @@ class _LoungeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GlassCard(
     onTap: onTap,
-    glow: true,
+    glow: !inPageSkeleton(context),
     borderColor: Glass.borderStrong,
     padding: const EdgeInsets.fromLTRB(18, 18, 16, 18),
     gradient: Glass.heroFill,
@@ -407,27 +457,58 @@ class _RandomCallCard extends StatelessWidget {
   final bool receivesCalls;
 
   @override
+  Widget build(BuildContext context) =>
+      // The whole card starts the call through the same shared action as the
+      // Find button, so one tap path and one duplicate-tap guard.
+      RandomCallAction(
+        // The page already knows the role (hosts never see this card).
+        readRole: () => receivesCalls ? 'girl' : 'boy',
+        builder: (context, view) => _RandomCardView(
+          enabled: enabled,
+          busy: view.busy,
+          onTap: view.start,
+        ),
+      );
+}
+
+/// The random-call card itself: also drawn as the loading skeleton.
+class _RandomCardView extends StatelessWidget {
+  const _RandomCardView({
+    required this.enabled,
+    required this.busy,
+    this.onTap,
+  });
+
+  final bool enabled;
+  final bool busy;
+  final VoidCallback? onTap;
+
+  @override
   Widget build(BuildContext context) {
     final l10n = appText;
-    // The whole card starts the call through the same shared action as the
-    // Find button, so one tap path and one duplicate-tap guard.
-    return RandomCallAction(
-      // The page already knows the role (hosts never see this card).
-      readRole: () => receivesCalls ? 'girl' : 'boy',
-      builder: (context, view) => _LoungeCard(
-        key: const ValueKey('calls-random-card'),
-        onTap: enabled ? view.start : null,
-        eyebrow: l10n.callsListRandomEyebrow,
-        title: l10n.callsListRandomTitle,
-        subtitle: l10n.callsListRandomSubtitle,
-        trailing: GradientButton(
+    return _LoungeCard(
+      key: const ValueKey('calls-random-card'),
+      onTap: enabled ? onTap : null,
+      eyebrow: l10n.callsListRandomEyebrow,
+      title: l10n.callsListRandomTitle,
+      subtitle: l10n.callsListRandomSubtitle,
+      trailing: SkeletonBone(
+        child: GradientButton(
           compact: true,
           label: l10n.callsListFind,
           icon: Icons.videocam,
-          busy: view.busy,
-          onPressed: enabled ? view.start : null,
+          busy: busy,
+          onPressed: enabled ? onTap : null,
         ),
       ),
     );
   }
 }
+
+/// Maps a row key (an [EntranceAnimation] keyed by item id) to the row's new
+/// index, so a moved row keeps its element instead of being rebuilt.
+int? Function(Key) _indexFinder(Map<int, int> indexById) => (key) {
+  if (key is! ValueKey<Object>) return null;
+  final value = key.value;
+  return value is int ? indexById[value] : null;
+};

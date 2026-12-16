@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
+import '../../../../../core/text/formats.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
@@ -9,6 +9,7 @@ import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/widgets/auth_network_image.dart';
 import '../../../../../shared/widgets/glass/glass_card.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/app_notification.dart';
 
 /// One notification: who or what it is about, the server's title and
@@ -36,7 +37,7 @@ class NotificationTile extends StatelessWidget {
       label: unread ? l10n.notificationsUnreadLabel : null,
       child: GlassCard(
         padding: const EdgeInsets.all(14),
-        glow: unread,
+        glow: unread && !inPageSkeleton(context),
         borderColor: unread ? Glass.borderStrong : Glass.border,
         onTap: onTap,
         child: ConstrainedBox(
@@ -51,12 +52,14 @@ class NotificationTile extends StatelessWidget {
                   size: 40,
                 )
               else
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: colors.surfaceHigh,
-                  child: Icon(
-                    _icon(notification.category),
-                    color: Palette.violet,
+                SkeletonBone(
+                  child: CircleAvatar(
+                    radius: 20,
+                    backgroundColor: colors.surfaceHigh,
+                    child: Icon(
+                      _icon(notification.category),
+                      color: Palette.violet,
+                    ),
                   ),
                 ),
               const SizedBox(width: 12),
@@ -77,9 +80,9 @@ class NotificationTile extends StatelessWidget {
                     if (created != null) ...[
                       const SizedBox(height: 6),
                       Text(
-                        DateFormat.yMMMd(
+                        yMMMdJmFormat(
                           l10n.localeName,
-                        ).add_jm().format(created.toLocal()),
+                        ).format(created.toLocal()),
                         style: Styles.quicksand10.copyWith(
                           color: colors.textDim,
                         ),
@@ -96,9 +99,11 @@ class NotificationTile extends StatelessWidget {
               if (unread)
                 const Padding(
                   padding: EdgeInsets.only(left: 8, top: 4),
-                  child: CircleAvatar(
-                    radius: 4,
-                    backgroundColor: Palette.violet,
+                  child: SkeletonBone(
+                    child: CircleAvatar(
+                      radius: 4,
+                      backgroundColor: Palette.violet,
+                    ),
                   ),
                 ),
             ],
@@ -140,7 +145,11 @@ class _Thumbnail extends StatelessWidget {
         key: const ValueKey('notification-image'),
         width: _size,
         height: _size,
-        child: AuthNetworkImage(url: url, fallback: placeholder),
+        child: AuthNetworkImage(
+          url: url,
+          fallback: placeholder,
+          decodeSize: const Size.square(_size),
+        ),
       ),
     );
   }

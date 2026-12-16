@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
+import '../../../../../core/navigation/app_back_handler.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/confirm_dialog.dart';
@@ -31,9 +32,13 @@ class IncomingCallHost extends StatefulWidget {
     required this.router,
     required this.navigatorKey,
     required this.child,
+    this.backBlockers,
     super.key,
   });
 
+  /// Swallows the system Back button while the ring screen shows, so Back
+  /// never accepts or declines a call by accident.
+  final AppBackBlockers? backBlockers;
   final GoRouter router;
   final GlobalKey<NavigatorState> navigatorKey;
   final Widget child;
@@ -44,6 +49,7 @@ class IncomingCallHost extends StatefulWidget {
 
 class _IncomingCallHostState extends State<IncomingCallHost> {
   late final AppLifecycleListener _lifecycle;
+  VoidCallback? _removeBackBlocker;
   bool _liveOpen = false;
 
   /// Completes when the live call screen is closed again.
@@ -52,6 +58,9 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
   @override
   void initState() {
     super.initState();
+    _removeBackBlocker = widget.backBlockers?.add(
+      () => context.read<IncomingCallBloc>().state is IncomingCallRinging,
+    );
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) => context.read<IncomingCallBloc>().add(
         IncomingCallForegroundChanged(state == AppLifecycleState.resumed),
@@ -61,6 +70,7 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
 
   @override
   void dispose() {
+    _removeBackBlocker?.call();
     _lifecycle.dispose();
     super.dispose();
   }

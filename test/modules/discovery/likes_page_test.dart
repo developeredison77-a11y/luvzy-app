@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/discovery/likes/presentation/bloc/likes_event.dart';
 import 'package:luvzy_app/modules/discovery/likes/presentation/pages/likes_page.dart';
-import 'package:luvzy_app/modules/discovery/presentation/widgets/discovery_skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 import 'package:luvzy_app/shared/widgets/profile_card/profile_card.dart';
 
 import '../../fakes/core/fake_http_adapter.dart';
@@ -126,18 +126,18 @@ void main() {
           return _page(r, ids);
         });
         await pumpPage(tester);
-        expect(find.byType(MemberRowsSkeleton), findsNothing);
+        expect(find.byType(PageSkeleton), findsNothing);
 
         for (var i = 0; i < 5; i++) {
           await fling(tester);
         }
         expect(sentPage(2), hasLength(1));
         expect(sent(), hasLength(2));
-        expect(find.byType(MemberRowsSkeleton), findsOneWidget);
+        expect(find.byType(PageSkeleton), findsOneWidget);
 
         gate.complete();
         await tester.pumpAndSettle();
-        expect(find.byType(MemberRowsSkeleton), findsNothing);
+        expect(find.byType(PageSkeleton), findsNothing);
       });
 
       testWidgets('a failed page shows Try again; the retry appends it', (

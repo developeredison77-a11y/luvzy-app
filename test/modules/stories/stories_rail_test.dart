@@ -14,7 +14,7 @@ import 'package:luvzy_app/modules/stories/rail/presentation/widgets/stories_rail
 import 'package:luvzy_app/modules/stories/rail/presentation/widgets/story_ring_tile.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
 import 'package:luvzy_app/shared/widgets/luvzy_tabs.dart';
-import 'package:luvzy_app/shared/widgets/skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 
 import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/stories/stories_kit.dart';
@@ -100,21 +100,29 @@ void main() {
       });
     });
     await pumpRail(tester);
-    // Round photo placeholders, the same size as the loaded rings.
-    expect(find.byType(StoryStripSkeleton), findsOneWidget);
+    // The real tiles with placeholder members, drawn as bones in a page
+    // skeleton, as tall as the loaded rail's strip.
     expect(
-      tester.getSize(find.byType(SkeletonCircle).first),
-      const Size.square(StoryRingTile.ringSize),
+      find.descendant(
+        of: find.byType(StoriesRail),
+        matching: find.byType(PageSkeleton),
+      ),
+      findsOneWidget,
     );
+    expect(find.byType(StoryRingTile), findsWidgets);
     expect(
-      tester.getSize(find.byType(StoryStripSkeleton)).height,
-      StoryStripSkeleton.height,
+      tester.getSize(find.byType(StoryRingTile).first).width,
+      StoryRingTile.width,
     );
     expect(find.text('Ana'), findsNothing);
+    final loadingHeight = tester.getSize(find.byType(StoriesRail)).height;
     gate.complete();
     await tester.pumpAndSettle();
-    expect(find.byType(StoryStripSkeleton), findsNothing);
-    expect(find.byType(SkeletonCircle), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
+    expect(
+      tester.getSize(find.byType(StoriesRail)).height,
+      closeTo(loadingHeight, .5),
+    );
     expect(find.text('Ana'), findsOneWidget);
   });
 

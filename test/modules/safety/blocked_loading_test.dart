@@ -7,7 +7,7 @@ import 'package:luvzy_app/modules/safety/blocked/presentation/bloc/blocked_bloc.
 import 'package:luvzy_app/modules/safety/blocked/presentation/bloc/blocked_event.dart';
 import 'package:luvzy_app/modules/safety/blocked/presentation/bloc/blocked_state.dart';
 import 'package:luvzy_app/modules/safety/blocked/presentation/pages/blocked_page.dart';
-import 'package:luvzy_app/shared/widgets/skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 
 import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/safety/safety_kit.dart';
@@ -82,17 +82,17 @@ void main() {
       return FakeResponse.json(200, blockedPageJson([blockedJson(7, 'Mira')]));
     });
     await pumpPage(tester);
-    expect(find.byType(SkeletonListTile), findsWidgets);
+    expect(find.byType(PageSkeleton), findsOneWidget);
 
     gates[0].complete();
     await tester.pumpAndSettle();
-    expect(find.byType(SkeletonListTile), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
     expect(find.text('Mira, 27 · blocked'), findsOneWidget);
 
     kit.pushUpdate(['safety']);
     await letRealtimeArrive(tester);
     expect(calls, 2);
-    expect(find.byType(SkeletonListTile), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
     expect(find.text('Mira, 27 · blocked'), findsOneWidget);
     gates[1].complete();
     await tester.pumpAndSettle();
@@ -124,12 +124,12 @@ void main() {
         hasLength(1),
       );
       expect(sent(), hasLength(2));
-      expect(find.byType(SkeletonListTile), findsWidgets);
+      expect(find.byType(PageSkeleton), findsOneWidget);
       expect(find.text('Load more'), findsNothing);
 
       gate.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(SkeletonListTile), findsNothing);
+      expect(find.byType(PageSkeleton), findsNothing);
     },
   );
 

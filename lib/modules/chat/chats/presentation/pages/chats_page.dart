@@ -14,10 +14,12 @@ import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/page_sliver_scroll.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
+import '../../../domain/entities/chat_conversation.dart';
 import '../bloc/chats_bloc.dart';
 import '../bloc/chats_event.dart';
 import '../bloc/chats_state.dart';
+import '../widgets/chats_placeholders.dart';
 import '../widgets/conversation_tile.dart';
 
 /// The member's conversations with search and an unread filter. Website:
@@ -95,7 +97,11 @@ class _ChatsPageState extends State<ChatsPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              if (loaded != null) _Filters(state: loaded),
+              _Filters(
+                unread: loaded?.unreadTotal ?? 0,
+                unreadOnly: loaded?.unreadOnly ?? false,
+                enabled: loaded != null,
+              ),
             ],
             body: (context, contentWidth) => _body(context, state),
           ),
@@ -104,12 +110,33 @@ class _ChatsPageState extends State<ChatsPage> {
     );
   }
 
+  /// One conversation row: what the loaded list and the skeleton both draw.
+  Widget _row(ChatConversation conversation, {Key? key, VoidCallback? onTap}) =>
+      Padding(
+        key: key,
+        padding: const EdgeInsets.only(bottom: 10),
+        child: ConversationTile(
+          conversation: conversation,
+          onTap: onTap ?? () {},
+        ),
+      );
+
+  /// [count] placeholder rows painted as bones: the full first load, or two
+  /// under the list while the next page loads.
+  Widget _skeleton(int count) => PageSkeleton(
+    child: Column(
+      children: [
+        for (var i = 0; i < count; i++) _row(ChatsPlaceholders.conversation(i)),
+      ],
+    ),
+  );
+
   List<Widget> _body(BuildContext context, ChatsState state) {
     final l10n = appText;
     final bloc = context.read<ChatsBloc>();
     switch (state) {
       case ChatsInitial() || ChatsLoading():
-        return const [SliverToBoxAdapter(child: _ChatsSkeleton())];
+        return [SliverToBoxAdapter(child: _skeleton(6))];
       case ChatsFailure(:final failure):
         return [
           SliverToBoxAdapter(
@@ -140,19 +167,19 @@ class _ChatsPageState extends State<ChatsPage> {
             ),
           SliverList.builder(
             itemCount: visible.length,
+            findChildIndexCallback: _indexFinder({
+              for (var i = 0; i < visible.length; i++) visible[i].id: i,
+            }),
             itemBuilder: (context, i) {
               final conversation = visible[i];
               return EntranceAnimation(
                 id: conversation.id,
                 index: i,
-                child: Padding(
+                child: _row(
+                  conversation,
                   key: ValueKey(conversation.id),
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: ConversationTile(
-                    conversation: conversation,
-                    onTap: () =>
-                        context.push(AppRoutes.threadFor(conversation.id)),
-                  ),
+                  onTap: () =>
+                      context.push(AppRoutes.threadFor(conversation.id)),
                 ),
               );
             },
@@ -162,24 +189,38 @@ class _ChatsPageState extends State<ChatsPage> {
             loading: state.loadingMore,
             failure: state.loadMoreFailure,
             onRetry: () => bloc.add(const ChatsLoadMoreRetried()),
-            skeleton: const _ChatsSkeleton(count: 2),
+            skeleton: _skeleton(2),
           ),
         ];
     }
   }
 }
 
+/// Maps a row key (an [EntranceAnimation] keyed by item id) to the row's new
+/// index, so a moved row keeps its element instead of being rebuilt.
+int? Function(Key) _indexFinder(Map<int, int> indexById) => (key) {
+  if (key is! ValueKey<Object>) return null;
+  final value = key.value;
+  return value is int ? indexById[value] : null;
+};
+
 /// All / Unread chips (the unread chip carries the count).
 class _Filters extends StatelessWidget {
-  const _Filters({required this.state});
+  const _Filters({
+    required this.unread,
+    required this.unreadOnly,
+    required this.enabled,
+  });
 
-  final ChatsLoaded state;
+  final int unread;
+  final bool unreadOnly;
+
+  /// False while the list loads: the chips show but do nothing yet.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
-    final bloc = context.read<ChatsBloc>();
-    final unread = state.unreadTotal;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: LuvzyTabs<bool>(
@@ -192,34 +233,12 @@ class _Filters extends StatelessWidget {
                 : l10n.chatListFilterUnread,
           ),
         ],
-        selected: state.unreadOnly,
-        onSelected: (unreadOnly) =>
-            bloc.add(ChatsFilterChanged(unreadOnly: unreadOnly)),
+        selected: unreadOnly,
+        onSelected: (value) {
+          if (!enabled) return;
+          context.read<ChatsBloc>().add(ChatsFilterChanged(unreadOnly: value));
+        },
       ),
     );
   }
-}
-
-/// Placeholder shaped like the conversation rows: avatar, name, last message
-/// and a trailing time pill. [count] rows: a full first load, or two under
-/// the list while the next page loads.
-class _ChatsSkeleton extends StatelessWidget {
-  const _ChatsSkeleton({this.count = 6});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: appText.commonLoading,
-    child: ExcludeSemantics(
-      child: SkeletonShimmer(
-        child: Column(
-          children: [
-            for (var i = 0; i < count; i++)
-              const SkeletonListTile(avatar: 52, trailing: true),
-          ],
-        ),
-      ),
-    ),
-  );
 }

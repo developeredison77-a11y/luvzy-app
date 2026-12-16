@@ -13,7 +13,7 @@ import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_e
 import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_state.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/pages/earnings_page.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/widgets/activity_tiles.dart';
-import 'package:luvzy_app/modules/earnings/earnings/presentation/widgets/earnings_skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 import 'package:luvzy_app/shared/widgets/empty_state.dart';
 
 import '../../fakes/core/fake_http_adapter.dart';
@@ -191,7 +191,7 @@ void main() {
     await rig.drag();
     expect(rig.transactionPages, [1, 2]);
     expect(rig.loaded.transactions.loadingMore, isTrue);
-    expect(find.byType(EarningsRowsSkeleton), findsOneWidget);
+    expect(find.byType(PageSkeleton), findsOneWidget);
 
     gate.complete();
     await tester.pumpAndSettle();
@@ -205,7 +205,7 @@ void main() {
     // The end: no more requests however long the member keeps dragging.
     await rig.drag();
     expect(rig.transactionPages, [1, 2, 3, 4]);
-    expect(find.byType(EarningsRowsSkeleton), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
   });
 
   testWidgets('a failed page shows the reason and Try again appends it', (
@@ -300,7 +300,7 @@ void main() {
     await rig.drag();
     expect(rig.withdrawalPages, [1, 2]);
     expect(rig.transactionPages, [1]);
-    expect(find.byType(EarningsRowsSkeleton), findsOneWidget);
+    expect(find.byType(PageSkeleton), findsOneWidget);
     gate.complete();
     await tester.pumpAndSettle();
     await rig.drag();
@@ -443,7 +443,7 @@ void main() {
     expect(rig.loaded.withdrawals.status, EarningsListStatus.ready);
     expect(rig.loaded.withdrawals.items, isNotEmpty);
     expect(find.byType(WithdrawalTile), findsWidgets);
-    expect(find.byType(EarningsRowsSkeleton), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
 
     gate.complete();
     for (var i = 0; i < 100 && !done.isCompleted; i++) {

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
+import '../../../../../core/text/formats.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/support_request.dart';
 
 /// Label of a contact-request [topic].
@@ -39,9 +40,8 @@ IconData supportTopicIcon(SupportTopic topic) => switch (topic) {
 }
 
 /// Short date and time in the app language, or empty when unknown.
-String supportTime(AppText l10n, DateTime? value) => value == null
-    ? ''
-    : DateFormat.MMMd(l10n.localeName).add_jm().format(value.toLocal());
+String supportTime(AppText l10n, DateTime? value) =>
+    value == null ? '' : mmmdJmFormat(l10n.localeName).format(value.toLocal());
 
 /// A small coloured status pill.
 class SupportStatusPill extends StatelessWidget {
@@ -55,13 +55,15 @@ class SupportStatusPill extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: .16),
-      borderRadius: BorderRadius.circular(Glass.pillRadius),
-      border: Border.all(color: color.withValues(alpha: .45)),
+  Widget build(BuildContext context) => SkeletonBone(
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .16),
+        borderRadius: BorderRadius.circular(Glass.pillRadius),
+        border: Border.all(color: color.withValues(alpha: .45)),
+      ),
+      child: Text(label, style: Styles.quicksand11Bold.copyWith(color: color)),
     ),
-    child: Text(label, style: Styles.quicksand11Bold.copyWith(color: color)),
   );
 }

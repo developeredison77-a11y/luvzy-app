@@ -7,7 +7,7 @@ import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 
 /// One member in the stories rail: the photo in a gradient ring (grey once
 /// every story was seen) with the name below. Like Instagram, the ring is
@@ -57,7 +57,9 @@ class StoryRingTile extends StatelessWidget {
           shape: BoxShape.circle,
           gradient: viewed || segmented ? null : Palette.gradient,
           color: viewed && !segmented ? colors.surfaceHigh : null,
-          boxShadow: viewed ? null : Glass.glow(alpha: .35, blur: 14),
+          boxShadow: viewed || inPageSkeleton(context)
+              ? null
+              : Glass.glow(alpha: .35, blur: 14),
         ),
         child: Container(
           padding: const EdgeInsets.all(2),
@@ -68,30 +70,36 @@ class StoryRingTile extends StatelessWidget {
           child: MemberAvatar(name: memberName, photoUrl: photoUrl, size: 54),
         ),
       );
-      if (!segmented) return circle;
-      return CustomPaint(
-        key: const ValueKey('story-ring-segments'),
-        painter: _SegmentedRing(
-          segments: segments,
-          color: viewed ? colors.surfaceHigh : null,
-          gradient: viewed ? null : Palette.gradient,
+      // One solid bone while a page skeleton draws it.
+      if (!segmented) return SkeletonBone(child: circle);
+      return SkeletonBone(
+        child: CustomPaint(
+          key: const ValueKey('story-ring-segments'),
+          painter: _SegmentedRing(
+            segments: segments,
+            color: viewed ? colors.surfaceHigh : null,
+            gradient: viewed ? null : Palette.gradient,
+          ),
+          child: circle,
         ),
-        child: circle,
       );
     }
 
+    // Laid over the ring, so the skeleton leaves it out (the ring is one bone).
     final badge = Positioned(
       right: 0,
       bottom: 0,
-      child: Container(
-        width: 22,
-        height: 22,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Palette.pink,
-          border: Border.all(color: colors.background, width: 2),
+      child: SkeletonIgnore(
+        child: Container(
+          width: 22,
+          height: 22,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Palette.pink,
+            border: Border.all(color: colors.background, width: 2),
+          ),
+          child: const Icon(Icons.add_rounded, size: 14, color: Palette.white),
         ),
-        child: const Icon(Icons.add_rounded, size: 14, color: Palette.white),
       ),
     );
     return SizedBox(
@@ -166,50 +174,4 @@ class _SegmentedRing extends CustomPainter {
       oldDelegate.segments != segments ||
       oldDelegate.color != color ||
       oldDelegate.gradient != gradient;
-}
-
-/// The stories strip while it loads: a row of round photo placeholders with
-/// a name line under each, the same size and spacing as [StoryRingTile]s.
-/// It clips at the edge like the real strip.
-class StoryStripSkeleton extends StatelessWidget {
-  const StoryStripSkeleton({super.key});
-
-  /// The strip's height (the loaded rail's list is as tall).
-  static const height = 100.0;
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: SizedBox(
-      key: const ValueKey('story-strip-skeleton'),
-      height: height,
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: AlignmentDirectional.centerStart,
-          maxWidth: double.infinity,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var i = 0; i < 8; i++)
-                const SizedBox(
-                  width: StoryRingTile.width,
-                  child: Column(
-                    children: [
-                      SkeletonCircle(size: StoryRingTile.ringSize),
-                      SizedBox(height: 5),
-                      // The name line: as tall as the label, a bit narrower.
-                      SizedBox(
-                        height: 14,
-                        child: Center(
-                          child: SkeletonLine(width: 46, height: 9),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }

@@ -55,4 +55,26 @@ class GeneralNotificationPayloadTest {
         assertTrue(GeneralChannel.MISSED_CALLS.important)
         assertFalse(GeneralChannel.OFFERS.important)
     }
+
+    @Test fun systemDisplayAndHostPresenceTypes() {
+        val plain = GeneralNotificationPayload.parse(notif())!!
+        assertFalse(plain.showsInSystemBar)
+        assertEquals("", plain.type)
+
+        val offline = GeneralNotificationPayload.parse(
+            notif("type" to "host_offline_alert", "display" to "system", "ch" to "luvzy_messages"),
+        )!!
+        assertTrue(offline.showsInSystemBar)
+        assertEquals(GeneralChannel.ACCOUNT, offline.channel)
+
+        val online = GeneralNotificationPayload.parse(
+            notif("type" to "host_online_broadcast", "display" to "system", "ch" to "luvzy_offers"),
+        )!!
+        assertTrue(online.showsInSystemBar)
+        assertEquals(GeneralChannel.HOSTS_ONLINE, online.channel)
+        assertEquals("luvzy_hosts_online", online.channel.id)
+        assertFalse(online.channel.important)
+
+        assertFalse(GeneralNotificationPayload.parse(notif("display" to "inapp"))!!.showsInSystemBar)
+    }
 }

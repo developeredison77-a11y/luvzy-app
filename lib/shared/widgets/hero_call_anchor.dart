@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 /// Lets the shell know whether the Home hero's "Start Random Call" button is
-/// on screen, so it can hide the floating button meanwhile. The shell owns
+/// on screen. Nothing reads it since the Random Call button moved into the
+/// bottom navigation (it no longer hides); kept for now. The shell owns
 /// the [notifier] and exposes it with this scope; [HeroCallAnchor] writes it.
 /// Pure presentation state: no bloc, use case or navigation is involved.
 class HeroCallScope extends InheritedWidget {

@@ -17,6 +17,8 @@ import '../../../domain/entities/explore.dart';
 import '../../../domain/entities/profile_incomplete.dart';
 import '../../../presentation/widgets/complete_profile_note.dart';
 import '../../../online/presentation/widgets/online_card.dart';
+import '../../../presentation/widgets/discovery_placeholders.dart';
+import '../../../../auth/gate/presentation/bloc/viewer_role.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../bloc/explore_bloc.dart';
 import '../bloc/explore_event.dart';
@@ -172,7 +174,14 @@ class _ExplorePageState extends State<ExplorePage> {
     return switch (state) {
       ExploreInitial() || ExploreLoading() => [
         box([
-          ProfileCardGridSkeleton(columns: columns, rows: 2, actionCount: 3),
+          ProfileCardGridSkeleton(
+            columns: columns,
+            rows: 2,
+            itemBuilder: (context, i) => DiscoveryPlaceholders.onlineCard(
+              i,
+              girl: !isGirlMember(context),
+            ),
+          ),
         ]),
       ],
       ExploreFailure(:final failure) when failure.profileIncomplete => [
@@ -232,7 +241,10 @@ class _ExplorePageState extends State<ExplorePage> {
           skeleton: ProfileCardGridSkeleton(
             columns: columns,
             rows: 1,
-            actionCount: 3,
+            itemBuilder: (context, i) => DiscoveryPlaceholders.onlineCard(
+              i,
+              girl: !isGirlMember(context),
+            ),
           ),
           shown: state.items.length,
           total: state.total,

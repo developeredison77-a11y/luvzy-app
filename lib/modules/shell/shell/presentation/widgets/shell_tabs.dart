@@ -9,15 +9,11 @@ class ShellTab {
     required this.route,
     required this.icon,
     required this.label,
-    this.badgesChats = false,
   });
 
   final String route;
   final IconData icon;
   final String Function(AppText text) label;
-
-  /// The unread-messages badge shows on this tab.
-  final bool badgesChats;
 }
 
 /// The bottom navigation, in order.
@@ -34,14 +30,13 @@ final List<ShellTab> shellTabs = [
   ),
   ShellTab(
     route: AppRoutes.calls,
-    icon: Icons.videocam_rounded,
+    icon: Icons.call_rounded,
     label: (text) => text.commonNavCalls,
   ),
   ShellTab(
     route: AppRoutes.chats,
     icon: Icons.forum_rounded,
     label: (text) => text.commonNavChats,
-    badgesChats: true,
   ),
   ShellTab(
     route: AppRoutes.earnings,

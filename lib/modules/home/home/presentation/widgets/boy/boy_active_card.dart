@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../../../core/text/text.dart';
 import '../../../../../../shared/widgets/profile_card/profile_card.dart';
-import '../../../../../../shared/widgets/profile_card/profile_card_skeleton.dart';
 import '../../../../../discovery/domain/entities/active_profile.dart';
 
 /// The size of the boy's Active Girls strip. The card's height comes from the
@@ -126,20 +125,4 @@ class BoyActiveCard extends StatelessWidget {
       ],
     );
   }
-}
-
-/// A loading placeholder with the size and layout of a [BoyActiveCard].
-class BoyActiveCardSkeleton extends StatelessWidget {
-  const BoyActiveCardSkeleton({required this.width, super.key});
-
-  final double width;
-
-  @override
-  Widget build(BuildContext context) => ProfileCardSkeleton(
-    width: width,
-    actionCount: 3,
-    reserveActionRow: true,
-    onlinePill: true,
-    favourite: true,
-  );
 }

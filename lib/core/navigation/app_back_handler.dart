@@ -1,0 +1,123 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../shared/widgets/app_toast.dart';
+import '../text/text.dart';
+import 'app_routes.dart';
+
+/// Screens that must swallow the system Back button while they are on
+/// top (for example the ring overlay, which is not a route). Each check
+/// returns true while Back must do nothing.
+class AppBackBlockers {
+  final _checks = <bool Function()>{};
+
+  /// Registers [check]; call the returned function to remove it.
+  VoidCallback add(bool Function() check) {
+    _checks.add(check);
+    return () => _checks.remove(check);
+  }
+
+  bool get blocked => _checks.any((check) => check());
+}
+
+/// The one handler for the Android system Back button, Facebook style.
+///
+/// In order: a blocker swallows Back; anything the router can pop (dialogs,
+/// sheets, pushed pages, a page's own `PopScope`) pops; away from Home, Back
+/// goes Home; on Home (or a start screen) the first Back asks to press again
+/// and a second one within [exitWindow] closes the app.
+class AppBackHandler extends StatefulWidget {
+  const AppBackHandler({
+    required this.router,
+    required this.navigatorKey,
+    required this.child,
+    this.blockers,
+    this.exitWindow = const Duration(seconds: 2),
+    this.exitApp = _systemExit,
+    super.key,
+  });
+
+  final GoRouter router;
+  final GlobalKey<NavigatorState> navigatorKey;
+  final AppBackBlockers? blockers;
+  final Duration exitWindow;
+
+  /// Closes the app; replaceable in tests.
+  final Future<void> Function() exitApp;
+  final Widget child;
+
+  static Future<void> _systemExit() => SystemNavigator.pop();
+
+  /// Locations where Back exits instead of going Home: Home itself and the
+  /// signed-out start screens, which sit at the bottom of their own stack.
+  static const rootLocations = {
+    AppRoutes.home,
+    AppRoutes.boot,
+    AppRoutes.welcome,
+    AppRoutes.login,
+    AppRoutes.otp,
+    AppRoutes.phoneLink,
+    AppRoutes.phoneLinkOtp,
+    AppRoutes.register,
+    AppRoutes.setup,
+    AppRoutes.verificationPending,
+    AppRoutes.accountDeactivated,
+    AppRoutes.accountUnverified,
+  };
+
+  @override
+  State<AppBackHandler> createState() => _AppBackHandlerState();
+}
+
+class _AppBackHandlerState extends State<AppBackHandler>
+    with WidgetsBindingObserver {
+  Timer? _exitTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Registered before the router's own observer, so this one decides.
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _exitTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPopRoute() async {
+    if (widget.blockers?.blocked ?? false) return true;
+    if (await widget.router.routerDelegate.popRoute()) return true;
+    final location = widget.router.routerDelegate.currentConfiguration.uri.path;
+    if (!AppBackHandler.rootLocations.contains(location)) {
+      widget.router.go(AppRoutes.home);
+      return true;
+    }
+    if (_exitTimer?.isActive ?? false) {
+      _exitTimer?.cancel();
+      await widget.exitApp();
+      return true;
+    }
+    _exitTimer = Timer(widget.exitWindow, () {});
+    _toast();
+    return true;
+  }
+
+  void _toast() {
+    final overlay = widget.navigatorKey.currentState?.overlay;
+    if (overlay == null || !overlay.mounted) return;
+    BuildContext? inside;
+    overlay.context.visitChildElements((child) => inside ??= child);
+    final context = inside;
+    if (context != null) AppToast.info(context, appText.commonBackExitHint);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

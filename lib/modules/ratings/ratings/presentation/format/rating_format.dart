@@ -1,5 +1,4 @@
-import 'package:intl/intl.dart' show DateFormat;
-
+import '../../../../../core/text/formats.dart';
 import '../../../../../core/text/text.dart';
 
 /// When a rating was given: "Just now", "12 min ago", "2 hours ago" (under 3
@@ -18,14 +17,14 @@ String ratingTimeLabel(DateTime at, DateTime now) {
     }
     return l10n.callsTimeHoursAgo(ago.inHours);
   }
-  final time = DateFormat.jm(locale).format(local);
+  final time = jmFormat(locale).format(local);
   final day = DateTime.utc(local.year, local.month, local.day);
   final today = DateTime.utc(current.year, current.month, current.day);
   final days = today.difference(day).inDays;
   if (days == 0) return l10n.callsTimeToday(time);
   if (days == 1) return l10n.callsTimeYesterday(time);
-  if (local.year == current.year) return DateFormat.MMMd(locale).format(local);
-  return DateFormat.yMMMd(locale).format(local);
+  if (local.year == current.year) return mmmdFormat(locale).format(local);
+  return yMMMdFormat(locale).format(local);
 }
 
 /// A talk time: "45s", "2m 15s" or "1h 5m".

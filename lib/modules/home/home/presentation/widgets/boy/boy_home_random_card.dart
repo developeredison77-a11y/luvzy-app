@@ -4,7 +4,8 @@ import '../../../../../../core/text/text.dart';
 import '../../../../../../shared/style/glass.dart';
 import '../../../../../../shared/style/palette.dart';
 import '../../../../../../shared/widgets/gradient_button.dart';
-import '../../../../../calls/random/presentation/random_call_action.dart';
+import '../../../../../../shared/widgets/page_skeleton.dart';
+import '../home_random_call.dart';
 import 'boy_home_parts.dart';
 import 'boy_home_tokens.dart';
 
@@ -20,7 +21,7 @@ class BoyHomeRandomCard extends StatelessWidget {
   static const narrowBelow = 300.0;
 
   @override
-  Widget build(BuildContext context) => RandomCallAction(
+  Widget build(BuildContext context) => HomeRandomCall(
     readRole: readRole,
     builder: (context, view) {
       if (!view.eligible) return const SizedBox.shrink();
@@ -54,19 +55,22 @@ class BoyHomeRandomCard extends StatelessWidget {
                         // On a narrow card the eyebrow gets its own full-width
                         // line; the icon tile and the title share the row.
                         final narrow = constraints.maxWidth < narrowBelow;
-                        final tile = Container(
-                          width: BoyHomeTokens.tap,
-                          height: BoyHomeTokens.tap,
-                          decoration: BoxDecoration(
-                            gradient: Palette.gradient,
-                            borderRadius: BorderRadius.circular(
-                              BoyHomeTokens.radiusSmall,
+                        final tile = SkeletonBone(
+                          radius: BoyHomeTokens.radiusSmall,
+                          child: Container(
+                            width: BoyHomeTokens.tap,
+                            height: BoyHomeTokens.tap,
+                            decoration: BoxDecoration(
+                              gradient: Palette.gradient,
+                              borderRadius: BorderRadius.circular(
+                                BoyHomeTokens.radiusSmall,
+                              ),
                             ),
-                          ),
-                          child: const Icon(
-                            Icons.videocam_rounded,
-                            color: Palette.white,
-                            size: 26,
+                            child: const Icon(
+                              Icons.videocam_rounded,
+                              color: Palette.white,
+                              size: 26,
+                            ),
                           ),
                         );
                         final title = BoyTitle(text.homeRandomTitle, size: 22);

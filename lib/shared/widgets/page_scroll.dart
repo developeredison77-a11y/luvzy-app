@@ -36,9 +36,12 @@ class PageScroll extends StatelessWidget {
           constraints: const BoxConstraints(
             maxWidth: AppDimens.maxContentWidth,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
+          // Own layer, so scrolling moves it instead of re-recording the page.
+          child: RepaintBoundary(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
           ),
         ),
       ),

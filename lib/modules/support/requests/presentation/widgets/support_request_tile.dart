@@ -5,6 +5,7 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/support_request.dart';
 import 'support_labels.dart';
 
@@ -98,13 +99,15 @@ class SupportRequestTile extends StatelessWidget {
               Semantics(
                 label: l10n.supportUnreadReplies(request.unreadCount),
                 excludeSemantics: true,
-                child: CircleAvatar(
-                  radius: 11,
-                  backgroundColor: Palette.pink,
-                  child: Text(
-                    '${request.unreadCount}',
-                    style: Styles.quicksand11Bold.copyWith(
-                      color: Palette.white,
+                child: SkeletonBone(
+                  child: CircleAvatar(
+                    radius: 11,
+                    backgroundColor: Palette.pink,
+                    child: Text(
+                      '${request.unreadCount}',
+                      style: Styles.quicksand11Bold.copyWith(
+                        color: Palette.white,
+                      ),
                     ),
                   ),
                 ),

@@ -10,6 +10,7 @@ import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/busy_back_guard.dart';
 import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/glass/glass_icon_badge.dart';
@@ -68,8 +69,8 @@ class _CreateStoryPageState extends State<CreateStoryPage> {
               state is CreateStoryForm &&
               state.phase == CreateStoryPhase.uploading;
           // System back cannot leave mid-upload either (like Close).
-          return PopScope(
-            canPop: !uploading,
+          return BusyBackGuard(
+            busy: uploading,
             child: Scaffold(
               backgroundColor: Palette.background,
               body: SafeArea(

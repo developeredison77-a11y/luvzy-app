@@ -106,6 +106,9 @@ class HostPlansBloc extends Bloc<HostPlansEvent, HostPlansState> {
   ) async {
     final current = state;
     if (current is! HostPlansLoaded || current.saving) return;
+    // A locked plan is never sent: the card is disabled, and the server stays
+    // the authority if a stale page gets here.
+    if (!event.plan.eligible) return;
     emit(
       HostPlansLoaded(
         plans: current.plans,

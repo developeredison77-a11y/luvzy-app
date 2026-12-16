@@ -75,23 +75,27 @@ class ChatRepositoryImpl implements ChatRepository {
     required String idempotencyKey,
     int? expectedPackageCoins,
   }) => guardApi(
-    () async => ChatModels.message(
-      (await _remote.send(conversationId, {
-        'body': body,
-        'idempotency_key': idempotencyKey,
-        if (expectedPackageCoins != null)
-          'expected_package_coins': expectedPackageCoins,
-      }))['data'],
+    () => _written(
+      () async => ChatModels.message(
+        (await _remote.send(conversationId, {
+          'body': body,
+          'idempotency_key': idempotencyKey,
+          if (expectedPackageCoins != null)
+            'expected_package_coins': expectedPackageCoins,
+        }))['data'],
+      ),
     ),
   );
 
   @override
   Future<int> markRead(int conversationId, {int? throughId}) => guardApi(
-    () async => asInt(
-      (await _remote.markRead(
-        conversationId,
-        throughId: throughId,
-      ))['read_count'],
+    () => _written(
+      () async => asInt(
+        (await _remote.markRead(
+          conversationId,
+          throughId: throughId,
+        ))['read_count'],
+      ),
     ),
   );
 
@@ -101,37 +105,83 @@ class ChatRepositoryImpl implements ChatRepository {
     required String idempotencyKey,
     int? expectedCoins,
   }) => guardApi(
-    () async => ChatModels.conversation(
-      (await _remote.purchaseExtension(conversationId, {
-        'idempotency_key': idempotencyKey,
-        if (expectedCoins != null) 'expected_coins': expectedCoins,
-      }))['data'],
+    () => _written(
+      () async => ChatModels.conversation(
+        (await _remote.purchaseExtension(conversationId, {
+          'idempotency_key': idempotencyKey,
+          if (expectedCoins != null) 'expected_coins': expectedCoins,
+        }))['data'],
+      ),
     ),
   );
 
   @override
   Future<ChatBlockResult> block(int conversationId, ChatBlockScope scope) =>
       guardApi(
-        () async => ChatModels.blockResult(
-          await _remote.block(conversationId, scope.wireName),
+        () => _written(
+          () async => ChatModels.blockResult(
+            await _remote.block(conversationId, scope.wireName),
+          ),
         ),
       );
 
   @override
   Future<ChatBlockResult> unblock(int conversationId) => guardApi(
-    () async => ChatModels.blockResult(await _remote.unblock(conversationId)),
+    () => _written(
+      () async => ChatModels.blockResult(await _remote.unblock(conversationId)),
+    ),
   );
 
+  Future<int>? _countingUnread;
+
+  /// Bumped by every write, realtime hint and session end. A request is
+  /// shared only with calls that start in the same epoch, so nobody joins a
+  /// request that began before a change.
+  int _epoch = 0;
+  int _countingEpoch = 0;
+
+  /// Runs a write and marks every request that started before it stale.
+  Future<T> _written<T>(Future<T> Function() write) async {
+    try {
+      return await write();
+    } finally {
+      _epoch++;
+    }
+  }
+
+  /// The session ended: no pending request may answer the next member.
+  void sessionEnded() {
+    _epoch++;
+    _countingUnread = null;
+  }
+
+  /// Calls made while a request runs share it, unless something changed
+  /// since it started; the next call after it ends hits the network again.
   @override
-  Future<int> unreadCount() => guardApi(
-    () async => asInt((await _remote.unreadCount())['unread_count']),
-  );
+  Future<int> unreadCount() {
+    final running = _countingUnread;
+    if (running != null && _countingEpoch == _epoch) return running;
+    final future = guardApi(
+      () async => asInt((await _remote.unreadCount())['unread_count']),
+    );
+    _countingUnread = future;
+    _countingEpoch = _epoch;
+    return future.whenComplete(() {
+      if (identical(_countingUnread, future)) _countingUnread = null;
+    });
+  }
 
   @override
-  Stream<void> watchChanges({bool withWallet = false}) => _realtime.changesOf({
-    RealtimeResource.chat,
-    if (withWallet) RealtimeResource.wallet,
-  });
+  Stream<void> watchChanges({bool withWallet = false}) => _realtime
+      .changesOf({
+        RealtimeResource.chat,
+        if (withWallet) RealtimeResource.wallet,
+      })
+      .map((event) {
+        // Before listeners refetch: the hint made older requests stale.
+        _epoch++;
+        return event;
+      });
 
   @override
   Stream<ChatActivity> watchActivity() => _activity.stream;

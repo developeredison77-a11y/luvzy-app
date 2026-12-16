@@ -1,4 +1,6 @@
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show NumberFormat;
+
+import '../../../../../core/text/formats.dart';
 
 /// The server's rupee amount ("1240.50", 12.5 or paise-free number) in the
 /// page's language: whole rupees without decimals, otherwise two decimals.
@@ -13,11 +15,15 @@ String formatRupees(String localeName, Object? value) {
     'en_IN',
   ]) {
     try {
-      return NumberFormat.currency(
-        locale: locale,
-        name: 'INR',
-        symbol: '₹',
-        decimalDigits: decimals,
+      return cachedNumberFormat(
+        'inr|$decimals',
+        locale,
+        () => NumberFormat.currency(
+          locale: locale,
+          name: 'INR',
+          symbol: '₹',
+          decimalDigits: decimals,
+        ),
       ).format(amount);
     } on Object {
       continue;
@@ -32,8 +38,13 @@ double? _parse(Object? value) =>
 /// A short axis label for a chart bar ("1.5K").
 String formatCompact(String localeName, double value) {
   try {
-    return NumberFormat.compact(
-      locale: localeName == 'en' ? 'en_IN' : localeName.replaceAll('-', '_'),
+    final locale = localeName == 'en'
+        ? 'en_IN'
+        : localeName.replaceAll('-', '_');
+    return cachedNumberFormat(
+      'compact',
+      locale,
+      () => NumberFormat.compact(locale: locale),
     ).format(value.round());
   } on Object {
     return '${value.round()}';
@@ -42,8 +53,8 @@ String formatCompact(String localeName, double value) {
 
 /// A calendar date in the page's language.
 String formatDay(String localeName, DateTime value) =>
-    DateFormat.yMMMd(localeName).format(value.toLocal());
+    yMMMdFormat(localeName).format(value.toLocal());
 
 /// A chart day ("14 Nov") in the page's language.
 String formatChartDay(String localeName, DateTime value) =>
-    DateFormat.MMMd(localeName).format(value);
+    mmmdFormat(localeName).format(value);

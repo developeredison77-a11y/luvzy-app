@@ -6,11 +6,12 @@ import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../discovery/domain/entities/active_profile.dart';
 import '../bloc/home_state.dart';
 import 'active_member_tile.dart';
+import 'home_placeholders.dart';
 import 'home_skeleton_style.dart';
-import 'home_skeletons.dart';
 
 /// "Active Girls" (shown to a boy) or "Active Boys" (shown to a girl): the
 /// members online now in a horizontal strip, with its own loading, error
@@ -48,21 +49,63 @@ class HomeActiveSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = appText;
     final colors = AppColors.of(context);
-    final online = switch (section) {
+    final loading = section is HomeSectionLoading<ActiveProfiles>;
+    // Loading draws the real pill row and strip with placeholder members.
+    final shown = loading
+        ? HomeSectionReady(HomePlaceholders.active())
+        : section;
+    final online = switch (shown) {
       HomeSectionReady<ActiveProfiles>(:final value) => value.online,
       _ => null,
     };
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (online != null)
+              _CountBadge(
+                label: text.homeActiveCount(online),
+                empty: online == 0,
+              ),
+            if (online != null && online > 0)
+              TextButton.icon(
+                onPressed: onViewAll,
+                style: TextButton.styleFrom(
+                  foregroundColor: Palette.violet,
+                  minimumSize: const Size(0, 48),
+                ),
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.arrow_forward_rounded, size: 17),
+                label: Text(text.homeViewAllOnline),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        switch (shown) {
+          HomeSectionLoading<ActiveProfiles>() => const SizedBox.shrink(),
+          HomeSectionFailed<ActiveProfiles>() => _error(context),
+          HomeSectionReady<ActiveProfiles>(:final value) =>
+            value.profiles.isEmpty ? _empty(context) : _strip(context, value),
+        },
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            const SizedBox.square(
-              dimension: 8,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Palette.good,
-                  shape: BoxShape.circle,
+            const SkeletonBone(
+              child: SizedBox.square(
+                dimension: 8,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Palette.good,
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
             ),
@@ -94,52 +137,13 @@ class HomeActiveSection extends StatelessWidget {
           style: Styles.quicksand12.copyWith(color: colors.textMuted),
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 12,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (section is HomeSectionLoading<ActiveProfiles>)
-              HomeSkeletonStyle.group(
-                HomePillRowSkeleton(
-                  pillLabel: text.homeActiveCount(0),
-                  linkLabel: text.homeViewAllOnline,
-                  dot: true,
-                ),
-              )
-            else if (online != null)
-              _CountBadge(
-                label: text.homeActiveCount(online),
-                empty: online == 0,
-              ),
-            if (online != null && online > 0)
-              TextButton.icon(
-                onPressed: onViewAll,
-                style: TextButton.styleFrom(
-                  foregroundColor: Palette.violet,
-                  minimumSize: const Size(0, 48),
-                ),
-                iconAlignment: IconAlignment.end,
-                icon: const Icon(Icons.arrow_forward_rounded, size: 17),
-                label: Text(text.homeViewAllOnline),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        switch (section) {
-          HomeSectionLoading<ActiveProfiles>() => _loading(context),
-          HomeSectionFailed<ActiveProfiles>() => _error(context),
-          HomeSectionReady<ActiveProfiles>(:final value) =>
-            value.profiles.isEmpty ? _empty(context) : _strip(context, value),
-        },
+        if (loading)
+          HomeSkeletonStyle.part(context, body, label: text.homeActiveLoading)
+        else
+          body,
       ],
     );
   }
-
-  Widget _loading(BuildContext context) => Semantics(
-    label: appText.homeActiveLoading,
-    child: HomeSkeletonStyle.group(HomeActiveStripSkeleton(forGirl: forGirl)),
-  );
 
   Widget _strip(BuildContext context, ActiveProfiles value) => SizedBox(
     height: ActiveStrip.height(context),
@@ -263,36 +267,39 @@ class _CountBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Glass.pillFill,
-        borderRadius: BorderRadius.circular(Glass.pillRadius),
-        border: Border.all(color: Glass.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox.square(
-              dimension: 8,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: empty ? colors.textDim : Palette.good,
-                  shape: BoxShape.circle,
+    return SkeletonBone(
+      radius: Glass.pillRadius,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Glass.pillFill,
+          borderRadius: BorderRadius.circular(Glass.pillRadius),
+          border: Border.all(color: Glass.border),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox.square(
+                dimension: 8,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: empty ? colors.textDim : Palette.good,
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                style: Styles.quicksand12Bold.copyWith(
-                  color: colors.textPrimary,
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  style: Styles.quicksand12Bold.copyWith(
+                    color: colors.textPrimary,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

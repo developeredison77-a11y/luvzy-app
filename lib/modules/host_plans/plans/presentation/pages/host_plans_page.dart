@@ -17,13 +17,14 @@ import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/host_plan.dart';
 import '../bloc/host_plans_bloc.dart';
 import '../bloc/host_plans_event.dart';
 import '../bloc/host_plans_state.dart';
 import '../format/plan_formats.dart';
 import '../widgets/host_plan_card.dart';
+import '../widgets/host_plans_placeholders.dart';
 
 /// A host's plans: what members pay on each plan, what she earns, and the
 /// switch. Website: `HostPlansPage` in `App.tsx`. Hosts only; the plan
@@ -185,7 +186,20 @@ class HostPlansPage extends StatelessWidget {
     final bloc = context.read<HostPlansBloc>();
     switch (state) {
       case HostPlansInitial() || HostPlansLoading():
-        return const [SkeletonList(count: 3, itemHeight: 150)];
+        return [
+          PageSkeleton(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _loaded(
+                context,
+                HostPlansLoaded(
+                  plans: HostPlansPlaceholders.plans,
+                  current: HostPlansPlaceholders.current,
+                ),
+              ),
+            ),
+          ),
+        ];
       case HostPlansNotHost():
         return [
           EmptyState(
@@ -220,7 +234,7 @@ class HostPlansPage extends StatelessWidget {
     final currentId = current.plan?.id;
     return [
       GlassCard(
-        glow: true,
+        glow: !inPageSkeleton(context),
         borderColor: Glass.borderStrong,
         gradient: Glass.heroFill,
         child: Column(
@@ -247,7 +261,9 @@ class HostPlansPage extends StatelessWidget {
                   : (current.plan?.name ?? ''),
               style: Styles.quicksand28Bold.copyWith(color: Palette.white),
             ),
-            if (current.plan != null && current.selectedAt == null)
+            if (current.plan != null &&
+                current.plan!.isDefault &&
+                current.selectedAt == null)
               Text(
                 l10n.hostPlansDefaultTag,
                 style: Styles.quicksand12.copyWith(color: colors.textMuted),
@@ -298,6 +314,16 @@ class HostPlansPage extends StatelessWidget {
             onChoose: state.saving ? null : () => _choose(context, state, plan),
           ),
         ),
+      StateNote(
+        icon: Icons.lock_open_rounded,
+        title: 'How plans unlock',
+        message: hostPlanRuleNote(
+          l10n.localeName,
+          state.plans,
+          current.lifetimeWithdrawnMinor,
+        ),
+      ),
+      const SizedBox(height: 12),
       StateNote(
         icon: Icons.info_outline,
         title: l10n.hostPlansInfoTitle,

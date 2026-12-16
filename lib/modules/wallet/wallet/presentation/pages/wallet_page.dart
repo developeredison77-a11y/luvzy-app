@@ -9,6 +9,7 @@ import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/busy_back_guard.dart';
 import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
@@ -16,7 +17,7 @@ import '../../../../../shared/widgets/luvzy_tabs.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/page_sliver_scroll.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/coin_order.dart';
 import '../../../domain/entities/coin_package.dart';
 import '../../../domain/entities/wallet_transaction.dart';
@@ -34,6 +35,7 @@ import '../widgets/coin_pack_grid.dart';
 import '../widgets/history_section.dart';
 import '../widgets/order_tile.dart';
 import '../widgets/transaction_tile.dart';
+import '../widgets/wallet_placeholders.dart';
 
 /// The coin wallet: balance, coin packs (server-driven), coin ledger and
 /// coin purchase history. Website: `CoinPackagesPage` in `App.tsx`.
@@ -111,6 +113,7 @@ class _WalletPageState extends State<WalletPage> {
             ),
           ),
       confirm: l10n.walletConfirmPackConfirm,
+      confirmIcon: Icons.lock_rounded,
     );
     if (yes == true) {
       _buyingId = package.id;
@@ -146,52 +149,42 @@ class _WalletPageState extends State<WalletPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: l10n.commonActionBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () =>
-              context.canPop() ? context.pop() : context.go(AppRoutes.home),
-        ),
-        title: Text(l10n.walletScreenTitle),
-      ),
-      body: SafeArea(
-        top: false,
-        child: BlocListener<PurchaseBloc, PurchaseState>(
-          listener: _onPurchaseState,
-          child: BlocBuilder<WalletBloc, WalletState>(
-            builder: (context, state) => _body(context, state),
+    // System Back waits while a purchase is running or being verified.
+    return BlocSelector<PurchaseBloc, PurchaseState, bool>(
+      selector: (state) => state is PurchaseInProgress,
+      builder: (context, purchasing) => BusyBackGuard(
+        busy: purchasing,
+        child: Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              tooltip: l10n.commonActionBack,
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () =>
+                  context.canPop() ? context.pop() : context.go(AppRoutes.home),
+            ),
+            title: Text(l10n.walletScreenTitle),
+          ),
+          body: SafeArea(
+            top: false,
+            child: BlocListener<PurchaseBloc, PurchaseState>(
+              listener: _onPurchaseState,
+              child: BlocBuilder<WalletBloc, WalletState>(
+                builder: (context, state) => _body(context, state),
+              ),
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _body(BuildContext context, WalletState state) {
+  Widget _body(BuildContext context, WalletState walletState) {
     final l10n = appText;
     final wallet = context.read<WalletBloc>();
-    if (state is! WalletReady) {
-      return PageScroll(
-        children: [
-          Semantics(
-            liveRegion: true,
-            label: l10n.commonLoading,
-            child: const SkeletonShimmer(
-              child: Column(
-                children: [
-                  LoadingSkeleton(height: 150, radius: 22),
-                  SizedBox(height: 14),
-                  LoadingSkeleton(height: 140, radius: 22),
-                  SizedBox(height: 12),
-                  LoadingSkeleton(height: 140, radius: 22),
-                ],
-              ),
-            ),
-          ),
-        ],
-      );
-    }
+    // Before the first load starts the page is the loading page.
+    final state = walletState is WalletReady
+        ? walletState
+        : const WalletReady.loading();
     final summary = switch (state.summary) {
       SectionLoaded<WalletSummary>(:final data) => data,
       _ => null,
@@ -203,6 +196,7 @@ class _WalletPageState extends State<WalletPage> {
             history: state.transactions,
             itemBuilder: (context, item) => TransactionTile(entry: item),
             idOf: (item) => 'tx-${item.id}',
+            placeholders: WalletPlaceholders.transactions(4),
             emptyIcon: Icons.receipt_long_outlined,
             emptyTitle: l10n.walletHistoryEmptyTitle,
             emptyMessage: l10n.walletHistoryEmptyMessage,
@@ -215,6 +209,7 @@ class _WalletPageState extends State<WalletPage> {
             history: state.orders,
             itemBuilder: (context, item) => OrderTile(order: item),
             idOf: (item) => 'order-${item.id}',
+            placeholders: WalletPlaceholders.orders(4),
             emptyIcon: Icons.payments_outlined,
             emptyTitle: l10n.walletOrdersEmptyTitle,
             emptyMessage: l10n.walletOrdersEmptyMessage,
@@ -247,7 +242,11 @@ class _WalletPageState extends State<WalletPage> {
             title: l10n.walletScreenTitle,
             subtitle: l10n.walletScreenSubtitle,
           ),
-          BalancePill(balance: summary?.balance),
+          state.summary is SectionLoading<WalletSummary>
+              ? const PageSkeleton(
+                  child: BalancePill(balance: WalletPlaceholders.balance),
+                )
+              : BalancePill(balance: summary?.balance),
           ..._availability(context, state, summary),
           const SizedBox(height: 20),
           Semantics(

@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
+import '../../../domain/entities/host_plan.dart';
 
 /// Paise as rupees in the page's language (₹2.40). Display only: the
 /// server computes what a host earns.
@@ -23,6 +24,39 @@ String formatPaise(String localeName, int paise) {
     }
   }
   return '₹${paise / 100}';
+}
+
+/// A withdrawal threshold in whole rupees (₹20,000).
+String formatRupeesThreshold(String localeName, int paise) =>
+    formatPaise(localeName, paise);
+
+/// The rule note: which plans are open to all and which unlock by total
+/// completed withdrawals, with her total when known.
+String hostPlanRuleNote(
+  String localeName,
+  List<HostPlan> plans,
+  int? lifetimeWithdrawnMinor,
+) {
+  final locked =
+      plans.where((plan) => plan.minimumLifetimeWithdrawalMinor > 0).toList()
+        ..sort(
+          (a, b) => a.minimumLifetimeWithdrawalMinor.compareTo(
+            b.minimumLifetimeWithdrawalMinor,
+          ),
+        );
+  final open = plans.where((plan) => plan.minimumLifetimeWithdrawalMinor == 0);
+  final openName = open.isEmpty ? 'The first plan' : open.first.name;
+  final steps = locked
+      .map(
+        (plan) =>
+            '${plan.name} unlocks after ${formatRupeesThreshold(localeName, plan.minimumLifetimeWithdrawalMinor)}',
+      )
+      .join(' and ');
+  final rule = locked.isEmpty
+      ? 'Higher plans unlock as your total successful withdrawals grow.'
+      : '$openName is open to everyone. $steps in total successful withdrawals.';
+  if (lifetimeWithdrawnMinor == null) return rule;
+  return '$rule You have withdrawn ${formatPaise(localeName, lifetimeWithdrawnMinor)} so far.';
 }
 
 /// A date and time in the page's language.

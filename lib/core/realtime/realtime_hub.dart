@@ -25,6 +25,7 @@ class RealtimeHub {
     this.onSessionEnded,
   }) : _client = client {
     _eventSubscription = client.events.listen(_onEvent);
+    _reconnectSubscription = client.reconnected.listen((_) => _onReconnect());
     _signalSubscription = sessionSignals.listen((signal) {
       if (signal is SessionExpired) unawaited(stop());
     });
@@ -39,9 +40,13 @@ class RealtimeHub {
   final Future<void> Function({String? code, String? message})? onSessionEnded;
   final _updates = StreamController<Set<RealtimeResource>>.broadcast();
   final _presence = StreamController<Map<int, bool>>.broadcast();
+  final _flushes = StreamController<_Flush>.broadcast();
   final Set<RealtimeResource> _pending = {};
+  final Set<RealtimeResource> _pendingOwn = {};
   final Map<int, bool> _pendingPresence = {};
+  bool _pendingReconnect = false;
   late final StreamSubscription<ReverbEvent> _eventSubscription;
+  late final StreamSubscription<void> _reconnectSubscription;
   late final StreamSubscription<SessionSignal> _signalSubscription;
   Timer? _debounceTimer;
   String? _userChannel;
@@ -63,25 +68,30 @@ class RealtimeHub {
       updates.where((changed) => changed.any(resources.contains)).map((_) {});
 
   /// Fires when any of [resources] changed, or after a reconnect (updates may
-  /// have been missed).
-  Stream<void> changesOf(Set<RealtimeResource> resources) {
+  /// have been missed). A reconnect goes through the same debounce as events,
+  /// so a watcher emits once per batch.
+  ///
+  /// With [ownChannelOnly], only hints that arrived on the member's own
+  /// private channel count: for watchers of the member's own data, which the
+  /// shared members channel (hints about other members) must not wake.
+  Stream<void> changesOf(
+    Set<RealtimeResource> resources, {
+    bool ownChannelOnly = false,
+  }) {
     late final StreamController<void> controller;
-    final subscriptions = <StreamSubscription<Object?>>[];
+    StreamSubscription<_Flush>? subscription;
     controller = StreamController<void>.broadcast(
       onListen: () {
-        subscriptions
-          ..add(
-            updates.listen((changed) {
-              if (changed.any(resources.contains)) controller.add(null);
-            }),
-          )
-          ..add(reconnected.listen((_) => controller.add(null)));
+        subscription = _flushes.stream.listen((flush) {
+          final changed = ownChannelOnly ? flush.own : flush.all;
+          if (flush.reconnected || changed.any(resources.contains)) {
+            controller.add(null);
+          }
+        });
       },
       onCancel: () async {
-        for (final subscription in subscriptions) {
-          await subscription.cancel();
-        }
-        subscriptions.clear();
+        await subscription?.cancel();
+        subscription = null;
       },
     );
     return controller.stream;
@@ -120,14 +130,18 @@ class RealtimeHub {
     _membersChannel = null;
     _debounceTimer?.cancel();
     _pending.clear();
+    _pendingOwn.clear();
     _pendingPresence.clear();
+    _pendingReconnect = false;
     await _client.stop();
   }
 
   Future<void> dispose() async {
     await stop();
     await _eventSubscription.cancel();
+    await _reconnectSubscription.cancel();
     await _signalSubscription.cancel();
+    await _flushes.close();
     await _updates.close();
     await _presence.close();
   }
@@ -146,7 +160,19 @@ class RealtimeHub {
         : const <int, bool>{};
     if (resources.isEmpty && members.isEmpty) return;
     _pending.addAll(resources);
+    if (event.channel == _userChannel) _pendingOwn.addAll(resources);
     _pendingPresence.addAll(members);
+    _schedule();
+  }
+
+  /// A reconnect may have missed anything: every watcher refreshes, once, with
+  /// the batch of the debounce window it falls into.
+  void _onReconnect() {
+    _pendingReconnect = true;
+    _schedule();
+  }
+
+  void _schedule() {
     _debounceTimer?.cancel();
     _debounceTimer = Timer(debounce, _flush);
   }
@@ -170,10 +196,16 @@ class RealtimeHub {
       _presence.add(Map.unmodifiable(Map.of(_pendingPresence)));
       _pendingPresence.clear();
     }
-    if (_pending.isNotEmpty) {
-      _updates.add(Set.unmodifiable(Set.of(_pending)));
-      _pending.clear();
-    }
+    final flush = _Flush(
+      all: Set.unmodifiable(Set.of(_pending)),
+      own: Set.unmodifiable(Set.of(_pendingOwn)),
+      reconnected: _pendingReconnect,
+    );
+    _pending.clear();
+    _pendingOwn.clear();
+    _pendingReconnect = false;
+    if (flush.all.isNotEmpty) _updates.add(flush.all);
+    if (flush.all.isNotEmpty || flush.reconnected) _flushes.add(flush);
   }
 
   /// Keeps only `{id: int > 0, online: bool}` entries; anything else is
@@ -189,6 +221,20 @@ class RealtimeHub {
     }
     return result;
   }
+}
+
+/// One debounced batch: every changed resource, those that came on the
+/// member's own channel, and whether the socket came back meanwhile.
+class _Flush {
+  const _Flush({
+    required this.all,
+    required this.own,
+    required this.reconnected,
+  });
+
+  final Set<RealtimeResource> all;
+  final Set<RealtimeResource> own;
+  final bool reconnected;
 }
 
 const _pageUpdated = 'member.page.updated';

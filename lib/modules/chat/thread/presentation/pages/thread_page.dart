@@ -8,12 +8,13 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/busy_back_guard.dart';
 import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../calls/domain/entities/call_record.dart';
 import '../../../../calls/domain/entities/call_target.dart';
 import '../../../../calls/live_call/presentation/start_call.dart';
@@ -30,6 +31,7 @@ import '../widgets/blocked_bar.dart';
 import '../widgets/chat_off_bar.dart';
 import '../widgets/chat_block_dialog.dart';
 import '../widgets/message_bubble.dart';
+import '../widgets/thread_placeholders.dart';
 import '../widgets/thread_composer.dart';
 
 /// What is known about the other member before the conversation loads
@@ -210,26 +212,35 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => BlocConsumer<ThreadBloc, ThreadState>(
-    listenWhen: (previous, current) =>
-        current is ThreadReady &&
-        (_isOutcome(current) ||
-            (previous is ThreadReady && previous.tick != current.tick)),
-    listener: (context, state) {
-      _onState(context, state);
-      if (state is ThreadReady) {
-        final previousTick = _lastTick;
-        _lastTick = state.tick;
-        if (state is ThreadMessageSent) {
-          _toBottom(force: true);
-        } else if (state.tick != previousTick) {
-          _toBottom(force: false);
+  // The keyboard state is read above the Scaffold (which hides the inset
+  // from its body) by [_KeyboardScope] and handed only to the composer
+  // padding; this page itself does not rebuild with the keyboard.
+  Widget build(BuildContext context) => _KeyboardScope(
+    child: BlocConsumer<ThreadBloc, ThreadState>(
+      listenWhen: (previous, current) =>
+          current is ThreadReady &&
+          (_isOutcome(current) ||
+              (previous is ThreadReady && previous.tick != current.tick)),
+      listener: (context, state) {
+        _onState(context, state);
+        if (state is ThreadReady) {
+          final previousTick = _lastTick;
+          _lastTick = state.tick;
+          if (state is ThreadMessageSent) {
+            _toBottom(force: true);
+          } else if (state.tick != previousTick) {
+            _toBottom(force: false);
+          }
         }
-      }
-    },
-    builder: (context, state) => Scaffold(
-      appBar: _appBar(context, state),
-      body: SafeArea(child: _body(context, state)),
+      },
+      builder: (context, state) => BusyBackGuard(
+        // System Back waits while a chat pack is being bought.
+        busy: state is ThreadReady && state.busy == ThreadBusy.buying,
+        child: Scaffold(
+          appBar: _appBar(context, state),
+          body: SafeArea(child: _body(context, state)),
+        ),
+      ),
     ),
   );
 
@@ -245,15 +256,79 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       state is ThreadActionFailed;
 
   PreferredSizeWidget _appBar(BuildContext context, ThreadState state) {
+    if (state is ThreadInitial || state is ThreadLoading) {
+      return _skeletonAppBar(context);
+    }
+    return _header(
+      context,
+      conversation: state is ThreadReady ? state.conversation : null,
+      menu: state is ThreadReady ? _menu(context, state) : null,
+    );
+  }
+
+  /// The real header (photo, name, allowance lines, call icons, menu) of a
+  /// placeholder conversation, painted as bones. The shown name is the one
+  /// the opening screen passed, if any. The back arrow stays tappable: a
+  /// transparent button sits over its bone. The page announces Loading once
+  /// (the body's skeleton), so this one is silent.
+  PreferredSizeWidget _skeletonAppBar(BuildContext context) {
+    final seedName = widget.seed.name;
+    final conversation = ThreadPlaceholders.conversation(
+      name: seedName != null && seedName.isNotEmpty ? seedName : null,
+    );
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(kToolbarHeight),
+      child: Stack(
+        children: [
+          PageSkeleton(
+            label: '',
+            child: _header(
+              context,
+              conversation: conversation,
+              menu: const IconButton(
+                onPressed: null,
+                icon: Icon(Icons.more_vert_rounded),
+              ),
+              skeleton: true,
+            ),
+          ),
+          PositionedDirectional(
+            start: 0,
+            top: 0,
+            bottom: 0,
+            child: SafeArea(
+              bottom: false,
+              child: IconButton(
+                tooltip: appText.chatThreadAllConversations,
+                icon: const Icon(
+                  Icons.arrow_back_rounded,
+                  color: Colors.transparent,
+                ),
+                onPressed: _back,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  PreferredSizeWidget _header(
+    BuildContext context, {
+    required ChatConversation? conversation,
+    required Widget? menu,
+    bool skeleton = false,
+  }) {
     final l10n = appText;
-    final conversation = state is ThreadReady ? state.conversation : null;
     final participant = conversation?.participant;
     final name = participant?.name.isNotEmpty == true
         ? participant!.name
         : (widget.seed.name?.isNotEmpty == true
               ? widget.seed.name!
               : l10n.chatThreadConversation);
-    final photo = participant?.photoUrl ?? widget.seed.photoUrl;
+    final photo = skeleton
+        ? null
+        : participant?.photoUrl ?? widget.seed.photoUrl;
     final allowance = conversation?.messaging;
     final colors = AppColors.of(context);
     return AppBar(
@@ -266,7 +341,9 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
       // The photo and name open the member's profile.
       title: InkWell(
-        onTap: participant == null ? null : () => _openProfile(participant.id),
+        onTap: participant == null || skeleton
+            ? null
+            : () => _openProfile(participant.id),
         borderRadius: BorderRadius.circular(12),
         child: Row(
           children: [
@@ -335,7 +412,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
               onPressed: () => _call(conversation, CallType.audio),
             ),
         ],
-        if (state is ThreadReady) _menu(context, state),
+        ?menu,
       ],
     );
   }
@@ -396,7 +473,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     final l10n = appText;
     switch (state) {
       case ThreadInitial() || ThreadLoading():
-        return const _ThreadSkeleton();
+        return _skeleton(context);
       case ThreadFailure(:final failure):
         return Center(
           child: Padding(
@@ -432,7 +509,6 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
             allowance.needsRecharge ||
             (allowance.chargePaused && allowance.limitReached));
     final failure = state.failure;
-    final colors = AppColors.of(context);
     final String hint;
     if (allowance.locked) {
       final offer = allowance.extension;
@@ -456,13 +532,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
             ),
           ),
         Expanded(child: _messages(context, state)),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            12,
-            6,
-            12,
-            MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : 12,
-          ),
+        _ComposerInset(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -480,13 +550,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                   ),
                 )
               else if (!blocked && !chatOff)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-                  child: Text(
-                    l10n.chatThreadSafetyNote,
-                    style: Styles.quicksand11.copyWith(color: colors.textDim),
-                  ),
-                ),
+                _safetyNote(context),
               if (blocked)
                 BlockedBar(
                   name: name,
@@ -549,6 +613,9 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     // loading or its failure; otherwise older messages load by themselves.
     final topRow = state.loadingOlder || state.olderFailure != null;
     final count = messages.length + (topRow ? 1 : 0);
+    final positions = <int, int>{
+      for (var i = 0; i < messages.length; i++) messages[i].id: i,
+    };
     // Newest at the bottom: the list is reversed, so the top row is the last
     // item and `extentAfter` is the distance to the older messages.
     return LoadMoreTrigger(
@@ -563,6 +630,11 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         reverse: true,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         itemCount: count,
+        findChildIndexCallback: (key) {
+          if (key is! ValueKey<int>) return null;
+          final position = positions[key.value];
+          return position == null ? null : messages.length - 1 - position;
+        },
         itemBuilder: (context, index) {
           if (index == messages.length) {
             return Padding(
@@ -574,7 +646,18 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                 onRetry: () => context.read<ThreadBloc>().add(
                   const ThreadOlderRequested(),
                 ),
-                skeleton: const _OlderSkeleton(),
+                skeleton: PageSkeleton(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < 2; i++)
+                        _messageRow(
+                          ThreadPlaceholders.messages[i],
+                          null,
+                          MessageStatus.read,
+                        ),
+                    ],
+                  ),
+                ),
               ),
             );
           }
@@ -587,15 +670,79 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
             readThroughId: readThrough,
             deliveredThroughId: deliveredThrough,
           );
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (older == null || !_sameDay(older, message))
-                DayDivider(date: message.createdAt),
-              MessageBubble(message: message, status: status),
-            ],
-          );
+          return _messageRow(message, older, status, key: ValueKey(message.id));
         },
+      ),
+    );
+  }
+
+  /// One message with the day it starts, as the loaded list and the skeleton
+  /// both draw it. [older] is the message above it.
+  static Widget _messageRow(
+    ChatMessage message,
+    ChatMessage? older,
+    MessageStatus status, {
+    Key? key,
+  }) => Column(
+    key: key,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (older == null || !_sameDay(older, message))
+        DayDivider(date: message.createdAt),
+      MessageBubble(message: message, status: status),
+    ],
+  );
+
+  /// The note under the messages (above the composer).
+  Widget _safetyNote(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+    child: Text(
+      appText.chatThreadSafetyNote,
+      style: Styles.quicksand11.copyWith(color: AppColors.of(context).textDim),
+    ),
+  );
+
+  /// The real bubbles of placeholder messages above a real composer, painted
+  /// as bones: the same list (newest at the bottom) and composer as loaded.
+  Widget _skeleton(BuildContext context) {
+    final messages = ThreadPlaceholders.messages;
+    return PageSkeleton(
+      child: Column(
+        children: [
+          Expanded(
+            child: ListView.builder(
+              reverse: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              itemCount: messages.length,
+              itemBuilder: (context, index) {
+                final i = messages.length - 1 - index;
+                return _messageRow(
+                  messages[i],
+                  i > 0 ? messages[i - 1] : null,
+                  MessageStatus.read,
+                );
+              },
+            ),
+          ),
+          _ComposerInset(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _safetyNote(context),
+                ThreadComposer(
+                  controller: _input,
+                  hint: appText.chatThreadInputHint,
+                  enabled: true,
+                  sending: false,
+                  onChanged: () {},
+                  onSend: () {},
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -606,88 +753,48 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       a.createdAt.day == b.createdAt.day;
 }
 
-/// First-load placeholder: alternating incoming/outgoing bubbles of varied
-/// widths above a composer-shaped bar.
-class _ThreadSkeleton extends StatelessWidget {
-  const _ThreadSkeleton();
+/// Reads the keyboard inset in its own context (so only this widget
+/// rebuilds while the keyboard animates; [child] is reused) and publishes
+/// whether the keyboard is open.
+class _KeyboardScope extends StatelessWidget {
+  const _KeyboardScope({required this.child});
 
-  static const _bubbles = <(bool, double, double)>[
-    (false, .55, 44),
-    (false, .38, 44),
-    (true, .62, 56),
-    (false, .7, 70),
-    (true, .4, 44),
-    (true, .52, 44),
-    (false, .46, 44),
-  ];
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: appText.commonLoading,
-    child: ExcludeSemantics(
-      child: SkeletonShimmer(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          child: Column(
-            children: [
-              Expanded(
-                child: ListView(
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: [
-                    for (final (mine, factor, height) in _bubbles)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Align(
-                          alignment: mine
-                              ? AlignmentDirectional.centerEnd
-                              : AlignmentDirectional.centerStart,
-                          child: FractionallySizedBox(
-                            widthFactor: factor,
-                            child: LoadingSkeleton(height: height, radius: 20),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              const LoadingSkeleton(height: 48, radius: 24),
-            ],
-          ),
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => _KeyboardOpen(
+    open: MediaQuery.viewInsetsOf(context).bottom > 0,
+    child: child,
   );
 }
 
-/// Two bubble bones above the oldest loaded message while an older page
-/// loads (same look as the first-load [_ThreadSkeleton]).
-class _OlderSkeleton extends StatelessWidget {
-  const _OlderSkeleton();
+/// Whether the keyboard is open, read above the Scaffold. Only widgets that
+/// depend on it ([_ComposerInset]) rebuild when it changes, and it changes
+/// once per open or close, not on every keyboard animation frame.
+class _KeyboardOpen extends InheritedWidget {
+  const _KeyboardOpen({required this.open, required super.child});
 
-  static const _bubbles = <(bool, double, double)>[
-    (false, .55, 44),
-    (true, .45, 44),
-  ];
+  final bool open;
 
   @override
-  Widget build(BuildContext context) => SkeletonShimmer(
-    child: Column(
-      children: [
-        for (final (mine, factor, height) in _bubbles)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Align(
-              alignment: mine
-                  ? AlignmentDirectional.centerEnd
-                  : AlignmentDirectional.centerStart,
-              child: FractionallySizedBox(
-                widthFactor: factor,
-                child: LoadingSkeleton(height: height, radius: 20),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
+  bool updateShouldNotify(_KeyboardOpen old) => open != old.open;
+}
+
+/// Pads the composer column above the keyboard (a little less while it is
+/// open), so a keyboard animation rebuilds only this padding.
+class _ComposerInset extends StatelessWidget {
+  const _ComposerInset({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final open =
+        context.dependOnInheritedWidgetOfExactType<_KeyboardOpen>()?.open ??
+        false;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 6, 12, open ? 8 : 12),
+      child: child,
+    );
+  }
 }

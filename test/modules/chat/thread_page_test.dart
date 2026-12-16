@@ -307,6 +307,29 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
   });
 
+  testWidgets('the composer sits a little lower while the keyboard is open', (
+    tester,
+  ) async {
+    await _pump(tester);
+    double bottomPadding() {
+      final padding = tester.widget<Padding>(
+        find
+            .ancestor(
+              of: find.byType(ThreadComposer),
+              matching: find.byType(Padding),
+            )
+            .first,
+      );
+      return (padding.padding as EdgeInsets).bottom;
+    }
+
+    expect(bottomPadding(), 12);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 600);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(bottomPadding(), 8);
+  });
+
   testWidgets('an affordable pack shows no recharge prompt', (tester) async {
     await _pump(
       tester,

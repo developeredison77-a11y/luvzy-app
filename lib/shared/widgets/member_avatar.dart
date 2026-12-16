@@ -5,6 +5,7 @@ import '../style/app_colors.dart';
 import '../style/palette.dart';
 import '../style/text_styles.dart';
 import 'auth_network_image.dart';
+import 'page_skeleton.dart';
 
 String _initialOf(String name) {
   final trimmed = name.trim();
@@ -63,21 +64,28 @@ class MemberAvatar extends StatelessWidget {
       label: appText.commonAvatarPhotoOf(name),
       image: true,
       excludeSemantics: true,
-      child: Container(
-        width: size,
-        height: size,
-        padding: EdgeInsets.all(border ? 2 : 0),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: border ? Palette.gradient : null,
-          color: border ? null : colors.surfaceHigh,
-        ),
-        child: ClipOval(
-          child: ColoredBox(
-            color: colors.surfaceHigh,
-            child: url == null || url.isEmpty
-                ? initial
-                : AuthNetworkImage(url: url, fallback: initial),
+      child: SkeletonBone(
+        child: Container(
+          width: size,
+          height: size,
+          padding: EdgeInsets.all(border ? 2 : 0),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: border ? Palette.gradient : null,
+            color: border ? null : colors.surfaceHigh,
+          ),
+          child: ClipOval(
+            child: ColoredBox(
+              color: colors.surfaceHigh,
+              child: url == null || url.isEmpty
+                  ? initial
+                  : AuthNetworkImage(
+                      url: url,
+                      fallback: initial,
+                      // Decoded at the avatar's own size.
+                      decodeSize: Size.square(size),
+                    ),
+            ),
           ),
         ),
       ),
@@ -113,14 +121,32 @@ class MemberPhoto extends StatelessWidget {
       label: appText.commonAvatarPhotoOf(name),
       image: true,
       excludeSemantics: true,
-      child: url == null || url.isEmpty
-          ? fallback
-          : AuthNetworkImage(
-              url: url,
-              fallback: fallback,
-              alignment: alignment,
-              fallbackWhileLoading: true,
-            ),
+      child: SkeletonBone(
+        radius: 0,
+        child: url == null || url.isEmpty
+            ? fallback
+            // Decoded at the box it is drawn in (a grid card, a header); an
+            // unbounded side falls back to the screen.
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final screen = MediaQuery.sizeOf(context);
+                  return AuthNetworkImage(
+                    url: url,
+                    fallback: fallback,
+                    alignment: alignment,
+                    fallbackWhileLoading: true,
+                    decodeSize: Size(
+                      constraints.hasBoundedWidth
+                          ? constraints.maxWidth
+                          : screen.width,
+                      constraints.hasBoundedHeight
+                          ? constraints.maxHeight
+                          : screen.height,
+                    ),
+                  );
+                },
+              ),
+      ),
     );
   }
 }

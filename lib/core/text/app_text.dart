@@ -1155,6 +1155,15 @@ class AppText {
 
   String get commonActionBack => 'Back';
 
+  String get commonBackExitHint => 'Press back again to exit';
+
+  String get commonBackBusy => 'Please wait until this finishes';
+
+  String get callsBackEndTitle => 'End this call?';
+
+  String get callsBackEndMessage =>
+      'Going back would leave the call. End it only if you are done.';
+
   String get commonActionCancel => 'Cancel';
 
   String get commonActionClose => 'Close';
@@ -2309,6 +2318,11 @@ class AppText {
       'Choose whether you receive in-app inbox messages.';
 
   String get settingsScreenOnlineDescription => 'Show your profile as active.';
+
+  String get settingsScreenOfflineAlertsTitle => 'Offline alerts';
+
+  String get settingsScreenOfflineAlertsDescription =>
+      "Get a phone notification when you're switched offline.";
 
   String get settingsToastStale =>
       'Your settings changed elsewhere. We loaded the latest ones.';

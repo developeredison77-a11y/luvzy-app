@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
+import 'package:luvzy_app/modules/chat/chats/presentation/bloc/chats_bloc.dart';
 import 'package:luvzy_app/modules/chat/chats/presentation/bloc/chats_event.dart';
 import 'package:luvzy_app/modules/chat/chats/presentation/pages/chats_page.dart';
 
@@ -124,6 +125,60 @@ void main() {
     await tester.tap(find.text('Ananya'));
     await tester.pumpAndSettle();
     expect(find.text('page-thread'), findsOneWidget);
+  });
+
+  testWidgets('a conversation moved to the top keeps its row element', (
+    tester,
+  ) async {
+    final kit = await _pump(
+      tester,
+      (kit) => kit.adapter.reply(
+        'GET',
+        '/chat/conversations',
+        200,
+        chatConversationsJson([
+          chatConversationJson(latest: chatMessageJson(3, 'See you soon')),
+          chatConversationJson(
+            id: 6,
+            name: 'Meera',
+            latest: chatMessageJson(4, 'Thanks'),
+          ),
+        ], total: 2),
+      ),
+    );
+    Element meera() => tester.element(find.byKey(const ValueKey<Object>(6)));
+    final before = meera();
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey<Object>(6))).dy,
+      greaterThan(tester.getTopLeft(find.byKey(const ValueKey<Object>(5))).dy),
+    );
+
+    // A realtime change puts Meera first.
+    kit.adapter.reply(
+      'GET',
+      '/chat/conversations',
+      200,
+      chatConversationsJson([
+        chatConversationJson(
+          id: 6,
+          name: 'Meera',
+          latest: chatMessageJson(5, 'Newer'),
+        ),
+        chatConversationJson(latest: chatMessageJson(3, 'See you soon')),
+      ], total: 2),
+    );
+    tester
+        .element(find.byType(ChatsPage))
+        .read<ChatsBloc>()
+        .add(const ChatsChangesArrived());
+    await pumpUntil(tester, () => find.text('Newer').evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey<Object>(6))).dy,
+      lessThan(tester.getTopLeft(find.byKey(const ValueKey<Object>(5))).dy),
+    );
+    expect(identical(meera(), before), isTrue);
   });
 
   testWidgets('conversation list shows the empty state', (tester) async {

@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
+import '../../../../../core/text/formats.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/palette.dart';
@@ -17,11 +17,12 @@ import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/profile_card/profile_card.dart';
 import '../../../../../shared/widgets/profile_card/profile_card_grid.dart';
+import '../../../../../shared/widgets/profile_card/profile_card_skeleton.dart';
 import '../../../domain/entities/profile_incomplete.dart';
-import '../../../presentation/widgets/explore_access.dart';
+import '../../../../auth/gate/presentation/bloc/viewer_role.dart';
 import '../../../domain/entities/received_like.dart';
 import '../../../presentation/widgets/complete_profile_note.dart';
-import '../../../presentation/widgets/discovery_skeletons.dart';
+import '../../../presentation/widgets/discovery_placeholders.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../../../presentation/widgets/member_title.dart';
 import '../bloc/likes_bloc.dart';
@@ -145,7 +146,7 @@ class _LikesPageState extends State<LikesPage> {
     final query = state.query.trim();
     Widget box(Widget child) => SliverToBoxAdapter(child: child);
     return switch (state) {
-      LikesInitial() || LikesLoading() => [box(const MemberRowsSkeleton())],
+      LikesInitial() || LikesLoading() => [box(_skeleton(context, rows: 3))],
       LikesFailure(:final failure) when failure.profileIncomplete => [
         box(const CompleteProfileNote()),
       ],
@@ -199,7 +200,7 @@ class _LikesPageState extends State<LikesPage> {
           loading: state.loadingMore,
           failure: state.loadFailure,
           onRetry: () => _bloc.add(const LikesLoadMoreRetried()),
-          skeleton: const MemberRowsSkeleton(count: 2),
+          skeleton: _skeleton(context, rows: 1),
           shown: state.items.length,
           total: state.total,
         ),
@@ -208,21 +209,37 @@ class _LikesPageState extends State<LikesPage> {
     };
   }
 
-  Widget _card(BuildContext context, ReceivedLike like) {
+  /// The real cards of placeholder likes, painted as bones.
+  Widget _skeleton(BuildContext context, {required int rows}) =>
+      ProfileCardGridSkeleton(
+        columns: 2,
+        rows: rows,
+        itemBuilder: (context, i) => _card(
+          context,
+          DiscoveryPlaceholders.like(i, girl: !isGirlMember(context)),
+          placeholder: true,
+        ),
+      );
+
+  Widget _card(
+    BuildContext context,
+    ReceivedLike like, {
+    bool placeholder = false,
+  }) {
     final l10n = appText;
     final member = like.profile;
     final title = memberTitle(l10n, member.name, member.age);
     final received = like.receivedAt;
     final when = received == null
         ? null
-        : DateFormat.yMMMd(l10n.localeName).format(received);
+        : yMMMdFormat(l10n.localeName).format(received);
     final detail = [
       if (member.city.isNotEmpty) member.city,
       if (when != null) when,
     ].join(' · ');
     final reason = _reasonText(l10n, like.reason);
     return ProfileCard(
-      key: ValueKey('like-${member.id}'),
+      key: placeholder ? null : ValueKey('like-${member.id}'),
       name: member.name,
       photoUrl: member.photoUrl,
       title: title,

@@ -15,6 +15,7 @@ import 'domain/usecases/mark_all_notifications_read.dart';
 import 'domain/usecases/mark_notification_read.dart';
 import 'domain/usecases/report_notification_engagement.dart';
 import 'domain/usecases/set_notifications_enabled.dart';
+import 'domain/usecases/set_offline_alerts_enabled.dart';
 import 'domain/usecases/set_promotional_notifications_enabled.dart';
 import 'domain/usecases/watch_notification_changes.dart';
 import 'inbox/presentation/bloc/inbox_bloc.dart';
@@ -42,6 +43,7 @@ class NotificationsModule extends AppModule {
       ..registerLazySingleton(() => GetUnreadNotificationCount(sl()))
       ..registerLazySingleton(() => SetNotificationsEnabled(sl()))
       ..registerLazySingleton(() => SetPromotionalNotificationsEnabled(sl()))
+      ..registerLazySingleton(() => SetOfflineAlertsEnabled(sl()))
       ..registerLazySingleton(() => GetNotificationPreferences(sl()))
       ..registerLazySingleton(() => ReportNotificationEngagement(sl()))
       ..registerLazySingleton(() => WatchNotificationChanges(sl()))

@@ -10,6 +10,7 @@ import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../call_summary/presentation/bloc/call_summary_bloc.dart';
 import '../../../call_summary/presentation/bloc/call_summary_event.dart';
 import '../../../call_summary/presentation/bloc/call_summary_state.dart';
@@ -529,7 +530,7 @@ class _LiveCallPageState extends State<LiveCallPage> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _bloc.add(const ActiveCallHangUpRequested());
+        if (!didPop) unawaited(_onBack());
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: callOverlayStyle,
@@ -542,6 +543,45 @@ class _LiveCallPageState extends State<LiveCallPage> {
         ),
       ),
     );
+  }
+
+  bool _endAsked = false;
+
+  /// System Back never ends the call by itself. A device that can float the
+  /// call minimizes it; otherwise Back asks first and only the explicit
+  /// confirmation hangs up.
+  Future<void> _onBack() async {
+    final state = _bloc.state;
+    if (_endAsked) return;
+    if (!state.isActive) {
+      // Nothing is running on this screen any more: Back is never a dead end.
+      if (!_left) _close();
+      return;
+    }
+    if (state is! ActiveCallRinging && state is! ActiveCallOngoing) return;
+    final pip = _pipBloc.state;
+    if (pip is CallPipFullScreen && pip.canMinimize) {
+      _pipBloc.add(const CallPipMinimizeRequested());
+      return;
+    }
+    _endAsked = true;
+    final l10n = appText;
+    final end = await showConfirmDialog(
+      context,
+      title: l10n.callsBackEndTitle,
+      message: l10n.callsBackEndMessage,
+      confirm: l10n.callsScreenEndCall,
+    );
+    _endAsked = false;
+    // The call ended while the dialog covered this screen: close it now.
+    if (mounted && _closePending) {
+      _closePending = false;
+      _close();
+      return;
+    }
+    if (end == true && mounted && !_bloc.isClosed && _bloc.state.isActive) {
+      _bloc.add(const ActiveCallHangUpRequested());
+    }
   }
 
   /// "Call ended", with the talk time when there was one.

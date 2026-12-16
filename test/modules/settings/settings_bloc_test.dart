@@ -545,4 +545,90 @@ void main() {
     expect(state.promotionalBusy, isFalse);
     expect(state.notificationsEnabled, isTrue);
   });
+
+  group('offline alerts', () {
+    test('a host reads the switch from the preferences', () async {
+      settingsRoutes(kit, offlineAlerts: false);
+      final state = await loaded();
+      expect(state.offlineAlertsEnabled, isFalse);
+    });
+
+    test('the row stays hidden when the server does not send it', () async {
+      settingsRoutes(kit);
+      final state = await loaded();
+      expect(state.offlineAlertsEnabled, isNull);
+      bloc.add(const SettingsOfflineAlertsToggled(false));
+      await Future<void>.delayed(Duration.zero);
+      expect(kit.adapter.sent('PATCH', '/notification-preferences'), isEmpty);
+    });
+
+    test('a boy never has the switch', () async {
+      settingsRoutes(kit, role: 'boy', offlineAlerts: true);
+      final state = await loaded();
+      expect(state.offlineAlertsEnabled, isNull);
+    });
+
+    test('switches at once and sends only its own field', () async {
+      settingsRoutes(kit, offlineAlerts: true);
+      await loaded();
+      kit.adapter.reply('PATCH', '/notification-preferences', 200, {
+        'offline_alerts_enabled': false,
+      });
+      final states = <SettingsState>[];
+      final sub = bloc.stream.listen(states.add);
+      final saved = bloc.stream.firstWhere((s) => s is SettingsSaved);
+      bloc.add(const SettingsOfflineAlertsToggled(false));
+      await saved;
+      await sub.cancel();
+      final first = states.first as SettingsLoaded;
+      expect(first.offlineAlertsEnabled, isFalse);
+      expect(first.offlineAlertsBusy, isTrue);
+      final done = bloc.state as SettingsSaved;
+      expect(done.item, SettingsItem.offlineAlerts);
+      expect(done.offlineAlertsEnabled, isFalse);
+      expect(done.offlineAlertsBusy, isFalse);
+      expect(
+        kit.adapter.sent('PATCH', '/notification-preferences').single.json,
+        {'offline_alerts_enabled': false},
+      );
+    });
+
+    test('a refused change goes back with the failure', () async {
+      settingsRoutes(kit, offlineAlerts: true);
+      await loaded();
+      kit.adapter.reply('PATCH', '/notification-preferences', 500, {
+        'message': 'Boom.',
+      });
+      final failed = bloc.stream.firstWhere((s) => s is SettingsActionFailed);
+      bloc.add(const SettingsOfflineAlertsToggled(false));
+      final state = await failed as SettingsActionFailed;
+      expect(state.action, SettingsItem.offlineAlerts);
+      expect(state.failure.serverMessage, 'Boom.');
+      expect(state.offlineAlertsEnabled, isTrue);
+      expect(state.offlineAlertsBusy, isFalse);
+    });
+
+    test(
+      'other switches keep the value and a refresh picks up changes',
+      () async {
+        settingsRoutes(kit, offlineAlerts: true);
+        await loaded();
+        kit.adapter.reply('PATCH', '/notification-preferences', 200, {
+          'notifications_enabled': false,
+        });
+        final saved = bloc.stream.firstWhere((s) => s is SettingsSaved);
+        bloc.add(const SettingsNotificationsToggled(false));
+        await saved;
+        expect((bloc.state as SettingsLoaded).offlineAlertsEnabled, isTrue);
+
+        // Changed from another device: the quiet reload shows it.
+        settingsRoutes(kit, offlineAlerts: false);
+        final refreshed = bloc.stream.firstWhere(
+          (s) => s is SettingsLoaded && s.offlineAlertsEnabled == false,
+        );
+        bloc.add(const SettingsRefreshRequested());
+        await refreshed;
+      },
+    );
+  });
 }

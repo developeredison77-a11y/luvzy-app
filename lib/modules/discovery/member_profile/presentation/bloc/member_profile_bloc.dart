@@ -52,6 +52,21 @@ class MemberProfileBloc extends Bloc<MemberProfileEvent, MemberProfileState> {
   bool _viewerIsGirl = false;
   int _generation = 0;
 
+  /// The actions whose state the seed did not know (a list that does not
+  /// say whether the viewer liked the member). Their button shows busy until
+  /// the detail answers, instead of showing "Like" and flipping to "Liked".
+  Set<InteractionType> _unknown = const {};
+
+  /// [pending] without the actions that were only waiting for the detail.
+  Set<InteractionType> _settled(Set<InteractionType> pending) {
+    final unknown = _unknown;
+    _unknown = const {};
+    return {
+      for (final item in pending)
+        if (!unknown.contains(item)) item,
+    };
+  }
+
   MemberProfileLoaded _loaded(
     MemberProfile member, {
     required bool liked,
@@ -81,12 +96,19 @@ class MemberProfileBloc extends Bloc<MemberProfileEvent, MemberProfileState> {
     }
     final seed = _seed;
     if (seed != null) {
-      // Show what the list knew while the detail loads.
+      // Show what the list knew while the detail loads. The one button is
+      // active when a like or an interest exists: when neither is known to
+      // exist and one is unknown, it stays busy until the detail says.
+      final known = seed.liked == true || seed.interestSent == true;
+      if (!known && (seed.liked == null || seed.interestSent == null)) {
+        _unknown = const {InteractionType.like, InteractionType.interest};
+      }
       emit(
         _loaded(
           seed,
           liked: seed.liked ?? false,
           interested: seed.interestSent ?? false,
+          pending: _unknown,
         ),
       );
     }
@@ -124,11 +146,27 @@ class MemberProfileBloc extends Bloc<MemberProfileEvent, MemberProfileState> {
           ),
           liked: detail.liked,
           interested: detail.interestSent,
-          pending: current is MemberProfileLoaded ? current.pending : const {},
+          pending: current is MemberProfileLoaded
+              ? _settled(current.pending)
+              : const {},
         ),
       );
     } on Failure catch (failure) {
       if (generation != _generation) return;
+      final current = state;
+      if (current is MemberProfileLoaded &&
+          _unknown.isNotEmpty &&
+          failure.kind != FailureKind.notFound) {
+        // The seed's state stays; its buttons work again.
+        emit(
+          _loaded(
+            current.member,
+            liked: current.liked,
+            interested: current.interested,
+            pending: _settled(current.pending),
+          ),
+        );
+      }
       // A gone or blocked member has no page; other failures keep what is
       // on screen.
       if (state is! MemberProfileLoaded ||

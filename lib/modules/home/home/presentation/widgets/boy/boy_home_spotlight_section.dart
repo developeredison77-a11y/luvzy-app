@@ -7,12 +7,13 @@ import '../../../../../../shared/style/glass.dart';
 import '../../../../../../shared/style/text_styles.dart';
 import '../../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../../shared/widgets/member_avatar.dart';
+import '../../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../../spotlight/domain/entities/featured_member.dart';
 import '../../../../domain/entities/home_spotlight.dart';
 import '../../bloc/home_state.dart';
+import '../home_placeholders.dart';
 import '../home_skeleton_style.dart';
 import 'boy_home_parts.dart';
-import 'boy_home_skeletons.dart';
 import 'boy_home_tokens.dart';
 
 /// The Spotlight area of the boy's Home: today's featured member, then the
@@ -34,7 +35,12 @@ class BoyHomeSpotlightSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (section) {
-    HomeSectionLoading<HomeSpotlight>() => const _Skeleton(),
+    // Loading draws the featured card with a placeholder member.
+    HomeSectionLoading<HomeSpotlight>() => HomeSkeletonStyle.part(
+      context,
+      _content(HomePlaceholders.spotlight(forGirl: false)),
+      label: appText.homeSpotlightLoading,
+    ),
     HomeSectionFailed<HomeSpotlight>() => const SizedBox.shrink(),
     HomeSectionReady<HomeSpotlight>(:final value) => _content(value),
   };
@@ -132,6 +138,8 @@ class _FeaturedCard extends StatelessWidget {
                   PositionedDirectional(
                     end: 12,
                     top: 12,
+                    // The sheet is drawn as it is (dark, over the photo bone) with its
+                    // three lines as bones.
                     child: Semantics(
                       label:
                           '${text.homeSpotlightLabel}, '
@@ -261,24 +269,28 @@ class _FeaturedCard extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox.square(
-                          dimension: 8,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: member.online
-                                  ? BoyHomeTokens.online
-                                  : BoyHomeTokens.dim,
-                              shape: BoxShape.circle,
+                        SkeletonBone(
+                          child: SizedBox.square(
+                            dimension: 8,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: member.online
+                                    ? BoyHomeTokens.online
+                                    : BoyHomeTokens.dim,
+                                shape: BoxShape.circle,
+                              ),
                             ),
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          member.online
-                              ? text.homeSpotlightOnlineNow
-                              : text.homeSpotlightFeaturedMember,
-                          style: Styles.quicksand13.copyWith(
-                            color: BoyHomeTokens.muted,
+                        Flexible(
+                          child: Text(
+                            member.online
+                                ? text.homeSpotlightOnlineNow
+                                : text.homeSpotlightFeaturedMember,
+                            style: Styles.quicksand13.copyWith(
+                              color: BoyHomeTokens.muted,
+                            ),
                           ),
                         ),
                       ],
@@ -304,23 +316,26 @@ class _FeaturedCard extends StatelessWidget {
                     runSpacing: 8,
                     children: [
                       for (final interest in member.interests.take(3))
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Glass.pillFill,
-                            borderRadius: BorderRadius.circular(
-                              Glass.pillRadius,
+                        SkeletonBone(
+                          radius: Glass.pillRadius,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Glass.pillFill,
+                              borderRadius: BorderRadius.circular(
+                                Glass.pillRadius,
+                              ),
+                              border: Border.all(color: Glass.border),
                             ),
-                            border: Border.all(color: Glass.border),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            child: Text(
-                              interest,
-                              style: Styles.quicksand12.copyWith(
-                                color: BoyHomeTokens.text,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              child: Text(
+                                interest,
+                                style: Styles.quicksand12.copyWith(
+                                  color: BoyHomeTokens.text,
+                                ),
                               ),
                             ),
                           ),
@@ -460,15 +475,4 @@ class _PromotionCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The loading placeholder: a card the size of the promotion it may become.
-class _Skeleton extends StatelessWidget {
-  const _Skeleton();
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: appText.homeSpotlightLoading,
-    child: HomeSkeletonStyle.group(const BoySpotlightSkeleton()),
-  );
 }

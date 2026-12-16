@@ -47,7 +47,7 @@ class ShellModule extends AppModule {
   @override
   RouteBase? shell(List<RouteBase> children) => ShellRoute(
     builder: (context, state, child) => BlocProvider(
-      create: (_) => sl<ShellBloc>()..add(const ShellStarted()),
+      create: (_) => sl<ShellBloc>()..add(ShellStarted(roleHint: _roleHint())),
       child: ShellPage(
         location: state.uri.path,
         roleHint: _roleHint(),

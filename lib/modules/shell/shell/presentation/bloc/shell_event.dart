@@ -8,9 +8,15 @@ sealed class ShellEvent extends Equatable {
 }
 
 /// The shell appeared: load the profile, the badges and the balance, and
-/// follow realtime changes.
+/// follow realtime changes. [roleHint] is the role the auth gate already
+/// resolved: it lets the balance and the presence details start at once.
 final class ShellStarted extends ShellEvent {
-  const ShellStarted();
+  const ShellStarted({this.roleHint});
+
+  final String? roleHint;
+
+  @override
+  List<Object?> get props => [roleHint];
 }
 
 final class ShellProfileRefreshRequested extends ShellEvent {

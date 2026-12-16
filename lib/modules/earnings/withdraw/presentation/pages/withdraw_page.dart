@@ -10,13 +10,15 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/busy_back_guard.dart';
 import '../../../../../shared/widgets/edited_fields.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../../shared/widgets/skeletons.dart';
-import '../../../earnings/presentation/widgets/earnings_skeletons.dart';
+import '../../../earnings/presentation/widgets/earnings_placeholders.dart';
 import '../../../earnings/presentation/format/rupee_format.dart';
 import '../../../earnings/presentation/widgets/pending_earnings_note.dart';
 import '../bloc/withdraw_bloc.dart';
@@ -55,6 +57,15 @@ class _WithdrawPageState extends State<WithdrawPage> {
 
   @override
   Widget build(BuildContext context) {
+    // System Back waits while the withdrawal request is being sent.
+    return BlocSelector<WithdrawBloc, WithdrawState, bool>(
+      selector: (state) => state is WithdrawSubmitting,
+      builder: (context, submitting) =>
+          BusyBackGuard(busy: submitting, child: _scaffold(context)),
+    );
+  }
+
+  Widget _scaffold(BuildContext context) {
     final l10n = appText;
     return Scaffold(
       appBar: AppBar(
@@ -109,7 +120,20 @@ class _WithdrawPageState extends State<WithdrawPage> {
     final locale = l10n.localeName;
     switch (state) {
       case WithdrawInitial() || WithdrawLoading():
-        return const [EarningsFormSkeleton()];
+        return [
+          PageSkeleton(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _body(
+                context,
+                const WithdrawReady(
+                  EarningsPlaceholders.eligibility,
+                  EarningsPlaceholders.payout,
+                ),
+              ),
+            ),
+          ),
+        ];
       case WithdrawLoadFailed(:final failure):
         return [
           PageFailure(

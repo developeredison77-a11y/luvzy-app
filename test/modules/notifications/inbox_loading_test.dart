@@ -7,7 +7,7 @@ import 'package:luvzy_app/modules/notifications/inbox/presentation/bloc/inbox_bl
 import 'package:luvzy_app/modules/notifications/inbox/presentation/bloc/inbox_event.dart';
 import 'package:luvzy_app/modules/notifications/inbox/presentation/bloc/inbox_state.dart';
 import 'package:luvzy_app/modules/notifications/inbox/presentation/pages/inbox_page.dart';
-import 'package:luvzy_app/shared/widgets/skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 
 import 'package:luvzy_app/modules/notifications/inbox/presentation/widgets/notification_tile.dart';
 
@@ -88,18 +88,18 @@ void main() {
       });
     });
     await pumpInbox(tester);
-    expect(find.byType(SkeletonListTile), findsWidgets);
+    expect(find.byType(PageSkeleton), findsOneWidget);
     expect(find.text('Version 1'), findsNothing);
 
     gates[0].complete();
     await tester.pumpAndSettle();
-    expect(find.byType(SkeletonListTile), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
     expect(find.text('Version 1'), findsOneWidget);
 
     kit.pushUpdate(['notifications']);
     await letRealtimeArrive(tester);
     expect(calls, 2);
-    expect(find.byType(SkeletonListTile), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
     expect(find.text('Version 1'), findsOneWidget);
 
     gates[1].complete();
@@ -130,12 +130,12 @@ void main() {
       }
       expect(sentPage(2), hasLength(1));
       expect(sent(), hasLength(2));
-      expect(find.byType(SkeletonListTile), findsWidgets);
+      expect(find.byType(PageSkeleton), findsOneWidget);
       expect(find.text('Load more'), findsNothing);
 
       gate.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(SkeletonListTile), findsNothing);
+      expect(find.byType(PageSkeleton), findsNothing);
     },
   );
 
@@ -229,6 +229,10 @@ void main() {
       -300,
       scrollable: find.byType(Scrollable).first,
     );
+    // scrollUntilVisible stops as soon as the tab peeks in (it can still be
+    // under the app bar): bring it fully into view.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 300));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Chats'));
     await tester.pump(const Duration(milliseconds: 100));
     gate.complete();

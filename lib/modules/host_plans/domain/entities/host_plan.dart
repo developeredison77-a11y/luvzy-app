@@ -31,6 +31,8 @@ class HostPlan extends Equatable {
     this.isDefault = false,
     this.commissionPercentage,
     this.earnings,
+    this.minimumLifetimeWithdrawalMinor = 0,
+    this.eligible = true,
   });
 
   final int id;
@@ -47,6 +49,14 @@ class HostPlan extends Equatable {
   final String? commissionPercentage;
   final HostPlanEarnings? earnings;
 
+  /// Total completed withdrawals (paise) she needs before she may use this
+  /// plan. 0: open to everyone.
+  final int minimumLifetimeWithdrawalMinor;
+
+  /// Whether she has unlocked this plan (the server decides; an older API
+  /// that does not send it counts as unlocked).
+  final bool eligible;
+
   @override
   List<Object?> get props => [
     id,
@@ -60,6 +70,8 @@ class HostPlan extends Equatable {
     videoCoinsPerMinute,
     commissionPercentage,
     earnings,
+    minimumLifetimeWithdrawalMinor,
+    eligible,
   ];
 }
 
@@ -70,9 +82,14 @@ class CurrentHostPlan extends Equatable {
     this.plan,
     this.selectedAt,
     this.nextChangeAt,
+    this.lifetimeWithdrawnMinor,
   });
 
   final HostPlan? plan;
+
+  /// Her total completed withdrawals in paise; null when the server did not
+  /// send it.
+  final int? lifetimeWithdrawnMinor;
 
   /// Null: the default plan from sign-up (not her own choice).
   final DateTime? selectedAt;
@@ -94,5 +111,6 @@ class CurrentHostPlan extends Equatable {
     selectedAt,
     changeIntervalDays,
     nextChangeAt,
+    lifetimeWithdrawnMinor,
   ];
 }

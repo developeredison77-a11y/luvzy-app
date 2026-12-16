@@ -170,6 +170,13 @@ String? _interestLabel(WidgetTester tester, String key) {
       .data;
 }
 
+/// The placeholder cards the loading strip draws as bones.
+final _placeholderCards = find.byWidgetPredicate(
+  (widget) =>
+      widget is BoyActiveCard &&
+      widget.profile.profileKey.startsWith('placeholder-'),
+);
+
 void main() {
   group('boy', () {
     testWidgets('sections follow the website order', (tester) async {
@@ -471,7 +478,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       // No skeletons while the page refreshes: the content stays.
-      expect(find.byType(BoyActiveCardSkeleton), findsNothing);
+      expect(_placeholderCards, findsNothing);
       expect(findProfileTitle('Ana', 24), findsOneWidget);
       await tester.pumpAndSettle();
       expect(
@@ -796,10 +803,8 @@ void main() {
         ],
       );
       // The rest of the page is there while the strip still loads.
-      expect(find.byType(BoyActiveCardSkeleton), findsNWidgets(3));
-      final skeletonHeight = tester
-          .getSize(find.byType(BoyActiveCardSkeleton).first)
-          .height;
+      expect(_placeholderCards, findsWidgets);
+      final skeletonHeight = tester.getSize(_placeholderCards.first).height;
       expect(find.text('Active Girls'), findsOneWidget);
       expect(find.text('Liked you'), findsOneWidget);
       expect(find.byKey(const ValueKey('home-active-k2')), findsNothing);
@@ -810,7 +815,7 @@ void main() {
         }),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(BoyActiveCardSkeleton), findsNothing);
+      expect(_placeholderCards, findsNothing);
       expect(findProfileTitle('Ana', 24), findsOneWidget);
       // The loading strip is as tall as the loaded one: nothing jumps.
       expect(tester.getSize(find.byType(BoyActiveCard)).height, skeletonHeight);

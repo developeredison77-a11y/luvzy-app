@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/widgets/profile_card/profile_card.dart';
-import '../../../../../shared/widgets/profile_card/profile_card_skeleton.dart';
 import '../../../../discovery/domain/entities/active_profile.dart';
 
 /// The size of the active members strip. The tile's height comes from the
@@ -130,25 +129,4 @@ class ActiveMemberTile extends StatelessWidget {
             ],
     );
   }
-}
-
-/// A loading placeholder with the same size and layout as an
-/// [ActiveMemberTile].
-class ActiveMemberTileSkeleton extends StatelessWidget {
-  const ActiveMemberTileSkeleton({this.forGirl = false, super.key});
-
-  /// The tile is shown to a girl (a boy's card: Online pill, interest pill
-  /// and chat) rather than to a boy (a girl's card: pill, heart and the
-  /// round call buttons).
-  final bool forGirl;
-
-  @override
-  Widget build(BuildContext context) => ProfileCardSkeleton(
-    width: ActiveStrip.tileWidth,
-    actionCount: forGirl ? 2 : 3,
-    interest: forGirl,
-    reserveActionRow: true,
-    onlinePill: true,
-    favourite: !forGirl,
-  );
 }

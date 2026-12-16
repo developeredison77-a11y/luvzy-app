@@ -14,8 +14,9 @@ import '../../../../../shared/widgets/edited_fields.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../../shared/widgets/skeletons.dart';
-import '../../../earnings/presentation/widgets/earnings_skeletons.dart';
+import '../../../earnings/presentation/widgets/earnings_placeholders.dart';
 import '../../../domain/entities/payout_account.dart';
 import '../../../earnings/presentation/widgets/payout_card.dart';
 import '../bloc/payout_account_bloc.dart';
@@ -128,7 +129,17 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
     final l10n = appText;
     switch (state) {
       case PayoutAccountInitial() || PayoutAccountLoading():
-        return const [EarningsFormSkeleton()];
+        return [
+          PageSkeleton(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _body(
+                context,
+                const PayoutAccountReady(EarningsPlaceholders.payout),
+              ),
+            ),
+          ),
+        ];
       case PayoutAccountLoadFailed(:final failure):
         return [
           PageFailure(

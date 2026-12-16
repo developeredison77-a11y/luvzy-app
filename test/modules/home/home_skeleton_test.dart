@@ -1,5 +1,6 @@
-// The Home skeleton against the loaded page: every section is as tall as the
-// loaded section it stands for (boy and girl, three phone widths, three text
+// The Home skeleton against the loaded page: the skeleton draws the page's own
+// sections from placeholder data, so every section is as tall as the loaded
+// section it stands for (boy and girl, three phone widths, three text
 // scales), the page does not change its scroll extent when it is replaced,
 // it is announced once and cannot be tapped, and it never overflows.
 //
@@ -23,20 +24,17 @@ import 'package:luvzy_app/modules/home/home/presentation/pages/home_page.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_home_active_section.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_home_liked_section.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_home_random_card.dart';
-import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_home_skeleton.dart';
-import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_home_skeletons.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_home_spotlight_section.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_home_welcome.dart';
-import 'package:luvzy_app/modules/home/home/presentation/widgets/girl_home_skeleton.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/home_active_section.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/home_hero.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/home_liked_section.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/home_skeleton_hint.dart';
-import 'package:luvzy_app/modules/home/home/presentation/widgets/home_skeletons.dart';
 import 'package:luvzy_app/modules/home/home/presentation/widgets/home_spotlight_section.dart';
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_event.dart';
 import 'package:luvzy_app/modules/stories/rail/presentation/widgets/stories_rail.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 
 import '../../fakes/calls/call_harness.dart';
 import '../../fakes/core/fake_http_adapter.dart';
@@ -197,6 +195,30 @@ Rect Function() _stories(WidgetTester tester) => () {
   return Rect.fromLTRB(eyebrow.left, eyebrow.top, rail.right, rail.bottom);
 };
 
+/// Where each section sits (see [_layout]): the real section widgets, which
+/// the page skeleton draws too.
+List<Rect Function()> _sections(WidgetTester tester, {required bool boy}) => [
+  for (final finder
+      in boy
+          ? [
+              find.byType(BoyHomeWelcome),
+              find.byType(BoyHomeActivity),
+              find.byType(BoyHomeActiveSection),
+              find.byType(BoyHomeRandomCard),
+            ]
+          : [find.byType(HomeHero), find.byType(HomeActiveSection)])
+    _rect(tester, finder),
+  _stories(tester),
+  for (final finder
+      in boy
+          ? [
+              find.byType(BoyHomeSpotlightSection),
+              find.byType(BoyHomeLikedSection),
+            ]
+          : [find.byType(HomeSpotlightSection), find.byType(HomeLikedSection)])
+    _rect(tester, finder),
+];
+
 void _expectSameLayout(
   List<(double, double)> skeleton,
   List<(double, double)> loaded,
@@ -258,11 +280,8 @@ void main() {
             final boy = role == 'boy';
             final reason = '$role ${width.toInt()} x $scale';
 
-            // The skeleton.
-            expect(
-              find.byType(boy ? BoyHomeSkeleton : GirlHomeSkeleton),
-              findsOneWidget,
-            );
+            // The skeleton: the page's own sections, drawn as bones.
+            expect(find.byType(PageSkeleton), findsOneWidget);
             final names = boy
                 ? const [
                     'welcome',
@@ -274,60 +293,14 @@ void main() {
                     'liked',
                   ]
                 : const ['hero', 'active', 'stories', 'spotlight', 'liked'];
-            final skeleton = _layout(tester, [
-              for (final type
-                  in boy
-                      ? [
-                          BoyWelcomeSkeleton,
-                          BoyActivitySkeleton,
-                          BoyActiveSectionSkeleton,
-                          BoyRandomCardSkeleton,
-                          BoyStoriesSkeleton,
-                          BoySpotlightSkeleton,
-                          BoyLikedSkeleton,
-                        ]
-                      : [
-                          GirlHeroSkeleton,
-                          GirlActiveSectionSkeleton,
-                          HomeStoriesSkeleton,
-                          HomeSpotlightSkeleton,
-                          GirlLikedSkeleton,
-                        ])
-                _rect(tester, find.byType(type)),
-            ]);
+            final skeleton = _layout(tester, _sections(tester, boy: boy));
             final skeletonExtent = _pageScroll(tester).position.maxScrollExtent;
             expect(tester.takeException(), isNull, reason: '$reason skeleton');
 
             // The loaded page, every section still loading.
             await page.releaseProfile();
-            expect(
-              find.byType(boy ? BoyHomeSkeleton : GirlHomeSkeleton),
-              findsNothing,
-            );
-            final loaded = _layout(tester, [
-              for (final finder
-                  in boy
-                      ? [
-                          find.byType(BoyHomeWelcome),
-                          find.byType(BoyHomeActivity),
-                          find.byType(BoyHomeActiveSection),
-                          find.byType(BoyHomeRandomCard),
-                        ]
-                      : [find.byType(HomeHero), find.byType(HomeActiveSection)])
-                _rect(tester, finder),
-              _stories(tester),
-              for (final finder
-                  in boy
-                      ? [
-                          find.byType(BoyHomeSpotlightSection),
-                          find.byType(BoyHomeLikedSection),
-                        ]
-                      : [
-                          find.byType(HomeSpotlightSection),
-                          find.byType(HomeLikedSection),
-                        ])
-                _rect(tester, finder),
-            ]);
+            // The first sections still load: each draws its own bones.
+            final loaded = _layout(tester, _sections(tester, boy: boy));
             expect(tester.takeException(), isNull, reason: '$reason loaded');
             _expectSameLayout(skeleton, loaded, names, reason);
             expect(

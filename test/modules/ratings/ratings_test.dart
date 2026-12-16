@@ -14,7 +14,7 @@ import 'package:luvzy_app/modules/ratings/ratings/presentation/bloc/ratings_bloc
 import 'package:luvzy_app/modules/ratings/ratings/presentation/bloc/ratings_event.dart';
 import 'package:luvzy_app/modules/ratings/ratings/presentation/bloc/ratings_state.dart';
 import 'package:luvzy_app/modules/ratings/ratings/presentation/pages/ratings_page.dart';
-import 'package:luvzy_app/modules/ratings/ratings/presentation/widgets/ratings_skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 import 'package:luvzy_app/shared/widgets/empty_state.dart';
 
 import '../../fakes/core/fake_http_adapter.dart';
@@ -133,10 +133,10 @@ void main() {
       mediaAuth: testMediaAuth(),
     );
     await tester.pump();
-    expect(find.byType(RatingsSkeleton), findsOneWidget);
+    expect(find.byType(PageSkeleton), findsWidgets);
     gate.complete();
     await tester.pumpAndSettle();
-    expect(find.byType(RatingsSkeleton), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
   });
 
   testWidgets('shows the server totals, distribution bars and the rows', (
@@ -233,7 +233,7 @@ void main() {
       await drag(tester);
       expect(rig.pages, [1, 2]);
       expect((_bloc(tester).state as RatingsLoaded).loadingMore, isTrue);
-      expect(find.byType(RatingsRowsSkeleton), findsOneWidget);
+      expect(find.byType(PageSkeleton), findsOneWidget);
       gate.complete();
       await tester.pumpAndSettle();
       await drag(tester, 8);

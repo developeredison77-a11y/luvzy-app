@@ -11,10 +11,16 @@ abstract final class Motion {
   /// How far (logical pixels) an item rises while it fades in.
   static const entranceOffset = 12.0;
 
-  /// Delay added per item of the first batch.
+  /// Delay added per item that appears in the same frame (a first screen, a
+  /// new row scrolled in).
   static const staggerStep = Duration(milliseconds: 40);
 
-  /// Only the first items of a list are staggered. Later ones (next pages)
-  /// start at once so loading more never feels slow.
+  /// Items that appear together are staggered up to this many steps; the rest
+  /// share the last delay, so a full first screen never feels slow.
   static const staggerMaxItems = 6;
+
+  /// Above this fling speed (logical pixels per second) items appear without
+  /// an entrance: the eye cannot follow it, and fading cards would look like
+  /// gaps while the list flies past.
+  static const entranceSkipVelocity = 2500.0;
 }

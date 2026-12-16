@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../../../shared/style/glass.dart';
 import '../../../../../../shared/style/text_styles.dart';
 import '../../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../../shared/widgets/page_skeleton.dart';
 import 'boy_home_tokens.dart';
 
 /// The height of one line of [style] at the current text scale.
@@ -56,12 +57,14 @@ class BoyEyebrow extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       if (dot) ...[
-        const SizedBox.square(
-          dimension: 8,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: BoyHomeTokens.online,
-              shape: BoxShape.circle,
+        const SkeletonBone(
+          child: SizedBox.square(
+            dimension: 8,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: BoyHomeTokens.online,
+                shape: BoxShape.circle,
+              ),
             ),
           ),
         ),
@@ -174,36 +177,41 @@ class BoyPill extends StatelessWidget {
   final Color? dotColor;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: Glass.pillFill,
-      borderRadius: BorderRadius.circular(Glass.pillRadius),
-      border: Border.all(color: Glass.border),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (dotColor != null) ...[
-            SizedBox.square(
-              dimension: 8,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: dotColor,
-                  shape: BoxShape.circle,
+  Widget build(BuildContext context) => SkeletonBone(
+    radius: Glass.pillRadius,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Glass.pillFill,
+        borderRadius: BorderRadius.circular(Glass.pillRadius),
+        border: Border.all(color: Glass.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (dotColor != null) ...[
+              SizedBox.square(
+                dimension: 8,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                style: Styles.quicksand13Bold.copyWith(
+                  color: BoyHomeTokens.text,
                 ),
               ),
             ),
-            const SizedBox(width: 8),
           ],
-          Flexible(
-            child: Text(
-              label,
-              style: Styles.quicksand13Bold.copyWith(color: BoyHomeTokens.text),
-            ),
-          ),
-        ],
+        ),
       ),
     ),
   );
@@ -287,23 +295,26 @@ class BoyOutlineButton extends StatelessWidget {
   static const horizontalPadding = 12.0;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton(
-    onPressed: onPressed,
-    style: OutlinedButton.styleFrom(
-      minimumSize: const Size(0, BoyHomeTokens.tap),
-      padding: const EdgeInsets.symmetric(horizontal: horizontalPadding),
-      foregroundColor: BoyHomeTokens.text,
-      side: const BorderSide(color: BoyHomeTokens.outline),
-      textStyle: Styles.quicksand14SemiBold,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 18),
-        const SizedBox(width: 6),
-        Flexible(child: Text(label, textAlign: TextAlign.center)),
-      ],
+  Widget build(BuildContext context) => SkeletonBone(
+    radius: 16,
+    child: OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, BoyHomeTokens.tap),
+        padding: const EdgeInsets.symmetric(horizontal: horizontalPadding),
+        foregroundColor: BoyHomeTokens.text,
+        side: const BorderSide(color: BoyHomeTokens.outline),
+        textStyle: Styles.quicksand14SemiBold,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18),
+          const SizedBox(width: 6),
+          Flexible(child: Text(label, textAlign: TextAlign.center)),
+        ],
+      ),
     ),
   );
 }

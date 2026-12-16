@@ -17,13 +17,15 @@ import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
+import '../../../../auth/gate/presentation/bloc/viewer_role.dart';
 import '../../../../ratings/domain/entities/host_rating.dart';
 import '../../../domain/entities/my_profile.dart';
 import '../../../domain/entities/profile_photo.dart';
 import '../bloc/my_profile_bloc.dart';
 import '../bloc/my_profile_event.dart';
 import '../bloc/my_profile_state.dart';
+import '../widgets/my_profile_placeholders.dart';
 import '../widgets/profile_link_tile.dart';
 
 /// The member's own profile: how others see them, account links, presence
@@ -68,29 +70,43 @@ class MyProfilePage extends StatelessWidget {
           );
         }
       },
-      builder: (context, state) => PageScroll(
-        onRefresh: () => _refresh(context),
-        children: [
-          PageHeading(
-            eyebrow: l10n.profileMyProfileEyebrow,
-            title: l10n.commonNavMyProfile,
-            subtitle: l10n.profileMyProfileSubtitle,
-          ),
-          ...switch (state) {
-            MyProfileInitial() ||
-            MyProfileLoading() => const [_MyProfileSkeleton()],
-            MyProfileFailure(:final failure) => [
-              PageFailure(
-                title: l10n.profileMyProfileUnavailable,
-                failure: failure,
-                onRetry: () =>
-                    context.read<MyProfileBloc>().add(const MyProfileRetried()),
-              ),
-            ],
-            MyProfileLoaded() => _loaded(context, state),
-          },
-        ],
-      ),
+      builder: (context, state) {
+        // The next load's skeleton takes this page's shape.
+        if (state is MyProfileLoaded) MyProfilePlaceholders.remember(state);
+        return PageScroll(
+          onRefresh: () => _refresh(context),
+          children: [
+            PageHeading(
+              eyebrow: l10n.profileMyProfileEyebrow,
+              title: l10n.commonNavMyProfile,
+              subtitle: l10n.profileMyProfileSubtitle,
+            ),
+            ...switch (state) {
+              MyProfileInitial() || MyProfileLoading() => [
+                PageSkeleton(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _loaded(
+                      context,
+                      MyProfilePlaceholders.loaded(girl: isGirlMember(context)),
+                    ),
+                  ),
+                ),
+              ],
+              MyProfileFailure(:final failure) => [
+                PageFailure(
+                  title: l10n.profileMyProfileUnavailable,
+                  failure: failure,
+                  onRetry: () => context.read<MyProfileBloc>().add(
+                    const MyProfileRetried(),
+                  ),
+                ),
+              ],
+              MyProfileLoaded() => _loaded(context, state),
+            },
+          ],
+        );
+      },
     );
   }
 
@@ -196,8 +212,8 @@ class MyProfilePage extends StatelessWidget {
         const SizedBox(height: 14),
         AppCard(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
-          child: SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          child: _PresenceSwitch(
+            skeleton: inPageSkeleton(context),
             value: state.online,
             onChanged: state.presenceBusy
                 ? null
@@ -263,14 +279,16 @@ class MyProfilePage extends StatelessWidget {
         onPressed: () => _signOut(context),
       ),
       const SizedBox(height: 8),
-      OutlinedButton.icon(
-        onPressed: () => context.go(AppRoutes.deleteAccount),
-        icon: const Icon(Icons.person_remove_outlined),
-        label: Text(l10n.safetyDeleteAccountAction),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 48),
-          foregroundColor: Palette.danger,
-          side: const BorderSide(color: Palette.danger),
+      SkeletonBone(
+        child: OutlinedButton.icon(
+          onPressed: () => context.go(AppRoutes.deleteAccount),
+          icon: const Icon(Icons.person_remove_outlined),
+          label: Text(l10n.safetyDeleteAccountAction),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            foregroundColor: Palette.danger,
+            side: const BorderSide(color: Palette.danger),
+          ),
         ),
       ),
       const SizedBox(height: 12),
@@ -281,6 +299,45 @@ class MyProfilePage extends StatelessWidget {
       ),
     ];
   }
+}
+
+/// The Online switch row; a skeleton draws its switch as one bone.
+class _PresenceSwitch extends StatelessWidget {
+  const _PresenceSwitch({
+    required this.skeleton,
+    required this.value,
+    required this.onChanged,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final bool skeleton;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final Widget title;
+  final Widget subtitle;
+
+  @override
+  Widget build(BuildContext context) => skeleton
+      ? ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: title,
+          subtitle: subtitle,
+          trailing: const SkeletonBone(
+            child: SizedBox(
+              width: 52,
+              height: 32,
+              child: ColoredBox(color: Palette.violet),
+            ),
+          ),
+        )
+      : SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: value,
+          onChanged: onChanged,
+          title: title,
+          subtitle: subtitle,
+        );
 }
 
 class _InterestChips extends StatelessWidget {
@@ -299,57 +356,5 @@ class _InterestChips extends StatelessWidget {
           side: BorderSide(color: AppColors.of(context).divider),
         ),
     ],
-  );
-}
-
-/// First-load placeholder: profile header card (avatar, name and handle
-/// lines), a stat row and the about / link cards.
-class _MyProfileSkeleton extends StatelessWidget {
-  const _MyProfileSkeleton();
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: appText.commonLoading,
-    child: ExcludeSemantics(
-      child: SkeletonShimmer(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Row(
-              children: [
-                SkeletonCircle(size: 84),
-                SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SkeletonLine(width: 150, height: 18),
-                      SizedBox(height: 9),
-                      SkeletonLine(width: 100),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            const Row(
-              children: [
-                Expanded(child: LoadingSkeleton(height: 56, radius: 16)),
-                SizedBox(width: 10),
-                Expanded(child: LoadingSkeleton(height: 56, radius: 16)),
-                SizedBox(width: 10),
-                Expanded(child: LoadingSkeleton(height: 56, radius: 16)),
-              ],
-            ),
-            const SizedBox(height: 14),
-            const LoadingSkeleton(height: 120, radius: 22),
-            const SizedBox(height: 14),
-            const LoadingSkeleton(height: 64, radius: 22),
-            const SizedBox(height: 10),
-            const LoadingSkeleton(height: 64, radius: 22),
-          ],
-        ),
-      ),
-    ),
   );
 }

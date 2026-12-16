@@ -13,7 +13,8 @@ import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
+import '../../../my_profile/presentation/widgets/my_profile_placeholders.dart';
 import '../../../domain/entities/profile_photo.dart';
 import '../../../domain/entities/profile_update.dart';
 import '../bloc/edit_profile_bloc.dart';
@@ -102,8 +103,17 @@ class EditProfilePage extends StatelessWidget {
             subtitle: l10n.profileEditSubtitle,
           ),
           ...switch (state) {
-            EditProfileInitial() ||
-            EditProfileLoading() => const [_EditProfileSkeleton()],
+            EditProfileInitial() || EditProfileLoading() => [
+              PageSkeleton(
+                child: _EditForm(
+                  state: EditProfileReady(
+                    profile: MyProfilePlaceholders.loaded(girl: false).profile,
+                    photo: const ProfilePhotoStatus(),
+                  ),
+                  pickPhoto: pickPhoto,
+                ),
+              ),
+            ],
             EditProfileLoadFailed(:final failure) => [
               PageFailure(
                 title: l10n.profileMyProfileUnavailable,
@@ -363,49 +373,4 @@ class _EditFormState extends State<_EditForm> {
       ],
     );
   }
-}
-
-/// First-load placeholder shaped like the form: photo card, fields, button.
-class _EditProfileSkeleton extends StatelessWidget {
-  const _EditProfileSkeleton();
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: appText.commonLoading,
-    child: ExcludeSemantics(
-      child: SkeletonShimmer(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Row(
-              children: [
-                SkeletonCircle(size: 56),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SkeletonLine(width: 120, height: 14),
-                      SizedBox(height: 8),
-                      SkeletonLine(width: 170),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            for (var i = 0; i < 3; i++) ...[
-              const SkeletonLine(width: 80, height: 11),
-              const SizedBox(height: 8),
-              const LoadingSkeleton(height: 52, radius: 16),
-              const SizedBox(height: 16),
-            ],
-            const LoadingSkeleton(height: 96, radius: 16),
-            const SizedBox(height: 16),
-            const LoadingSkeleton(height: 50, radius: 16),
-          ],
-        ),
-      ),
-    ),
-  );
 }

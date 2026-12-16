@@ -33,13 +33,30 @@ class AuthRepositoryImpl implements AuthRepository {
   late final StreamSubscription<SessionSignal> _signals;
   Account? _account;
   Future<Account>? _refreshing;
+  Future<Account>? _fetching;
+
+  /// Bumped by every account write, realtime hint and session end. A request
+  /// is shared only with callers that start in the same epoch, so nobody
+  /// joins a request that began before a change.
+  int _epoch = 0;
+  int _refreshingEpoch = 0;
+  int _fetchingEpoch = 0;
+
+  /// Bumped when the session ends; a fetch that started earlier never caches
+  /// its account.
+  int _sessionGen = 0;
 
   @override
   Stream<SessionChange> get sessionChanges => _changes.stream;
 
   @override
-  Stream<void> watchAccountChanges() =>
-      _realtime.changesOf(const {RealtimeResource.account});
+  Stream<void> watchAccountChanges() => _realtime
+      .changesOf(const {RealtimeResource.account}, ownChannelOnly: true)
+      .map((event) {
+        // Before listeners refetch: the hint made older requests stale.
+        _epoch++;
+        return event;
+      });
 
   Future<void> dispose() async {
     await _signals.cancel();
@@ -49,7 +66,7 @@ class AuthRepositoryImpl implements AuthRepository {
   void _onSignal(SessionSignal signal) {
     switch (signal) {
       case SessionExpired(:final code, :final serverMessage):
-        _account = null;
+        _reset();
         _emit(
           SessionEnded(
             notice: SessionEnded.noticeFor(message: serverMessage, code: code),
@@ -94,15 +111,33 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Account> currentAccount({bool refresh = false}) async {
     final cached = _account;
     if (cached != null && !refresh) return cached;
-    return guardApi(_fetchAccount);
+    // A forced refresh always asks the server: its caller wants data newer
+    // than a change it just saw (a profile write or hint that this repository
+    // does not track), which a request already running might predate.
+    if (refresh) return guardApi(_fetchAccount);
+    // Concurrent first reads share one request, unless something changed
+    // since it started; the next call after it ends starts anew.
+    final running = _fetching;
+    if (running != null && _fetchingEpoch == _epoch) return running;
+    final future = guardApi(_fetchAccount);
+    _fetching = future;
+    _fetchingEpoch = _epoch;
+    return future.whenComplete(() {
+      if (identical(_fetching, future)) _fetching = null;
+    });
   }
 
   @override
   Future<Account> refreshSession() {
     final running = _refreshing;
-    if (running != null) return running;
+    if (running != null && _refreshingEpoch == _epoch) return running;
     final future = guardApi(() async {
-      final account = await _fetchAccount();
+      final Account account;
+      try {
+        account = await _fetchAccount();
+      } finally {
+        _epoch++;
+      }
       // A sign-out while the request was running wins.
       if (!await _remote.hasToken()) {
         throw const Failure(FailureKind.unauthenticated);
@@ -111,15 +146,28 @@ class AuthRepositoryImpl implements AuthRepository {
       return account;
     });
     _refreshing = future;
-    return future.whenComplete(() => _refreshing = null);
+    _refreshingEpoch = _epoch;
+    return future.whenComplete(() {
+      if (identical(_refreshing, future)) _refreshing = null;
+    });
+  }
+
+  /// Drops the cached account and every shared request.
+  void _reset() {
+    _epoch++;
+    _sessionGen++;
+    _account = null;
+    _fetching = null;
+    _refreshing = null;
   }
 
   Future<Account> _fetchAccount() async {
+    final gen = _sessionGen;
     final account = AccountModel.fromJson(asMap((await _remote.me())['user']));
     if (account.id <= 0) {
       throw const ApiException(ApiErrorKind.badResponse);
     }
-    _account = account;
+    if (gen == _sessionGen) _account = account;
     return account;
   }
 
@@ -190,11 +238,15 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<void> completeSetup(ProfileSetup setup) async {
     final account = await currentAccount();
-    await guardApi(
-      () => _remote.updateProfile(
-        AccountModel.setupBody(setup, account.city ?? ''),
-      ),
-    );
+    try {
+      await guardApi(
+        () => _remote.updateProfile(
+          AccountModel.setupBody(setup, account.city ?? ''),
+        ),
+      );
+    } finally {
+      _epoch++;
+    }
   }
 
   /// Stores the issued token and reports the sign-in.
@@ -206,6 +258,10 @@ class AuthRepositoryImpl implements AuthRepository {
     }
     await _remote.saveToken(token);
     await _sessionIds.begin();
+    _epoch++;
+    _sessionGen++;
+    _fetching = null;
+    _refreshing = null;
     _account = account;
     _emit(SessionSignedIn(account));
     return account;
@@ -243,7 +299,7 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   Future<void> _forget() async {
-    _account = null;
+    _reset();
     await _sessionIds.clear();
     try {
       await _remote.clearToken();

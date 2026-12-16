@@ -14,6 +14,8 @@ class HostPlanModel extends HostPlan {
     super.isDefault,
     super.commissionPercentage,
     super.earnings,
+    super.minimumLifetimeWithdrawalMinor,
+    super.eligible,
   });
 
   factory HostPlanModel.fromJson(Object? json) {
@@ -30,6 +32,10 @@ class HostPlanModel extends HostPlan {
       audioCoinsPerMinute: asInt(map['audio_coins_per_minute']),
       videoCoinsPerMinute: asInt(map['video_coins_per_minute']),
       commissionPercentage: asStringOrNull(map['commission_percentage']),
+      minimumLifetimeWithdrawalMinor: asInt(
+        map['minimum_lifetime_withdrawal_minor'],
+      ),
+      eligible: map.containsKey('eligible') ? asBool(map['eligible']) : true,
       earnings: earnings is Map
           ? HostPlanEarnings(
               chatPackage: asInt(earnings['chat_package']),
@@ -47,6 +53,7 @@ class CurrentHostPlanModel extends CurrentHostPlan {
     super.plan,
     super.selectedAt,
     super.nextChangeAt,
+    super.lifetimeWithdrawnMinor,
   });
 
   factory CurrentHostPlanModel.fromJson(Object? json) {
@@ -56,6 +63,9 @@ class CurrentHostPlanModel extends CurrentHostPlan {
       selectedAt: asDate(map['selected_at']),
       changeIntervalDays: asInt(map['change_interval_days'], 7),
       nextChangeAt: asDate(map['next_change_at']),
+      lifetimeWithdrawnMinor: map['lifetime_withdrawn_minor'] == null
+          ? null
+          : asInt(map['lifetime_withdrawn_minor']),
     );
   }
 }

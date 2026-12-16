@@ -6,6 +6,7 @@ import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/glass/glass_card.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/coin_package.dart';
 import '../format/coin_formats.dart';
 
@@ -178,32 +179,35 @@ class _PriceButton extends StatelessWidget {
   final bool busy;
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 34,
-    width: double.infinity,
-    alignment: Alignment.center,
-    padding: const EdgeInsets.symmetric(horizontal: 4),
-    decoration: BoxDecoration(
-      color: Palette.gold.withValues(alpha: .18),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: Palette.gold.withValues(alpha: .35)),
+  Widget build(BuildContext context) => SkeletonBone(
+    radius: 12,
+    child: Container(
+      height: 34,
+      width: double.infinity,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: Palette.gold.withValues(alpha: .18),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Palette.gold.withValues(alpha: .35)),
+      ),
+      child: busy
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Palette.gold,
+              ),
+            )
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                price,
+                style: Styles.quicksand14Bold.copyWith(color: Palette.gold),
+              ),
+            ),
     ),
-    child: busy
-        ? const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: Palette.gold,
-            ),
-          )
-        : FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              price,
-              style: Styles.quicksand14Bold.copyWith(color: Palette.gold),
-            ),
-          ),
   );
 }
 
@@ -213,26 +217,28 @@ class _Badge extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-    decoration: BoxDecoration(
-      color: Palette.pink,
-      borderRadius: BorderRadius.circular(Glass.pillRadius),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(coinPackBadgeIcon(label), size: 12, color: Palette.white),
-        const SizedBox(width: 3),
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Styles.quicksand10Bold.copyWith(color: Palette.white),
+  Widget build(BuildContext context) => SkeletonBone(
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: Palette.pink,
+        borderRadius: BorderRadius.circular(Glass.pillRadius),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(coinPackBadgeIcon(label), size: 12, color: Palette.white),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Styles.quicksand10Bold.copyWith(color: Palette.white),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }
@@ -264,6 +270,15 @@ class _CoinPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The coin art is not painted by a skeleton: draw a round bone for it.
+    if (inPageSkeleton(context)) {
+      return const Center(
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: SkeletonBone(child: ColoredBox(color: Palette.gold)),
+        ),
+      );
+    }
     final url = imageUrl;
     if (url == null) return _tierArt();
     final side = (_maxTileWidth * MediaQuery.devicePixelRatioOf(context))

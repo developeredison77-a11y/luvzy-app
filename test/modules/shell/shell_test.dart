@@ -216,8 +216,8 @@ void main() {
     });
   });
 
-  group('sticky random call button', () {
-    // The same round button on every tab that shows it.
+  group('random call button in the navigation', () {
+    // The same round button on every tab.
     final label = find.byKey(const ValueKey('sticky-random-call'));
 
     testWidgets('shows for a boy on home, explore, chats and my profile', (
@@ -239,13 +239,11 @@ void main() {
       expect(label, findsNothing);
     });
 
-    testWidgets('is hidden on the calls tab and a conversation', (
+    testWidgets('shows on the calls tab too: it is part of the navigation', (
       tester,
     ) async {
       await _pump(tester, initial: AppRoutes.calls);
-      expect(label, findsNothing);
-      await _pump(tester, initial: AppRoutes.threadFor(9));
-      expect(label, findsNothing);
+      expect(label, findsOneWidget);
     });
 
     testWidgets('hides while the keyboard is open', (tester) async {
@@ -479,26 +477,28 @@ void main() {
       expect(find.text('page-notifications'), findsOneWidget);
     });
 
-    testWidgets('chat badge follows realtime changes and read receipts', (
-      tester,
-    ) async {
+    testWidgets('the unread count follows realtime changes and read '
+        'receipts, and the navigation shows no count', (tester) async {
       final s = await _pump(tester, setup: (shell) => shell.unreadChats = 5);
-      expect(find.text('5'), findsOneWidget);
+      int unread() => (s.bloc.state as ShellReady).unreadChats;
+      expect(unread(), 5);
+      expect(find.text('5'), findsNothing, reason: 'no badge on Chats');
 
-      // The member read two messages here: the badge drops at once.
+      // The member read two messages here: the count drops at once.
       s.shell.reportChat(const ChatMessagesRead(2));
       await tester.pumpAndSettle();
-      expect(find.text('3'), findsOneWidget);
+      expect(unread(), 3);
 
       // A server update replaces the local count.
       s.shell.unreadChats = 8;
       s.kit.pushUpdate(['chat']);
       await letRealtimeArrive(tester);
-      expect(find.text('8'), findsOneWidget);
+      expect(unread(), 8);
 
       // Never below zero.
       s.shell.reportChat(const ChatMessagesRead(20));
       await tester.pumpAndSettle();
+      expect(unread(), 0);
       expect(find.text('8'), findsNothing);
     });
   });

@@ -7,6 +7,7 @@ import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/widgets/glass/glass_card.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/earnings_overview.dart';
 import '../../../domain/entities/withdrawal.dart';
 import '../format/rupee_format.dart';
@@ -36,7 +37,7 @@ class EarningsBalanceCard extends StatelessWidget {
     final locale = l10n.localeName;
     final muted = AppColors.of(context).textMuted;
     return GlassCard(
-      glow: true,
+      glow: !inPageSkeleton(context),
       borderColor: Glass.borderStrong,
       gradient: Glass.heroFill,
       child: Column(

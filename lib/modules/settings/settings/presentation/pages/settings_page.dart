@@ -13,7 +13,13 @@ import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
+import '../../../../../shared/style/app_colors.dart';
+import '../../../../../shared/style/palette.dart';
+import '../../../../../shared/style/text_styles.dart';
+import '../../../../../injection_container.dart';
+import '../../../../auth/gate/presentation/bloc/viewer_role.dart';
+import '../../../../notification_permission/settings_entry/presentation/bloc/notification_settings_bloc.dart';
 import '../bloc/settings_bloc.dart';
 import '../bloc/settings_event.dart';
 import '../bloc/settings_state.dart';
@@ -43,41 +49,57 @@ class SettingsPage extends StatelessWidget {
         ),
         title: Text(l10n.commonNavSettings),
       ),
-      body: SafeArea(
-        top: false,
-        child: BlocConsumer<SettingsBloc, SettingsState>(
-          listenWhen: (previous, current) =>
-              current is SettingsActionFailed || current is SettingsSaved,
-          listener: (context, state) {
-            if (state is SettingsActionFailed) {
-              AppToast.error(context, l10n.failureMessage(state.failure));
-            } else if (state is SettingsSaved) {
-              _toastSaved(context, state);
-            }
-          },
-          builder: (context, state) => PageScroll(
-            onRefresh: () => _refresh(context),
-            children: [
-              PageHeading(
-                eyebrow: l10n.commonNavPreferences,
-                title: l10n.commonNavSettings,
-                subtitle: l10n.settingsScreenSubtitle,
-              ),
-              ...switch (state) {
-                SettingsInitial() ||
-                SettingsLoading() => const [_SettingsSkeleton()],
-                SettingsFailure(:final failure) => [
-                  PageFailure(
-                    title: l10n.settingsScreenUnavailable,
-                    failure: failure,
-                    onRetry: () => context.read<SettingsBloc>().add(
-                      const SettingsRetried(),
+      body: _ResumeRefresh(
+        child: SafeArea(
+          top: false,
+          child: BlocConsumer<SettingsBloc, SettingsState>(
+            listenWhen: (previous, current) =>
+                current is SettingsActionFailed || current is SettingsSaved,
+            listener: (context, state) {
+              if (state is SettingsActionFailed) {
+                AppToast.error(context, l10n.failureMessage(state.failure));
+              } else if (state is SettingsSaved) {
+                _toastSaved(context, state);
+              }
+            },
+            builder: (context, state) => PageScroll(
+              onRefresh: () => _refresh(context),
+              children: [
+                PageHeading(
+                  eyebrow: l10n.commonNavPreferences,
+                  title: l10n.commonNavSettings,
+                  subtitle: l10n.settingsScreenSubtitle,
+                ),
+                ...switch (state) {
+                  SettingsInitial() || SettingsLoading() => [
+                    PageSkeleton(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _loaded(
+                          context,
+                          SettingsLoaded(
+                            isGirl: isGirlMember(context),
+                            notificationsEnabled: true,
+                            online: true,
+                          ),
+                          skeleton: true,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-                SettingsLoaded() => _loaded(context, state),
-              },
-            ],
+                  ],
+                  SettingsFailure(:final failure) => [
+                    PageFailure(
+                      title: l10n.settingsScreenUnavailable,
+                      failure: failure,
+                      onRetry: () => context.read<SettingsBloc>().add(
+                        const SettingsRetried(),
+                      ),
+                    ),
+                  ],
+                  SettingsLoaded() => _loaded(context, state),
+                },
+              ],
+            ),
           ),
         ),
       ),
@@ -98,6 +120,10 @@ class SettingsPage extends StatelessWidget {
         l10n.settingsScreenPromotionalTitle,
         state.promotionalEnabled,
       ),
+      SettingsItem.offlineAlerts => turned(
+        l10n.settingsScreenOfflineAlertsTitle,
+        state.offlineAlertsEnabled ?? false,
+      ),
       SettingsItem.presence =>
         state.online
             ? l10n.commonToastPresenceOnline
@@ -115,7 +141,12 @@ class SettingsPage extends StatelessWidget {
     if (message != null) AppToast.success(context, message);
   }
 
-  List<Widget> _loaded(BuildContext context, SettingsLoaded state) {
+  /// The loaded page; [skeleton] draws it for a [PageSkeleton] (no live Bloc).
+  List<Widget> _loaded(
+    BuildContext context,
+    SettingsLoaded state, {
+    bool skeleton = false,
+  }) {
     final l10n = appText;
     final bloc = context.read<SettingsBloc>();
     return [
@@ -148,11 +179,22 @@ class SettingsPage extends StatelessWidget {
                     ? null
                     : (value) => bloc.add(SettingsPresenceToggled(value)),
               ),
+            if (state.isGirl && state.offlineAlertsEnabled != null)
+              SettingsToggleTile(
+                title: l10n.settingsScreenOfflineAlertsTitle,
+                description: l10n.settingsScreenOfflineAlertsDescription,
+                value: state.offlineAlertsEnabled!,
+                onChanged: state.offlineAlertsBusy || state.signingOut
+                    ? null
+                    : (value) => bloc.add(SettingsOfflineAlertsToggled(value)),
+              ),
           ],
         ),
       ),
       const SizedBox(height: 14),
-      const NotificationPermissionTile(),
+      skeleton
+          ? const _PermissionTilePlaceholder()
+          : const NotificationPermissionTile(),
       if (state.isGirl) ...[
         const SizedBox(height: 14),
         CommunicationSection(
@@ -175,25 +217,86 @@ class SettingsPage extends StatelessWidget {
   }
 }
 
-/// Placeholder shaped like the loaded page: a switch card and the link list.
-class _SettingsSkeleton extends StatelessWidget {
-  const _SettingsSkeleton();
+/// Reloads the settings quietly each time the app returns to the foreground,
+/// so a switch changed from another device shows up here.
+class _ResumeRefresh extends StatefulWidget {
+  const _ResumeRefresh({required this.child});
+
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: appText.commonLoading,
-    child: ExcludeSemantics(
-      child: const SkeletonShimmer(
-        child: Column(
-          children: [
-            LoadingSkeleton(height: 84, radius: 22),
-            SizedBox(height: 14),
-            LoadingSkeleton(height: 260, radius: 22),
-            SizedBox(height: 14),
-            LoadingSkeleton(height: 50, radius: 25),
-          ],
-        ),
+  State<_ResumeRefresh> createState() => _ResumeRefreshState();
+}
+
+class _ResumeRefreshState extends State<_ResumeRefresh> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (mounted) {
+          context.read<SettingsBloc>().add(const SettingsRefreshRequested());
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// The permission tile with a made-up status, for the skeleton: the real tile
+/// starts its own Bloc, which a skeleton must not do. Like the real tile it is
+/// absent where the permission module is not registered.
+class _PermissionTilePlaceholder extends StatelessWidget {
+  const _PermissionTilePlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    if (!sl.isRegistered<NotificationSettingsBloc>()) {
+      return const SizedBox.shrink();
+    }
+    final l10n = appText;
+    final colors = AppColors.of(context);
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+      child: Row(
+        children: [
+          const Icon(Icons.notifications_off_outlined, color: Palette.violet),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.notificationSettingsTitle,
+                  style: Styles.quicksand14Bold,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l10n.notificationSettingsOff,
+                  style: Styles.quicksand11.copyWith(color: colors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: null,
+            child: Text(
+              l10n.notificationSettingsTurnOn,
+              style: Styles.quicksand14Bold,
+            ),
+          ),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }

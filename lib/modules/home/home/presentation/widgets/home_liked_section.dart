@@ -6,13 +6,13 @@ import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../../shared/widgets/profile_card/profile_card.dart';
 import '../../../../../shared/widgets/profile_card/profile_card_grid.dart';
-import '../../../../../shared/widgets/profile_card/profile_card_skeleton.dart';
 import '../../../../discovery/domain/entities/received_like.dart';
 import '../bloc/home_state.dart';
+import 'home_placeholders.dart';
 import 'home_skeleton_style.dart';
-import 'home_skeletons.dart';
 
 /// "Liked you": the newest few members who liked the member or showed
 /// interest, in a two column grid, with its own loading, error and empty
@@ -35,10 +35,68 @@ class HomeLikedSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = appText;
     final colors = AppColors.of(context);
-    final total = switch (section) {
+    final loading = section is HomeSectionLoading<ReceivedLikesPage>;
+    // Loading draws the real pill row and grid with placeholder members.
+    final shown = loading
+        ? HomeSectionReady(HomePlaceholders.likes())
+        : section;
+    final total = switch (shown) {
       HomeSectionReady<ReceivedLikesPage>(:final value) => value.total,
       _ => null,
     };
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (total != null)
+              SkeletonBone(
+                radius: Glass.pillRadius,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Glass.pillFill,
+                    borderRadius: BorderRadius.circular(Glass.pillRadius),
+                    border: Border.all(color: Glass.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      text.homeLikedCount(total),
+                      style: Styles.quicksand12Bold.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (total != null && total > 0)
+              TextButton.icon(
+                onPressed: onViewAll,
+                style: TextButton.styleFrom(
+                  foregroundColor: Palette.violet,
+                  minimumSize: const Size(0, 48),
+                ),
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.arrow_forward_rounded, size: 17),
+                label: Text(text.homeLikedViewAll),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        switch (shown) {
+          HomeSectionLoading<ReceivedLikesPage>() => const SizedBox.shrink(),
+          HomeSectionFailed<ReceivedLikesPage>() => _error(context),
+          HomeSectionReady<ReceivedLikesPage>(:final value) =>
+            value.items.isEmpty ? _empty(context) : _grid(context, value),
+        },
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -77,58 +135,10 @@ class HomeLikedSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 12,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (section is HomeSectionLoading<ReceivedLikesPage>)
-              HomeSkeletonStyle.group(
-                HomePillRowSkeleton(
-                  pillLabel: text.homeLikedCount(0),
-                  linkLabel: text.homeLikedViewAll,
-                ),
-              )
-            else if (total != null)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Glass.pillFill,
-                  borderRadius: BorderRadius.circular(Glass.pillRadius),
-                  border: Border.all(color: Glass.border),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  child: Text(
-                    text.homeLikedCount(total),
-                    style: Styles.quicksand12Bold.copyWith(
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ),
-              ),
-            if (total != null && total > 0)
-              TextButton.icon(
-                onPressed: onViewAll,
-                style: TextButton.styleFrom(
-                  foregroundColor: Palette.violet,
-                  minimumSize: const Size(0, 48),
-                ),
-                iconAlignment: IconAlignment.end,
-                icon: const Icon(Icons.arrow_forward_rounded, size: 17),
-                label: Text(text.homeLikedViewAll),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        switch (section) {
-          HomeSectionLoading<ReceivedLikesPage>() => _loading(context),
-          HomeSectionFailed<ReceivedLikesPage>() => _error(context),
-          HomeSectionReady<ReceivedLikesPage>(:final value) =>
-            value.items.isEmpty ? _empty(context) : _grid(context, value),
-        },
+        if (loading)
+          HomeSkeletonStyle.part(context, body, label: text.homeLikedLoading)
+        else
+          body,
       ],
     );
   }
@@ -142,13 +152,6 @@ class HomeLikedSection extends StatelessWidget {
           _LikedCard(like: items[i], onTap: () => onOpen(items[i])),
     );
   }
-
-  Widget _loading(BuildContext context) => ProfileCardGridSkeleton(
-    columns: 2,
-    details: homeLikedSkeletonDetails,
-    label: appText.homeLikedLoading,
-    boneColor: HomeSkeletonStyle.bone,
-  );
 
   Widget _error(BuildContext context) {
     final colors = AppColors.of(context);

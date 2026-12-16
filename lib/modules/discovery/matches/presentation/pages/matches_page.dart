@@ -18,15 +18,17 @@ import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/profile_card/profile_card.dart';
 import '../../../../../shared/widgets/profile_card/profile_card_grid.dart';
+import '../../../../../shared/widgets/profile_card/profile_card_skeleton.dart';
 import '../../../domain/entities/explore.dart';
+import '../../../domain/entities/member_profile.dart';
 import '../../../domain/entities/profile_incomplete.dart';
 import '../../../explore/presentation/bloc/explore_bloc.dart';
 import '../../../explore/presentation/bloc/explore_event.dart';
 import '../../../explore/presentation/bloc/explore_state.dart';
 import '../../../explore/presentation/widgets/interest_changed_toast.dart';
 import '../../../presentation/widgets/complete_profile_note.dart';
-import '../../../presentation/widgets/discovery_skeletons.dart';
-import '../../../presentation/widgets/explore_access.dart';
+import '../../../presentation/widgets/discovery_placeholders.dart';
+import '../../../../auth/gate/presentation/bloc/viewer_role.dart';
 import '../../../presentation/widgets/member_actions.dart';
 import '../../../presentation/widgets/member_title.dart';
 
@@ -237,7 +239,8 @@ class _MatchesPageState extends State<MatchesPage> {
       ),
     );
     return switch (state) {
-      ExploreInitial() || ExploreLoading() => [box(const MemberRowsSkeleton())],
+      ExploreInitial() ||
+      ExploreLoading() => [box(_skeleton(context, mutual, rows: 3))],
       ExploreFailure(:final failure) when failure.profileIncomplete => [
         box(const CompleteProfileNote()),
       ],
@@ -296,38 +299,11 @@ class _MatchesPageState extends State<MatchesPage> {
           count: state.items.length,
           builder: (context, i) {
             final member = state.items[i];
-            return ProfileCard(
-              key: ValueKey('match-${member.id}'),
-              name: member.name,
-              photoUrl: member.photoUrl,
-              title: memberTitle(l10n, member.name, member.age),
-              age: member.age,
-              displayName: memberTitle(l10n, member.name, null),
-              online: member.online,
-              verified: member.verified,
-              details: [
-                if (member.city.isNotEmpty) ProfileCardDetail(member.city),
-                ProfileCardDetail(
-                  mutual
-                      ? l10n.discoveryMatchesTagMatch
-                      : l10n.discoveryLikesRowLiked,
-                  color: Palette.violet,
-                  emphasis: true,
-                ),
-              ],
-              onOpen: () => openMemberProfile(
-                context,
-                member,
-                onBlocked: () => _bloc.add(ExploreMemberRemoved(member.id)),
-              ),
-              favourite: ProfileCardFavourite(
-                key: ValueKey('match-withdraw-${member.id}'),
-                active: true,
-                tooltip: l10n.discoveryMatchesWithdraw(member.name),
-                onPressed: state.pending.contains(member.id)
-                    ? null
-                    : () => _bloc.add(ExploreInterestWithdrawn(member)),
-              ),
+            return _card(
+              context,
+              member,
+              mutual: mutual,
+              pending: state.pending.contains(member.id),
             );
           },
         ),
@@ -336,11 +312,66 @@ class _MatchesPageState extends State<MatchesPage> {
           loading: state.loadingMore,
           failure: state.loadMoreFailure,
           onRetry: () => _bloc.add(const ExploreLoadMoreRetried()),
-          skeleton: const MemberRowsSkeleton(count: 2),
+          skeleton: _skeleton(context, mutual, rows: 1),
           shown: state.items.length,
           total: state.total,
         ),
       ],
     };
+  }
+
+  /// The real cards of placeholder members, painted as bones.
+  Widget _skeleton(BuildContext context, bool mutual, {required int rows}) =>
+      ProfileCardGridSkeleton(
+        columns: 2,
+        rows: rows,
+        itemBuilder: (context, i) => _card(
+          context,
+          DiscoveryPlaceholders.members(i + 1, girl: !isGirlMember(context))[i],
+          mutual: mutual,
+          pending: false,
+          placeholder: true,
+        ),
+      );
+
+  Widget _card(
+    BuildContext context,
+    MemberProfile member, {
+    required bool mutual,
+    required bool pending,
+    bool placeholder = false,
+  }) {
+    final l10n = appText;
+    return ProfileCard(
+      key: placeholder ? null : ValueKey('match-${member.id}'),
+      name: member.name,
+      photoUrl: member.photoUrl,
+      title: memberTitle(l10n, member.name, member.age),
+      age: member.age,
+      displayName: memberTitle(l10n, member.name, null),
+      online: member.online,
+      verified: member.verified,
+      details: [
+        if (member.city.isNotEmpty) ProfileCardDetail(member.city),
+        ProfileCardDetail(
+          mutual ? l10n.discoveryMatchesTagMatch : l10n.discoveryLikesRowLiked,
+          color: Palette.violet,
+          emphasis: true,
+        ),
+      ],
+      onOpen: () => openMemberProfile(
+        context,
+        member,
+        onBlocked: () => _bloc.add(ExploreMemberRemoved(member.id)),
+      ),
+      favourite: ProfileCardFavourite(
+        key: ValueKey('match-withdraw-${member.id}'),
+        active: true,
+        tooltip: l10n.discoveryMatchesWithdraw(member.name),
+        onPressed: pending
+            ? null
+            : () => _bloc.add(ExploreInterestWithdrawn(member)),
+      ),
+    );
   }
 }

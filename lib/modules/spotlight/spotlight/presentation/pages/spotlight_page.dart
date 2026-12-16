@@ -13,15 +13,17 @@ import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../bloc/spotlight_bloc.dart';
 import '../bloc/spotlight_event.dart';
 import '../bloc/spotlight_state.dart';
+import '../../../../auth/gate/presentation/bloc/viewer_role.dart';
 import '../format/spotlight_formats.dart';
 import '../widgets/spotlight_booker_dialog.dart';
 import '../widgets/spotlight_calendar.dart';
 import '../widgets/spotlight_history.dart';
 import '../widgets/spotlight_intro.dart';
+import '../widgets/spotlight_placeholders.dart';
 import '../widgets/spotlight_summary.dart';
 
 /// Featured Spotlight. Boys: what it is and how it works, quick plans, a
@@ -107,10 +109,19 @@ class SpotlightPage extends StatelessWidget {
       },
       builder: (context, state) {
         final bloc = context.read<SpotlightBloc>();
+        final loading = state is SpotlightInitial || state is SpotlightLoading;
+        final girl = isGirlMember(context);
+        // While loading, the page is the booking page of a boy (the bottom bar
+        // included) or the information page of a girl.
+        final SpotlightLoaded? shown = loading
+            ? SpotlightPlaceholders.loaded(now(), girl: girl)
+            : state is SpotlightLoaded
+            ? state
+            : null;
         final booking =
-            state is SpotlightLoaded &&
-            state.catalog.settings.canBook &&
-            state.catalog.settings.visible;
+            shown != null &&
+            shown.catalog.settings.canBook &&
+            shown.catalog.settings.visible;
         return Scaffold(
           appBar: AppBar(
             leading: IconButton(
@@ -122,10 +133,19 @@ class SpotlightPage extends StatelessWidget {
             title: Text(l10n.spotlightTitle),
           ),
           bottomNavigationBar: booking
-              ? SpotlightActionBar(
-                  state: state,
-                  onActivate: () => _activate(context, state),
-                )
+              ? loading
+                    ? PageSkeleton(
+                        // Silent: the body announces Loading once.
+                        label: '',
+                        child: SpotlightActionBar(
+                          state: shown,
+                          onActivate: () {},
+                        ),
+                      )
+                    : SpotlightActionBar(
+                        state: shown,
+                        onActivate: () => _activate(context, shown),
+                      )
               : null,
           body: SafeArea(
             top: false,
@@ -148,11 +168,19 @@ class SpotlightPage extends StatelessWidget {
     final l10n = appText;
     switch (state) {
       case SpotlightInitial() || SpotlightLoading():
+        final placeholder = SpotlightPlaceholders.loaded(
+          now(),
+          girl: isGirlMember(context),
+        );
         return [
-          Semantics(
-            liveRegion: true,
+          PageSkeleton(
             label: l10n.spotlightLoading,
-            child: const SkeletonList(count: 3, itemHeight: 130),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: placeholder.catalog.settings.canBook
+                  ? _booking(context, placeholder)
+                  : _viewOnly(context, placeholder),
+            ),
           ),
         ];
       case SpotlightFailure(:final failure):

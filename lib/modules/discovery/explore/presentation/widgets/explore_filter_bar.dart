@@ -6,6 +6,7 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/explore.dart';
 import 'explore_more_filters_sheet.dart';
 
@@ -668,57 +669,62 @@ class _CountRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = appText;
     final colors = AppColors.of(context);
-    final count = total;
+    // While the count loads, the real "N people found" row is drawn with a
+    // placeholder count as bones, so the sort menu wraps to the line it will.
+    if (total != null) _lastTotal = total;
+    final count = total ?? (loading ? (_lastTotal ?? _placeholderCount) : null);
     final bold = Styles.quicksand17Bold.copyWith(color: colors.textPrimary);
+    Widget? found;
+    if (count != null) {
+      found = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.group, size: 24, color: Palette.violet),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: l10n.discoveryExplorePeopleCount(count),
+                    style: bold,
+                  ),
+                  TextSpan(
+                    text: ' ${l10n.discoveryExploreFoundSuffix}',
+                    style: Styles.quicksand17Medium.copyWith(
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+              semanticsLabel: l10n.discoveryExplorePeopleFound(count),
+            ),
+          ),
+        ],
+      );
+      // Silent: the card grid below announces Loading once for the page.
+      if (total == null) found = PageSkeleton(label: '', child: found);
+    }
     return Wrap(
       // Without a count the sort menu stays on the right.
-      alignment: count == null && !loading
-          ? WrapAlignment.end
-          : WrapAlignment.spaceBetween,
+      alignment: found == null ? WrapAlignment.end : WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 12,
       runSpacing: 4,
       children: [
-        if (count != null)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.group, size: 24, color: Palette.violet),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: l10n.discoveryExplorePeopleCount(count),
-                        style: bold,
-                      ),
-                      TextSpan(
-                        text: ' ${l10n.discoveryExploreFoundSuffix}',
-                        style: Styles.quicksand17Medium.copyWith(
-                          color: colors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                  semanticsLabel: l10n.discoveryExplorePeopleFound(count),
-                ),
-              ),
-            ],
-          )
-        else if (loading)
-          Container(
-            width: 120,
-            height: 18,
-            decoration: BoxDecoration(
-              color: colors.surfaceHigh,
-              borderRadius: BorderRadius.circular(9),
-            ),
-          ),
+        ?found,
         _SortMenu(sort: sort, onSelected: onSort),
       ],
     );
   }
+
+  /// The count shown last, so a reload's placeholder has the width (and the
+  /// line break) the loaded row will have.
+  static int? _lastTotal;
+
+  /// First load: a three digit count of the usual width. A wide one ("248")
+  /// can push the sort menu to a second line the loaded row does not have.
+  static const _placeholderCount = 100;
 }
 
 class _SortMenu extends StatefulWidget {

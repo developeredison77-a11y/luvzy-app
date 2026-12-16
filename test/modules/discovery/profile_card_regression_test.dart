@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/discovery/domain/entities/explore.dart';
@@ -19,7 +20,6 @@ import 'package:luvzy_app/modules/discovery/online/presentation/pages/online_pag
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
 import 'package:luvzy_app/shared/widgets/member_avatar.dart';
 import 'package:luvzy_app/shared/widgets/profile_card/profile_card.dart';
-import 'package:luvzy_app/shared/widgets/profile_card/profile_card_skeleton.dart';
 
 import '../../fakes/chat/chat_kit.dart' show pumpUntil;
 import '../../fakes/core/fake_http_adapter.dart';
@@ -314,12 +314,12 @@ void main() {
         _online,
         setup: (a) => a.on('GET', '/home/explore', (_) => gate.future),
       );
-      expect(find.byType(ProfileCardSkeleton), findsWidgets);
+      expect(find.byType(PageSkeleton), findsWidgets);
       gate.complete(
         FakeResponse.json(200, pageJson([memberJson(1, 'Mira', online: true)])),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(ProfileCardSkeleton), findsNothing);
+      expect(find.byType(PageSkeleton), findsNothing);
       expect(find.byType(ProfileCard), findsOneWidget);
     });
   });
@@ -602,7 +602,7 @@ void main() {
         _matches,
         setup: (a) => a.on('GET', '/home/explore', (_) => gate.future),
       );
-      expect(find.byType(ProfileCardSkeleton), findsWidgets);
+      expect(find.byType(PageSkeleton), findsWidgets);
       gate.complete(const FakeResponse(500, '{"message":"boom"}'));
       await tester.pumpAndSettle();
       expect(find.text(_en.discoveryMatchesUnavailable), findsOneWidget);
@@ -690,7 +690,7 @@ void main() {
         _likes,
         setup: (a) => a.on('GET', '/home/likes-received', (_) => gate.future),
       );
-      expect(find.byType(ProfileCardSkeleton), findsWidgets);
+      expect(find.byType(PageSkeleton), findsWidgets);
       gate.complete(const FakeResponse(500, '{"message":"boom"}'));
       await tester.pumpAndSettle();
       expect(find.text(_en.discoveryLikesUnavailable), findsOneWidget);

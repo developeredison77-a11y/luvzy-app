@@ -3,10 +3,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../../../core/text/text.dart';
 import '../../../../../../shared/style/text_styles.dart';
-import '../../../../../../shared/widgets/skeletons.dart';
 import '../../../../../../shared/widgets/hero_call_anchor.dart';
-import '../../../../../calls/random/presentation/random_call_action.dart';
 import '../../bloc/home_state.dart';
+import '../home_placeholders.dart';
+import '../home_skeleton_style.dart';
+import '../home_random_call.dart';
 import 'boy_home_parts.dart';
 import 'boy_home_tokens.dart';
 
@@ -54,7 +55,7 @@ class BoyHomeWelcome extends StatelessWidget {
         const SizedBox(height: 8),
         BoyBody(text.homeHeroText, size: 15),
         const SizedBox(height: BoyHomeTokens.gapM),
-        RandomCallAction(
+        HomeRandomCall(
           readRole: readRole,
           builder: (context, view) => view.eligible
               ? HeroCallAnchor(
@@ -306,15 +307,12 @@ class _Item {
     _ => label(0),
   };
 
-  /// The count. While loading, the skeleton sits in a slot as tall as the
-  /// count's own text line, so the labels below line up in every state.
+  /// The count. While loading, a placeholder number is drawn as a bone, in
+  /// the count's own text line, so the labels below line up in every state.
   Widget number(BuildContext context, TextStyle style) => switch (count) {
-    HomeSectionLoading<int>() => SizedBox(
-      height: boyLineHeight(context, style),
-      child: const Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: SkeletonLine(width: 28, height: 18),
-      ),
+    HomeSectionLoading<int>() => HomeSkeletonStyle.part(
+      context,
+      Text('${HomePlaceholders.count}', maxLines: 1, style: style),
     ),
     HomeSectionFailed<int>() => Text('–', maxLines: 1, style: style),
     HomeSectionReady<int>(:final value) => Text(

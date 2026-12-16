@@ -1,6 +1,5 @@
-// The boy Home frame: accent pill in the nav bar on Home only; the round
-// sticky button on Home and every other page that shows it; hosts get
-// neither.
+// The bottom navigation: a boy's bar carries the round Random Call button
+// raised in its middle on every page; hosts get a flat bar without it.
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
+import 'package:luvzy_app/modules/calls/random/presentation/sticky_random_call_button.dart';
 import 'package:luvzy_app/modules/shell/shell/presentation/bloc/shell_bloc.dart';
 import 'package:luvzy_app/modules/shell/shell/presentation/bloc/shell_event.dart';
 import 'package:luvzy_app/modules/shell/shell/presentation/pages/shell_page.dart';
@@ -66,13 +66,15 @@ void main() {
   const stickyKey = Key('sticky-random-call');
 
   testWidgets(
-    'boy on home: selected nav indicator and a round centred sticky button',
+    'boy on home: selected nav indicator and the round Random Call button '
+    'raised in the middle of the navigation',
     (tester) async {
       await _pump(tester, role: 'boy', initial: AppRoutes.home);
       final screen =
           tester.view.physicalSize.width / tester.view.devicePixelRatio;
       expect(_indicator, findsOneWidget);
-      expect(find.text(_en.randomCallStickyLabel), findsOneWidget);
+      // No visible label: the button speaks for itself.
+      expect(find.text(_en.randomCallStickyLabel), findsNothing);
       final circle = find.descendant(
         of: find.byKey(stickyKey),
         matching: find.byWidgetPredicate(
@@ -81,28 +83,30 @@ void main() {
               (w.decoration as BoxDecoration?)?.shape == BoxShape.circle,
         ),
       );
-      expect(tester.getSize(circle), const Size(60, 60));
+      expect(
+        tester.getSize(circle),
+        const Size.square(roundRandomCallDiameter),
+      );
       expect(tester.getCenter(circle).dx, closeTo(screen / 2, .5));
+      // The button belongs to the navigation and rises above the tabs.
       expect(
-        tester.getCenter(find.text(_en.randomCallStickyLabel)).dx,
-        closeTo(screen / 2, .5),
+        find.descendant(
+          of: find.byType(ShellNavBar),
+          matching: find.byKey(stickyKey),
+        ),
+        findsOneWidget,
       );
-      // The label sits under the circle, above the bottom navigation.
       expect(
-        tester.getTopLeft(find.text(_en.randomCallStickyLabel)).dy,
-        greaterThan(tester.getBottomLeft(circle).dy),
-      );
-      expect(
-        tester.getBottomLeft(find.byKey(stickyKey)).dy,
-        lessThanOrEqualTo(tester.getTopLeft(find.byType(ShellNavBar)).dy),
+        tester.getTopLeft(circle).dy,
+        lessThan(tester.getTopLeft(find.text(_en.commonNavHome)).dy - 20),
       );
       expect(find.text('🪙 610'), findsOneWidget);
     },
   );
 
-  // Every other page with the sticky gets the same round button and label.
+  // Every other page gets the same round button.
   for (final route in const [AppRoutes.explore]) {
-    testWidgets('boy on $route: the same round sticky, one nav indicator', (
+    testWidgets('boy on $route: the same round button, one nav indicator', (
       tester,
     ) async {
       await _pump(tester, role: 'boy', initial: route);
@@ -117,22 +121,26 @@ void main() {
               (w.decoration as BoxDecoration?)?.shape == BoxShape.circle,
         ),
       );
-      expect(tester.getSize(circle), const Size(60, 60));
-      expect(tester.getCenter(circle).dx, closeTo(screen / 2, .5));
-      expect(find.text(_en.randomCallStickyLabel), findsOneWidget);
       expect(
-        tester.getBottomLeft(find.byKey(stickyKey)).dy,
-        lessThanOrEqualTo(tester.getTopLeft(find.byType(ShellNavBar)).dy),
+        tester.getSize(circle),
+        const Size.square(roundRandomCallDiameter),
+      );
+      expect(tester.getCenter(circle).dx, closeTo(screen / 2, .5));
+      expect(
+        find.descendant(
+          of: find.byType(ShellNavBar),
+          matching: find.byKey(stickyKey),
+        ),
+        findsOneWidget,
       );
     });
   }
 
-  testWidgets('girl on home: one nav indicator, no sticky button', (
+  testWidgets('girl on home: one nav indicator, no Random Call button', (
     tester,
   ) async {
     await _pump(tester, role: 'girl', initial: AppRoutes.home);
     expect(_indicator, findsOneWidget);
     expect(find.byKey(stickyKey), findsNothing);
-    expect(find.text(_en.randomCallStickyLabel), findsNothing);
   });
 }

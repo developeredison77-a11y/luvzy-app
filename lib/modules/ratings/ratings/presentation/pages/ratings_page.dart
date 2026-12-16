@@ -12,15 +12,17 @@ import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/entrance_animation.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/page_failure.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/page_sliver_scroll.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../bloc/ratings_bloc.dart';
 import '../bloc/ratings_event.dart';
+import '../../../domain/entities/host_rating.dart';
 import '../bloc/ratings_state.dart';
 import '../widgets/rating_tile.dart';
-import '../widgets/ratings_skeletons.dart';
+import '../widgets/ratings_placeholders.dart';
 import '../widgets/ratings_summary_card.dart';
 
 /// The ratings members gave a host: the average, how many ratings and how
@@ -90,11 +92,48 @@ class _RatingsPageState extends State<RatingsPage> {
     );
   }
 
+  Widget _historyHeading(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Semantics(
+      header: true,
+      child: Text(
+        appText.ratingsHistoryHeading,
+        style: Styles.quicksand17Bold.copyWith(
+          color: AppColors.of(context).textPrimary,
+        ),
+      ),
+    ),
+  );
+
+  /// One rating row: what the loaded list and the skeleton both draw.
+  Widget _row(HostRating rating, {Key? key}) => Padding(
+    key: key,
+    padding: const EdgeInsets.only(bottom: 8),
+    child: RatingTile(rating: rating),
+  );
+
+  /// [count] real rows of placeholder ratings, painted as bones.
+  Widget _rows(int count) => PageSkeleton(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < count; i++) _row(RatingsPlaceholders.rating(i)),
+      ],
+    ),
+  );
+
   List<Widget> _header(BuildContext context, RatingsState state) {
     final l10n = appText;
     switch (state) {
       case RatingsInitial() || RatingsLoading():
-        return const [RatingsSkeleton()];
+        return [
+          PageSkeleton(
+            child: RatingsSummaryCard(summary: RatingsPlaceholders.summary),
+          ),
+          const SizedBox(height: 20),
+          _historyHeading(context),
+          _rows(4),
+        ];
       case final RatingsFailure failed:
         if (failed.notHost) {
           return [
@@ -114,23 +153,11 @@ class _RatingsPageState extends State<RatingsPage> {
           ),
         ];
       case final RatingsLoaded loaded:
-        final colors = AppColors.of(context);
         return [
           RatingsSummaryCard(summary: loaded.summary),
           if (loaded.items.isNotEmpty) ...[
             const SizedBox(height: 20),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  l10n.ratingsHistoryHeading,
-                  style: Styles.quicksand17Bold.copyWith(
-                    color: colors.textPrimary,
-                  ),
-                ),
-              ),
-            ),
+            _historyHeading(context),
           ] else
             const SizedBox(height: 4),
         ];
@@ -159,11 +186,7 @@ class _RatingsPageState extends State<RatingsPage> {
           return EntranceAnimation(
             id: rating.callId,
             index: i,
-            child: Padding(
-              key: ValueKey('rating-${rating.callId}'),
-              padding: const EdgeInsets.only(bottom: 8),
-              child: RatingTile(rating: rating),
-            ),
+            child: _row(rating, key: ValueKey('rating-${rating.callId}')),
           );
         },
       ),
@@ -172,7 +195,7 @@ class _RatingsPageState extends State<RatingsPage> {
         loading: state.loadingMore,
         failure: state.moreFailure,
         onRetry: () => bloc.add(const RatingsMoreRetried()),
-        skeleton: const RatingsRowsSkeleton(),
+        skeleton: _rows(2),
       ),
     ];
   }

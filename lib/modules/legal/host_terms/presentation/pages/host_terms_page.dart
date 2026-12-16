@@ -12,7 +12,8 @@ import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
-import '../../../document/presentation/widgets/legal_skeleton.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
+import '../../../document/presentation/widgets/legal_placeholders.dart';
 import '../../../../auth/gate/presentation/bloc/auth_gate_bloc.dart';
 import '../../../../auth/gate/presentation/bloc/auth_gate_state.dart';
 import '../../../document/presentation/widgets/legal_sections_view.dart';
@@ -51,6 +52,14 @@ class _HostTermsPageState extends State<HostTermsPage> {
         break;
     }
   }
+
+  Widget _versionLine(String version, AppColors colors) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Text(
+      appText.legalHostTermsVersion(version),
+      style: Styles.quicksand12.copyWith(color: colors.textMuted),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -98,13 +107,15 @@ class _HostTermsPageState extends State<HostTermsPage> {
                   subtitle: l10n.legalHostTermsSubtitle,
                 ),
                 if (version.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Text(
-                      l10n.legalHostTermsVersion(version),
-                      style: Styles.quicksand12.copyWith(
-                        color: colors.textMuted,
-                      ),
+                  _versionLine(version, colors)
+                else if (state is HostTermsLoading)
+                  // The version arrives with the document: draw its line now
+                  // (silent: the sections below announce Loading once).
+                  PageSkeleton(
+                    label: '',
+                    child: _versionLine(
+                      LegalPlaceholders.hostTermsVersion,
+                      colors,
                     ),
                   ),
                 if (state case HostTermsAcceptFailure(outdated: true)) ...[
@@ -117,7 +128,27 @@ class _HostTermsPageState extends State<HostTermsPage> {
                   const SizedBox(height: 12),
                 ],
                 ...switch (state) {
-                  HostTermsLoading() => const [LegalSkeleton()],
+                  HostTermsLoading() => [
+                    PageSkeleton(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          LegalSectionsView(
+                            sections: LegalPlaceholders.hostTerms(),
+                          ),
+                          Center(
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                              ),
+                              onPressed: null,
+                              child: Text(l10n.legalHostTermsReadFull),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   HostTermsLoadFailure(:final failure) => [
                     PageFailure(
                       title: l10n.legalLoadErrorTitle,

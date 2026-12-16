@@ -14,7 +14,7 @@ import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/rating_stars.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../calls/presentation/widgets/call_history_tile.dart'
     show callDurationLabel;
 import '../../../domain/entities/call_record.dart';
@@ -135,13 +135,8 @@ class _CallSummaryViewState extends State<CallSummaryView> {
                   _stats(context, call),
                   if (_refreshing && !call.isIncoming) ...[
                     const SizedBox(height: 14),
-                    Semantics(
-                      liveRegion: true,
-                      label: l10n.commonLoading,
-                      child: const ExcludeSemantics(
-                        child: LoadingSkeleton(height: 150, radius: 22),
-                      ),
-                    ),
+                    // The rating card as it will look, painted as bones.
+                    PageSkeleton(child: _rating(context, name)),
                   ],
                   if (_promptOpen) ...[
                     const SizedBox(height: 14),
@@ -238,7 +233,7 @@ class _CallSummaryViewState extends State<CallSummaryView> {
         : fieldError;
     final submitting = state is CallSummarySubmitting && !state.skipping;
     final skipping = state is CallSummarySubmitting && state.skipping;
-    final bloc = context.read<CallSummaryBloc>();
+    final bloc = _refreshing ? null : context.read<CallSummaryBloc>();
     return AppCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -263,7 +258,7 @@ class _CallSummaryViewState extends State<CallSummaryView> {
             value: stars,
             onChanged: _busy
                 ? null
-                : (value) => bloc.add(CallSummaryStarsChosen(value)),
+                : (value) => bloc?.add(CallSummaryStarsChosen(value)),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -287,11 +282,13 @@ class _CallSummaryViewState extends State<CallSummaryView> {
             ),
           ),
           const SizedBox(height: 8),
-          GradientButton(
-            key: const ValueKey('call-rating-submit'),
-            label: l10n.callsRatingSubmit,
-            busy: submitting,
-            onPressed: stars < 1 || _busy ? null : _send,
+          SkeletonBone(
+            child: GradientButton(
+              key: const ValueKey('call-rating-submit'),
+              label: l10n.callsRatingSubmit,
+              busy: submitting,
+              onPressed: stars < 1 || _busy ? null : _send,
+            ),
           ),
           const SizedBox(height: 4),
           TextButton(
@@ -302,7 +299,7 @@ class _CallSummaryViewState extends State<CallSummaryView> {
             ),
             onPressed: _busy
                 ? null
-                : () => bloc.add(const CallSummarySkipRequested()),
+                : () => bloc?.add(const CallSummarySkipRequested()),
             child: skipping
                 ? Text('${l10n.callsRatingSkip}…')
                 : Text(l10n.callsRatingSkip),
@@ -313,7 +310,7 @@ class _CallSummaryViewState extends State<CallSummaryView> {
   }
 }
 
-/// One label and value line; a null [value] shows a placeholder bone.
+/// One label and value line; a null [value] shows a typical value as a bone.
 class _StatRow extends StatelessWidget {
   const _StatRow({required this.label, required this.value});
 
@@ -336,10 +333,14 @@ class _StatRow extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           if (value == null)
-            Semantics(
-              liveRegion: true,
-              label: appText.commonLoading,
-              child: const ExcludeSemantics(child: SkeletonLine(width: 64)),
+            // The value is not known yet: a typical one, painted as a bone.
+            PageSkeleton(
+              child: Text(
+                '2m 15s',
+                style: Styles.quicksand14Bold.copyWith(
+                  color: colors.textPrimary,
+                ),
+              ),
             )
           else
             Text(

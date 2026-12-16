@@ -7,7 +7,7 @@ import 'package:luvzy_app/modules/profile/my_profile/presentation/bloc/my_profil
 import 'package:luvzy_app/modules/profile/my_profile/presentation/bloc/my_profile_bloc.dart';
 import 'package:luvzy_app/modules/profile/my_profile/presentation/pages/my_profile_page.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
-import 'package:luvzy_app/shared/widgets/skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 
 import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/profile/profile_kit.dart';
@@ -43,18 +43,18 @@ void main() {
       scaffold: false,
     );
     await tester.pumpAndSettle();
-    expect(find.byType(SkeletonCircle), findsWidgets);
+    expect(find.byType(PageSkeleton), findsOneWidget);
     expect(find.text('Asha Rao'), findsNothing);
 
     gates[0].complete();
     await tester.pumpAndSettle();
-    expect(find.byType(SkeletonCircle), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
     expect(find.text('Asha Rao'), findsOneWidget);
 
     kit.pushUpdate(['profile']);
     await letRealtimeArrive(tester);
     expect(calls, 2);
-    expect(find.byType(SkeletonCircle), findsNothing);
+    expect(find.byType(PageSkeleton), findsNothing);
     expect(find.text('Asha Rao'), findsOneWidget);
     gates[1].complete();
     await tester.pumpAndSettle();

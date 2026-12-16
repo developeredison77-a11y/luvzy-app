@@ -41,6 +41,16 @@ final class SettingsNotificationsToggled extends SettingsEvent {
   List<Object?> get props => [enabled];
 }
 
+/// A host switched her "Offline alerts" push on or off.
+final class SettingsOfflineAlertsToggled extends SettingsEvent {
+  const SettingsOfflineAlertsToggled(this.enabled);
+
+  final bool enabled;
+
+  @override
+  List<Object?> get props => [enabled];
+}
+
 final class SettingsPresenceToggled extends SettingsEvent {
   const SettingsPresenceToggled(this.online);
 

@@ -12,26 +12,38 @@ class GetMyProfile {
   final ProfileRepository _repository;
   final GetCurrentAccount _getCurrentAccount;
 
-  /// [refresh] reads the account from the server again.
-  Future<MyProfile> call({bool refresh = true}) async {
-    final account = await _getCurrentAccount(refresh: refresh);
-    var details = const ProfileDetails();
-    try {
-      details = await _repository.details();
-    } on Failure catch (failure) {
-      if (failure.kind == FailureKind.unauthenticated) rethrow;
-    }
+  /// [refresh] reads the account from the server again. [details] false
+  /// skips `GET /home` (bio, occupation, interests, presence) for callers
+  /// that need the account fields only; those fields then hold their
+  /// defaults. The account and the details load in parallel.
+  Future<MyProfile> call({bool refresh = true, bool details = true}) async {
+    final accountRequest = _getCurrentAccount(refresh: refresh);
+    final detailsRequest = details
+        ? _loadDetails()
+        : Future<ProfileDetails>.value(const ProfileDetails());
+    await Future.wait<Object>([accountRequest, detailsRequest]);
+    final account = await accountRequest;
+    final extra = await detailsRequest;
     return MyProfile(
       id: account.id,
       name: account.name,
       role: account.role.isEmpty ? 'boy' : account.role,
       dateOfBirth: account.dateOfBirth,
       city: account.city ?? '',
-      bio: details.bio,
-      occupation: details.occupation,
-      interests: details.interests,
+      bio: extra.bio,
+      occupation: extra.occupation,
+      interests: extra.interests,
       photoUrl: account.photoUrl,
-      online: details.online ?? true,
+      online: extra.online ?? true,
     );
+  }
+
+  Future<ProfileDetails> _loadDetails() async {
+    try {
+      return await _repository.details();
+    } on Failure catch (failure) {
+      if (failure.kind == FailureKind.unauthenticated) rethrow;
+      return const ProfileDetails();
+    }
   }
 }

@@ -13,7 +13,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_activity.dart';
-import 'package:luvzy_app/shared/widgets/skeletons.dart';
+import 'package:luvzy_app/shared/widgets/page_skeleton.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_activity.dart';
 import 'package:luvzy_app/modules/wallet/data/datasources/wallet_remote_data_source.dart';
 import 'package:luvzy_app/modules/wallet/data/repositories/wallet_repository_impl.dart';
@@ -600,12 +600,12 @@ void main() {
           await tester.pump(const Duration(milliseconds: 50));
         }
         expect(pagesAsked(kit), ['1', '2']);
-        expect(find.byType(SkeletonTileList), findsOneWidget);
+        expect(find.byType(PageSkeleton), findsOneWidget);
 
         gate[2]!.complete();
         await tester.pumpAndSettle();
         expect(pagesAsked(kit).where((p) => p == '2'), hasLength(1));
-        expect(find.byType(SkeletonTileList), findsNothing);
+        expect(find.byType(PageSkeleton), findsNothing);
       },
     );
 

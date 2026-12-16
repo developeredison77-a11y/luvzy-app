@@ -5,6 +5,7 @@ import 'package:luvzy_app/modules/notifications/data/datasources/notifications_r
 import 'package:luvzy_app/modules/notifications/data/repositories/notifications_repository_impl.dart';
 import 'package:luvzy_app/modules/notifications/domain/usecases/get_notification_preferences.dart';
 import 'package:luvzy_app/modules/notifications/domain/usecases/set_notifications_enabled.dart';
+import 'package:luvzy_app/modules/notifications/domain/usecases/set_offline_alerts_enabled.dart';
 import 'package:luvzy_app/modules/notifications/domain/usecases/set_promotional_notifications_enabled.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/set_communication_settings.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/set_presence.dart';
@@ -36,6 +37,7 @@ class SettingsKit {
     setPromotionalNotificationsEnabled: SetPromotionalNotificationsEnabled(
       notifications,
     ),
+    setOfflineAlertsEnabled: SetOfflineAlertsEnabled(notifications),
     getNotificationPreferences: GetNotificationPreferences(notifications),
     setPresence: SetPresence(profile.repository),
     setCommunicationSettings: SetCommunicationSettings(profile.repository),
@@ -76,6 +78,7 @@ void settingsRoutes(
   bool notifications = true,
   bool online = true,
   bool promotional = true,
+  bool? offlineAlerts,
   bool video = true,
   bool audio = true,
   bool chat = true,
@@ -97,5 +100,6 @@ void settingsRoutes(
     ..reply('GET', '/notification-preferences', 200, {
       'notifications_enabled': notifications,
       'promotional_notifications_enabled': promotional,
+      if (offlineAlerts != null) 'offline_alerts_enabled': offlineAlerts,
     });
 }

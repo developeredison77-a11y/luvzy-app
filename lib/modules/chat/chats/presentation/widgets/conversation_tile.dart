@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
+import '../../../../../core/text/formats.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/glass.dart';
@@ -8,6 +8,7 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/chat_conversation.dart';
 import '../../../thread/presentation/widgets/message_bubble.dart';
 
@@ -107,22 +108,27 @@ class ConversationTile extends StatelessWidget {
                   Semantics(
                     label: l10n.chatListUnread(unread),
                     excludeSemantics: true,
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 22),
-                      height: 22,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        gradient: Palette.gradient,
-                        borderRadius: const BorderRadius.all(
-                          Radius.circular(11),
+                    child: SkeletonBone(
+                      radius: 11,
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 22),
+                        height: 22,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          gradient: Palette.gradient,
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(11),
+                          ),
+                          boxShadow: inPageSkeleton(context)
+                              ? null
+                              : Glass.glow(alpha: .45, blur: 10),
                         ),
-                        boxShadow: Glass.glow(alpha: .45, blur: 10),
-                      ),
-                      child: Text(
-                        unread > 99 ? '99+' : '$unread',
-                        style: Styles.quicksand11Bold.copyWith(
-                          color: Palette.white,
+                        child: Text(
+                          unread > 99 ? '99+' : '$unread',
+                          style: Styles.quicksand11Bold.copyWith(
+                            color: Palette.white,
+                          ),
                         ),
                       ),
                     ),
@@ -142,7 +148,7 @@ class ConversationTile extends StatelessWidget {
     final sameDay =
         at.year == now.year && at.month == now.month && at.day == now.day;
     return sameDay
-        ? DateFormat.jm(locale).format(at)
-        : DateFormat.MMMd(locale).format(at);
+        ? jmFormat(locale).format(at)
+        : mmmdFormat(locale).format(at);
   }
 }

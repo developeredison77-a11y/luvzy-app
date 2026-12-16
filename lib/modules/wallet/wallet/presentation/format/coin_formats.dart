@@ -1,4 +1,6 @@
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show NumberFormat;
+
+import '../../../../../core/text/formats.dart';
 
 /// Rupees from the server's paise, in the page's language: whole rupees
 /// without decimals, otherwise two decimals (₹20, ₹49.50). Display only;
@@ -9,11 +11,15 @@ String formatMoneyMinor(String localeName, int minor, String currency) {
   final value = minor / 100;
   for (final locale in [_numberLocale(localeName), 'en_IN']) {
     try {
-      return NumberFormat.currency(
-        locale: locale,
-        name: currency,
-        symbol: symbol,
-        decimalDigits: decimals,
+      return cachedNumberFormat(
+        'currency|$currency|$symbol|$decimals',
+        locale,
+        () => NumberFormat.currency(
+          locale: locale,
+          name: currency,
+          symbol: symbol,
+          decimalDigits: decimals,
+        ),
       ).format(value);
     } on Object {
       continue;
@@ -25,7 +31,12 @@ String formatMoneyMinor(String localeName, int minor, String currency) {
 /// A coin count with digit grouping for the page's language.
 String formatCoins(String localeName, int coins) {
   try {
-    return NumberFormat.decimalPattern(_numberLocale(localeName)).format(coins);
+    final locale = _numberLocale(localeName);
+    return cachedNumberFormat(
+      'decimal',
+      locale,
+      () => NumberFormat.decimalPattern(locale),
+    ).format(coins);
   } on Object {
     return '$coins';
   }
@@ -36,4 +47,4 @@ String _numberLocale(String localeName) =>
 
 /// A date and time in the page's language.
 String formatWhen(String localeName, DateTime value) =>
-    DateFormat.yMMMd(localeName).add_jm().format(value.toLocal());
+    yMMMdJmFormat(localeName).format(value.toLocal());

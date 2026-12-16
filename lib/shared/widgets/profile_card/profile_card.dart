@@ -6,6 +6,7 @@ import '../../style/glass.dart';
 import '../../style/palette.dart';
 import '../../style/text_styles.dart';
 import '../member_avatar.dart';
+import '../page_skeleton.dart';
 
 /// Colors of the shared member card. They belong to the card: the shared
 /// [Palette] and `AppColors` stay as they are.
@@ -100,9 +101,8 @@ class ProfileCardDetail {
   final int maxLines;
 }
 
-/// Sizes of [ProfileCard]. [height] equals the height a card (and a
-/// `ProfileCardSkeleton`) renders at for the same configuration, so a strip
-/// can reserve it up front.
+/// Sizes of [ProfileCard]. [height] equals the height a card renders at for
+/// the same configuration, so a strip can reserve it up front.
 abstract final class ProfileCardMetrics {
   static const photoAspect = .95;
   static const border = 1.0;
@@ -388,13 +388,19 @@ class ProfileCard extends StatelessWidget {
           photoUrl: photoUrl,
           alignment: ProfileCardTokens.photoAlignment,
         ),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x00000000), Color(0x00000000), Color(0xCC000000)],
-              stops: [0, .45, 1],
+        const SkeletonIgnore(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x00000000),
+                  Color(0x00000000),
+                  Color(0xCC000000),
+                ],
+                stops: [0, .45, 1],
+              ),
             ),
           ),
         ),
@@ -603,6 +609,33 @@ ButtonStyle _roundStyle() => IconButton.styleFrom(
   disabledForegroundColor: ProfileCardTokens.text,
 );
 
+/// Measured one-line label widths: every card in a list measures the same few
+/// labels ("Video", "Chat", "Like") on every build, so a new row of cards
+/// lays out text once instead of several times per card.
+final _labelWidths = <(String, TextStyle, TextScaler, TextDirection), double>{};
+
+/// The width of [label] on one line in [style] (merged onto the ambient text
+/// style), at the current text scale and direction.
+double _labelWidth(BuildContext context, String label, TextStyle style) {
+  final merged = DefaultTextStyle.of(context).style.merge(style);
+  final scaler = MediaQuery.textScalerOf(context);
+  final direction = Directionality.of(context);
+  final key = (label, merged, scaler, direction);
+  final known = _labelWidths[key];
+  if (known != null) return known;
+  final painter = TextPainter(
+    text: TextSpan(text: label, style: merged),
+    textDirection: direction,
+    textScaler: scaler,
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  // A handful of labels in practice; the cap only guards against misuse.
+  if (_labelWidths.length >= 256) _labelWidths.clear();
+  return _labelWidths[key] = width;
+}
+
 Widget _dimmed(bool dim, Widget child) =>
     dim ? Opacity(opacity: .45, child: child) : child;
 
@@ -635,12 +668,15 @@ class _OnlinePill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox.square(
-            dimension: 8,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: ProfileCardTokens.online,
-                shape: BoxShape.circle,
+          const SkeletonBone(
+            radius: 0,
+            child: SizedBox.square(
+              dimension: 8,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: ProfileCardTokens.online,
+                  shape: BoxShape.circle,
+                ),
               ),
             ),
           ),
@@ -717,18 +753,22 @@ class _RoundButton extends StatelessWidget {
         onPressed: action.busy ? null : action.onPressed,
         tooltip: action.tooltip,
         style: _roundStyle(),
-        icon: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: video ? ProfileCardTokens.videoGradient : null,
-            border: video ? null : Border.all(color: ProfileCardTokens.outline),
-          ),
-          child: SizedBox.square(
-            dimension: ProfileCardMetrics.visual,
-            child: Center(
-              child: action.busy
-                  ? const _Spinner()
-                  : Icon(_icon(action.kind), size: 21),
+        icon: SkeletonBone(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: video ? ProfileCardTokens.videoGradient : null,
+              border: video
+                  ? null
+                  : Border.all(color: ProfileCardTokens.outline),
+            ),
+            child: SizedBox.square(
+              dimension: ProfileCardMetrics.visual,
+              child: Center(
+                child: action.busy
+                    ? const _Spinner()
+                    : Icon(_icon(action.kind), size: 21),
+              ),
             ),
           ),
         ),
@@ -807,20 +847,13 @@ class _LabelButton extends StatelessWidget {
       Styles.quicksand13Bold.copyWith(color: ProfileCardTokens.text);
 
   /// The width a button needs to show [label] with its icon in full.
-  static double widthFor(BuildContext context, String label) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: label,
-        style: DefaultTextStyle.of(context).style.merge(_labelStyle),
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return 2 * _sidePadding + _icon + _iconGap + width + 2 + 4;
-  }
+  static double widthFor(BuildContext context, String label) =>
+      2 * _sidePadding +
+      _icon +
+      _iconGap +
+      _labelWidth(context, label, _labelStyle) +
+      2 +
+      4;
 
   @override
   Widget build(BuildContext context) {
@@ -829,48 +862,50 @@ class _LabelButton extends StatelessWidget {
       disabled && !action.busy,
       Tooltip(
         message: action.tooltip,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            gradient: primary ? ProfileCardTokens.videoGradient : null,
-            shape: StadiumBorder(
-              side: primary
-                  ? BorderSide.none
-                  : const BorderSide(color: ProfileCardTokens.outline),
+        child: SkeletonBone(
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              gradient: primary ? ProfileCardTokens.videoGradient : null,
+              shape: StadiumBorder(
+                side: primary
+                    ? BorderSide.none
+                    : const BorderSide(color: ProfileCardTokens.outline),
+              ),
             ),
-          ),
-          child: TextButton(
-            key: action.key,
-            onPressed: action.busy ? null : action.onPressed,
-            style: TextButton.styleFrom(
-              minimumSize: const Size(0, ProfileCardMetrics.visual),
-              fixedSize: const Size.fromHeight(ProfileCardMetrics.visual),
-              padding: const EdgeInsets.symmetric(horizontal: _sidePadding),
-              foregroundColor: ProfileCardTokens.text,
-              disabledForegroundColor: ProfileCardTokens.text,
-              shape: const StadiumBorder(),
-              tapTargetSize: MaterialTapTargetSize.padded,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (action.busy)
-                  const _Spinner()
-                else
-                  Icon(_RoundButton._icon(action.kind), size: _icon),
-                if (showLabel) ...[
-                  const SizedBox(width: _iconGap),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      softWrap: false,
-                      style: _labelStyle,
+            child: TextButton(
+              key: action.key,
+              onPressed: action.busy ? null : action.onPressed,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, ProfileCardMetrics.visual),
+                fixedSize: const Size.fromHeight(ProfileCardMetrics.visual),
+                padding: const EdgeInsets.symmetric(horizontal: _sidePadding),
+                foregroundColor: ProfileCardTokens.text,
+                disabledForegroundColor: ProfileCardTokens.text,
+                shape: const StadiumBorder(),
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (action.busy)
+                    const _Spinner()
+                  else
+                    Icon(_RoundButton._icon(action.kind), size: _icon),
+                  if (showLabel) ...[
+                    const SizedBox(width: _iconGap),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        softWrap: false,
+                        style: _labelStyle,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -899,28 +934,30 @@ class _InterestRound extends StatelessWidget {
         onPressed: action.busy ? null : action.onPressed,
         tooltip: action.label ?? action.tooltip,
         style: _roundStyle(),
-        icon: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: active ? Palette.pink.withValues(alpha: .15) : null,
-            border: Border.all(
-              color: active
-                  ? ProfileCardTokens.heart
-                  : ProfileCardTokens.outline,
+        icon: SkeletonBone(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: active ? Palette.pink.withValues(alpha: .15) : null,
+              border: Border.all(
+                color: active
+                    ? ProfileCardTokens.heart
+                    : ProfileCardTokens.outline,
+              ),
             ),
-          ),
-          child: SizedBox.square(
-            dimension: ProfileCardMetrics.visual,
-            child: Center(
-              child: action.busy
-                  ? const _Spinner()
-                  : Icon(
-                      active
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      size: 21,
-                      color: color,
-                    ),
+            child: SizedBox.square(
+              dimension: ProfileCardMetrics.visual,
+              child: Center(
+                child: action.busy
+                    ? const _Spinner()
+                    : Icon(
+                        active
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 21,
+                        color: color,
+                      ),
+              ),
             ),
           ),
         ),
@@ -954,19 +991,12 @@ class _InterestPill extends StatelessWidget {
     final labels = {action.label ?? action.tooltip, ...action.fitLabels};
     var widest = 0.0;
     for (final label in labels) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: label,
-          style: DefaultTextStyle.of(
-            context,
-          ).style.merge(_labelStyle(ProfileCardTokens.text)),
-        ),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: 1,
-      )..layout();
-      if (painter.width > widest) widest = painter.width;
-      painter.dispose();
+      final width = _labelWidth(
+        context,
+        label,
+        _labelStyle(ProfileCardTokens.text),
+      );
+      if (width > widest) widest = width;
     }
     // Padding, icon, gap, label, the 1px border on each side and a little
     // slack for rounding.
@@ -980,56 +1010,62 @@ class _InterestPill extends StatelessWidget {
     final disabled = action.onPressed == null;
     return _dimmed(
       disabled && !action.busy,
-      OutlinedButton(
-        key: action.key,
-        onPressed: action.busy ? null : action.onPressed,
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, ProfileCardMetrics.visual),
-          fixedSize: const Size.fromHeight(ProfileCardMetrics.visual),
-          padding: const EdgeInsets.symmetric(horizontal: _sidePadding),
-          foregroundColor: color,
-          disabledForegroundColor: color,
-          backgroundColor: active ? Palette.pink.withValues(alpha: .15) : null,
-          side: BorderSide(
-            color: active ? ProfileCardTokens.heart : ProfileCardTokens.outline,
+      SkeletonBone(
+        child: OutlinedButton(
+          key: action.key,
+          onPressed: action.busy ? null : action.onPressed,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, ProfileCardMetrics.visual),
+            fixedSize: const Size.fromHeight(ProfileCardMetrics.visual),
+            padding: const EdgeInsets.symmetric(horizontal: _sidePadding),
+            foregroundColor: color,
+            disabledForegroundColor: color,
+            backgroundColor: active
+                ? Palette.pink.withValues(alpha: .15)
+                : null,
+            side: BorderSide(
+              color: active
+                  ? ProfileCardTokens.heart
+                  : ProfileCardTokens.outline,
+            ),
+            shape: const StadiumBorder(),
+            tapTargetSize: MaterialTapTargetSize.padded,
           ),
-          shape: const StadiumBorder(),
-          tapTargetSize: MaterialTapTargetSize.padded,
-        ),
-        child: Tooltip(
-          message: action.tooltip,
-          // The visible label already names the button.
-          excludeFromSemantics: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // The spinner takes the heart's place, or the label's when
-              // there is no room for both.
-              if (showIcon) ...[
-                if (action.busy)
-                  const _Spinner()
+          child: Tooltip(
+            message: action.tooltip,
+            // The visible label already names the button.
+            excludeFromSemantics: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The spinner takes the heart's place, or the label's when
+                // there is no room for both.
+                if (showIcon) ...[
+                  if (action.busy)
+                    const _Spinner()
+                  else
+                    Icon(
+                      active
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      size: _icon,
+                    ),
+                  const SizedBox(width: _iconGap),
+                ],
+                if (showIcon || !action.busy)
+                  Flexible(
+                    child: Text(
+                      action.label ?? action.tooltip,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
+                      style: _labelStyle(color),
+                    ),
+                  )
                 else
-                  Icon(
-                    active
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    size: _icon,
-                  ),
-                const SizedBox(width: _iconGap),
+                  const _Spinner(),
               ],
-              if (showIcon || !action.busy)
-                Flexible(
-                  child: Text(
-                    action.label ?? action.tooltip,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    softWrap: false,
-                    style: _labelStyle(color),
-                  ),
-                )
-              else
-                const _Spinner(),
-            ],
+            ),
           ),
         ),
       ),

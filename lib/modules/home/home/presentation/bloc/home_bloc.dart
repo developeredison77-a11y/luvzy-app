@@ -67,7 +67,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<HomeFeaturedInterestRefreshRequested>(
       (event, emit) => _loadFeaturedInterest(emit, refresh: true),
     );
-    on<HomeProfileRefreshRequested>((event, emit) => _loadProfile(emit));
+    on<HomeProfileRefreshRequested>(
+      (event, emit) => _loadProfile(emit, refresh: true),
+    );
     on<HomeLikeToggled>(_onLike);
     on<HomeFeaturedInterestToggled>(_onFeaturedInterest);
   }
@@ -166,16 +168,17 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         ),
       );
     emit(const HomeLoading());
-    await _loadAll(emit);
+    await _loadAll(emit, refresh: false);
   }
 
-  Future<void> _loadAll(Emitter<HomeState> emit) => Future.wait([
-    _loadProfile(emit),
-    _loadActive(emit),
-    _loadLikes(emit),
-    _loadUnread(emit),
-    _loadSpotlight(emit),
-  ]);
+  Future<void> _loadAll(Emitter<HomeState> emit, {required bool refresh}) =>
+      Future.wait([
+        _loadProfile(emit, refresh: refresh),
+        _loadActive(emit),
+        _loadLikes(emit),
+        _loadUnread(emit),
+        _loadSpotlight(emit),
+      ]);
 
   Future<void> _onRefresh(
     HomeRefreshRequested event,
@@ -186,7 +189,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         _profileFailure = null;
         emit(const HomeLoading());
       }
-      await _loadAll(emit);
+      await _loadAll(emit, refresh: true);
     } finally {
       final done = event.done;
       if (done != null && !done.isCompleted) done.complete();
@@ -217,11 +220,17 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     _emitModel(emit);
   }
 
-  Future<void> _loadProfile(Emitter<HomeState> emit) async {
+  /// Home shows the name, photo and role only, which are account fields:
+  /// the heavy `GET /home` details are never read. [refresh] reads the
+  /// account from the server; otherwise the cached one is used.
+  Future<void> _loadProfile(
+    Emitter<HomeState> emit, {
+    required bool refresh,
+  }) async {
     final generation = (_generations['profile'] ?? 0) + 1;
     _generations['profile'] = generation;
     try {
-      final profile = await _getMyProfile();
+      final profile = await _getMyProfile(refresh: refresh, details: false);
       if (generation != _generations['profile'] || isClosed) return;
       final hadProfile = _profile != null;
       _profile = profile;

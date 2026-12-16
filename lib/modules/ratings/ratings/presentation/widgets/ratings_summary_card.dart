@@ -5,6 +5,7 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_card.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../../shared/widgets/rating_stars.dart';
 import '../../../domain/entities/host_rating.dart';
 
@@ -109,20 +110,23 @@ class _DistributionRow extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: Stack(
-                  children: [
-                    Container(height: 8, color: colors.surfaceHigh),
-                    FractionallySizedBox(
-                      widthFactor: fraction,
-                      child: Container(
-                        key: ValueKey('ratings-bar-$stars'),
-                        height: 8,
-                        color: Palette.gold,
+              child: SkeletonBone(
+                radius: 4,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: Stack(
+                    children: [
+                      Container(height: 8, color: colors.surfaceHigh),
+                      FractionallySizedBox(
+                        widthFactor: fraction,
+                        child: Container(
+                          key: ValueKey('ratings-bar-$stars'),
+                          height: 8,
+                          color: Palette.gold,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

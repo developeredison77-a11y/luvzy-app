@@ -16,11 +16,13 @@ import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/page_sliver_scroll.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
-import '../../../../../shared/widgets/skeletons.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../bloc/blocked_bloc.dart';
 import '../bloc/blocked_event.dart';
 import '../bloc/blocked_state.dart';
+import '../../../domain/entities/blocked_member.dart';
 import '../widgets/blocked_member_tile.dart';
+import '../widgets/blocked_placeholders.dart';
 
 /// Members the signed-in member blocked (on LUVZY or for messages only),
 /// with Unblock. Website: Safety center "Blocked profiles".
@@ -111,12 +113,55 @@ class _BlockedPageState extends State<BlockedPage> {
     );
   }
 
+  /// One blocked member row: what the loaded list and the skeleton draw.
+  Widget _row(
+    BlockedMember member, {
+    Key? key,
+    bool unblocking = false,
+    VoidCallback? onUnblock,
+  }) => Padding(
+    key: key,
+    padding: const EdgeInsets.only(bottom: 10),
+    child: BlockedMemberTile(
+      member: member,
+      unblocking: unblocking,
+      onUnblock: onUnblock ?? () {},
+    ),
+  );
+
+  /// [count] real rows of placeholder members, painted as bones.
+  /// The first load also draws the footer note, which sits under the rows.
+  Widget _skeleton(BuildContext context, int count, {bool footer = false}) =>
+      PageSkeleton(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < count; i++) _row(BlockedPlaceholders.member(i)),
+            if (footer) _footer(context),
+          ],
+        ),
+      );
+
+  /// The note under the list (what Unblocking does).
+  Widget _footer(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: 8),
+      Text(
+        appText.safetyBlockedFooter,
+        style: Styles.quicksand12.copyWith(
+          color: AppColors.of(context).textDim,
+        ),
+      ),
+    ],
+  );
+
   List<Widget> _body(BuildContext context, BlockedState state) {
     final l10n = appText;
     final bloc = context.read<BlockedBloc>();
     switch (state) {
       case BlockedInitial() || BlockedLoading():
-        return const [SliverToBoxAdapter(child: SkeletonTileList(count: 6))];
+        return [SliverToBoxAdapter(child: _skeleton(context, 7, footer: true))];
       case BlockedFailure(:final failure):
         return [
           SliverToBoxAdapter(
@@ -147,14 +192,11 @@ class _BlockedPageState extends State<BlockedPage> {
               return EntranceAnimation(
                 id: member.key,
                 index: i,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: BlockedMemberTile(
-                    key: ValueKey(member.key),
-                    member: member,
-                    unblocking: state.unblocking.contains(member.key),
-                    onUnblock: () => bloc.add(BlockedUnblockRequested(member)),
-                  ),
+                child: _row(
+                  member,
+                  key: ValueKey(member.key),
+                  unblocking: state.unblocking.contains(member.key),
+                  onUnblock: () => bloc.add(BlockedUnblockRequested(member)),
                 ),
               );
             },
@@ -164,22 +206,9 @@ class _BlockedPageState extends State<BlockedPage> {
             loading: state.loadingMore,
             failure: state.loadMoreFailure,
             onRetry: () => bloc.add(const BlockedLoadMoreRetried()),
-            skeleton: const SkeletonTileList(count: 2),
+            skeleton: _skeleton(context, 2),
           ),
-          SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 8),
-                Text(
-                  l10n.safetyBlockedFooter,
-                  style: Styles.quicksand12.copyWith(
-                    color: AppColors.of(context).textDim,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          SliverToBoxAdapter(child: _footer(context)),
         ];
     }
   }

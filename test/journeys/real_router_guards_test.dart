@@ -1,5 +1,6 @@
-// Real app (all modules, fake API): where the shell's sticky random-call
-// button shows, and the host-only earnings routes for a boy.
+// Real app (all modules, fake API): where the Random Call button of the
+// shell's bottom navigation shows, and the host-only earnings routes for a
+// boy.
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,8 +122,8 @@ void main() {
     await resetServiceLocator();
   });
 
-  testWidgets('a boy: sticky shows on Home and is gone on full-screen '
-      'routes', (tester) async {
+  testWidgets('a boy: the Random Call button shows on Home and is gone on '
+      'full-screen routes', (tester) async {
     serve(userJson(id: 1, name: 'Ravi', profileType: 'boy'));
     await boot(tester);
     expect(path(tester), AppRoutes.home);
@@ -137,11 +138,15 @@ void main() {
       AppRoutes.storyViewerFor(11),
       AppRoutes.notifications,
       AppRoutes.threadFor(9),
-      AppRoutes.editProfile,
     ]) {
       await goTo(tester, route);
       expect(sticky, findsNothing, reason: route);
     }
+
+    // Edit profile lives inside the shell: the navigation, and with it the
+    // button, stays.
+    await goTo(tester, AppRoutes.editProfile);
+    expect(sticky, findsOneWidget, reason: AppRoutes.editProfile);
 
     await goTo(tester, AppRoutes.home);
     expect(sticky, findsOneWidget, reason: 'back on Home');

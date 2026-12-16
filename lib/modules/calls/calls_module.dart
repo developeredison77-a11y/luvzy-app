@@ -266,6 +266,7 @@ class CallsModule extends AppModule {
   Widget wrapApp(Widget child, AppNavigator navigator) => IncomingCallHost(
     router: navigator.router,
     navigatorKey: navigator.navigatorKey,
+    backBlockers: navigator.backBlockers,
     child: child,
   );
 

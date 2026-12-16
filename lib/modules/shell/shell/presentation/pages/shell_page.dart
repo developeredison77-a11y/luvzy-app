@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
+import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/hero_call_anchor.dart';
@@ -14,26 +14,12 @@ import '../widgets/shell_header.dart';
 import '../widgets/shell_nav_bar.dart';
 import '../widgets/shell_tabs.dart';
 
-/// Shell pages where the sticky random-call button floats: the tabs that
-/// browse people and the member's own profile. Not Calls (it has its own
-/// Find button), forms (edit profile) or a single conversation.
-bool showsStickyRandomCall(String location) => const {
-  AppRoutes.home,
-  AppRoutes.explore,
-  AppRoutes.online,
-  AppRoutes.likes,
-  AppRoutes.matches,
-  AppRoutes.chats,
-  AppRoutes.myProfile,
-}.contains(location);
-
-/// Bottom reserve for the round sticky button (12 offset, the circle and its
-/// label, 16 clearance) and the height of the fade behind it.
-double _stickyReserve(BuildContext context) =>
-    12 + roundRandomCallHeight(context) + 16;
-
 /// The signed-in frame: header on top, the current tab's page ([child]) and
 /// the bottom navigation. [location] is the router's current path.
+///
+/// A boy's navigation carries the Random Call button raised in its middle,
+/// on every page that shows the navigation; it hides only while the
+/// keyboard is open. Girls get the flat bar without it.
 class ShellPage extends StatefulWidget {
   const ShellPage({
     required this.location,
@@ -46,9 +32,9 @@ class ShellPage extends StatefulWidget {
   final Widget child;
 
   /// The signed-in account's role (`boy` or `girl`) from the auth gate, known
-  /// before the profile loads. On Home it fixes the frame (header, sticky
-  /// button, navigation) and draws bone placeholders while the profile is
-  /// still loading. Null leaves the frame neutral until then.
+  /// before the profile loads. It fixes the frame (navigation, Random Call
+  /// button, and on Home the header) and draws bone placeholders while the
+  /// profile is still loading. Null leaves the frame neutral until then.
   final String? roleHint;
 
   @override
@@ -56,8 +42,8 @@ class ShellPage extends StatefulWidget {
 }
 
 class _ShellPageState extends State<ShellPage> {
-  /// True while the Home hero's Start Random Call button is on screen (the
-  /// hero anchor writes it). The floating button hides meanwhile.
+  /// Written by the Home hero's Start Random Call anchor; kept so the anchor
+  /// has its scope. The bar's button no longer hides for it.
   final ValueNotifier<bool> _heroInView = ValueNotifier(false);
 
   @override
@@ -94,97 +80,38 @@ class _ShellPageState extends State<ShellPage> {
     builder: (context, state) {
       final role = state is ShellReady ? state.role : null;
       final onHome = location == AppRoutes.home;
-      // Until the profile arrives, Home draws the frame for the hinted role.
-      final frameRole = role ?? (onHome ? roleHint : null);
-      final placeholders = state is ShellInitial && onHome && roleHint != null;
+      // Until the profile arrives the frame follows the hinted role, so the
+      // navigation (with or without the raised button) never changes height
+      // when the profile lands.
+      final frameRole = role ?? roleHint;
+      final loading = state is ShellInitial && roleHint != null;
+      // Home also draws its header as bones meanwhile.
+      final placeholders = loading && onHome;
       // Read above the Scaffold, which consumes the keyboard inset.
       final keyboardHidden = MediaQuery.viewInsetsOf(context).bottom == 0;
-      final sticky =
-          frameRole == 'boy' &&
-          keyboardHidden &&
-          showsStickyRandomCall(location);
-      // The boy's Home gets the redesigned frame: styled header and nav bar.
-      // The round sticky button is the same on every page that shows it.
-      final boyHome = frameRole == 'boy' && onHome;
+      final boy = frameRole == 'boy';
       return Scaffold(
         backgroundColor: AppColors.of(context).background,
         body: SafeArea(
           bottom: false,
-          child: Stack(
+          child: Column(
             children: [
-              Column(
-                children: [
-                  ShellHeader(
-                    state: state,
-                    homeStyle: boyHome,
-                    placeholderRole: placeholders ? roleHint : null,
-                  ),
-                  Expanded(
-                    // Pages scrolling under the button read this bottom
-                    // padding (see PageScroll) to keep their last item clear.
-                    child: Builder(
-                      builder: (context) => MediaQuery(
-                        data: MediaQuery.of(context).copyWith(
-                          padding: MediaQuery.paddingOf(context).copyWith(
-                            bottom: sticky ? _stickyReserve(context) : 0,
-                          ),
-                        ),
-                        child: HeroCallScope(
-                          notifier: _heroInView,
-                          child: child,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              ShellHeader(
+                state: state,
+                homeStyle: boy && onHome,
+                placeholderRole: placeholders ? roleHint : null,
               ),
-              if (sticky)
-                // Content fades out under the round button instead of a hard
-                // cut. Never takes taps.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: _stickyReserve(context) + 16,
-                  child: _HeroFade(
-                    notifier: _heroInView,
-                    active: onHome,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          // Solid from about the circle's middle down, so the
-                          // label never sits on top of page content.
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            stops: const [0, .58],
-                            colors: [
-                              AppColors.of(
-                                context,
-                              ).background.withValues(alpha: 0),
-                              AppColors.of(context).background,
-                            ],
-                          ),
-                        ),
-                      ),
+              Expanded(
+                // The navigation (with the raised button) sits below the
+                // body, so pages need no extra bottom room for it.
+                child: Builder(
+                  builder: (context) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      padding: MediaQuery.paddingOf(
+                        context,
+                      ).copyWith(bottom: 0),
                     ),
-                  ),
-                )
-              else
-                const SizedBox.shrink(),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 12,
-                child: Center(
-                  child: _HeroFade(
-                    notifier: _heroInView,
-                    active: onHome,
-                    child: StickyRandomCallButton(
-                      visible: sticky,
-                      placeholder: placeholders,
-                      readRole: () => role,
-                    ),
+                    child: HeroCallScope(notifier: _heroInView, child: child),
                   ),
                 ),
               ),
@@ -193,59 +120,18 @@ class _ShellPageState extends State<ShellPage> {
         ),
         bottomNavigationBar: ShellNavBar(
           selected: selectedShellTab(location),
-          unreadChats: state is ShellReady ? state.unreadChats : 0,
           onSelected: context.go,
           showEarnings: frameRole == 'girl',
           showDiscover: frameRole != 'girl',
-          homeStyle: boyHome,
+          center: boy
+              ? StickyRandomCallButton(
+                  visible: keyboardHidden,
+                  placeholder: loading,
+                  readRole: () => role,
+                )
+              : null,
         ),
       );
     },
   );
-}
-
-/// Hides [child] with a short fade and shrink while [active] (the Home tab)
-/// and the hero's Start Random Call button is on screen. Hidden, it takes no
-/// taps and has no semantics; it keeps its place, so nothing shifts.
-class _HeroFade extends StatelessWidget {
-  const _HeroFade({
-    required this.notifier,
-    required this.active,
-    required this.child,
-  });
-
-  final ValueNotifier<bool> notifier;
-  final bool active;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 180);
-    return ValueListenableBuilder<bool>(
-      valueListenable: notifier,
-      child: child,
-      builder: (context, heroInView, child) {
-        final hidden = active && heroInView;
-        return IgnorePointer(
-          ignoring: hidden,
-          child: ExcludeSemantics(
-            excluding: hidden,
-            child: AnimatedOpacity(
-              opacity: hidden ? 0 : 1,
-              duration: duration,
-              curve: Curves.easeOut,
-              child: AnimatedScale(
-                scale: hidden ? .8 : 1,
-                duration: duration,
-                curve: Curves.easeOut,
-                child: child,
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
 }

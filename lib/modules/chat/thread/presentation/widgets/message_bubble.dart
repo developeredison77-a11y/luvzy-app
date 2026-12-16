@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
+import '../../../../../core/text/formats.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
+import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/chat_message.dart';
 
 /// How far one of the member's own messages got.
@@ -44,7 +45,7 @@ class MessageBubble extends StatelessWidget {
     final l10n = appText;
     final colors = AppColors.of(context);
     final mine = message.mine;
-    final time = DateFormat.jm(l10n.localeName).format(message.createdAt);
+    final time = jmFormat(l10n.localeName).format(message.createdAt);
     final footerStyle = Styles.quicksand10.copyWith(
       color: mine ? Colors.white70 : colors.textDim,
     );
@@ -52,58 +53,69 @@ class MessageBubble extends StatelessWidget {
       alignment: mine
           ? AlignmentDirectional.centerEnd
           : AlignmentDirectional.centerStart,
-      child: Container(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * .77,
-        ),
-        margin: const EdgeInsets.only(bottom: 9),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          gradient: mine
-              ? const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Palette.purple, Palette.violet],
-                )
-              : Glass.fill,
-          border: mine ? null : Border.all(color: Glass.fieldBorder),
-          boxShadow: mine ? Glass.glow(alpha: .35, blur: 16) : null,
-          borderRadius: BorderRadiusDirectional.only(
-            topStart: const Radius.circular(17),
-            topEnd: const Radius.circular(17),
-            bottomStart: Radius.circular(mine ? 17 : 4),
-            bottomEnd: Radius.circular(mine ? 4 : 17),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                message.body,
-                style: Styles.quicksand14.copyWith(
-                  color: mine ? Palette.white : colors.textPrimary,
-                ),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 9),
+        child: _bubble(
+          mine: mine,
+          child: Container(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * .77,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              gradient: mine
+                  ? const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Palette.purple, Palette.violet],
+                    )
+                  : Glass.fill,
+              border: mine ? null : Border.all(color: Glass.fieldBorder),
+              boxShadow: mine && !inPageSkeleton(context)
+                  ? Glass.glow(alpha: .35, blur: 16)
+                  : null,
+              borderRadius: BorderRadiusDirectional.only(
+                topStart: const Radius.circular(17),
+                topEnd: const Radius.circular(17),
+                bottomStart: Radius.circular(mine ? 17 : 4),
+                bottomEnd: Radius.circular(mine ? 4 : 17),
               ),
             ),
-            const SizedBox(height: 4),
-            Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(time, style: footerStyle),
-                if (mine) ...[
-                  const SizedBox(width: 4),
-                  MessageTicks(status: status, color: Colors.white70),
-                ],
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    message.body,
+                    style: Styles.quicksand14.copyWith(
+                      color: mine ? Palette.white : colors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(time, style: footerStyle),
+                    if (mine) ...[
+                      const SizedBox(width: 4),
+                      MessageTicks(status: status, color: Colors.white70),
+                    ],
+                  ],
+                ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
+
+  /// The member's own bubble is one solid bone while a skeleton draws it.
+  static Widget _bubble({required bool mine, required Widget child}) =>
+      mine ? SkeletonBone(radius: 17, child: child) : child;
 }
 
 /// WhatsApp style ticks: one tick (sent), two ticks (delivered) or two blue
@@ -155,7 +167,7 @@ class DayDivider extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 10),
     child: Center(
       child: Text(
-        DateFormat.yMMMMd(appText.localeName).format(date),
+        yMMMMdFormat(appText.localeName).format(date),
         style: Styles.quicksand11Medium.copyWith(
           color: AppColors.of(context).textDim,
         ),

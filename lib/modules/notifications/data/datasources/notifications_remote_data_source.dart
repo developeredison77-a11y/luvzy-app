@@ -44,6 +44,13 @@ class NotificationsRemoteDataSource {
         body: {'promotional_notifications_enabled': enabled},
       );
 
+  /// `PATCH /notification-preferences {offline_alerts_enabled}` (hosts only).
+  Future<Map<String, Object?>> setOfflineAlertsEnabled(bool enabled) =>
+      _api.patch(
+        ApiSupport.notificationPreferences,
+        body: {'offline_alerts_enabled': enabled},
+      );
+
   /// `PATCH /notification-preferences {notifications_enabled}`.
   Future<Map<String, Object?>> setEnabled(bool enabled) => _api.patch(
     ApiSupport.notificationPreferences,

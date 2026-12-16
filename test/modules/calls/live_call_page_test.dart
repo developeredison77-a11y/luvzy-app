@@ -128,11 +128,14 @@ void _liveScreenTests() {
       expect(call.hangUps, 1);
     });
 
-    testWidgets('the system back button hangs up too', (tester) async {
+    testWidgets('the system back button never hangs up by itself', (
+      tester,
+    ) async {
       final call = await pumpLive(tester, scriptedState());
       await tester.binding.handlePopRoute();
-      await tester.pump();
-      expect(call.hangUps, 1);
+      await tester.pumpAndSettle();
+      expect(call.hangUps, 0);
+      expect(find.text('End this call?'), findsOneWidget);
     });
 
     testWidgets('low balance shows the floating banner', (tester) async {
