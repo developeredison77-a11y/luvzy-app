@@ -63,6 +63,10 @@ class _OtpPageState extends State<OtpPage> {
 
   void _onState(BuildContext context, OtpState state) {
     switch (state) {
+      case OtpCodeReceived(:final code):
+        // Same path as a typed code: the boxes fill, then submit.
+        _field.currentState?.fill(code);
+        _submit();
       case OtpRegistrationNeeded(:final registration):
         context.go(
           AppRoutes.register,
@@ -99,7 +103,8 @@ class _OtpPageState extends State<OtpPage> {
       body: SafeArea(
         top: false,
         child: BlocConsumer<OtpBloc, OtpState>(
-          listenWhen: (previous, current) => previous is OtpVerifying,
+          listenWhen: (previous, current) =>
+              previous is OtpVerifying || current is OtpCodeReceived,
           listener: _onState,
           builder: (context, state) {
             final busy = state is OtpVerifying || state is OtpSignedInState;

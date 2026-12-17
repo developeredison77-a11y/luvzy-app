@@ -23,6 +23,7 @@ import 'package:luvzy_app/modules/auth/register/presentation/pages/register_page
 
 import '../../fakes/auth/auth_test_kit.dart';
 import '../../fakes/auth/fake_auth_repository.dart';
+import '../../fakes/auth/fake_phone_auth_service.dart';
 import '../../fakes/auth/router_harness.dart';
 
 const _demo = 'Demo mode: use 123456 as your verification code.';
@@ -30,6 +31,7 @@ const _demo = 'Demo mode: use 123456 as your verification code.';
 LoginBloc _loginBloc(FakeAuthRepository repository) => LoginBloc(
   requestLoginOtp: RequestLoginOtp(repository),
   requestPhoneLinkOtp: RequestPhoneLinkOtp(repository),
+  phoneAuth: FakePhoneAuthService(),
 );
 
 OtpBloc _otpBloc(FakeAuthRepository repository, OtpArgs args) => OtpBloc(
@@ -38,6 +40,7 @@ OtpBloc _otpBloc(FakeAuthRepository repository, OtpArgs args) => OtpBloc(
   phone: args.phone,
   challengeId: args.challengeId,
   link: args.link,
+  phoneAuth: FakePhoneAuthService(),
 );
 
 /// The login page reads the auth gate (signed-out notice); never started.
@@ -124,16 +127,7 @@ void main() {
       repository.onRequestPhoneLinkOtp = (_, _, _) async => throw failure;
       final bloc = _loginBloc(repository);
       addTearDown(bloc.close);
-      bloc
-        ..add(
-          const LoginCodeRequested(
-            phoneDigits: '9876543210',
-            email: 'a@b.c',
-            password: 'x',
-          ),
-        )
-        ..add(const LoginFieldEdited('phone'));
-      await expectLater(
+      final seen = expectLater(
         bloc.stream,
         emitsInOrder([
           const LoginSubmitting(),
@@ -146,6 +140,16 @@ void main() {
           ),
         ]),
       );
+      bloc.add(
+        const LoginCodeRequested(
+          phoneDigits: '9876543210',
+          email: 'a@b.c',
+          password: 'x',
+        ),
+      );
+      await pumpEventQueue();
+      bloc.add(const LoginFieldEdited('phone'));
+      await seen;
       expect(repository.linkRequests.single, ['a@b.c', 'x', '+919876543210']);
     });
   });

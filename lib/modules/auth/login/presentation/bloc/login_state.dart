@@ -17,6 +17,17 @@ final class LoginInitial extends LoginState {
   const LoginInitial();
 }
 
+/// The device offered its own number: [digits] are the 10 national digits to
+/// put in the field. Never submitted on its own.
+final class LoginPhoneHinted extends LoginState {
+  const LoginPhoneHinted(this.digits);
+
+  final String digits;
+
+  @override
+  List<Object?> get props => [digits];
+}
+
 /// The code is being requested.
 final class LoginSubmitting extends LoginState {
   const LoginSubmitting();

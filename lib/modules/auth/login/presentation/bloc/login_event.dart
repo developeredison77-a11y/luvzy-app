@@ -35,3 +35,8 @@ final class LoginFieldEdited extends LoginEvent {
   @override
   List<Object?> get props => [field];
 }
+
+/// Offer the device's own number once when the page opens.
+final class LoginPhoneHintRequested extends LoginEvent {
+  const LoginPhoneHintRequested();
+}

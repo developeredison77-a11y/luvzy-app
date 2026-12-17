@@ -14,6 +14,16 @@ final class OtpInitial extends OtpState {
   const OtpInitial();
 }
 
+/// [code] came from the SMS: the page fills the boxes and submits it.
+final class OtpCodeReceived extends OtpState {
+  const OtpCodeReceived(this.code);
+
+  final String code;
+
+  @override
+  List<Object?> get props => [code];
+}
+
 /// The code is being checked.
 final class OtpVerifying extends OtpState {
   const OtpVerifying();

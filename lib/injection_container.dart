@@ -7,6 +7,7 @@ import 'core/composition/app_module.dart';
 import 'core/composition/session_hooks.dart';
 import 'core/config/app_env.dart';
 import 'core/navigation/app_navigator.dart';
+import 'core/phone/phone_auth_service.dart';
 import 'core/push/notification_tap_source.dart';
 import 'core/push/notification_taps.dart';
 import 'core/push/push_device_remote_data_source.dart';
@@ -68,6 +69,7 @@ Future<void> initDependencyInjection({
             (await sl<GetNotificationPermissionStatus>()()).wireValue,
       ),
     )
+    ..registerLazySingleton<PhoneAuthService>(MethodChannelPhoneAuthService.new)
     ..registerLazySingleton<NotificationTapSource>(
       MethodChannelNotificationTapSource.new,
     )

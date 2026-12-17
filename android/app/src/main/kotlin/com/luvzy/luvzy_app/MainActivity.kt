@@ -15,6 +15,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var ringback: CallRingback? = null
+    private var phoneAuth: PhoneAuthChannel? = null
     private var started = false
 
     /** Left PiP while still started: expanded (onResume) or dismissed (onStop) is not known yet. */
@@ -86,6 +87,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        phoneAuth?.stopSmsConsent()
         CallUiState.onChanged = null
         CallUiState.inPip = false
         ringback?.stop()
@@ -94,6 +96,13 @@ class MainActivity : FlutterActivity() {
         main.removeCallbacksAndMessages(null)
         updateLockScreenFlags(dismissKeyguard = false)
         super.onDestroy()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (phoneAuth?.onActivityResult(requestCode, resultCode, data) == true) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onUserLeaveHint() {
@@ -251,6 +260,8 @@ class MainActivity : FlutterActivity() {
         NotificationTapChannel(messenger)
         IncomingCallChannel(this, messenger) { updateLockScreenFlags(dismissKeyguard = true) }
         PermissionAccessChannel(this, messenger)
+        phoneAuth?.dispose()
+        phoneAuth = PhoneAuthChannel(this, messenger)
         ringback = CallRingback(messenger, applicationContext)
         CallUiChannel(applicationContext, messenger, ::minimizeCall, ::pipStatus)
         MethodChannel(messenger, CALL_SERVICE_CHANNEL)
@@ -271,6 +282,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        phoneAuth?.dispose()
+        phoneAuth = null
         ringback?.stop()
         ringback = null
         IncomingCallEvents.attach(null)

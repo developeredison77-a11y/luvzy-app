@@ -21,6 +21,7 @@ import 'package:luvzy_app/shared/widgets/app_toast.dart';
 
 import '../../fakes/auth/auth_test_kit.dart';
 import '../../fakes/auth/fake_auth_repository.dart';
+import '../../fakes/auth/fake_phone_auth_service.dart';
 import '../../fakes/auth/router_harness.dart';
 
 void main() {
@@ -169,6 +170,7 @@ void main() {
             create: (_) => LoginBloc(
               requestLoginOtp: RequestLoginOtp(repository),
               requestPhoneLinkOtp: RequestPhoneLinkOtp(repository),
+              phoneAuth: FakePhoneAuthService(),
             ),
             child: const LoginPage(),
           ),

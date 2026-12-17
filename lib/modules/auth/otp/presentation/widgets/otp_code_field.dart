@@ -72,6 +72,23 @@ class OtpCodeFieldState extends State<OtpCodeField> {
     widget.onChanged('');
   }
 
+  /// Sets every box from [value] (its digits, up to the length) and reports
+  /// the change.
+  void fill(String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    for (var index = 0; index < widget.length; index++) {
+      final digit = index < digits.length ? digits[index] : '';
+      _controllers[index].value = TextEditingValue(
+        text: digit,
+        selection: TextSelection.collapsed(offset: digit.length),
+      );
+    }
+    _nodes[(digits.length - 1).clamp(0, widget.length - 1)].requestFocus();
+    final current = code;
+    widget.onChanged(current);
+    if (current.length == widget.length) widget.onCompleted?.call(current);
+  }
+
   void _onChanged(int index, String value) {
     final digits = value.replaceAll(RegExp(r'\D'), '');
     if (digits.length > 1) {

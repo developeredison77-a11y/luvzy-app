@@ -21,3 +21,13 @@ final class OtpSubmitted extends OtpEvent {
 final class OtpCodeEdited extends OtpEvent {
   const OtpCodeEdited();
 }
+
+/// The member allowed the app to read [code] from the SMS.
+final class OtpCodeAutoFilled extends OtpEvent {
+  const OtpCodeAutoFilled(this.code);
+
+  final String code;
+
+  @override
+  List<Object?> get props => [code];
+}

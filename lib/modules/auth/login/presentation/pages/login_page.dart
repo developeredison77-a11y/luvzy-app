@@ -46,6 +46,19 @@ class _LoginPageState extends State<LoginPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _fields = EditedFields();
+  bool _typed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _offerHint());
+  }
+
+  /// Asks the bloc for the device's own number once per page.
+  void _offerHint() {
+    if (!mounted || _typed || _phone.text.isNotEmpty) return;
+    context.read<LoginBloc>().add(const LoginPhoneHintRequested());
+  }
 
   @override
   void dispose() {
@@ -70,6 +83,9 @@ class _LoginPageState extends State<LoginPage> {
 
   void _onState(BuildContext context, LoginState state) {
     switch (state) {
+      case LoginPhoneHinted(:final digits):
+        // Typed text is never overwritten and nothing is submitted.
+        if (!_typed && _phone.text.isEmpty) _phone.text = digits;
       case LoginCodeSent(:final challenge, :final phone, :final isLink):
         context.push(
           isLink ? AppRoutes.phoneLinkOtp : AppRoutes.otp,
@@ -105,7 +121,8 @@ class _LoginPageState extends State<LoginPage> {
           top: false,
           child: BlocConsumer<LoginBloc, LoginState>(
             // Only a new answer, not a field error being cleared.
-            listenWhen: (previous, current) => previous is LoginSubmitting,
+            listenWhen: (previous, current) =>
+                previous is LoginSubmitting || current is LoginPhoneHinted,
             listener: _onState,
             builder: (context, state) {
               final busy = state is LoginSubmitting;
@@ -208,6 +225,7 @@ class _LoginPageState extends State<LoginPage> {
                                   : l10n.phoneError(error);
                             }),
                             onChanged: (_) {
+                              _typed = true;
                               _fields.edited('phone');
                               context.read<LoginBloc>().add(
                                 const LoginFieldEdited('phone'),

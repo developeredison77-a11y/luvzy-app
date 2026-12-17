@@ -92,7 +92,11 @@ class AuthModule extends AppModule {
         dispose: (bloc) => bloc.close(),
       )
       ..registerFactory(
-        () => LoginBloc(requestLoginOtp: sl(), requestPhoneLinkOtp: sl()),
+        () => LoginBloc(
+          requestLoginOtp: sl(),
+          requestPhoneLinkOtp: sl(),
+          phoneAuth: sl(),
+        ),
       )
       ..registerFactoryParam<OtpBloc, OtpArgs, void>(
         (args, _) => OtpBloc(
@@ -101,6 +105,7 @@ class AuthModule extends AppModule {
           phone: args.phone,
           challengeId: args.challengeId,
           link: args.link,
+          phoneAuth: sl(),
         ),
       )
       ..registerFactoryParam<RegisterBloc, RegisterArgs, void>(
