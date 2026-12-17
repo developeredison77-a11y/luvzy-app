@@ -20,6 +20,7 @@ import '../../../domain/entities/home_spotlight.dart';
 import '../../../../stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import '../../../../stories/rail/presentation/bloc/stories_rail_event.dart';
 import '../../../../stories/rail/presentation/widgets/stories_rail.dart';
+import '../../../../stories/rail/presentation/widgets/stories_section_visibility.dart';
 import '../bloc/home_bloc.dart';
 import '../bloc/home_event.dart';
 import '../bloc/home_state.dart';
@@ -221,16 +222,24 @@ class HomePage extends StatelessWidget {
       const SizedBox(height: BoyHomeTokens.gapM),
       BoyHomeRandomCard(readRole: readRole),
       gap,
-      BoyEyebrow(appText.homeStoriesEyebrow),
-      const SizedBox(height: 6),
-      StoriesRail(
-        ownName: name,
-        ownPhotoUrl: photoUrl,
-        look: StoriesRailLook.segmented,
-        placeholder: skeleton,
-        boneColor: HomeSkeletonStyle.bone,
+      StoriesSectionVisibility(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            BoyEyebrow(appText.homeStoriesEyebrow),
+            const SizedBox(height: 6),
+            StoriesRail(
+              ownName: name,
+              ownPhotoUrl: photoUrl,
+              look: StoriesRailLook.segmented,
+              placeholder: skeleton,
+              boneColor: HomeSkeletonStyle.bone,
+            ),
+            gap,
+          ],
+        ),
       ),
-      gap,
       BoyHomeSpotlightSection(
         section: sections.spotlight,
         onVideoCall: (member) => _callFeatured(context, member),
@@ -322,15 +331,23 @@ class HomePage extends StatelessWidget {
         HomeRandomBanner(readRole: readRole),
       ],
       const SizedBox(height: 24),
-      Eyebrow(appText.homeStoriesEyebrow),
-      const SizedBox(height: 6),
-      StoriesRail(
-        ownName: name,
-        ownPhotoUrl: photoUrl,
-        placeholder: skeleton,
-        boneColor: HomeSkeletonStyle.bone,
+      StoriesSectionVisibility(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Eyebrow(appText.homeStoriesEyebrow),
+            const SizedBox(height: 6),
+            StoriesRail(
+              ownName: name,
+              ownPhotoUrl: photoUrl,
+              placeholder: skeleton,
+              boneColor: HomeSkeletonStyle.bone,
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
-      const SizedBox(height: 24),
       HomeSpotlightSection(
         section: sections.spotlight,
         forGirl: girl,

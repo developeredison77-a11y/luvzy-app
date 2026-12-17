@@ -125,6 +125,22 @@ void main() {
   });
 
   test(
+    'stories switched off with a refused feed load empty, not incomplete',
+    () async {
+      stories.replyStories(
+        settings: {'enabled': false},
+        mine: [storyJson(4, 1, 'Test', mine: true)],
+      );
+      kit.adapter.reply('GET', '/home/stories', 404, {'message': 'x'});
+      final loaded = await start();
+      expect(loaded.settings.enabled, isFalse);
+      expect(loaded.groups, isEmpty);
+      expect(loaded.own, isNull);
+      expect(loaded.profileIncomplete, isFalse);
+    },
+  );
+
+  test(
     'loading more dedupes by id and stops paging when a page fails',
     () async {
       kit.adapter

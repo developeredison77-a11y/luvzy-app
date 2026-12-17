@@ -17,9 +17,10 @@ import 'stories_rail_event.dart';
 import 'stories_rail_state.dart';
 
 /// The stories rail of the home page. The feed and the member's own stories
-/// load side by side and fail on their own: a refused feed (stories off,
-/// profile incomplete) still shows the member's own stories. Website: home
-/// stories strip.
+/// load side by side and fail on their own: a refused feed (profile
+/// incomplete) still shows the member's own stories. Stories switched off by
+/// the admin load empty so the home section hides. Website: home stories
+/// strip.
 class StoriesRailBloc extends Bloc<StoriesRailEvent, StoriesRailState> {
   StoriesRailBloc({
     required GetStoryFeed getFeed,
@@ -120,15 +121,31 @@ class StoriesRailBloc extends Bloc<StoriesRailEvent, StoriesRailState> {
     ]);
     final settings = await settingsFuture;
     if (generation != _generation) return;
+    if (settings != null && !settings.enabled) {
+      // Stories are switched off; the rail hides and a later settings
+      // change reloads it.
+      _settings = settings;
+      _feed = const [];
+      _mine = const [];
+      _cursor = null;
+      _feedFailure = null;
+      emit(_loaded());
+      return;
+    }
     final feed = results[0];
     final mine = results[1];
     // A background reload that fails keeps what is on screen.
     final keep = state is StoriesRailLoaded;
     if (feed is Failure && mine is Failure) {
       if (keep) {
+        // Stories switched back on still show even if both lists failed.
+        final enabledChanged =
+            settings != null && settings.enabled != _settings.enabled;
+        if (settings != null) _settings = settings;
         // A load-more superseded by this reload must not stay stuck.
         final current = state;
-        if (current is StoriesRailLoaded && current.loadingMore) {
+        if (enabledChanged ||
+            (current is StoriesRailLoaded && current.loadingMore)) {
           emit(_loaded());
         }
         return;
