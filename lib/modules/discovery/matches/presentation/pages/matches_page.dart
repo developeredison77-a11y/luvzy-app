@@ -19,6 +19,7 @@ import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/profile_card/profile_card.dart';
 import '../../../../../shared/widgets/profile_card/profile_card_grid.dart';
 import '../../../../../shared/widgets/profile_card/profile_card_skeleton.dart';
+import '../../../../../shared/widgets/widget_memo.dart';
 import '../../../domain/entities/explore.dart';
 import '../../../domain/entities/member_profile.dart';
 import '../../../domain/entities/profile_incomplete.dart';
@@ -55,6 +56,8 @@ class _MatchesPageState extends State<MatchesPage> {
 
   final _search = TextEditingController();
   Timer? _debounce;
+  // Reuses unchanged match cards across rebuilds.
+  final _cards = WidgetMemo();
   late final ExploreBloc _mutual;
   late final ExploreBloc _liked;
 
@@ -155,6 +158,7 @@ class _MatchesPageState extends State<MatchesPage> {
           showInterestChangedToast(context, state);
         } else if (_scroll.hasClients) {
           // A new search starts the tab's list at the top.
+          _cards.clear();
           _scroll.jumpTo(0);
         }
       },
@@ -299,12 +303,13 @@ class _MatchesPageState extends State<MatchesPage> {
           count: state.items.length,
           builder: (context, i) {
             final member = state.items[i];
-            return _card(
-              context,
+            final pending = state.pending.contains(member.id);
+            return _cards(member.id, (
               member,
-              mutual: mutual,
-              pending: state.pending.contains(member.id),
-            );
+              mutual,
+              pending,
+              context,
+            ), () => _card(context, member, mutual: mutual, pending: pending));
           },
         ),
         SliverPaginationFooter(

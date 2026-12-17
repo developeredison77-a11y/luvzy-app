@@ -294,12 +294,16 @@ void main() {
     await rig.openWithdrawals();
     expect(find.byType(WithdrawalTile), findsWidgets);
     expect(find.byType(EarningsTransactionTile), findsNothing);
+    // Scrolling down to the tabs may prefetch activity pages; from here on
+    // the withdrawals tab pages on its own and asks for no activity page.
+    final activityPages = List.of(rig.transactionPages);
+    final activityItems = rig.loaded.transactions.items.length;
 
     // The tab opens at the tab switch, near the end of its first page, so
     // page 2 follows at once; it is held back, one request, no more.
     await rig.drag();
     expect(rig.withdrawalPages, [1, 2]);
-    expect(rig.transactionPages, [1]);
+    expect(rig.transactionPages, activityPages);
     expect(find.byType(PageSkeleton), findsOneWidget);
     gate.complete();
     await tester.pumpAndSettle();
@@ -311,11 +315,11 @@ void main() {
     // Back and forth keeps both lists and asks for nothing again.
     await rig.openActivity();
     expect(find.byType(EarningsTransactionTile), findsWidgets);
-    expect(rig.loaded.transactions.items, hasLength(10));
+    expect(rig.loaded.transactions.items, hasLength(activityItems));
     await rig.openWithdrawals();
     expect(rig.loaded.withdrawals.items, hasLength(25));
     expect(rig.withdrawalPages, [1, 2, 3]);
-    expect(rig.transactionPages, [1]);
+    expect(rig.transactionPages, activityPages);
   });
 
   testWidgets('an empty withdrawals tab shows the empty state', (tester) async {

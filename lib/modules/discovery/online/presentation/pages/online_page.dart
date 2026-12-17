@@ -18,6 +18,7 @@ import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/profile_card/profile_card_grid.dart';
 import '../../../../../shared/widgets/profile_card/profile_card_skeleton.dart';
+import '../../../../../shared/widgets/widget_memo.dart';
 import '../../../domain/entities/explore.dart';
 import '../../../domain/entities/member_profile.dart';
 import '../../../explore/presentation/bloc/explore_bloc.dart';
@@ -53,6 +54,8 @@ class _OnlinePageState extends State<OnlinePage> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
   Timer? _debounce;
+  // Reuses unchanged profile cards across rebuilds.
+  final _cards = WidgetMemo();
 
   @override
   void dispose() {
@@ -106,6 +109,7 @@ class _OnlinePageState extends State<OnlinePage> {
           showInterestChangedToast(context, state);
         } else if (_scroll.hasClients) {
           // A new search or filter starts a new list at the top.
+          _cards.clear();
           _scroll.jumpTo(0);
         }
       },
@@ -267,17 +271,21 @@ class _OnlinePageState extends State<OnlinePage> {
             count: state.items.length,
             builder: (context, i) {
               final member = state.items[i];
-              return OnlineCard(
-                key: ValueKey('online-${member.id}'),
-                member: member,
-                busy: state.pending.contains(member.id),
-                onOpen: () => openMemberProfile(
-                  context,
-                  member,
-                  onBlocked: () => _bloc.add(ExploreMemberRemoved(member.id)),
+              return _cards(
+                member.id,
+                (member, state.pending.contains(member.id), context),
+                () => OnlineCard(
+                  key: ValueKey('online-${member.id}'),
+                  member: member,
+                  busy: state.pending.contains(member.id),
+                  onOpen: () => openMemberProfile(
+                    context,
+                    member,
+                    onBlocked: () => _bloc.add(ExploreMemberRemoved(member.id)),
+                  ),
+                  onToggleInterest: () =>
+                      _bloc.add(ExploreInterestToggled(member)),
                 ),
-                onToggleInterest: () =>
-                    _bloc.add(ExploreInterestToggled(member)),
               );
             },
           ),

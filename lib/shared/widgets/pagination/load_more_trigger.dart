@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -46,6 +48,12 @@ class _LoadMoreTriggerState extends State<LoadMoreTrigger> {
   ScrollMetrics? _metrics;
   ScrollController? _attached;
 
+  /// Offset of the latest scroll event, and whether the reader scrolled
+  /// toward the end since the last check (only scroll events set it, so a
+  /// check after a page lands never looks further ahead).
+  double? _eventPixels;
+  bool _towardEnd = false;
+
   @override
   void initState() {
     super.initState();
@@ -76,13 +84,27 @@ class _LoadMoreTriggerState extends State<LoadMoreTrigger> {
   void _attach() {
     final controller = widget.controller;
     if (controller == null || !widget.enabled) return;
-    controller.addListener(_request);
+    controller.addListener(_onControllerScroll);
     _attached = controller;
   }
 
   void _detach() {
-    _attached?.removeListener(_request);
+    _attached?.removeListener(_onControllerScroll);
     _attached = null;
+  }
+
+  void _onControllerScroll() {
+    final controller = _attached;
+    if (controller != null && controller.hasClients) {
+      _noteScroll(controller.positions.first.pixels);
+    }
+    _request();
+  }
+
+  void _noteScroll(double pixels) {
+    final last = _eventPixels;
+    _eventPixels = pixels;
+    if (last != null && pixels > last) _towardEnd = true;
   }
 
   /// Queues one check for the end of this frame; more requests in the same
@@ -99,7 +121,12 @@ class _LoadMoreTriggerState extends State<LoadMoreTrigger> {
   }
 
   void _check() {
-    if (!widget.enabled) return;
+    if (!widget.enabled) {
+      // A scroll seen while a page was loading must not widen the first
+      // check after it lands.
+      _towardEnd = false;
+      return;
+    }
     final controller = widget.controller;
     final ScrollMetrics? metrics;
     if (controller != null) {
@@ -108,10 +135,22 @@ class _LoadMoreTriggerState extends State<LoadMoreTrigger> {
       metrics = _metrics;
     }
     if (metrics == null) return;
-    if (metrics.extentAfter < widget.threshold) widget.onLoadMore();
+    final moving = _towardEnd;
+    _towardEnd = false;
+    // While the reader scrolls toward the end, ask two screens ahead so a
+    // fast fling does not reach the end before the next page has arrived. A
+    // check after a page lands keeps [threshold], so opening a short list
+    // does not fetch page after page by itself.
+    final ahead = moving
+        ? math.max(widget.threshold, metrics.viewportDimension * 2)
+        : widget.threshold;
+    if (metrics.extentAfter < ahead) widget.onLoadMore();
   }
 
   bool _onScroll(ScrollNotification notification) {
+    if (widget.controller == null && notification.depth == 0) {
+      _noteScroll(notification.metrics.pixels);
+    }
     if (widget.controller == null &&
         widget.enabled &&
         notification.depth == 0) {

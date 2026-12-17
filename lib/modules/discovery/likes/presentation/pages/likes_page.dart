@@ -18,6 +18,7 @@ import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/profile_card/profile_card.dart';
 import '../../../../../shared/widgets/profile_card/profile_card_grid.dart';
 import '../../../../../shared/widgets/profile_card/profile_card_skeleton.dart';
+import '../../../../../shared/widgets/widget_memo.dart';
 import '../../../domain/entities/profile_incomplete.dart';
 import '../../../../auth/gate/presentation/bloc/viewer_role.dart';
 import '../../../domain/entities/received_like.dart';
@@ -45,6 +46,8 @@ class _LikesPageState extends State<LikesPage> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
   Timer? _debounce;
+  // Reuses unchanged like cards across rebuilds.
+  final _cards = WidgetMemo();
 
   @override
   void dispose() {
@@ -95,7 +98,10 @@ class _LikesPageState extends State<LikesPage> {
     final l10n = appText;
     return BlocConsumer<LikesBloc, LikesState>(
       listenWhen: (previous, current) => previous.query != current.query,
-      listener: (context, state) => _toTop(),
+      listener: (context, state) {
+        _cards.clear();
+        _toTop();
+      },
       builder: (context, state) {
         final loaded = state is LikesLoaded ? state : null;
         return LoadMoreTrigger(
@@ -193,7 +199,13 @@ class _LikesPageState extends State<LikesPage> {
         SliverProfileCardGrid(
           columns: 2,
           count: state.items.length,
-          builder: (context, i) => _card(context, state.items[i]),
+          builder: (context, i) {
+            final like = state.items[i];
+            return _cards(like.profile.id, (
+              like,
+              context,
+            ), () => _card(context, like));
+          },
         ),
         SliverPaginationFooter(
           hasMore: state.hasMore,

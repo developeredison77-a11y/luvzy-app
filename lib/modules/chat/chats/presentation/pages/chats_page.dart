@@ -15,6 +15,7 @@ import '../../../../../shared/widgets/page_sliver_scroll.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/page_skeleton.dart';
+import '../../../../../shared/widgets/widget_memo.dart';
 import '../../../domain/entities/chat_conversation.dart';
 import '../bloc/chats_bloc.dart';
 import '../bloc/chats_event.dart';
@@ -35,6 +36,8 @@ class _ChatsPageState extends State<ChatsPage> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
   Timer? _debounce;
+  // Reuses unchanged conversation rows across rebuilds.
+  final _rows = WidgetMemo();
 
   @override
   void dispose() {
@@ -172,14 +175,18 @@ class _ChatsPageState extends State<ChatsPage> {
             }),
             itemBuilder: (context, i) {
               final conversation = visible[i];
-              return EntranceAnimation(
-                id: conversation.id,
-                index: i,
-                child: _row(
-                  conversation,
-                  key: ValueKey(conversation.id),
-                  onTap: () =>
-                      context.push(AppRoutes.threadFor(conversation.id)),
+              return _rows(
+                conversation.id,
+                (conversation, i, context),
+                () => EntranceAnimation(
+                  id: conversation.id,
+                  index: i,
+                  child: _row(
+                    conversation,
+                    key: ValueKey(conversation.id),
+                    onTap: () =>
+                        context.push(AppRoutes.threadFor(conversation.id)),
+                  ),
                 ),
               );
             },
