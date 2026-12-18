@@ -43,6 +43,38 @@ void main() {
     }
   });
 
+  test('release mode ignores both Razorpay flags', () {
+    final values = {
+      'LUVZY_RAZORPAY_CHECKOUT': 'true',
+      'LUVZY_SIDELOAD_TEST_BILLING': 'true',
+    };
+    final release = AppEnv.fromMap(values, releaseMode: true);
+    expect(release.razorpayCheckoutEnabled, isFalse);
+    expect(release.sideloadTestBilling, isFalse);
+    final debug = AppEnv.fromMap(values, releaseMode: false);
+    expect(debug.razorpayCheckoutEnabled, isTrue);
+    expect(debug.sideloadTestBilling, isTrue);
+  });
+
+  test('release API URL guard rejects cleartext and local hosts', () {
+    for (final url in [
+      'http://api.luvzy.in',
+      'https://localhost',
+      'https://127.0.0.1:8002',
+      'https://10.0.2.2',
+      AppEnv.defaultApiBaseUrl,
+      '',
+      'api.luvzy.in',
+    ]) {
+      expect(AppEnv.releaseApiBaseUrlProblem(url), isNotNull, reason: url);
+    }
+    expect(AppEnv.releaseApiBaseUrlProblem('https://api.luvzy.in'), isNull);
+    expect(
+      AppEnv.releaseApiBaseUrlProblem('https://api.luvzy.in:8443'),
+      isNull,
+    );
+  });
+
   test('the socket origin defaults to the API origin', () {
     expect(
       const AppEnv(apiBaseUrl: 'https://api.luvzy.test').socketOrigin,

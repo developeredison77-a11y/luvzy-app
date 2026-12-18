@@ -17,6 +17,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Agora's core and its unused screen-sharing extension merge these in; no READ_PHONE_STATE is requested
+         anywhere, legacy BLUETOOTH is only needed up to Android 11 (BLUETOOTH_CONNECT covers 12+). -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-feature
@@ -68,6 +73,14 @@
                 <data android:scheme="luvzy" android:host="open"/>
             </intent-filter>
         </activity>
+        <!-- Agora's full-screen-sharing extension: screen sharing is not used, so drop its media-projection
+             service and capture activity (Play foreground-service declaration). -->
+        <service
+            android:name="io.agora.rtc2.extensions.MediaProjectionMgr$LocalScreenSharingService"
+            tools:node="remove" />
+        <activity
+            android:name="io.agora.rtc2.extensions.MediaProjectionMgr$LocalScreenCaptureAssistantActivity"
+            tools:node="remove" />
         <service
             android:name=".CallForegroundService"
             android:exported="false"

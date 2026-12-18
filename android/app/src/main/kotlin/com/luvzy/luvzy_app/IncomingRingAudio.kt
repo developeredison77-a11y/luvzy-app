@@ -90,20 +90,20 @@ object IncomingRingAudio {
     ) {
         val app = context.applicationContext
         if (HandledCallStore.isHandled(app, callId, now)) {
-            Log.d(TAG, "start skipped call=$callId reason=handled")
+            if (BuildConfig.DEBUG) Log.d(TAG, "start skipped call=$callId reason=handled")
             return
         }
         // The posted notification already rings (insistent): a second sound would double it.
         if (checkNotification && IncomingCallRinger.isRinging(app, callId)) {
-            Log.d(TAG, "start skipped call=$callId reason=notification-rings")
+            if (BuildConfig.DEBUG) Log.d(TAG, "start skipped call=$callId reason=notification-rings")
             return
         }
         player.attach(app)
         if (!session.start(callId, deadlineMs, now)) {
-            Log.d(TAG, "start skipped call=$callId reason=already-ringing-or-expired")
+            if (BuildConfig.DEBUG) Log.d(TAG, "start skipped call=$callId reason=already-ringing-or-expired")
             return
         }
-        Log.d(TAG, "start call=$callId remainingMs=${deadlineMs - now}")
+        if (BuildConfig.DEBUG) Log.d(TAG, "start call=$callId remainingMs=${deadlineMs - now}")
         val timeout = Runnable { stop(callId, "deadline") }
         synchronized(timeouts) { timeouts.put(callId, timeout)?.let { main.removeCallbacks(it) } }
         main.postDelayed(timeout, deadlineMs - now)
@@ -111,7 +111,7 @@ object IncomingRingAudio {
 
     fun stop(callId: String, reason: String) {
         synchronized(timeouts) { timeouts.remove(callId)?.let { main.removeCallbacks(it) } }
-        if (session.stop(callId)) Log.d(TAG, "stop call=$callId reason=$reason")
+        if (session.stop(callId) && BuildConfig.DEBUG) Log.d(TAG, "stop call=$callId reason=$reason")
     }
 
     /** True while the in-app ring for [callId] is the active one. */
@@ -131,7 +131,7 @@ object IncomingRingAudio {
          */
         private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
             if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                Log.d(TAG, "audio focus lost ($change): sound stopped")
+                if (BuildConfig.DEBUG) Log.d(TAG, "audio focus lost ($change): sound stopped")
                 silenceSound()
             }
         }
@@ -159,7 +159,7 @@ object IncomingRingAudio {
             try {
                 val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                 val plan = RingPlan.forRingerMode(audio.ringerMode)
-                Log.d(TAG, "player start ringerMode=${audio.ringerMode} sound=${plan.sound} vibrate=${plan.vibrate}")
+                if (BuildConfig.DEBUG) Log.d(TAG, "player start ringerMode=${audio.ringerMode} sound=${plan.sound} vibrate=${plan.vibrate}")
                 if (plan.sound) playSound(app, audio)
                 if (plan.vibrate) vibrate(app)
             } catch (error: Throwable) {
@@ -197,7 +197,8 @@ object IncomingRingAudio {
 
         private fun playSound(app: Context, audio: AudioManager) {
             try {
-                Log.d(TAG, "audio focus result=${requestFocus(audio)}")
+                val focusResult = requestFocus(audio)
+                if (BuildConfig.DEBUG) Log.d(TAG, "audio focus result=$focusResult")
                 val tone = RingtoneManager.getRingtone(app, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
                 if (tone == null) {
                     Log.w(TAG, "no default ringtone")
@@ -220,7 +221,7 @@ object IncomingRingAudio {
                     main.postDelayed(restart, 500)
                 }
                 tone.play()
-                Log.d(TAG, "ringtone playing=${tone.isPlaying}")
+                if (BuildConfig.DEBUG) Log.d(TAG, "ringtone playing=${tone.isPlaying}")
             } catch (error: Throwable) {
                 Log.w(TAG, "ringtone failed: ${error.javaClass.simpleName}")
             }

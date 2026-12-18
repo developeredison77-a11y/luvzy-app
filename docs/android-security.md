@@ -83,6 +83,17 @@ Google Play checklist:
 - `main.dart` turns `debugPrint` into a no-op in release (C-08).
 - `tool/build_android_release.sh` builds with `--obfuscate --split-debug-info=build/symbols` (C-07). Archive
   `build/symbols` privately; it decodes crash stack traces. Never ship it.
+- Release build: `tool/build_android_release.sh [aab|apk|both]` (default `both`). Play needs the app bundle
+  (`build/app/outputs/bundle/release/app-release.aab`); the split-per-ABI APKs are for direct distribution. The
+  script aborts on a missing/non-https API URL, either Razorpay flag set to true, and any `.env` key that
+  `app_env.dart` does not read (`.env` ships inside the app). Needs `android/key.properties` and
+  `LUVZY_ANDROID_APPLICATION_ID`.
+- Release startup: `main()` throws if the API base URL is not https or points at localhost/127.0.0.1/10.0.2.2, and
+  `AppEnv` ignores both Razorpay flags under `kReleaseMode`.
+- `targetSdk = 36` (Play requirement). The release source set (`src/release/AndroidManifest.xml`) removes the
+  NFC permission and Razorpay's exported `DeeplinkActivity`; debug keeps them for sideload Test Mode. The main
+  manifest removes Agora's unused screen-sharing service/activity/permission and `READ_PHONE_STATE`, and caps the
+  legacy `BLUETOOTH` permission at API 30. `com.razorpay:checkout` is pinned to 1.6.41 in `build.gradle.kts`.
 
 ## Location
 

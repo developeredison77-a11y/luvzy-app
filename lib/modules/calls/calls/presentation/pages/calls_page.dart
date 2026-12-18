@@ -17,6 +17,7 @@ import '../../../../../shared/widgets/page_sliver_scroll.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../../../shared/widgets/page_skeleton.dart';
+import '../../../../safety/safety_module.dart';
 import '../../../domain/entities/call_record.dart';
 import '../../../domain/entities/call_target.dart';
 import '../../../live_call/presentation/start_call.dart';
@@ -27,12 +28,21 @@ import '../bloc/calls_bloc.dart';
 import '../bloc/calls_event.dart';
 import '../bloc/calls_state.dart';
 import '../widgets/call_history_tile.dart';
+import '../widgets/call_peer_safety.dart';
 import '../widgets/calls_placeholders.dart';
 
 /// Calls: the random-call card (callers), the receive-calls note (hosts) and
 /// the call log with filters, swipe-to-remove and infinite scroll.
 class CallsPage extends StatefulWidget {
-  const CallsPage({super.key});
+  const CallsPage({
+    this.reportSheet = SafetySheets.report,
+    this.blockSheet = SafetySheets.block,
+    super.key,
+  });
+
+  /// The report and block sheets (tests pass fakes).
+  final CallReportSheet reportSheet;
+  final CallBlockSheet blockSheet;
 
   @override
   State<CallsPage> createState() => _CallsPageState();
@@ -43,6 +53,19 @@ class _CallsPageState extends State<CallsPage> {
   CallKindFilter _filter = CallKindFilter.all;
 
   final ScrollController _scroll = ScrollController();
+
+  /// A report or block sheet is open: ignores further taps.
+  bool _safetyOpen = false;
+
+  Future<void> _safety(Future<void> Function() open) async {
+    if (_safetyOpen) return;
+    _safetyOpen = true;
+    try {
+      await open();
+    } finally {
+      _safetyOpen = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -278,6 +301,24 @@ class _CallsPageState extends State<CallsPage> {
                   call: record,
                   onRemove: () => bloc.add(CallHideRequested(record)),
                   callTypes: _callTypes(record),
+                  onReport: canReportCallPeer(record)
+                      ? () => _safety(
+                          () => reportCallPeer(
+                            context,
+                            record,
+                            sheet: widget.reportSheet,
+                          ),
+                        )
+                      : null,
+                  onBlock: canReportCallPeer(record)
+                      ? () => _safety(
+                          () => blockCallPeer(
+                            context,
+                            record,
+                            sheet: widget.blockSheet,
+                          ),
+                        )
+                      : null,
                   onCall: (type) => startCall(
                     context,
                     StartCallRequest.callee(

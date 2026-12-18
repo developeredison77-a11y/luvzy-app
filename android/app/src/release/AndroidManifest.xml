@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Release builds never run Razorpay checkout from the app (Play billing only), so drop the NFC permission
+         and the exported deep-link activity Razorpay merges in. Debug keeps both for sideload Test Mode. -->
+    <uses-permission android:name="android.permission.NFC" tools:node="remove" />
+    <application>
+        <activity
+            android:name="com.razorpay.DeeplinkActivity"
+            tools:node="remove" />
+    </application>
+</manifest>

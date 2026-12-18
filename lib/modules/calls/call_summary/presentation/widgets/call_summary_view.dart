@@ -17,6 +17,8 @@ import '../../../../../shared/widgets/rating_stars.dart';
 import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../calls/presentation/widgets/call_history_tile.dart'
     show callDurationLabel;
+import '../../../calls/presentation/widgets/call_peer_safety.dart';
+import '../../../../safety/safety_module.dart';
 import '../../../domain/entities/call_record.dart';
 import '../../../live_call/presentation/widgets/call_messages.dart';
 import '../../../live_call/presentation/widgets/call_visuals.dart';
@@ -31,10 +33,20 @@ const callRatingCommentMax = 300;
 /// server's talk time and coins, and (for the caller) the rating prompt with
 /// a Skip. [onDone] closes the screen.
 class CallSummaryView extends StatefulWidget {
-  const CallSummaryView({required this.state, required this.onDone, super.key});
+  const CallSummaryView({
+    required this.state,
+    required this.onDone,
+    this.reportSheet = SafetySheets.report,
+    this.blockSheet = SafetySheets.block,
+    super.key,
+  });
 
   final CallSummaryShown state;
   final VoidCallback onDone;
+
+  /// The report and block sheets (tests pass fakes).
+  final CallReportSheet reportSheet;
+  final CallBlockSheet blockSheet;
 
   @override
   State<CallSummaryView> createState() => _CallSummaryViewState();
@@ -43,6 +55,9 @@ class CallSummaryView extends StatefulWidget {
 class _CallSummaryViewState extends State<CallSummaryView> {
   final _comment = TextEditingController();
   final _fields = EditedFields();
+
+  /// A report or block sheet is open: ignores further taps.
+  bool _safetyOpen = false;
 
   @override
   void dispose() {
@@ -57,6 +72,16 @@ class _CallSummaryViewState extends State<CallSummaryView> {
   /// The caller's rating prompt shows once the server says it is open.
   bool get _promptOpen =>
       !_refreshing && _state is! CallSummaryFinished && _state.canRate;
+
+  Future<void> _safety(Future<void> Function() open) async {
+    if (_safetyOpen) return;
+    setState(() => _safetyOpen = true);
+    try {
+      await open();
+    } finally {
+      if (mounted) setState(() => _safetyOpen = false);
+    }
+  }
 
   void _send() {
     setState(_fields.reset);
@@ -149,12 +174,54 @@ class _CallSummaryViewState extends State<CallSummaryView> {
                       onPressed: widget.onDone,
                     ),
                   ],
+                  if (!_refreshing && canReportCallPeer(call)) ...[
+                    const SizedBox(height: 4),
+                    _safetyActions(context, call),
+                  ],
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// Report and block the other member, as quiet text actions under Done.
+  Widget _safetyActions(BuildContext context, CallRecord call) {
+    final l10n = appText;
+    final style = TextButton.styleFrom(
+      minimumSize: const Size(0, AppDimens.minTapTarget),
+      foregroundColor: AppColors.of(context).textMuted,
+    );
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        TextButton.icon(
+          key: const ValueKey('call-summary-report'),
+          style: style,
+          onPressed: _safetyOpen || _busy
+              ? null
+              : () => _safety(
+                  () =>
+                      reportCallPeer(context, call, sheet: widget.reportSheet),
+                ),
+          icon: const Icon(Icons.flag_outlined, size: 18),
+          label: Text(l10n.callsReportAction),
+        ),
+        const SizedBox(width: 8),
+        TextButton.icon(
+          key: const ValueKey('call-summary-block'),
+          style: style,
+          onPressed: _safetyOpen || _busy
+              ? null
+              : () => _safety(
+                  () => blockCallPeer(context, call, sheet: widget.blockSheet),
+                ),
+          icon: const Icon(Icons.block, size: 18),
+          label: Text(l10n.callsBlockAction),
+        ),
+      ],
     );
   }
 

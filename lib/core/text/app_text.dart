@@ -354,6 +354,10 @@ class AppText {
     return 'Call $name';
   }
 
+  String get callsReportAction => 'Report';
+
+  String get callsBlockAction => 'Block';
+
   String get callsIncomingAcceptSemantic => 'Accept call';
 
   String callsIncomingBodyAudio(Object name) {

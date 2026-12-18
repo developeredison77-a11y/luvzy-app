@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 /// How much of each API call the debug logger prints (`API_LOG` in `.env`).
@@ -36,7 +37,11 @@ class AppEnv extends Equatable {
   factory AppEnv.fromDotenv() =>
       AppEnv.fromMap(dotenv.isInitialized ? dotenv.env : const {});
 
-  factory AppEnv.fromMap(Map<String, String> values) {
+  /// [releaseMode] defaults to [kReleaseMode]; tests pass it to cover release.
+  factory AppEnv.fromMap(
+    Map<String, String> values, {
+    bool releaseMode = kReleaseMode,
+  }) {
     String read(String key) => values[key]?.trim() ?? '';
     final base = read('LUVZY_API_BASE_URL');
     final scheme = read('REVERB_SCHEME').toLowerCase();
@@ -50,16 +55,35 @@ class AppEnv extends Equatable {
       reverbScheme: scheme == 'http' ? 'http' : 'https',
       reverbOrigin: _withoutTrailingSlash(read('REVERB_ORIGIN')),
       // Only the literal `true` unlocks checkout; anything else keeps it off.
-      razorpayCheckoutEnabled: read('LUVZY_RAZORPAY_CHECKOUT') == 'true',
+      // Release builds ignore it (Razorpay Test Mode is for sideloaded debug only).
+      razorpayCheckoutEnabled:
+          !releaseMode && read('LUVZY_RAZORPAY_CHECKOUT') == 'true',
       // Only the literal `true`; the wallet module also ignores it in release
       // builds, and the release script rejects it.
-      sideloadTestBilling: read('LUVZY_SIDELOAD_TEST_BILLING') == 'true',
+      sideloadTestBilling:
+          !releaseMode && read('LUVZY_SIDELOAD_TEST_BILLING') == 'true',
       apiLogMode: switch (read('API_LOG').toLowerCase()) {
         'basic' => ApiLogMode.basic,
         'full' => ApiLogMode.full,
         _ => ApiLogMode.off,
       },
     );
+  }
+
+  /// Why [apiBaseUrl] is unfit for a release build, or null when it is fine:
+  /// it must be `https` and not a local or emulator host. Pure, so tests can
+  /// cover it; `main()` calls it under `kReleaseMode` and fails fast.
+  static String? releaseApiBaseUrlProblem(String apiBaseUrl) {
+    final uri = Uri.tryParse(apiBaseUrl);
+    if (uri == null || !uri.hasAuthority || uri.host.isEmpty) {
+      return 'LUVZY_API_BASE_URL is not a valid URL';
+    }
+    if (uri.scheme != 'https') return 'LUVZY_API_BASE_URL must use https';
+    const localHosts = {'localhost', '127.0.0.1', '10.0.2.2', '0.0.0.0', '::1'};
+    if (localHosts.contains(uri.host.toLowerCase())) {
+      return 'LUVZY_API_BASE_URL must not point at a local host';
+    }
+    return null;
   }
 
   /// The Android emulator's address for the host machine.

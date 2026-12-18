@@ -73,6 +73,8 @@ class CallHistoryTile extends StatelessWidget {
     required this.onRemove,
     this.callTypes = const [],
     this.onCall,
+    this.onReport,
+    this.onBlock,
     this.now,
     super.key,
   });
@@ -86,6 +88,11 @@ class CallHistoryTile extends StatelessWidget {
 
   /// Starts a call of the chosen type.
   final void Function(CallType type)? onCall;
+
+  /// Report or block the other member from the details dialog. A null
+  /// callback hides its action.
+  final VoidCallback? onReport;
+  final VoidCallback? onBlock;
 
   /// The clock for the relative time (tests pin it); defaults to now.
   final DateTime? now;
@@ -260,8 +267,18 @@ class CallHistoryTile extends StatelessWidget {
   }
 
   void _showDetails(BuildContext context, String name) {
+    final l10n = appText;
     final when = _when(context);
     final types = _types;
+    // One tap only: the dialog closes before the sheet opens.
+    var chosen = false;
+    void choose(BuildContext dialogContext, VoidCallback action) {
+      if (chosen) return;
+      chosen = true;
+      Navigator.pop(dialogContext);
+      action();
+    }
+
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -287,6 +304,29 @@ class CallHistoryTile extends StatelessWidget {
                   Navigator.pop(dialogContext);
                   onCall!(type);
                 },
+              ),
+            ],
+            if (onReport != null || onBlock != null) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                children: [
+                  if (onReport != null)
+                    TextButton.icon(
+                      key: const ValueKey('call-details-report'),
+                      onPressed: () => choose(dialogContext, onReport!),
+                      icon: const Icon(Icons.flag_outlined, size: 18),
+                      label: Text(l10n.callsReportAction),
+                    ),
+                  if (onBlock != null)
+                    TextButton.icon(
+                      key: const ValueKey('call-details-block'),
+                      onPressed: () => choose(dialogContext, onBlock!),
+                      icon: const Icon(Icons.block, size: 18),
+                      label: Text(l10n.callsBlockAction),
+                    ),
+                ],
               ),
             ],
           ],

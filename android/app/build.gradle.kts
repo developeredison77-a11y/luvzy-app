@@ -27,6 +27,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     kotlinOptions {
         jvmTarget = JavaVersion.VERSION_11.toString()
     }
@@ -37,7 +41,7 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -98,6 +102,11 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:21.4.0")
     implementation("com.google.android.gms:play-services-auth-api-phone:18.2.0")
     testImplementation("junit:junit:4.13.2")
+}
+
+// Pin Razorpay Checkout (razorpay_flutter declares 1.6.+) to the audited version so a release is reproducible.
+configurations.all {
+    resolutionStrategy.force("com.razorpay:checkout:1.6.41")
 }
 
 gradle.taskGraph.whenReady {

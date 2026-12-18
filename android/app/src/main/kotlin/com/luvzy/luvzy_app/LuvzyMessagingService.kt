@@ -38,7 +38,7 @@ class LuvzyMessagingService : FirebaseMessagingService() {
         if (AppVisibility.resumed) {
             // On screen the notification is not posted: the native ring audio sounds at once (idempotent
             // by call id) and the poll is nudged so Flutter shows the incoming screen.
-            Log.d(RING_TAG, "fcm incoming while resumed call=${payload.callId}")
+            if (BuildConfig.DEBUG) Log.d(RING_TAG, "fcm incoming while resumed call=${payload.callId}")
             // On the main thread, like onStop's hand-off to the notification, and re-checked there so the
             // two never both ring.
             val app = applicationContext

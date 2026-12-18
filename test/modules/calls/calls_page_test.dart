@@ -13,11 +13,15 @@ import 'package:luvzy_app/modules/calls/calls/presentation/bloc/calls_event.dart
 import 'package:luvzy_app/modules/calls/calls/presentation/bloc/calls_state.dart';
 import 'package:luvzy_app/modules/calls/calls/presentation/pages/calls_page.dart';
 import 'package:luvzy_app/modules/calls/calls/presentation/widgets/call_history_tile.dart';
+import 'package:luvzy_app/modules/calls/calls/presentation/widgets/call_peer_safety.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart'
     show CallType;
 import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
+import 'package:luvzy_app/modules/safety/block/presentation/widgets/block_member_sheet.dart';
+import 'package:luvzy_app/modules/safety/domain/entities/blocked_member.dart';
+import 'package:luvzy_app/modules/safety/safety_module.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
 
 import '../../fakes/calls/call_alerts_fakes.dart';
@@ -52,6 +56,8 @@ Future<(CallHarness, CallsBloc)> _pumpCalls(
   WidgetTester tester,
   GatedHttpAdapter api, {
   String role = 'boy',
+  CallReportSheet? reportSheet,
+  CallBlockSheet? blockSheet,
 }) async {
   final h = CallHarness(adapter: api, role: role);
   final bloc = callsBlocFor(h.repository)..add(const CallsStarted());
@@ -62,7 +68,10 @@ Future<(CallHarness, CallsBloc)> _pumpCalls(
   });
   await pumpApp(
     tester,
-    const CallsPage(),
+    CallsPage(
+      reportSheet: reportSheet ?? SafetySheets.report,
+      blockSheet: blockSheet ?? SafetySheets.block,
+    ),
     providers: [
       BlocProvider<CallsBloc>.value(value: bloc),
       BlocProvider<ActiveCallBloc>.value(value: h.bloc),
@@ -501,6 +510,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey(32)), findsOneWidget);
       expect(find.byKey(const ValueKey(31)), findsNothing);
+    });
+
+    testWidgets('the details dialog reports and blocks the other member', (
+      tester,
+    ) async {
+      _ignoreTestFontOverflow();
+      final blocks = <BlockTarget>[];
+      final reports = <int>[];
+      final api = _api(() => [_answered(51)]);
+      await _pumpCalls(
+        tester,
+        api,
+        reportSheet: (context, target) async {
+          reports.add(target.userId);
+          return null;
+        },
+        blockSheet: (context, target) async {
+          blocks.add(target);
+          return BlockScope.all;
+        },
+      );
+      await tester.tap(find.byKey(const ValueKey(51)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('call-details-report')));
+      await tester.pumpAndSettle();
+      expect(reports, [151]);
+
+      await tester.tap(find.byKey(const ValueKey(51)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('call-details-block')));
+      await tester.pumpAndSettle();
+      expect(blocks.single.userId, 151);
+      expect(blocks.single.name, 'Ananya');
     });
 
     testWidgets('a row shows the name, kind badge and duration chip; '
