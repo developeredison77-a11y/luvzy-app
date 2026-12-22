@@ -31,3 +31,8 @@ final class CallAlertsExplanationAccepted extends CallAlertsEvent {
 final class CallAlertsExplanationDismissed extends CallAlertsEvent {
   const CallAlertsExplanationDismissed();
 }
+
+/// The battery advice was closed.
+final class CallAlertsAdviceDismissed extends CallAlertsEvent {
+  const CallAlertsAdviceDismissed();
+}

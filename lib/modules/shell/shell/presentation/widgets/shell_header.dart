@@ -280,34 +280,48 @@ class _BalancePlaceholder extends StatelessWidget {
                       border: Border.all(color: Glass.border),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 7,
+                      padding: const EdgeInsetsDirectional.only(
+                        start: 8,
+                        end: 4,
+                        top: 4,
+                        bottom: 4,
                       ),
-                      // The real label sets the height; the bones sit on it.
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minWidth: 40),
-                        child: Stack(
-                          children: [
-                            Opacity(opacity: 0, child: label),
-                            const Positioned.fill(
-                              child: SkeletonBones(
-                                color: Skeletons.raisedBone,
-                                child: Row(
-                                  children: [
-                                    SkeletonCircle(size: 14),
-                                    SizedBox(width: 6),
-                                    Expanded(
-                                      child: Center(
-                                        child: SkeletonLine(height: 8),
-                                      ),
+                      // Same Plus slot as the real pill, so nothing moves
+                      // when the balance arrives.
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // The real label sets the height; the bones sit on it.
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 40),
+                            child: Stack(
+                              children: [
+                                Opacity(opacity: 0, child: label),
+                                const Positioned.fill(
+                                  child: SkeletonBones(
+                                    color: Skeletons.raisedBone,
+                                    child: Row(
+                                      children: [
+                                        SkeletonCircle(size: 14),
+                                        SizedBox(width: 6),
+                                        Expanded(
+                                          child: Center(
+                                            child: SkeletonLine(height: 8),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
+                                  ),
                                 ),
-                              ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 6),
+                          const SkeletonBones(
+                            color: Skeletons.raisedBone,
+                            child: SkeletonCircle(size: _BuyCoinsPlus.size),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -317,6 +331,28 @@ class _BalancePlaceholder extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The small violet Plus beside the boy's coin balance: it shows that a tap
+/// buys coins. Drawn only; the balance chip around it handles the tap.
+class _BuyCoinsPlus extends StatelessWidget {
+  const _BuyCoinsPlus();
+
+  static const double size = 24;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('shell-buy-coins-plus'),
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: Palette.gradient,
+      ),
+      child: const Icon(Icons.add_rounded, size: 16, color: Palette.white),
     );
   }
 }
@@ -344,9 +380,20 @@ class _BalanceChip extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: Styles.quicksand13Bold.copyWith(color: Palette.gold),
     );
+    // The balance and its Plus open the same page (Buy coins), so they share
+    // one tap target instead of two buttons side by side.
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: label),
+        const SizedBox(width: 6),
+        const _BuyCoinsPlus(),
+      ],
+    );
     final chip = Semantics(
       button: true,
-      label: '${appText.homeBalanceTitle}: $shown',
+      label:
+          '${appText.homeBalanceTitle}: $shown, ${appText.settingsLinkWalletTitle}',
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -359,9 +406,9 @@ class _BalanceChip extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: pill ? 4 : 8),
             child: Center(
-              // In the pill look the chip hugs its content, so the slot's
-              // Align can place it next to the bell.
-              widthFactor: pill ? 1 : null,
+              // The chip hugs its content, so the slot's Align can place it
+              // next to the bell.
+              widthFactor: 1,
               child: pill
                   ? DecoratedBox(
                       decoration: BoxDecoration(
@@ -370,27 +417,27 @@ class _BalanceChip extends StatelessWidget {
                         border: Border.all(color: Glass.border),
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 7,
+                        padding: const EdgeInsetsDirectional.only(
+                          start: 8,
+                          end: 4,
+                          top: 4,
+                          bottom: 4,
                         ),
-                        child: label,
+                        child: content,
                       ),
                     )
-                  : label,
+                  : content,
             ),
           ),
         ),
       ),
     );
-    // The pill may shrink (ellipsis) rather than overflow the header row.
-    // A large flex so the header's Spacer does not take half the room.
-    // Right-aligned inside its slot, next to the bell.
-    return pill
-        ? Flexible(
-            flex: 1000,
-            child: Align(alignment: Alignment.centerRight, child: chip),
-          )
-        : chip;
+    // The chip (pill or plain) may shrink (ellipsis) rather than overflow the
+    // header row on a small phone. A large flex so the header's Spacer does
+    // not take half the room. Right-aligned inside its slot, next to the bell.
+    return Flexible(
+      flex: 1000,
+      child: Align(alignment: Alignment.centerRight, child: chip),
+    );
   }
 }

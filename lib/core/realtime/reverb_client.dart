@@ -56,6 +56,7 @@ class ReverbClient {
     Random? random,
     this.pongTimeout = const Duration(seconds: 30),
     this.maxBackoff = const Duration(seconds: 30),
+    this.closeTimeout = const Duration(seconds: 2),
     bool requireSecure = kReleaseMode,
   }) : _api = api,
        _env = env,
@@ -73,11 +74,28 @@ class ReverbClient {
   final Duration pongTimeout;
   final Duration maxBackoff;
 
+  /// How long closing waits for the socket to finish closing.
+  final Duration closeTimeout;
+
   final _events = StreamController<ReverbEvent>.broadcast();
   final _reconnected = StreamController<void>.broadcast();
 
   /// Private channel names (with the `private-` prefix) to keep subscribed.
   final Set<String> _channels = {};
+
+  /// Channels the server confirmed on the current connection.
+  final Set<String> _confirmed = {};
+
+  /// A failed authorization (timeout, 5xx, 429) is retried quickly with
+  /// these delays, then every [_authRetrySlowDelay] while the connection lives.
+  static const _authRetryDelays = [
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 45),
+  ];
+  static const _authRetrySlowDelay = Duration(seconds: 60);
+  final Map<String, Timer> _authRetries = {};
+  final Map<String, int> _authAttempts = {};
 
   WebSocketChannel? _socket;
   StreamSubscription<Object?>? _subscription;
@@ -101,14 +119,25 @@ class ReverbClient {
   bool get isRunning => _running;
   bool get isConnected => _socketId != null;
 
+  /// Whether the server confirmed the subscription to [channel] on the
+  /// current connection (a connected socket whose channel authorization
+  /// failed receives nothing).
+  bool isSubscribed(String channel) =>
+      isConnected && _confirmed.contains(channel);
+
   /// Channels this client keeps subscribed.
   Set<String> get channels => Set.unmodifiable(_channels);
 
   /// Connects (no-op without Reverb configuration or when already running).
-  void start() {
+  ///
+  /// With [announceConnect] the first connection also fires [reconnected]:
+  /// the socket was down on purpose (the app was in the background), so
+  /// updates may have been missed.
+  void start({bool announceConnect = false}) {
     if (_running || !_env.realtimeConfigured) return;
     if (_requireSecure && _env.socketScheme != 'wss') return;
     _running = true;
+    _everConnected = announceConnect;
     _open();
   }
 
@@ -128,6 +157,9 @@ class ReverbClient {
   }
 
   void unsubscribe(String channel) {
+    _confirmed.remove(channel);
+    _authRetries.remove(channel)?.cancel();
+    _authAttempts.remove(channel);
     if (_channels.remove(channel) && _socketId != null) {
       _send('pusher:unsubscribe', {'channel': channel});
     }
@@ -174,6 +206,12 @@ class ReverbClient {
   Future<void> _closeSocket() async {
     _generation++;
     _socketId = null;
+    _confirmed.clear();
+    for (final timer in _authRetries.values) {
+      timer.cancel();
+    }
+    _authRetries.clear();
+    _authAttempts.clear();
     _activityTimer?.cancel();
     _pongTimer?.cancel();
     _reconnectTimer?.cancel();
@@ -182,7 +220,15 @@ class ReverbClient {
     _subscription = null;
     _socket = null;
     if (subscription != null) unawaited(subscription.cancel());
-    await socket?.sink.close();
+    if (socket == null) return;
+    try {
+      await socket.sink.close().timeout(closeTimeout);
+    } on Object {
+      // The connection is dead (for example the network went away while the
+      // phone slept) and may never finish closing: it is dropped, so a stop,
+      // and the reopen queued behind it, are not blocked. Its events are
+      // already ignored (the generation moved on).
+    }
   }
 
   void _onClosed(int? code) {
@@ -227,6 +273,11 @@ class ReverbClient {
         _send('pusher:pong', const {});
       case 'pusher:pong':
         _pongTimer?.cancel();
+      case 'pusher_internal:subscription_succeeded':
+        final channel = message['channel'];
+        if (channel is String && _channels.contains(channel)) {
+          _confirmed.add(channel);
+        }
       case 'pusher:error':
         _onProtocolError(data['code']);
       default:
@@ -298,11 +349,34 @@ class ReverbClient {
           // Not allowed on this channel (for example a member channel while
           // the account is gated): not fatal for the others.
           _channels.remove(channel);
+          _confirmed.remove(channel);
         default:
-          // Retried on the next connection.
-          break;
+          // Transient (timeout, 5xx, 429): retried while this connection
+          // lives. An answer for an old connection, or for a channel no
+          // longer wanted, is ignored.
+          if (socketId == _socketId && _channels.contains(channel)) {
+            _retryAuthorize(channel, socketId);
+          }
       }
     }
+  }
+
+  /// Retries after 5, 15 and 45 s, then every 60 s for as long as the
+  /// connection lives and the channel is wanted (the timers are dropped with
+  /// the socket, on stop and on unsubscribe).
+  void _retryAuthorize(String channel, String socketId) {
+    final attempt = _authAttempts[channel] ?? 0;
+    final delay = attempt < _authRetryDelays.length
+        ? _authRetryDelays[attempt]
+        : _authRetrySlowDelay;
+    _authAttempts[channel] = attempt + 1;
+    _authRetries[channel]?.cancel();
+    _authRetries[channel] = Timer(delay, () {
+      _authRetries.remove(channel);
+      if (socketId == _socketId && _channels.contains(channel)) {
+        unawaited(_authorize(channel));
+      }
+    });
   }
 
   void _send(String event, Map<String, Object?> data) {

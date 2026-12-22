@@ -20,6 +20,7 @@ import 'package:luvzy_app/modules/shell/shell/presentation/bloc/shell_state.dart
 import 'package:luvzy_app/modules/shell/shell/presentation/pages/shell_page.dart';
 import 'package:luvzy_app/modules/shell/shell/presentation/widgets/shell_tabs.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
+import 'package:luvzy_app/shared/widgets/tab_reselect_scope.dart';
 
 import '../../fakes/calls/call_harness.dart';
 import '../../fakes/core/fake_http_adapter.dart';
@@ -151,6 +152,40 @@ void main() {
       expect(find.text(_en.commonNavDiscover), findsOneWidget);
     });
 
+    testWidgets('tapping Home while on Home bumps the reselect scope', (
+      tester,
+    ) async {
+      await _pump(tester, role: 'boy');
+      ValueNotifier<int> scope() =>
+          TabReselectScope.maybeOf(tester.element(find.text('page-home')))!;
+      final reselects = scope();
+      expect(reselects.value, 0);
+
+      await tester.tap(find.text(_en.commonNavHome));
+      await tester.pumpAndSettle();
+      expect(reselects.value, 1);
+
+      // Coming back from another tab is not a reselect.
+      await tester.tap(find.text(_en.commonNavCalls));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_en.commonNavHome));
+      await tester.pumpAndSettle();
+      expect(reselects.value, 1);
+
+      // Tapping another tab while on it never bumps Home's counter.
+      await tester.tap(find.text(_en.commonNavCalls));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_en.commonNavCalls));
+      await tester.pumpAndSettle();
+      expect(reselects.value, 1);
+
+      await tester.tap(find.text(_en.commonNavHome));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_en.commonNavHome));
+      await tester.pumpAndSettle();
+      expect(reselects.value, 2);
+    });
+
     testWidgets('the Discover tab opens Explore', (tester) async {
       await _pump(tester, role: 'boy');
       await tester.tap(find.text(_en.commonNavDiscover));
@@ -271,6 +306,38 @@ void main() {
       expect(find.text('page-wallet'), findsOneWidget);
     });
 
+    testWidgets('the Plus beside the balance opens Buy coins (the wallet)', (
+      tester,
+    ) async {
+      await _pump(tester);
+      final plus = find.byKey(const ValueKey('shell-buy-coins-plus'));
+      expect(plus, findsOneWidget);
+      // Right beside the balance, inside the same tap target.
+      final coin = tester.getRect(find.text('🪙 610'));
+      final plusRect = tester.getRect(plus);
+      expect(plusRect.left - coin.right, inInclusiveRange(0, 12));
+      expect((plusRect.center.dy - coin.center.dy).abs(), lessThan(2));
+      // One button for screen readers: the balance, then what a tap does.
+      expect(
+        find.ancestor(
+          of: plus,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Semantics &&
+                w.properties.button == true &&
+                w.properties.label ==
+                    '${_en.homeBalanceTitle}: 610, '
+                        '${_en.settingsLinkWalletTitle}',
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(plus);
+      await tester.pumpAndSettle();
+      expect(find.text('page-wallet'), findsOneWidget);
+    });
+
     testWidgets('follows realtime wallet changes', (tester) async {
       final s = await _pump(tester);
       s.shell.balance = 700;
@@ -326,6 +393,7 @@ void main() {
       final s = await _pump(tester, role: 'girl');
       expect(find.byTooltip(_en.commonPresenceOnline), findsOneWidget);
       expect(find.textContaining('🪙'), findsNothing);
+      expect(find.byKey(const ValueKey('shell-buy-coins-plus')), findsNothing);
       expect(s.kit.adapter.sent('GET', '/wallet'), isEmpty);
     });
 

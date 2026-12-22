@@ -355,51 +355,11 @@ void main() {
     }
   });
 
-  group('activity labels line up', () {
-    for (final state in const ['loading', 'populated']) {
-      for (final width in const [320.0, 390.0]) {
-        testWidgets('$state at ${width.toInt()}', (tester) async {
-          final page = await _pump(
-            tester,
-            width: width,
-            loading: state == 'loading',
-            setup: state == 'loading' ? null : _populate,
-          );
-          double top(String key, String label) => tester
-              .getTopLeft(
-                find.descendant(
-                  of: find.byKey(ValueKey('home-activity-$key')),
-                  matching: find.text(label),
-                ),
-              )
-              .dy;
-          final tops = [
-            top('online', 'Girls Online'),
-            top('likes', 'Liked You'),
-            top('chats', 'Unread Chats'),
-          ];
-          expect(tops[1], closeTo(tops[0], .5), reason: '$tops');
-          expect(tops[2], closeTo(tops[0], .5), reason: '$tops');
-          expect(tester.takeException(), isNull);
-          await _finish(tester, page);
-        });
-      }
-    }
-  });
-
   group('tap targets are at least 48 x 48', () {
     for (final width in const [320.0, 390.0]) {
       for (final scale in const [1.0, 2.0]) {
         testWidgets('at ${width.toInt()} x$scale', (tester) async {
           await _pump(tester, width: width, scale: scale, setup: _populate);
-          for (final key in const ['online', 'likes', 'chats']) {
-            await _show(tester, find.byKey(ValueKey('home-activity-$key')));
-            _expectTarget(
-              tester,
-              find.byKey(ValueKey('home-activity-$key')),
-              'activity $key',
-            );
-          }
           _expectTarget(tester, find.byKey(_sticky), 'sticky random call');
           await _show(tester, find.text(_en.homeHeroStartRandomCall).first);
           _expectTarget(
@@ -541,7 +501,6 @@ void main() {
       expect(find.byType(HomeActiveSection), findsOneWidget);
       for (final type in [
         BoyHomeWelcome,
-        BoyHomeActivity,
         BoyHomeActiveSection,
         BoyActiveCard,
         BoyHomeRandomCard,
@@ -596,22 +555,6 @@ void main() {
         await tester.tap(find.text(_en.commonNavHome));
         await tester.pumpAndSettle();
         expect(find.byType(BoyHomeWelcome), findsOneWidget, reason: entry.key);
-      }
-    });
-
-    testWidgets('activity columns lead to Explore, Likes and Chats', (
-      tester,
-    ) async {
-      final page = await _pump(tester, setup: _populate);
-      for (final entry in {
-        'online': 'page-explore',
-        'likes': 'page-likes',
-        'chats': 'page-chats',
-      }.entries) {
-        await _tap(tester, find.byKey(ValueKey('home-activity-${entry.key}')));
-        expect(find.text(entry.value), findsOneWidget, reason: entry.key);
-        page.router.go(AppRoutes.home);
-        await tester.pumpAndSettle();
       }
     });
 

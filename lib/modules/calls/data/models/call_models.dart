@@ -136,14 +136,12 @@ abstract final class CallModels {
       cooldownUntil: asDate(map['cooldown_until']),
       limit: switch (asStringOrNull(map['limit'])) {
         'balance' => CallGiftLimit.balance,
-        'daily_cap' => CallGiftLimit.dailyCap,
-        'pair_cap' => CallGiftLimit.pairCap,
+        'call_cap' => CallGiftLimit.callCap,
         'paused' => CallGiftLimit.paused,
         _ => null,
       },
-      dailyRemaining: asIntOrNull(map['daily_remaining']),
-      pairRemaining: asIntOrNull(map['pair_remaining']),
-      resetsAt: asDate(map['resets_at']),
+      callGiftsRemaining: asIntOrNull(map['call_gifts_remaining']),
+      callGiftLimit: asIntOrNull(map['call_gift_limit']),
     );
   }
 

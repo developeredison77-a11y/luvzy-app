@@ -237,6 +237,63 @@ void main() {
     expect(find.text('Comment posted.'), findsOneWidget);
   });
 
+  /// A phone-sized screen (360 x 800) with a [keyboard]-high keyboard open.
+  void usePhoneWithKeyboard(WidgetTester tester, {double keyboard = 330}) {
+    tester.view.physicalSize = const Size(720, 1600);
+    tester.view.devicePixelRatio = 2;
+    tester.view.viewInsets = FakeViewPadding(bottom: keyboard * 2);
+    addTearDown(tester.view.reset);
+  }
+
+  testWidgets('the keyboard open on a phone does not overflow the page', (
+    tester,
+  ) async {
+    usePhoneWithKeyboard(tester);
+    kit.adapter.reply('GET', '/home/stories/11/comments', 200, {
+      'data': {
+        'data': [commentJson(5, 'Nice')],
+        'current_page': 1,
+        'last_page': 1,
+      },
+    });
+    await show(tester);
+    await tester.showKeyboard(find.byType(TextField));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    // The field sits just above the keyboard, and the comment stays visible.
+    final field = tester.getRect(find.byType(TextField));
+    expect(field.bottom, lessThanOrEqualTo(800 - 330));
+    expect(find.text('Nice').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('posting closes the keyboard and shows the new comment on top', (
+    tester,
+  ) async {
+    usePhoneWithKeyboard(tester);
+    serveComments(1);
+    kit.adapter.reply('POST', '/home/stories/11/comments', 201, {
+      'data': commentJson(900, 'Great!', mine: true),
+    });
+    await show(tester);
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Great!');
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.tap(find.byTooltip(appText.storiesCommentsSend));
+    await settle(tester);
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(
+      FocusManager.instance.primaryFocus?.context?.widget,
+      isNot(isA<EditableText>()),
+    );
+    expect(find.text('Great!').hitTestable(), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+  });
+
   testWidgets('a 422 on the comment shows under the field until edited', (
     tester,
   ) async {

@@ -20,6 +20,7 @@ enum RealtimeResource {
   notifications('notifications'),
   stories('stories'),
   spotlight('spotlight'),
+  referrals('referrals'),
   safety('safety'),
   support('support');
 

@@ -26,8 +26,10 @@ class WithdrawalEligibility extends Equatable {
     this.maximum,
     this.withdrawable,
     this.pendingBalance,
+    this.referralReviewBalance,
     this.pendingNextReleaseAt,
     this.earningsHoldDays,
+    this.payoutTargetDays,
     this.checks = const [],
     this.blockingReasons = const [],
   });
@@ -39,8 +41,12 @@ class WithdrawalEligibility extends Equatable {
 
   /// Earnings still held back (not withdrawable yet).
   final String? pendingBalance;
+
+  /// Referral earnings still under review (not withdrawable yet).
+  final String? referralReviewBalance;
   final DateTime? pendingNextReleaseAt;
   final int? earningsHoldDays;
+  final int? payoutTargetDays;
   final List<EligibilityCheck> checks;
 
   /// The server's texts for what blocks a withdrawal.
@@ -53,8 +59,10 @@ class WithdrawalEligibility extends Equatable {
     maximum,
     withdrawable,
     pendingBalance,
+    referralReviewBalance,
     pendingNextReleaseAt,
     earningsHoldDays,
+    payoutTargetDays,
     checks,
     blockingReasons,
   ];
@@ -73,6 +81,10 @@ class WithdrawalRecord extends Equatable {
     this.rejectionReason,
     this.completedAt,
     this.settlementReference,
+    this.hostMessage,
+    this.cancelledAt,
+    this.canCancel = false,
+    this.suggestedPayoutAt,
   });
 
   final int id;
@@ -97,6 +109,17 @@ class WithdrawalRecord extends Equatable {
   /// The bank's settlement reference of a paid withdrawal.
   final String? settlementReference;
 
+  /// The review team's optional message for a rejected or failed request.
+  final String? hostMessage;
+  final DateTime? cancelledAt;
+
+  /// Only a pending request can be cancelled (the server's answer).
+  final bool canCancel;
+
+  /// Informational "usually paid by" date (request date plus the payout
+  /// target); never a deadline.
+  final DateTime? suggestedPayoutAt;
+
   @override
   List<Object?> get props => [
     id,
@@ -109,5 +132,9 @@ class WithdrawalRecord extends Equatable {
     rejectionReason,
     completedAt,
     settlementReference,
+    hostMessage,
+    cancelledAt,
+    canCancel,
+    suggestedPayoutAt,
   ];
 }

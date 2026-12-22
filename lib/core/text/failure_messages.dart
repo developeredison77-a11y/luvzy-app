@@ -9,6 +9,9 @@ extension FailureMessages on AppText {
     final server = failure.serverMessage?.trim();
     if (server != null && server.isNotEmpty) return server;
     if (failure.code == 'stale_settings') return settingsToastStale;
+    if (failure.code == 'ring_device_required') {
+      return ringDeviceRequiredMessage(failure.reason);
+    }
     return switch (failure.kind) {
       FailureKind.network => errorsNetwork,
       FailureKind.timeout => errorsTimeout,
@@ -30,4 +33,11 @@ extension FailureMessages on AppText {
       FailureKind.unknown => errorsUnknown,
     };
   }
+
+  /// Why a girl cannot go online yet, from the server's 409 `reason`.
+  String ringDeviceRequiredMessage(String? reason) => switch (reason) {
+    'notifications_denied' => presenceRingDeviceRequiredNotifications,
+    'call_alerts_blocked' => presenceRingDeviceRequiredChannel,
+    _ => presenceRingDeviceRequiredNoDevice,
+  };
 }

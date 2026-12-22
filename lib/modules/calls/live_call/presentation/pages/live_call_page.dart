@@ -745,9 +745,13 @@ class _LiveCallPageState extends State<LiveCallPage> {
         reason = gift.request != null
             ? l10n.callsGiftUnavailableWaiting
             : (!giftOptions.canRequest
-                  ? (cooldown != null
-                        ? l10n.callsGiftUnavailableCooldown
-                        : l10n.callsGiftUnavailable)
+                  ? (giftOptions.callCapReached
+                        ? l10n.callsGiftCallCapReached(
+                            giftOptions.callGiftLimit,
+                          )
+                        : (cooldown != null
+                              ? l10n.callsGiftUnavailableCooldown
+                              : l10n.callsGiftUnavailable))
                   : null);
         onGift = reason == null && !gift.isBusy
             ? () => _openGiftSheet(

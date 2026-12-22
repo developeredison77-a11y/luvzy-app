@@ -11,6 +11,7 @@ import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/edited_fields.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
+import '../../../../../shared/widgets/unsaved_changes_guard.dart';
 import '../../../domain/entities/support_request.dart';
 import '../../../domain/entities/support_rules.dart';
 import '../../../requests/presentation/widgets/support_labels.dart';
@@ -57,14 +58,32 @@ class _NewSupportRequestPageState extends State<NewSupportRequestPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
+    return ListenableBuilder(
+      listenable: Listenable.merge([_subject, _message]),
+      builder: (context, child) => UnsavedChangesGuard(
+        dirty:
+            _subject.text.trim().isNotEmpty || _message.text.trim().isNotEmpty,
+        onDiscard: _leave,
+        child: child!,
+      ),
+      child: _scaffold(l10n),
+    );
+  }
+
+  void _leave() =>
+      context.canPop() ? context.pop() : context.go(AppRoutes.supportRequests);
+
+  Widget _scaffold(AppText l10n) {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
           tooltip: l10n.commonActionBack,
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.canPop()
-              ? context.pop()
-              : context.go(AppRoutes.supportRequests),
+          onPressed: () async {
+            if (!await Navigator.maybePop(context) && context.mounted) {
+              _leave();
+            }
+          },
         ),
         title: Text(l10n.supportNewRequest),
       ),

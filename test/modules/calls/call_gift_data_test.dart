@@ -7,6 +7,7 @@ import 'package:luvzy_app/core/api/session_signal.dart';
 import 'package:luvzy_app/core/config/app_env.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/core/realtime/realtime_hub.dart';
+import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/calls/data/datasources/call_remote_data_source.dart';
 import 'package:luvzy_app/modules/calls/data/models/call_models.dart';
 import 'package:luvzy_app/modules/calls/data/repositories/call_repository_impl.dart';
@@ -243,10 +244,13 @@ void main() {
     });
 
     test('caller options: cap fields parse', () {
-      final expected = {
+      final expected = <String, CallGiftLimit?>{
         'balance': CallGiftLimit.balance,
-        'daily_cap': CallGiftLimit.dailyCap,
-        'pair_cap': CallGiftLimit.pairCap,
+        // Limits the server no longer sends fall back to null, never throw.
+        'daily_cap': null,
+        'pair_cap': null,
+        'something_new': null,
+        'call_cap': CallGiftLimit.callCap,
         'paused': CallGiftLimit.paused,
       };
       for (final entry in expected.entries) {
@@ -256,17 +260,61 @@ void main() {
             giftOptions: {
               ..._callerOptions,
               'limit': entry.key,
-              'daily_remaining': 120,
-              'pair_remaining': 80,
-              'resets_at': '2026-12-07T18:30:00+00:00',
+              'call_gifts_remaining': 12,
             },
           ),
         ).giftOptions!;
         expect(options.limit, entry.value);
-        expect(options.dailyRemaining, 120);
-        expect(options.pairRemaining, 80);
-        expect(options.resetsAt, DateTime.utc(2026, 12, 7, 18, 30));
+        expect(options.callGiftsRemaining, 12);
       }
+    });
+
+    test('call cap reached: limit and zero remaining both read as reached', () {
+      final byLimit = CallModels.call(
+        callJson(
+          status: 'ongoing',
+          giftOptions: {
+            ..._callerOptions,
+            'can_send': false,
+            'limit': 'call_cap',
+            'call_gifts_remaining': 0,
+          },
+        ),
+      ).giftOptions!;
+      expect(byLimit.limit, CallGiftLimit.callCap);
+      expect(byLimit.callCapReached, isTrue);
+      final byCount = CallModels.call(
+        callJson(
+          status: 'ongoing',
+          giftOptions: {
+            ..._calleeOptions,
+            'can_request': false,
+            'call_gifts_remaining': 0,
+            'call_gift_limit': 40,
+          },
+        ),
+      ).giftOptions!;
+      expect(byCount.callCapReached, isTrue);
+      expect(byCount.callGiftLimit, 40);
+      expect(
+        appText.callsGiftCallCapReached(byCount.callGiftLimit),
+        "This call has reached its limit of 40 gifts.",
+      );
+    });
+
+    test('no call_gift_limit (older server): cap text names no number', () {
+      final options = CallModels.call(
+        callJson(
+          status: 'ongoing',
+          giftOptions: {..._calleeOptions, 'call_gifts_remaining': 0},
+        ),
+      ).giftOptions!;
+      expect(options.callGiftLimit, isNull);
+      expect(options.callCapReached, isTrue);
+      expect(
+        appText.callsGiftCallCapReached(options.callGiftLimit),
+        "This call has reached its gift limit.",
+      );
     });
 
     test('caller options from an older server: cap fields are null', () {
@@ -274,9 +322,8 @@ void main() {
         callJson(status: 'ongoing', giftOptions: _callerOptions),
       ).giftOptions!;
       expect(options.limit, isNull);
-      expect(options.dailyRemaining, isNull);
-      expect(options.pairRemaining, isNull);
-      expect(options.resetsAt, isNull);
+      expect(options.callGiftsRemaining, isNull);
+      expect(options.callCapReached, isFalse);
     });
 
     test('an unknown limit reads as null', () {

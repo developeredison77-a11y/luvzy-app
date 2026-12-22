@@ -6,6 +6,7 @@ import 'core/api/media_auth.dart';
 import 'core/composition/app_module.dart';
 import 'core/composition/session_hooks.dart';
 import 'core/config/app_env.dart';
+import 'core/lifecycle/app_lifecycle.dart';
 import 'core/navigation/app_navigator.dart';
 import 'core/phone/phone_auth_service.dart';
 import 'core/push/notification_tap_source.dart';
@@ -19,6 +20,10 @@ import 'core/storage/secure_storage_service.dart';
 import 'core/storage/token_store.dart';
 import 'modules/auth/gate/presentation/bloc/auth_gate_bloc.dart';
 import 'modules/auth/gate/presentation/bloc/auth_gate_state.dart';
+import 'modules/calls/domain/usecases/get_call_alerts_readiness.dart';
+import 'modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
+import 'modules/calls/incoming/presentation/bloc/incoming_call_state.dart';
+import 'modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'modules/modules.dart';
 import 'modules/notification_permission/domain/usecases/get_notification_permission_status.dart';
 import 'modules/notifications/domain/repositories/notifications_repository.dart';
@@ -50,11 +55,23 @@ Future<void> initDependencyInjection({
       () => ReverbClient(api: sl(), env: sl()),
       dispose: (client) => client.dispose(),
     )
+    // The one app lifecycle observer (`main` starts it): the socket, polls
+    // and page reloads pause in the background through it.
+    ..registerLazySingleton<AppLifecycle>(
+      AppLifecycle.new,
+      dispose: (lifecycle) => lifecycle.dispose(),
+    )
     ..registerLazySingleton<RealtimeHub>(
       () => RealtimeHub(
         client: sl(),
         sessionSignals: sl<DioApiClient>().sessionSignals,
         onSessionEnded: sl<DioApiClient>().expireSession,
+        lifecycle: sl<AppLifecycle>(),
+        // The socket closes in the background, but never under a call that
+        // is ringing, being placed, running or ending.
+        callInProgress: () =>
+            sl<ActiveCallBloc>().state.isActive ||
+            sl<IncomingCallBloc>().state is! IncomingCallIdle,
       ),
       dispose: (hub) => hub.dispose(),
     )
@@ -67,6 +84,15 @@ Future<void> initDependencyInjection({
         // stores its wire value (granted, denied or unknown).
         notificationsPermission: () async =>
             (await sl<GetNotificationPermissionStatus>()()).wireValue,
+        // The call setup probe: whether the incoming-call channel is on and
+        // the lock-screen takeover is allowed.
+        callAlertsState: () async {
+          final readiness = await sl<GetCallAlertsReadiness>()();
+          return (
+            channel: readiness.callChannel ? 'enabled' : 'blocked',
+            fullScreen: readiness.fullScreen ? 'granted' : 'denied',
+          );
+        },
       ),
     )
     ..registerLazySingleton<PhoneAuthService>(MethodChannelPhoneAuthService.new)
@@ -79,6 +105,9 @@ Future<void> initDependencyInjection({
         go: (path) => sl<AppNavigator>().go(path),
         push: (path) => sl<AppNavigator>().push(path),
         isSignedIn: () => sl<AuthGateBloc>().state is AuthGateActive,
+        // Navigation must never end a call: while one is active a tap pushes
+        // on top of it instead of replacing the stack.
+        isCallActive: () => sl<ActiveCallBloc>().state.isActive,
         reportOpened: (id) => sl<ReportNotificationEngagement>()(
           id,
           NotificationEngagement.opened,

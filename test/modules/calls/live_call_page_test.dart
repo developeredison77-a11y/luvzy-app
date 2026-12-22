@@ -138,6 +138,20 @@ void _liveScreenTests() {
       expect(find.text('End this call?'), findsOneWidget);
     });
 
+    testWidgets('repeated system back presses never hang up', (tester) async {
+      final call = await pumpLive(tester, scriptedState());
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      // Back closes the confirm dialog only; a third asks again.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('End this call?'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(call.hangUps, 0);
+      expect(find.text('End this call?'), findsOneWidget);
+    });
+
     testWidgets('low balance shows the floating banner', (tester) async {
       await pumpLive(
         tester,

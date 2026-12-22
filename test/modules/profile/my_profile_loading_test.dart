@@ -86,6 +86,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(SwitchListTile));
     await tester.pumpAndSettle();
+    // The presence switch asks to confirm first.
+    expect(kit.adapter.sent('PATCH', '/home/presence'), isEmpty);
+    await tester.tap(find.text('Go offline'));
+    await tester.pumpAndSettle();
     expect(kit.adapter.sent('PATCH', '/home/presence'), hasLength(1));
     expect(find.text('You are offline now.'), findsOneWidget);
     await settleToasts(tester);

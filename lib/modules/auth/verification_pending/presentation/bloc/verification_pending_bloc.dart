@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/lifecycle/app_lifecycle.dart';
 import '../../../domain/usecases/refresh_session.dart';
 import '../../../domain/usecases/sign_out.dart';
 import 'verification_pending_event.dart';
@@ -18,7 +19,9 @@ class VerificationPendingBloc
     required SignOut signOut,
     DateTime Function()? clock,
     this.pollInterval = defaultPollInterval,
-  }) : _refreshSession = refreshSession,
+    AppLifecycle? lifecycle,
+  }) : _lifecycle = lifecycle,
+       _refreshSession = refreshSession,
        _signOut = signOut,
        _clock = clock ?? DateTime.now,
        super(const VerificationPendingIdle()) {
@@ -34,6 +37,8 @@ class VerificationPendingBloc
   final SignOut _signOut;
   final DateTime Function() _clock;
   final Duration pollInterval;
+  final AppLifecycle? _lifecycle;
+  StreamSubscription<bool>? _foreground;
   Timer? _timer;
 
   void _onStarted(
@@ -41,10 +46,32 @@ class VerificationPendingBloc
     Emitter<VerificationPendingState> emit,
   ) {
     _timer?.cancel();
+    _timer = null;
+    unawaited(_foreground?.cancel());
+    final lifecycle = _lifecycle;
+    if (lifecycle == null || lifecycle.isForeground) _startTimer();
+    _foreground = lifecycle?.changes.listen(_onForegroundChanged);
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
     _timer = Timer.periodic(
       pollInterval,
       (_) => add(const VerificationPendingCheckRequested(manual: false)),
     );
+  }
+
+  /// No polling in the background: the timer pauses, and coming back reads
+  /// once at once and starts it again.
+  void _onForegroundChanged(bool foreground) {
+    if (isClosed || state is VerificationPendingSigningOut) return;
+    if (foreground) {
+      _startTimer();
+      add(const VerificationPendingCheckRequested(manual: false));
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
   }
 
   Future<void> _onCheckRequested(
@@ -85,6 +112,7 @@ class VerificationPendingBloc
   @override
   Future<void> close() {
     _timer?.cancel();
+    unawaited(_foreground?.cancel());
     return super.close();
   }
 }

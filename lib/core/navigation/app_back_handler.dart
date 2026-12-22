@@ -21,6 +21,26 @@ class AppBackBlockers {
   }
 
   bool get blocked => _checks.any((check) => check());
+
+  final _exitHooks = <bool Function()>{};
+
+  /// Registers [hook], asked when Back would otherwise arm or perform the
+  /// exit at a root screen. It returns true to hold the exit (for example
+  /// while a call is active, after bringing the call screen back); call the
+  /// returned function to remove it.
+  VoidCallback addExitHook(bool Function() hook) {
+    _exitHooks.add(hook);
+    return () => _exitHooks.remove(hook);
+  }
+
+  /// Asks every exit hook (all of them run) and is true when one holds.
+  bool get exitHeld {
+    var held = false;
+    for (final hook in List.of(_exitHooks)) {
+      if (hook()) held = true;
+    }
+    return held;
+  }
 }
 
 /// The one handler for the Android system Back button, Facebook style.
@@ -50,6 +70,21 @@ class AppBackHandler extends StatefulWidget {
   final Widget child;
 
   static Future<void> _systemExit() => SystemNavigator.pop();
+
+  /// Keeps Flutter in charge of Android Back. The framework default tells
+  /// Android "Flutter can handle Back" only while something can pop, so on
+  /// Home, shell tabs and `go`-opened pages Android 16 (predictive back)
+  /// handles Back itself and closes the app without asking [AppBackHandler].
+  /// Wire to `MaterialApp.router(onNavigationNotification: ...)`.
+  static bool onNavigationNotification(NavigationNotification notification) {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    // Same guard as the framework default: not while the app is not ready.
+    if (lifecycle == null || lifecycle == AppLifecycleState.detached) {
+      return true;
+    }
+    SystemNavigator.setFrameworkHandlesBack(true);
+    return true;
+  }
 
   /// Locations where Back exits instead of going Home: Home itself and the
   /// signed-out start screens, which sit at the bottom of their own stack.
@@ -91,12 +126,26 @@ class _AppBackHandlerState extends State<AppBackHandler>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Re-assert after returning to the app, in case the engine flag was
+    // reset while it was away.
+    if (state == AppLifecycleState.resumed) {
+      SystemNavigator.setFrameworkHandlesBack(true);
+    }
+  }
+
+  @override
   Future<bool> didPopRoute() async {
     if (widget.blockers?.blocked ?? false) return true;
     if (await widget.router.routerDelegate.popRoute()) return true;
     final location = widget.router.routerDelegate.currentConfiguration.uri.path;
     if (!AppBackHandler.rootLocations.contains(location)) {
       widget.router.go(AppRoutes.home);
+      return true;
+    }
+    // Back never leaves the app while a call is active.
+    if (widget.blockers?.exitHeld ?? false) {
+      _exitTimer?.cancel();
       return true;
     }
     if (_exitTimer?.isActive ?? false) {

@@ -1,7 +1,9 @@
 import 'package:luvzy_app/modules/calls/call_alerts/presentation/bloc/call_alerts_bloc.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/claim_call_alerts_auto_prompt.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/dismiss_battery_advice.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call_alerts_readiness.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call_member_role.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/has_dismissed_battery_advice.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/has_explained_call_alerts.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/mark_call_alerts_explained.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/open_call_alerts_settings.dart';
@@ -25,6 +27,8 @@ class CallAlertsRig {
       claimAutoPrompt: ClaimCallAlertsAutoPrompt(preferences),
       hasExplained: HasExplainedCallAlerts(preferences),
       markExplained: MarkCallAlertsExplained(preferences),
+      hasDismissedBatteryAdvice: HasDismissedBatteryAdvice(preferences),
+      dismissBatteryAdvice: DismissBatteryAdvice(preferences),
     );
   }
 

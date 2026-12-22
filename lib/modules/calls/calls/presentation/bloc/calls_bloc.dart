@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/lifecycle/app_lifecycle.dart';
 import '../../../../../core/pagination/paginator.dart';
 import '../../../domain/entities/call_activity.dart';
 import '../../../domain/entities/call_record.dart';
+import '../../../domain/usecases/clear_call_history.dart';
 import '../../../domain/usecases/get_call_config.dart';
 import '../../../domain/usecases/get_call_history.dart';
 import '../../../domain/usecases/get_call_member_role.dart';
@@ -22,12 +24,18 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
     required GetCallConfig getConfig,
     required GetCallHistory getHistory,
     required HideCall hideCall,
+    required ClearCallHistory clearCallHistory,
     required GetCallMemberRole getMemberRole,
     required WatchCallChanges watchChanges,
     required WatchCallActivity watchActivity,
-  }) : _getConfig = getConfig,
+    AppLifecycle? lifecycle,
+    bool Function()? reopenPending,
+  }) : _lifecycle = lifecycle,
+       _reopenPending = reopenPending,
+       _getConfig = getConfig,
        _getHistory = getHistory,
        _hideCall = hideCall,
+       _clearHistory = clearCallHistory,
        _getMemberRole = getMemberRole,
        _watchChanges = watchChanges,
        _watchActivity = watchActivity,
@@ -38,18 +46,29 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
     on<CallHistoryMoreRequested>(_onMore);
     on<CallHistoryMoreRetried>(_onMoreRetried);
     on<CallHideRequested>(_onHide);
+    on<CallHistoryClearRequested>(_onClear);
     on<CallHistoryChanged>(_onHistoryChanged);
   }
 
   final GetCallConfig _getConfig;
   final GetCallHistory _getHistory;
   final HideCall _hideCall;
+  final ClearCallHistory _clearHistory;
   final GetCallMemberRole _getMemberRole;
   final WatchCallChanges _watchChanges;
   final WatchCallActivity _watchActivity;
+  final AppLifecycle? _lifecycle;
+
+  /// Whether the hub will announce a reconnect that reloads every watcher
+  /// (it closed the socket in the background); null: never.
+  final bool Function()? _reopenPending;
   final List<StreamSubscription<Object?>> _subscriptions = [];
   int _hideFailures = 0;
   int _hidden = 0;
+  bool _stale = false;
+  int _clearFailures = 0;
+  int _cleared = 0;
+  bool _clearing = false;
 
   /// The server's page size for `GET /calls` (its default).
   static const _perPage = 20;
@@ -65,6 +84,7 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
   Set<int> _hiding = const {};
   Map<int, int> _restores = const {};
   CallHideFailure? _hideFailure;
+  CallClearFailure? _clearFailure;
 
   void _emit(Emitter<CallsState> emit) => emit(
     CallsLoaded(
@@ -78,6 +98,9 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
       restores: _restores,
       hideFailure: _hideFailure,
       hiddenCount: _hidden,
+      clearing: _clearing,
+      clearedCount: _cleared,
+      clearFailure: _clearFailure,
     ),
   );
 
@@ -92,21 +115,41 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
   Future<void> _onStarted(CallsStarted event, Emitter<CallsState> emit) async {
     if (_subscriptions.isEmpty) {
       _subscriptions
-        ..add(
-          _watchChanges().listen((_) {
-            if (!isClosed) add(const CallHistoryChanged());
-          }),
-        )
+        ..add(_watchChanges().listen((_) => _onChange()))
         ..add(
           _watchActivity().listen((activity) {
-            if (activity is CallFinished && !isClosed) {
+            if (activity is CallFinished) _onChange();
+          }),
+        );
+      // In the background a change only marks the log stale; coming back
+      // reloads its head once.
+      final lifecycle = _lifecycle;
+      if (lifecycle != null) {
+        _subscriptions.add(
+          lifecycle.changes.listen((foreground) {
+            if (foreground &&
+                _stale &&
+                !isClosed &&
+                !(_reopenPending?.call() ?? false)) {
+              _stale = false;
               add(const CallHistoryChanged());
             }
           }),
         );
+      }
     }
     _receivesCalls = _getMemberRole() == 'girl';
     await _loadAll(emit);
+  }
+
+  void _onChange() {
+    if (isClosed) return;
+    if (_lifecycle?.isForeground ?? true) {
+      _stale = false;
+      add(const CallHistoryChanged());
+    } else {
+      _stale = true;
+    }
   }
 
   Future<void> _onRefresh(
@@ -243,6 +286,46 @@ class CallsBloc extends Bloc<CallsEvent, CallsState> {
     _hiding = {..._hiding}..remove(id);
     _hidden++;
     _emit(emit);
+  }
+
+  /// Asks the server to clear the finished calls up to the newest one
+  /// loaded, then shows the log as the server now has it. A refusal or
+  /// network failure leaves the list as it was and reports why.
+  Future<void> _onClear(
+    CallHistoryClearRequested event,
+    Emitter<CallsState> emit,
+  ) async {
+    final history = _history;
+    if (_clearing || history is! CallsSectionReady<List<CallRecord>>) return;
+    final calls = history.value;
+    if (calls.isEmpty) return;
+    final upTo = calls.map((call) => call.id).reduce((a, b) => a > b ? a : b);
+    _clearing = true;
+    _emit(emit);
+    final int through;
+    try {
+      through = await _clearHistory(upTo);
+    } on Failure catch (failure) {
+      _clearing = false;
+      _clearFailure = CallClearFailure(
+        failure: failure,
+        serial: ++_clearFailures,
+      );
+      if (!isClosed) _emit(emit);
+      return;
+    }
+    // Finished calls up to the server's mark are gone; calls still in
+    // progress stay. Then the first page is read again to settle the rest.
+    _clearing = false;
+    _cleared++;
+    if (isClosed) return;
+    _paginator.removeWhere(
+      (call) => call.id <= through && call.status.isTerminal,
+    );
+    _history = CallsSectionReady(_paginator.items);
+    final generation = _paginator.reset();
+    _emit(emit);
+    await _loadHistory(emit, generation);
   }
 
   @override

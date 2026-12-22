@@ -239,13 +239,14 @@ void main() {
       'user': userJson(id: 3, name: 'Asha Rao', verification: 'pending'),
     });
     final account = await stack.repository.register(
-      const Registration(
+      Registration(
         phone: '+919999999999',
         challengeId: '5f0c1f0e-6f7f-4b8b-8a43-4c1e9a8f2a10',
         registrationToken: '1234567890abcdefABCDEF1234',
         name: ' Asha Rao ',
         city: ' Kochi ',
         accountType: 'girl',
+        dateOfBirth: DateTime(1999, 4, 2),
         adultConsent: true,
       ),
     );
@@ -258,6 +259,7 @@ void main() {
       'name': 'Asha Rao',
       'city': 'Kochi',
       'account_type': 'girl',
+      'date_of_birth': '1999-04-02',
       'notifications_enabled': false,
       'adult_consent': true,
     });

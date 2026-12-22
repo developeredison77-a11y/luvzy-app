@@ -5,8 +5,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/composition/app_module.dart';
 import '../../core/composition/session_hooks.dart';
+import '../../core/lifecycle/app_lifecycle.dart';
+import '../../core/realtime/realtime_hub.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_routes.dart';
+import '../../core/push/push_registrar.dart';
 import '../../injection_container.dart';
 import 'call_alerts/presentation/bloc/call_alerts_bloc.dart';
 import 'call_alerts/presentation/bloc/call_alerts_event.dart';
@@ -32,6 +35,8 @@ import 'domain/usecases/accept_call.dart';
 import 'domain/usecases/claim_call_alerts_auto_prompt.dart';
 import 'domain/usecases/get_call_alerts_readiness.dart';
 import 'domain/usecases/has_explained_call_alerts.dart';
+import 'domain/usecases/dismiss_battery_advice.dart';
+import 'domain/usecases/has_dismissed_battery_advice.dart';
 import 'domain/usecases/mark_call_alerts_explained.dart';
 import 'domain/usecases/open_call_alerts_settings.dart';
 import 'domain/usecases/request_call_alerts_permission.dart';
@@ -44,6 +49,7 @@ import 'domain/usecases/get_call_history.dart';
 import 'domain/usecases/get_call_member_role.dart';
 import 'domain/usecases/get_gift_catalog.dart';
 import 'domain/usecases/get_incoming_call.dart';
+import 'domain/usecases/clear_call_history.dart';
 import 'domain/usecases/hide_call.dart';
 import 'domain/usecases/open_call_permission_settings.dart';
 import 'domain/usecases/rate_call.dart';
@@ -112,7 +118,12 @@ class CallsModule extends AppModule {
         PluginCallAlertsPermission.new,
       )
       ..registerLazySingleton<CallAlertsPreferences>(
-        () => SecureCallAlertsPreferences(sl()),
+        () => SecureCallAlertsPreferences(
+          sl(),
+          // The version the native push registration reported; empty until
+          // this session registered (the advice then shows once more).
+          appVersion: () async => sl<PushRegistrar>().appVersion ?? '',
+        ),
       )
       ..registerLazySingleton<RtcEngineGatewayFactory>(
         () => AgoraRtcEngineGateway.new,
@@ -137,6 +148,7 @@ class CallsModule extends AppModule {
       ..registerLazySingleton(() => GetIncomingCall(sl()))
       ..registerLazySingleton(() => GetCallHistory(sl()))
       ..registerLazySingleton(() => HideCall(sl()))
+      ..registerLazySingleton(() => ClearCallHistory(sl()))
       ..registerLazySingleton(() => WatchCallChanges(sl()))
       ..registerLazySingleton(() => WatchCallActivity(sl()))
       ..registerLazySingleton(() => ReportCallActivity(sl()))
@@ -149,6 +161,8 @@ class CallsModule extends AppModule {
       ..registerLazySingleton(() => ClaimCallAlertsAutoPrompt(sl()))
       ..registerLazySingleton(() => HasExplainedCallAlerts(sl()))
       ..registerLazySingleton(() => MarkCallAlertsExplained(sl()))
+      ..registerLazySingleton(() => HasDismissedBatteryAdvice(sl()))
+      ..registerLazySingleton(() => DismissBatteryAdvice(sl()))
       // App-scoped: one call and one incoming ring for the whole app.
       ..registerLazySingleton(
         () => ActiveCallBloc(
@@ -202,6 +216,8 @@ class CallsModule extends AppModule {
           claimAutoPrompt: sl(),
           hasExplained: sl(),
           markExplained: sl(),
+          hasDismissedBatteryAdvice: sl(),
+          dismissBatteryAdvice: sl(),
           autoPrompt: false,
         ),
       )
@@ -213,9 +229,12 @@ class CallsModule extends AppModule {
           getConfig: sl(),
           getHistory: sl(),
           hideCall: sl(),
+          clearCallHistory: sl(),
           getMemberRole: sl(),
           watchChanges: sl(),
           watchActivity: sl(),
+          lifecycle: sl<AppLifecycle>(),
+          reopenPending: () => sl<RealtimeHub>().reopenPending,
         ),
       );
   }

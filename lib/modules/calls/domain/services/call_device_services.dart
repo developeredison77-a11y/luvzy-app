@@ -85,6 +85,11 @@ abstract class CallAlertsPreferences {
   Future<bool> explained();
 
   Future<void> markExplained();
+
+  /// The member closed the battery advice in this app version.
+  Future<bool> batteryAdviceDismissed();
+
+  Future<void> dismissBatteryAdvice();
 }
 
 /// The system side of a running call: the ongoing-call notification and the

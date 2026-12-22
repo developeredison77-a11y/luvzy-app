@@ -59,6 +59,25 @@ void main() {
       expect(profile.parent, AppRoutes.home);
     });
 
+    test('only Home, Calls and Chats are shell destinations', () {
+      for (final link in ['/home', '/calls', '/chats']) {
+        expect(NotificationLinks.resolve(link).shell, isTrue, reason: link);
+      }
+      for (final link in [
+        '/wallet',
+        '/earnings',
+        '/notifications',
+        '/settings',
+        '/host-plans',
+        '/spotlight',
+        '/chats/12',
+        '/profile/5',
+        '/unknown',
+      ]) {
+        expect(NotificationLinks.resolve(link).shell, isFalse, reason: link);
+      }
+    });
+
     test('anything else leads to the inbox', () {
       for (final link in [
         null,
@@ -139,6 +158,62 @@ void main() {
       await pumpEventQueue();
 
       expect(opened, ['go ${AppRoutes.home}', 'push /chats/12']);
+    });
+
+    group('while a call is active', () {
+      late bool callActive;
+      late NotificationTaps inCall;
+
+      setUp(() {
+        callActive = true;
+        inCall = NotificationTaps(
+          source: source,
+          go: (path) => opened.add('go $path'),
+          push: (path) => opened.add('push $path'),
+          isSignedIn: () => true,
+          isCallActive: () => callActive,
+        );
+        addTearDown(inCall.dispose);
+      });
+
+      test('a chat link only pushes, so the call page stays', () {
+        inCall.open(_tap('/chats/12'));
+        expect(opened, ['push /chats/12']);
+      });
+
+      test('a top-level link pushes instead of replacing the stack', () {
+        inCall.open(_tap('/wallet'));
+        expect(opened, ['push ${AppRoutes.wallet}']);
+      });
+
+      test('a shell destination does not navigate but is still reported', () {
+        final reported = <int>[];
+        final withReport = NotificationTaps(
+          source: source,
+          go: (path) => opened.add('go $path'),
+          push: (path) => opened.add('push $path'),
+          isSignedIn: () => true,
+          isCallActive: () => true,
+          reportOpened: (id) async => reported.add(id),
+        );
+        addTearDown(withReport.dispose);
+        withReport.open(_tap('/home', id: 4));
+        withReport.open(_tap('/calls', id: 5));
+        withReport.open(_tap('/chats', id: 6));
+        expect(opened, isEmpty);
+        expect(reported, [4, 5, 6]);
+      });
+
+      test('once the call ends the tap replaces the stack again', () {
+        callActive = false;
+        inCall.open(_tap('/chats/12'));
+        inCall.open(_tap('/wallet'));
+        expect(opened, [
+          'go ${AppRoutes.home}',
+          'push /chats/12',
+          'go ${AppRoutes.wallet}',
+        ]);
+      });
     });
 
     test('an unknown link opens the inbox, never a foreign route', () async {

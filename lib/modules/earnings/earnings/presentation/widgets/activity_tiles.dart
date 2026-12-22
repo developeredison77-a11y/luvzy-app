@@ -70,28 +70,47 @@ class EarningsTransactionTile extends StatelessWidget {
   }
 }
 
-/// One withdrawal request with its server status.
+/// One withdrawal request with its server status, its requested date and a
+/// line that says what the status means. A pending request can be cancelled
+/// while [record] says so.
 class WithdrawalTile extends StatelessWidget {
-  const WithdrawalTile({required this.record, super.key});
+  const WithdrawalTile({
+    required this.record,
+    this.onCancel,
+    this.cancelling = false,
+    super.key,
+  });
 
   final WithdrawalRecord record;
+
+  /// Asks to cancel this request; no cancel button without it.
+  final VoidCallback? onCancel;
+
+  /// A cancel request for this row is on its way.
+  final bool cancelling;
 
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
     final colors = AppColors.of(context);
+    final locale = l10n.localeName;
     final method = record.bankName == null
         ? ''
         : ' · ${record.bankName} ${record.maskedAccount ?? ''}'.trimRight();
     final done = record.status == 'completed';
-    final failed = record.status == 'failed';
-    final rejected = record.status == 'rejected' || failed;
-    final reference = record.settlementReference;
+    final cancelled = record.status == 'cancelled';
+    final rejected = record.status == 'rejected' || record.status == 'failed';
     final color = done
         ? Palette.good
         : rejected
         ? Palette.danger
+        : cancelled
+        ? colors.textMuted
         : Palette.gold;
+    final requestedAt = record.requestedAt;
+    final info = _info(l10n);
+    final canCancel =
+        record.status == 'pending' && record.canCancel && onCancel != null;
     return AppCard(
       padding: const EdgeInsets.all(14),
       child: Row(
@@ -100,7 +119,7 @@ class WithdrawalTile extends StatelessWidget {
           Icon(
             done
                 ? Icons.check_circle_outline
-                : rejected
+                : rejected || cancelled
                 ? Icons.cancel_outlined
                 : Icons.hourglass_top,
             color: color,
@@ -111,25 +130,33 @@ class WithdrawalTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${formatRupees(l10n.localeName, record.amount)}$method',
+                  '${formatRupees(locale, record.amount)}$method',
                   style: Styles.quicksand14SemiBold.copyWith(
                     color: colors.textPrimary,
                   ),
                 ),
-                if (done && reference != null && reference.isNotEmpty)
+                if (requestedAt != null)
                   Text(
-                    l10n.earningsWithdrawalsPaidReference(reference),
+                    l10n.earningsWithdrawalsRequestedOn(
+                      formatDay(locale, requestedAt),
+                    ),
                     style: Styles.quicksand11.copyWith(color: colors.textMuted),
                   ),
-                if (failed)
+                if (info != null)
                   Text(
-                    l10n.earningsWithdrawalsFailedNote,
-                    style: Styles.quicksand11.copyWith(color: Palette.danger),
+                    info,
+                    style: Styles.quicksand11.copyWith(
+                      color: rejected ? Palette.danger : colors.textMuted,
+                    ),
                   ),
-                if (record.rejectionReason case final reason?)
-                  Text(
-                    reason,
-                    style: Styles.quicksand11.copyWith(color: colors.textMuted),
+                if (canCancel)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      key: ValueKey('withdrawal-cancel-${record.id}'),
+                      onPressed: cancelling ? null : onCancel,
+                      child: Text(l10n.earningsWithdrawalsCancelAction),
+                    ),
                   ),
               ],
             ),
@@ -145,6 +172,59 @@ class WithdrawalTile extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// What the status means for the host; null for a status this app does
+  /// not know.
+  String? _info(AppText l10n) {
+    final locale = l10n.localeName;
+    final reference = record.settlementReference;
+    final message = record.hostMessage;
+    final paidAt = record.completedAt;
+    final suggested = record.suggestedPayoutAt;
+    final cancelledAt = record.cancelledAt;
+    return switch (record.status) {
+      'pending' =>
+        suggested == null
+            ? l10n.earningsWithdrawalsPendingNote
+            : l10n.earningsWithdrawalsPendingNoteBy(
+                formatDay(locale, suggested),
+              ),
+      'approved' =>
+        suggested == null
+            ? l10n.earningsWithdrawalsApprovedNote
+            : l10n.earningsWithdrawalsApprovedNoteBy(
+                formatDay(locale, suggested),
+              ),
+      'completed' =>
+        paidAt != null
+            ? (reference != null && reference.isNotEmpty
+                  ? l10n.earningsWithdrawalsPaidOn(
+                      formatDay(locale, paidAt),
+                      reference,
+                    )
+                  : l10n.earningsWithdrawalsPaidOnDate(
+                      formatDay(locale, paidAt),
+                    ))
+            : reference != null && reference.isNotEmpty
+            ? l10n.earningsWithdrawalsPaidReference(reference)
+            : null,
+      'rejected' =>
+        message != null && message.isNotEmpty
+            ? message
+            : l10n.earningsWithdrawalsReturnedNote,
+      'failed' =>
+        message != null && message.isNotEmpty
+            ? message
+            : l10n.earningsWithdrawalsFailedNote,
+      'cancelled' =>
+        cancelledAt != null
+            ? l10n.earningsWithdrawalsCancelledOn(
+                formatDay(locale, cancelledAt),
+              )
+            : l10n.earningsWithdrawalsCancelledNote,
+      _ => null,
+    };
   }
 
   /// A known status in the member's language; a status this app version

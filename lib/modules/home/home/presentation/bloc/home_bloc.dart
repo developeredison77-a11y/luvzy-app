@@ -3,8 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
-import '../../../../chat/domain/usecases/get_chat_unread_count.dart';
-import '../../../../chat/domain/usecases/watch_chat_changes.dart';
+import '../../../../../core/lifecycle/app_lifecycle.dart';
 import '../../../../discovery/domain/entities/active_profile.dart';
 import '../../../../discovery/domain/entities/member_profile.dart';
 import '../../../../discovery/domain/entities/received_like.dart';
@@ -18,16 +17,19 @@ import '../../../../profile/domain/usecases/get_my_profile.dart';
 import '../../../../profile/domain/usecases/watch_profile_changes.dart';
 import '../../../../spotlight/domain/entities/featured_member.dart';
 import '../../../../spotlight/domain/usecases/watch_spotlight_changes.dart';
+import '../../../domain/entities/home_promo.dart';
 import '../../../domain/entities/home_spotlight.dart';
 import '../../../domain/usecases/get_home_likes.dart';
+import '../../../domain/usecases/get_home_promo.dart';
 import '../../../domain/usecases/get_home_spotlight.dart';
 import 'home_event.dart';
 import 'home_state.dart';
 
 /// The Home page: the member's profile (name and role) and, each loading,
-/// failing and refreshing on its own, the members online now, the unread
-/// chat count, who liked the member, and the Spotlight. Follows realtime
-/// changes. A section keeps its last content when a background reload
+/// failing and refreshing on its own, the members online now, who liked the
+/// member, the Spotlight and the promo card (coin packs or plan rates; read
+/// when the page loads and on pull to refresh, never on realtime hints).
+/// Follows realtime changes. A section keeps its last content when a background reload
 /// fails.
 class HomeBloc extends Bloc<HomeEvent, HomeState> {
   HomeBloc({
@@ -37,20 +39,22 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     required SetActiveProfileLike setLike,
     required WatchDiscoveryChanges watchDiscoveryChanges,
     required GetHomeLikes getLikes,
-    required GetChatUnreadCount getChatUnread,
-    required WatchChatChanges watchChatChanges,
+    required GetHomePromo getPromo,
     required GetHomeSpotlight getSpotlight,
     required WatchSpotlightChanges watchSpotlightChanges,
     required GetMemberDetail getMemberDetail,
     required SetMemberInterested setMemberInterested,
-  }) : _getMyProfile = getMyProfile,
+    AppLifecycle? lifecycle,
+    bool Function()? reopenPending,
+  }) : _lifecycle = lifecycle,
+       _reopenPending = reopenPending,
+       _getMyProfile = getMyProfile,
        _watchProfileChanges = watchProfileChanges,
        _getActiveProfiles = getActiveProfiles,
        _setLike = setLike,
        _watchDiscoveryChanges = watchDiscoveryChanges,
        _getLikes = getLikes,
-       _getChatUnread = getChatUnread,
-       _watchChatChanges = watchChatChanges,
+       _getPromo = getPromo,
        _getSpotlight = getSpotlight,
        _watchSpotlightChanges = watchSpotlightChanges,
        _getMemberDetail = getMemberDetail,
@@ -62,7 +66,8 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<HomeActiveRefreshRequested>((event, emit) => _loadActive(emit));
     on<HomeLikesRetried>(_onLikesRetried);
     on<HomeLikesRefreshRequested>((event, emit) => _loadLikes(emit));
-    on<HomeUnreadRefreshRequested>((event, emit) => _loadUnread(emit));
+    on<HomePromoRetried>(_onPromoRetried);
+    on<HomePromoRefreshRequested>((event, emit) => _loadPromo(emit));
     on<HomeSpotlightRefreshRequested>((event, emit) => _loadSpotlight(emit));
     on<HomeFeaturedInterestRefreshRequested>(
       (event, emit) => _loadFeaturedInterest(emit, refresh: true),
@@ -80,12 +85,16 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   final SetActiveProfileLike _setLike;
   final WatchDiscoveryChanges _watchDiscoveryChanges;
   final GetHomeLikes _getLikes;
-  final GetChatUnreadCount _getChatUnread;
-  final WatchChatChanges _watchChatChanges;
+  final GetHomePromo _getPromo;
   final GetHomeSpotlight _getSpotlight;
   final WatchSpotlightChanges _watchSpotlightChanges;
   final GetMemberDetail _getMemberDetail;
   final SetMemberInterested _setMemberInterested;
+  final AppLifecycle? _lifecycle;
+
+  /// Whether the hub will announce a reconnect that reloads every watcher
+  /// (it closed the socket in the background); null: never.
+  final bool Function()? _reopenPending;
 
   /// The Home strip shows at most this many members (the website's
   /// carousel limit); the online count stays the full one.
@@ -94,12 +103,21 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   final List<StreamSubscription<Object?>> _subscriptions = [];
   bool _started = false;
 
+  // Sections a hint reached while the app was in the background.
+  bool _profileStale = false;
+  bool _discoveryStale = false;
+  bool _spotlightStale = false;
+
   // The page model; every emit builds a new state from it.
   MyProfile? _profile;
   Failure? _profileFailure;
   HomeSection<ActiveProfiles> _active = const HomeSectionLoading();
   HomeSection<ReceivedLikesPage> _likes = const HomeSectionLoading();
-  HomeSection<int> _unread = const HomeSectionLoading();
+  HomeSection<HomePromo> _promo = const HomeSectionLoading();
+
+  /// The role ([MyProfile.isGirl]) the promo was last requested for; null
+  /// before the first request.
+  bool? _promoForGirl;
   HomeSection<HomeSpotlight> _spotlight = const HomeSectionLoading();
   Set<String> _pending = const {};
   MemberDetail? _featuredDetail;
@@ -117,7 +135,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       profile: _profile!,
       active: _active,
       likes: _likes,
-      unread: _unread,
+      promo: _promo,
       spotlight: _spotlight,
       pendingLikes: _pending,
       featuredInterested: detail != null
@@ -146,29 +164,83 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     _started = true;
     _subscriptions
       ..add(
-        _watchProfileChanges().listen(
-          (_) => add(const HomeProfileRefreshRequested()),
-        ),
-      )
-      ..add(
-        _watchDiscoveryChanges().listen((_) {
-          add(const HomeActiveRefreshRequested());
-          add(const HomeLikesRefreshRequested());
-          add(const HomeFeaturedInterestRefreshRequested());
+        _watchProfileChanges().listen((_) {
+          if (_inBackground) {
+            _profileStale = true;
+          } else {
+            _reloadProfile();
+          }
         }),
       )
       ..add(
-        _watchChatChanges().listen(
-          (_) => add(const HomeUnreadRefreshRequested()),
-        ),
+        _watchDiscoveryChanges().listen((_) {
+          if (_inBackground) {
+            _discoveryStale = true;
+          } else {
+            _reloadDiscovery();
+          }
+        }),
       )
       ..add(
-        _watchSpotlightChanges().listen(
-          (_) => add(const HomeSpotlightRefreshRequested()),
-        ),
+        _watchSpotlightChanges().listen((_) {
+          if (_inBackground) {
+            _spotlightStale = true;
+          } else {
+            _reloadSpotlight();
+          }
+        }),
       );
+    // In the background a hint only marks its section stale; coming back
+    // reloads each stale section once.
+    final lifecycle = _lifecycle;
+    if (lifecycle != null) {
+      _subscriptions.add(
+        lifecycle.changes.listen((foreground) {
+          if (foreground) _refreshStale();
+        }),
+      );
+    }
     emit(const HomeLoading());
-    await _loadAll(emit, refresh: false);
+    final girlHint = event.girlHint;
+    await Future.wait([
+      _loadAll(emit, refresh: false),
+      // The role the app already holds: the promo starts with the other
+      // sections; the profile re-requests it only if the role differs.
+      if (girlHint != null) _loadPromo(emit, girl: girlHint),
+    ]);
+  }
+
+  bool get _inBackground => !(_lifecycle?.isForeground ?? true);
+
+  void _reloadProfile() {
+    _profileStale = false;
+    add(const HomeProfileRefreshRequested());
+  }
+
+  /// The online strip, the likes and the featured member's interest state.
+  void _reloadDiscovery() {
+    _discoveryStale = false;
+    add(const HomeActiveRefreshRequested());
+    add(const HomeLikesRefreshRequested());
+    add(const HomeFeaturedInterestRefreshRequested());
+  }
+
+  void _reloadSpotlight() {
+    _spotlightStale = false;
+    add(const HomeSpotlightRefreshRequested());
+  }
+
+  /// Back in the foreground: reloads the sections a hint made stale, once.
+  /// While the hub still has to reopen the socket it closed in the
+  /// background, nothing reloads here: the reconnect it announces reloads
+  /// every watcher, and a hint or reconnect that arrives later clears the
+  /// marks the same way. Otherwise (socket live, down, or never opened) the
+  /// stale sections reload now.
+  void _refreshStale() {
+    if (isClosed || (_reopenPending?.call() ?? false)) return;
+    if (_profileStale) _reloadProfile();
+    if (_discoveryStale) _reloadDiscovery();
+    if (_spotlightStale) _reloadSpotlight();
   }
 
   Future<void> _loadAll(Emitter<HomeState> emit, {required bool refresh}) =>
@@ -176,8 +248,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         _loadProfile(emit, refresh: refresh),
         _loadActive(emit),
         _loadLikes(emit),
-        _loadUnread(emit),
         _loadSpotlight(emit),
+        // A first load reads the promo once the profile gives the role.
+        if (refresh && _profile != null) _loadPromo(emit),
       ]);
 
   Future<void> _onRefresh(
@@ -238,7 +311,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       _emitModel(emit);
       // A late first profile makes the role known: the featured member's
       // interest state can load now.
-      if (!hadProfile) await _loadFeaturedInterest(emit);
+      if (!hadProfile) {
+        await Future.wait([
+          _loadFeaturedInterest(emit),
+          // Already requested for this role (the start hint): not again.
+          if (_promoForGirl != profile.isGirl) _loadPromo(emit),
+        ]);
+      }
     } on Failure catch (failure) {
       if (generation != _generations['profile'] || isClosed) return;
       // A failed background reload keeps the page on screen.
@@ -284,13 +363,33 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         write: (section) => _likes = section,
       );
 
-  Future<void> _loadUnread(Emitter<HomeState> emit) => _section<int>(
-    'unread',
-    emit,
-    fetch: _getChatUnread.call,
-    read: () => _unread,
-    write: (section) => _unread = section,
-  );
+  Future<void> _onPromoRetried(
+    HomePromoRetried event,
+    Emitter<HomeState> emit,
+  ) async {
+    _promo = const HomeSectionLoading();
+    _emitModel(emit);
+    await _loadPromo(emit);
+  }
+
+  /// The promo card: needs the role, from the profile or, on the first load,
+  /// from [girl] (the account the app already holds).
+  Future<void> _loadPromo(Emitter<HomeState> emit, {bool? girl}) {
+    final forGirl = girl ?? _profile?.isGirl;
+    if (forGirl == null) return Future.value();
+    // A promo loaded for the other role must not stay on screen.
+    if (_promoForGirl != null && _promoForGirl != forGirl) {
+      _promo = const HomeSectionLoading();
+    }
+    _promoForGirl = forGirl;
+    return _section<HomePromo>(
+      'promo',
+      emit,
+      fetch: () => _getPromo(girl: forGirl),
+      read: () => _promo,
+      write: (section) => _promo = section,
+    );
+  }
 
   Future<void> _loadSpotlight(Emitter<HomeState> emit) async {
     await _section<HomeSpotlight>(

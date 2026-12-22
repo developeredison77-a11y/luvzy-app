@@ -31,3 +31,9 @@ final class CallAlertsExplaining extends CallAlertsState {
 final class CallAlertsFullScreenOff extends CallAlertsState {
   const CallAlertsFullScreenOff();
 }
+
+/// Everything required works; only the low-priority battery advice is left.
+/// The banner shows it and the member can close it (once per app version).
+final class CallAlertsBatteryAdvice extends CallAlertsState {
+  const CallAlertsBatteryAdvice();
+}

@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -79,6 +81,7 @@ Future<_Rig> _pump(
   await tester.pumpWidget(
     MaterialApp.router(
       routerConfig: navigator.router,
+      onNavigationNotification: AppBackHandler.onNavigationNotification,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('en')],
       builder: (context, child) => AppBackHandler(
@@ -208,6 +211,162 @@ void main() {
     expect(find.text('Please wait until this finishes'), findsOneWidget);
     expect(rig.exits, 0);
     await _drain(tester);
+  });
+
+  group('Flutter owns Android Back', () {
+    /// Every `SystemNavigator.setFrameworkHandlesBack` argument sent.
+    List<bool> recordHandlesBack(WidgetTester tester) {
+      final sent = <bool>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+            sent.add(call.arguments as bool);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      return sent;
+    }
+
+    Future<void> commitBackGesture(WidgetTester tester) async {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'flutter/backgesture',
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('commitBackGesture'),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+    }
+
+    testWidgets('only true is ever sent: Home, tabs, pushed pages', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        final sent = recordHandlesBack(tester);
+        // The engine reports the lifecycle at startup; tests must do it.
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final rig = await _pump(tester, AppRoutes.home);
+        // Home cannot pop; the framework default would send false here.
+        expect(sent, isNotEmpty);
+        rig.navigator.router.go(AppRoutes.explore);
+        await tester.pumpAndSettle();
+        rig.navigator.push(AppRoutes.settings);
+        await tester.pumpAndSettle();
+        await rig.back(tester);
+        await tester.pumpAndSettle();
+        rig.navigator.router.go(AppRoutes.home);
+        await tester.pumpAndSettle();
+        expect(sent, isNotEmpty);
+        expect(sent.every((value) => value), isTrue);
+        await _drain(tester);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('a predictive back commit reaches AppBackHandler', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        final rig = await _pump(tester, AppRoutes.explore);
+        await commitBackGesture(tester);
+        await tester.pumpAndSettle();
+        expect(rig.location, AppRoutes.home);
+
+        await commitBackGesture(tester);
+        expect(find.text('Press back again to exit'), findsOneWidget);
+        expect(rig.exits, 0);
+        await commitBackGesture(tester);
+        expect(rig.exits, 1);
+        await _drain(tester);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('resuming sends true again', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        final sent = recordHandlesBack(tester);
+        await _pump(tester, AppRoutes.home);
+        sent.clear();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        sent.clear();
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        expect(sent, isNotEmpty);
+        expect(sent.every((value) => value), isTrue);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  });
+
+  group('exit hooks', () {
+    testWidgets('a holding hook stops Back on Home from arming or exiting', (
+      tester,
+    ) async {
+      final rig = await _pump(tester, AppRoutes.home);
+      var asked = 0;
+      final remove = rig.navigator.backBlockers.addExitHook(() {
+        asked++;
+        return true;
+      });
+      await rig.back(tester);
+      await rig.back(tester);
+      expect(asked, 2);
+      expect(rig.exits, 0);
+      expect(find.text('Press back again to exit'), findsNothing);
+
+      remove();
+      await rig.back(tester);
+      expect(find.text('Press back again to exit'), findsOneWidget);
+      await rig.back(tester);
+      expect(rig.exits, 1);
+      await _drain(tester);
+    });
+
+    testWidgets('a hook that does not hold changes nothing', (tester) async {
+      final rig = await _pump(tester, AppRoutes.home);
+      rig.navigator.backBlockers.addExitHook(() => false);
+      await rig.back(tester);
+      expect(find.text('Press back again to exit'), findsOneWidget);
+      await _drain(tester);
+    });
+
+    testWidgets('hooks are not asked away from Home', (tester) async {
+      final rig = await _pump(tester, AppRoutes.explore);
+      var asked = 0;
+      rig.navigator.backBlockers.addExitHook(() {
+        asked++;
+        return true;
+      });
+      await rig.back(tester);
+      await tester.pumpAndSettle();
+      expect(asked, 0);
+      expect(rig.location, AppRoutes.home);
+    });
   });
 
   testWidgets('a blocker swallows Back', (tester) async {

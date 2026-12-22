@@ -76,6 +76,10 @@ class _CallAlertsBannerState extends State<CallAlertsBanner>
               l10n.callsAlertsFullScreenMessage,
               l10n.callsAlertsOpenSettings,
             ),
+            CallAlertsBatteryAdvice() => (
+              l10n.callsAlertsBatteryMessage,
+              l10n.callsChecklistOpenBattery,
+            ),
             CallAlertsInitial() || CallAlertsReady() => (null, null),
           };
           final (message, action) = copy;
@@ -117,6 +121,20 @@ class _CallAlertsBannerState extends State<CallAlertsBanner>
                       ),
                     ),
                   ),
+                  if (state is CallAlertsBatteryAdvice)
+                    IconButton(
+                      key: const ValueKey('call-alerts-dismiss'),
+                      tooltip: l10n.callsAlertsBatteryDismiss,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => context.read<CallAlertsBloc>().add(
+                        const CallAlertsAdviceDismissed(),
+                      ),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: colors.textMuted,
+                      ),
+                    ),
                 ],
               ),
             ),

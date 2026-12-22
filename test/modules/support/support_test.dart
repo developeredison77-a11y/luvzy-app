@@ -441,6 +441,91 @@ void main() {
       expect(find.text('Coins missing'), findsOneWidget);
       await settleToasts(tester);
     });
+
+    group('unsaved input', () {
+      Future<void> openPushed(WidgetTester tester) async {
+        useTallScreen(tester);
+        final router = await pumpRouted(
+          tester,
+          routes: [stubRoute('/start', 'start page'), ...routes()],
+          initial: '/start',
+          mediaAuth: support.mediaAuth,
+        );
+        // ignore: discarded_futures
+        router.push<void>(AppRoutes.newSupportRequest);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('system back with no input leaves without asking', (
+        tester,
+      ) async {
+        await openPushed(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('start page'), findsOneWidget);
+        expect(find.text('Discard changes?'), findsNothing);
+      });
+
+      testWidgets('whitespace only counts as no input', (tester) async {
+        await openPushed(tester);
+        await fill(tester, '   ', '  ');
+        await tester.pump();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(find.text('start page'), findsOneWidget);
+      });
+
+      testWidgets('system back asks; Cancel keeps the input', (tester) async {
+        await openPushed(tester);
+        await fill(tester, 'Coins missing', 'My coins did not arrive.');
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.text('Coins missing'), findsOneWidget);
+        expect(find.text('start page'), findsNothing);
+      });
+
+      testWidgets('system back asks; Discard leaves', (tester) async {
+        await openPushed(tester);
+        await fill(tester, 'Coins missing', '');
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        expect(find.text('start page'), findsOneWidget);
+        expect(find.byType(NewSupportRequestPage), findsNothing);
+      });
+
+      testWidgets('the Back button asks too', (tester) async {
+        await openPushed(tester);
+        await fill(tester, '', 'My coins did not arrive.');
+        await tester.pump();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        expect(find.text('start page'), findsOneWidget);
+      });
+
+      testWidgets('sending still goes to the new request without asking', (
+        tester,
+      ) async {
+        kit.adapter
+          ..reply('POST', '/support/requests', 201, threadJson())
+          ..reply('GET', '/support/requests/$testReference', 200, threadJson());
+        await openPushed(tester);
+        await fill(tester, 'Coins missing', 'My coins did not arrive.');
+        await tester.tap(find.text('Send request'));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
+        expect(find.byType(NewSupportRequestPage), findsNothing);
+        await settleToasts(tester);
+      });
+    });
   });
 
   group('request chat', () {

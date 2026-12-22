@@ -70,4 +70,9 @@ class EarningsRemoteDataSource {
       'idempotency_key': idempotencyKey,
     },
   );
+
+  /// `POST /host/withdrawals/{id}/cancel` (10 a minute; no body). Only a
+  /// pending request can be cancelled.
+  Future<Map<String, Object?>> cancelWithdrawal(int id) =>
+      _api.post(ApiSupport.withdrawalCancel(id));
 }

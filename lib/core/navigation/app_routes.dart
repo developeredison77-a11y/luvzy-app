@@ -78,6 +78,7 @@ abstract final class AppRoutes {
   static const ratings = '/ratings';
   static const hostPlans = '/host-plans';
   static const spotlight = '/spotlight';
+  static const referrals = '/referrals';
 
   // ---- Notifications ----
   static const notifications = '/notifications';

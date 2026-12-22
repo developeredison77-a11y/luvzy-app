@@ -14,7 +14,15 @@ sealed class HomeEvent extends Equatable {
 /// The Home page appeared: load the profile and every section on its own,
 /// and follow realtime changes.
 final class HomeStarted extends HomeEvent {
-  const HomeStarted();
+  const HomeStarted({this.girlHint});
+
+  /// Whether the signed-in account the app already holds is a girl; null
+  /// when it is not known yet. Lets the promo (coin packs or plan rates)
+  /// load beside the other sections instead of after the profile.
+  final bool? girlHint;
+
+  @override
+  List<Object?> get props => [girlHint];
 }
 
 /// Reload everything quietly (pull to refresh, or Retry after a failed
@@ -45,8 +53,16 @@ final class HomeLikesRefreshRequested extends HomeEvent {
   const HomeLikesRefreshRequested();
 }
 
-final class HomeUnreadRefreshRequested extends HomeEvent {
-  const HomeUnreadRefreshRequested();
+/// Retry the promo card after it failed (it shows its loading placeholder
+/// again).
+/// Reload the promo quietly (the card stays while it reloads): a coin pack
+/// was bought from Home, so the offered packs may have changed.
+final class HomePromoRefreshRequested extends HomeEvent {
+  const HomePromoRefreshRequested();
+}
+
+final class HomePromoRetried extends HomeEvent {
+  const HomePromoRetried();
 }
 
 final class HomeSpotlightRefreshRequested extends HomeEvent {

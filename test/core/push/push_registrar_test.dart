@@ -202,6 +202,8 @@ void main() {
     expect(messaging.unregisters, 0);
   });
 
+  _callAlertTests();
+
   group('notification permission', () {
     test('is sent with the registration', () async {
       final withPermission = _withPermission(api, messaging, () => 'granted');
@@ -309,6 +311,125 @@ void main() {
 
       expect(arguments, {'apiHost': '127.0.0.1'});
       expect(result, const PushRegistration(id: 'abc', appVersion: '2.0.1'));
+    });
+  });
+}
+
+class _Clock {
+  DateTime now = DateTime(2026, 12, 20, 8);
+}
+
+void _callAlertTests() {
+  group('call alert state', () {
+    late FakeHttpAdapter api;
+    late FakePushMessaging messaging;
+    late _Clock clock;
+    late String channel;
+    late String fullScreen;
+    late PushRegistrar registrar;
+
+    setUp(() {
+      api = FakeHttpAdapter()..reply('POST', '/devices', 204);
+      messaging = FakePushMessaging();
+      clock = _Clock();
+      channel = 'enabled';
+      fullScreen = 'granted';
+      registrar = PushRegistrar(
+        messaging: messaging,
+        devices: PushDeviceRemoteDataSource(testClient(api)),
+        notificationsPermission: () async => 'granted',
+        callAlertsState: () async => (channel: channel, fullScreen: fullScreen),
+        now: () => clock.now,
+      );
+    });
+
+    tearDown(() => registrar.stop());
+
+    List<Map<String, Object?>> posts() =>
+        api.sent('POST', '/devices').map((r) => r.json).toList();
+
+    test('is sent with the registration', () async {
+      await registrar.start(_girl);
+
+      expect(posts().single, {
+        'fid': 'fid-1',
+        'platform': 'android',
+        'app_version': '1.2.3',
+        'notifications_permission': 'granted',
+        'incoming_call_channel': 'enabled',
+        'full_screen_intent': 'granted',
+      });
+    });
+
+    test(
+      'a changed value posts again on resume, an unchanged one not',
+      () async {
+        await registrar.start(_girl);
+        await registrar.refreshPermission();
+        expect(posts(), hasLength(1));
+
+        channel = 'blocked';
+        await registrar.refreshPermission();
+        fullScreen = 'denied';
+        await registrar.refreshPermission();
+        await registrar.refreshPermission();
+
+        expect(posts().map((b) => b['incoming_call_channel']), [
+          'enabled',
+          'blocked',
+          'blocked',
+        ]);
+        expect(posts().last['full_screen_intent'], 'denied');
+      },
+    );
+
+    test('an unchanged state is posted again after 12 hours', () async {
+      await registrar.start(_girl);
+
+      clock.now = clock.now.add(const Duration(hours: 11, minutes: 59));
+      await registrar.refreshPermission();
+      expect(posts(), hasLength(1));
+
+      clock.now = clock.now.add(const Duration(minutes: 2));
+      await registrar.refreshPermission();
+      expect(posts(), hasLength(2));
+
+      await registrar.refreshPermission();
+      expect(posts(), hasLength(2));
+    });
+
+    test('forcePost posts even when nothing changed and reports it', () async {
+      await registrar.start(_girl);
+
+      expect(await registrar.forcePost(), isTrue);
+      expect(posts(), hasLength(2));
+    });
+
+    test('forcePost reports a failed post', () async {
+      await registrar.start(_girl);
+      api.reply('POST', '/devices', 500, {'message': 'boom'});
+
+      expect(await registrar.forcePost(), isFalse);
+    });
+
+    test('forcePost without a registration does nothing', () async {
+      expect(await registrar.forcePost(), isFalse);
+      expect(api.requests, isEmpty);
+    });
+
+    test('a failing probe still registers, without the fields', () async {
+      final broken = PushRegistrar(
+        messaging: messaging,
+        devices: PushDeviceRemoteDataSource(testClient(api)),
+        callAlertsState: () async => throw StateError('channel'),
+      );
+      addTearDown(broken.stop);
+
+      await broken.start(_girl);
+
+      final body = posts().single;
+      expect(body.containsKey('incoming_call_channel'), isFalse);
+      expect(body.containsKey('full_screen_intent'), isFalse);
     });
   });
 }

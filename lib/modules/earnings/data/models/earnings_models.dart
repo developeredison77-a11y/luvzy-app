@@ -16,6 +16,7 @@ class EarningsOverviewModel extends EarningsOverview {
     super.pendingEarnings,
     super.pendingNextReleaseAt,
     super.earningsHoldDays,
+    super.payoutTargetDays,
     super.canWithdraw,
     super.dataAvailable,
   });
@@ -32,6 +33,7 @@ class EarningsOverviewModel extends EarningsOverview {
       pendingEarnings: asStringOrNull(data['pending_earnings']),
       pendingNextReleaseAt: asDate(data['pending_next_release_at']),
       earningsHoldDays: asIntOrNull(data['earnings_hold_days']),
+      payoutTargetDays: asIntOrNull(data['payout_target_days']),
       canWithdraw: asBool(withdrawal['is_eligible']),
       dataAvailable: data['earnings_data_available'] != false,
     );
@@ -87,8 +89,10 @@ class WithdrawalEligibilityModel extends WithdrawalEligibility {
     super.maximum,
     super.withdrawable,
     super.pendingBalance,
+    super.referralReviewBalance,
     super.pendingNextReleaseAt,
     super.earningsHoldDays,
+    super.payoutTargetDays,
     super.checks,
     super.blockingReasons,
   });
@@ -101,8 +105,10 @@ class WithdrawalEligibilityModel extends WithdrawalEligibility {
       maximum: asStringOrNull(data['maximum_withdrawal']),
       withdrawable: asStringOrNull(data['withdrawable_balance']),
       pendingBalance: asStringOrNull(data['pending_balance']),
+      referralReviewBalance: asStringOrNull(data['referral_review_balance']),
       pendingNextReleaseAt: asDate(data['pending_next_release_at']),
       earningsHoldDays: asIntOrNull(data['earnings_hold_days']),
+      payoutTargetDays: asIntOrNull(data['payout_target_days']),
       checks: [
         for (final raw in asList(data['checks']))
           EligibilityCheck(
@@ -174,6 +180,10 @@ class WithdrawalRecordModel extends WithdrawalRecord {
     super.rejectionReason,
     super.completedAt,
     super.settlementReference,
+    super.hostMessage,
+    super.cancelledAt,
+    super.canCancel,
+    super.suggestedPayoutAt,
   });
 
   factory WithdrawalRecordModel.fromJson(Object? json) {
@@ -190,6 +200,10 @@ class WithdrawalRecordModel extends WithdrawalRecord {
       rejectionReason: asStringOrNull(map['rejection_reason']),
       completedAt: asDate(map['completed_at']),
       settlementReference: asStringOrNull(map['settlement_reference']),
+      hostMessage: asStringOrNull(map['host_message']),
+      cancelledAt: asDate(map['cancelled_at']),
+      canCancel: asBool(map['can_cancel']),
+      suggestedPayoutAt: asDate(map['suggested_payout_at']),
     );
   }
 }

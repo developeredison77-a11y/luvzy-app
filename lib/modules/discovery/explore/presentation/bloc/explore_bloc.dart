@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/lifecycle/app_lifecycle.dart';
 import '../../../../../core/pagination/paginator.dart';
 import '../../../../auth/domain/usecases/get_current_account.dart';
 import '../../../domain/entities/explore.dart';
@@ -26,7 +27,11 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
     required WatchDiscoveryChanges watchChanges,
     required WatchMemberPresence watchPresence,
     GetCurrentAccount? getCurrentAccount,
+    AppLifecycle? lifecycle,
+    bool Function()? reopenPending,
   }) : _scope = scope,
+       _lifecycle = lifecycle,
+       _reopenPending = reopenPending,
        _getCurrentAccount = getCurrentAccount,
        _exploreMembers = exploreMembers,
        _setInterested = setInterested,
@@ -54,6 +59,11 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
   final WatchDiscoveryChanges _watchChanges;
   final WatchMemberPresence _watchPresence;
   final GetCurrentAccount? _getCurrentAccount;
+  final AppLifecycle? _lifecycle;
+
+  /// Whether the hub will announce a reconnect that reloads every watcher
+  /// (it closed the socket in the background); null: never.
+  final bool Function()? _reopenPending;
 
   /// A girl browsing boys; known after [ExploreStarted].
   bool _viewerIsGirl = false;
@@ -68,6 +78,11 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
   List<String> _interests = const [];
   bool _started = false;
   StreamSubscription<void>? _changes;
+  StreamSubscription<void>? _presenceHints;
+  StreamSubscription<bool>? _foreground;
+
+  /// A hint arrived while the app was in the background.
+  bool _stale = false;
   StreamSubscription<List<MemberPresence>>? _presence;
 
   /// Members whose interest is being changed.
@@ -92,9 +107,29 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
   ) async {
     if (_started) return;
     _started = true;
-    _changes = _watchChanges().listen(
-      (_) => add(const ExploreChangesArrived()),
-    );
+    // A batch that only reports a presence change is patched in place (see
+    // [_onPresence]); the first-page reload is skipped for it...
+    _changes = _watchChanges(
+      excludePresenceOnly: true,
+    ).listen((_) => _onHint());
+    // ...except in the online-only lists, where a member who just came online
+    // is not loaded and only the page-one merge adds her.
+    _presenceHints = _watchChanges.presenceOnly().listen((_) {
+      if (_scope == ExploreScope.online || _scope == ExploreScope.onlineNow) {
+        _onHint();
+      }
+    });
+    // In the background a hint only marks the list stale; coming back merges
+    // the first page once.
+    _foreground = _lifecycle?.changes.listen((foreground) {
+      if (foreground &&
+          _stale &&
+          !isClosed &&
+          !(_reopenPending?.call() ?? false)) {
+        _stale = false;
+        add(const ExploreChangesArrived());
+      }
+    });
     _presence = _watchPresence().listen(
       (changes) => add(ExplorePresenceArrived(changes)),
     );
@@ -107,6 +142,17 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
       }
     }
     await _loadFirst(emit, showLoading: true);
+  }
+
+  /// A realtime hint: merge the first page now, or once the app is back in
+  /// the foreground.
+  void _onHint() {
+    if (_lifecycle?.isForeground ?? true) {
+      _stale = false;
+      add(const ExploreChangesArrived());
+    } else {
+      _stale = true;
+    }
   }
 
   Future<void> _onRefresh(
@@ -467,6 +513,8 @@ class ExploreBloc extends Bloc<ExploreEvent, ExploreState> {
   @override
   Future<void> close() async {
     await _changes?.cancel();
+    await _presenceHints?.cancel();
+    await _foreground?.cancel();
     await _presence?.cancel();
     return super.close();
   }

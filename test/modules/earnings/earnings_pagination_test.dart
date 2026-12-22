@@ -99,7 +99,7 @@ class _Rig {
     for (var i = 0; i < 60; i++) {
       // Not built means far above the viewport: drag back up.
       final y = target.evaluate().isEmpty ? -1.0 : tester.getCenter(target).dy;
-      if (y > 0 && y < 500) break;
+      if (y > 100 && y < 500) break;
       await tester.drag(
         find.byType(CustomScrollView),
         Offset(0, y >= 500 ? -250 : 700),
@@ -365,7 +365,7 @@ void main() {
     await rig.openWithdrawals();
     await rig.drag();
     await rig.openActivity();
-    await rig.drag();
+    await rig.drag(8);
     expect(rig.loaded.transactions.items, hasLength(25));
     expect(rig.loaded.withdrawals.items, hasLength(25));
     final before = [...rig.transactionPages];

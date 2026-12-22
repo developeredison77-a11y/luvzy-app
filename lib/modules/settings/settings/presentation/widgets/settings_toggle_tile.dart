@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/text/text.dart';
+
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
+import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../../shared/widgets/page_skeleton.dart';
 
 /// A switch row of the settings card. [onChanged] is null while the change
-/// is being saved.
+/// is being saved. A tap asks to confirm first, so a stray touch never
+/// changes a setting; [onChanged] runs only when the member confirms.
 class SettingsToggleTile extends StatelessWidget {
   const SettingsToggleTile({
     required this.title,
@@ -45,13 +49,31 @@ class SettingsToggleTile extends StatelessWidget {
         ),
       );
     }
+    final change = onChanged;
     return SwitchListTile(
       value: value,
-      onChanged: onChanged,
+      onChanged: change == null
+          ? null
+          : (next) => _confirm(context, next, change),
       title: title,
       subtitle: subtitle,
-      activeColor: Palette.violet,
       contentPadding: padding,
     );
+  }
+
+  Future<void> _confirm(
+    BuildContext context,
+    bool next,
+    ValueChanged<bool> change,
+  ) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: appText.settingsToggleConfirmTitle(title, on: next),
+      message: appText.settingsToggleConfirmMessage,
+      confirm: next
+          ? appText.settingsToggleConfirmOn
+          : appText.settingsToggleConfirmOff,
+    );
+    if (confirmed == true && context.mounted) change(next);
   }
 }

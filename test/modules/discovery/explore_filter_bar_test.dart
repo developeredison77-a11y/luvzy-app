@@ -145,6 +145,20 @@ void main() {
     });
   }
 
+  testWidgets('Online now flips at once, both ways, with no confirm popup', (
+    tester,
+  ) async {
+    final page = await _pump(tester);
+    await tester.tap(find.text(_en.discoveryExploreOnlineNow));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(page.last['online_only'], '1');
+    await tester.tap(find.text(_en.discoveryExploreOnlineNow));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(page.last.containsKey('online_only'), isFalse);
+  });
+
   testWidgets('count uses the singular for one person', (tester) async {
     await _pump(tester, total: 1);
     expect(find.text('1 person found', findRichText: true), findsOneWidget);

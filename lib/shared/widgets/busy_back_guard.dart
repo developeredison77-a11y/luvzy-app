@@ -16,7 +16,7 @@ class BusyBackGuard extends StatelessWidget {
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
     onPopInvokedWithResult: (didPop, result) {
-      if (!didPop) AppToast.info(context, appText.commonBackBusy);
+      if (!didPop && busy) AppToast.info(context, appText.commonBackBusy);
     },
     child: child,
   );

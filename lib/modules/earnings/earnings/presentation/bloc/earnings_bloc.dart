@@ -9,6 +9,7 @@ import '../../../domain/entities/earnings_transaction.dart';
 import '../../../domain/entities/paged_result.dart';
 import '../../../domain/entities/payout_account.dart';
 import '../../../domain/entities/withdrawal.dart';
+import '../../../domain/usecases/cancel_withdrawal.dart';
 import '../../../domain/usecases/get_earnings_chart.dart';
 import '../../../domain/usecases/get_earnings_overview.dart';
 import '../../../domain/usecases/get_earnings_statistics.dart';
@@ -32,6 +33,7 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
     required GetPayoutAccount getPayoutAccount,
     required GetEarningsTransactions getTransactions,
     required GetWithdrawals getWithdrawals,
+    required CancelWithdrawal cancelWithdrawal,
     required WatchEarningsChanges watchChanges,
   }) : _getOverview = getOverview,
        _getStatistics = getStatistics,
@@ -40,6 +42,7 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
        _getPayoutAccount = getPayoutAccount,
        _getTransactions = getTransactions,
        _getWithdrawals = getWithdrawals,
+       _cancelWithdrawal = cancelWithdrawal,
        _watchChanges = watchChanges,
        super(const EarningsInitial()) {
     on<EarningsStarted>(_onStarted);
@@ -60,6 +63,8 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
     on<EarningsMoreWithdrawalsRetried>(
       (event, emit) => _moreWithdrawals(emit, retry: true),
     );
+    on<EarningsWithdrawalCancelRequested>(_onCancelRequested);
+    on<EarningsCancelNoticeDismissed>(_onCancelNoticeDismissed);
   }
 
   /// The page size both lists ask for (the repository's default).
@@ -72,6 +77,7 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
   final GetPayoutAccount _getPayoutAccount;
   final GetEarningsTransactions _getTransactions;
   final GetWithdrawals _getWithdrawals;
+  final CancelWithdrawal _cancelWithdrawal;
   final WatchEarningsChanges _watchChanges;
   StreamSubscription<void>? _changes;
   int _generation = 0;
@@ -96,6 +102,9 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
   );
   EarningsListStatus _withdrawalsStatus = EarningsListStatus.idle;
   Failure? _withdrawalsFailure;
+  int? _cancellingId;
+  WithdrawalCancelNotice _cancelNotice = WithdrawalCancelNotice.idle;
+  Failure? _cancelFailure;
 
   void _emitLoaded(Emitter<EarningsState> emit) {
     final data = _data;
@@ -107,6 +116,9 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
         withdrawals: _withdrawalsStatus == EarningsListStatus.idle
             ? const EarningsPagedList.idle()
             : _view(_withdrawals, _withdrawalsStatus, _withdrawalsFailure),
+        cancellingId: _cancellingId,
+        cancelNotice: _cancelNotice,
+        cancelFailure: _cancelFailure,
       ),
     );
   }
@@ -352,6 +364,49 @@ class EarningsBloc extends Bloc<EarningsEvent, EarningsState> {
     } on Failure catch (failure) {
       if (!_withdrawals.failNext(request, failure)) return;
     }
+    _emitLoaded(emit);
+  }
+
+  /// Cancels a pending withdrawal, one request at a time. On success the row
+  /// becomes the server's record and the balances are refreshed (the held
+  /// amount is available again); on failure the row stays as it was.
+  Future<void> _onCancelRequested(
+    EarningsWithdrawalCancelRequested event,
+    Emitter<EarningsState> emit,
+  ) async {
+    if (_data == null || _cancellingId != null) return;
+    _cancellingId = event.id;
+    _cancelNotice = WithdrawalCancelNotice.idle;
+    _cancelFailure = null;
+    _emitLoaded(emit);
+    try {
+      final record = await _cancelWithdrawal(event.id);
+      _withdrawals.replace(event.id, record);
+      _cancelNotice = WithdrawalCancelNotice.cancelled;
+    } on Failure catch (failure) {
+      _cancelNotice = WithdrawalCancelNotice.failed;
+      _cancelFailure = failure;
+    } finally {
+      _cancellingId = null;
+    }
+    _emitLoaded(emit);
+    if (isClosed) return;
+    if (_cancelNotice == WithdrawalCancelNotice.cancelled) {
+      await _refreshSummary(emit);
+    } else if (_cancelFailure?.statusCode != null) {
+      // The server answered (an admin may have reviewed it meanwhile): show
+      // the request's real status and the current balances.
+      await Future.wait<void>([_refreshSummary(emit), _mergeWithdrawals(emit)]);
+    }
+  }
+
+  void _onCancelNoticeDismissed(
+    EarningsCancelNoticeDismissed event,
+    Emitter<EarningsState> emit,
+  ) {
+    if (_cancelNotice == WithdrawalCancelNotice.idle) return;
+    _cancelNotice = WithdrawalCancelNotice.idle;
+    _cancelFailure = null;
     _emitLoaded(emit);
   }
 

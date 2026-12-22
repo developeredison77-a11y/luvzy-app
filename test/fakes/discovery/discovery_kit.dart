@@ -1,4 +1,5 @@
 import 'package:luvzy_app/core/api/media_auth.dart';
+import 'package:luvzy_app/core/lifecycle/app_lifecycle.dart';
 import 'package:luvzy_app/modules/auth/data/datasources/auth_remote_data_source.dart';
 import 'package:luvzy_app/modules/auth/data/datasources/session_id_store.dart';
 import 'package:luvzy_app/modules/auth/data/repositories/auth_repository_impl.dart';
@@ -60,8 +61,13 @@ class DiscoveryKit {
   ExploreMembers get exploreMembers => ExploreMembers(repository);
   SetInteraction get setInteraction => SetInteraction(repository);
 
-  ExploreBloc exploreBloc([ExploreScope scope = ExploreScope.all]) =>
-      ExploreBloc(
+  ExploreBloc exploreBloc([
+    ExploreScope scope = ExploreScope.all,
+    AppLifecycle? lifecycle,
+    bool Function()? reopenPending,
+  ]) => ExploreBloc(
+        lifecycle: lifecycle,
+        reopenPending: reopenPending,
         scope: scope,
         exploreMembers: exploreMembers,
         setInterested: SetMemberInterested(repository),

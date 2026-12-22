@@ -55,8 +55,24 @@ class _StoryCommentsPageState extends State<StoryCommentsPage> {
                 ? appText.storiesCommentsToastPosted
                 : appText.storiesCommentsToastReplyPosted,
           );
+          final reply = replyTo != null;
           controller.clear();
           setState(() => replyTo = null);
+          // As in Facebook: the keyboard closes and the new comment shows.
+          // A comment is added at the top of the list, so scroll there; a
+          // reply stays under its comment where the member already is.
+          FocusManager.instance.primaryFocus?.unfocus();
+          if (!reply) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && scroll.hasClients) {
+                scroll.animateTo(
+                  0,
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOut,
+                );
+              }
+            });
+          }
         } else if (state is CommentDeleted) {
           AppToast.success(context, appText.storiesCommentsToastDeleted);
         } else if (state is CommentsActionFailed) {
@@ -71,6 +87,10 @@ class _StoryCommentsPageState extends State<StoryCommentsPage> {
         }
       },
       builder: (context, state) => Scaffold(
+        // The composer pads itself by the keyboard height (_ComposerInset);
+        // letting the Scaffold shrink the body as well counted the keyboard
+        // twice and overflowed the page.
+        resizeToAvoidBottomInset: false,
         appBar: AppBar(title: Text(appText.storiesCommentsTitle)),
         body: state is CommentsFailure
             ? Padding(

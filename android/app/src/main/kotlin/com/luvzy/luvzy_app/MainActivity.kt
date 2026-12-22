@@ -46,7 +46,37 @@ class MainActivity : FlutterActivity() {
         applyScreenCaptureProtection()
         // PiP keeps the activity resumed on some versions: Flutter must not own the incoming ring then.
         AppVisibility.resumed = !isInPictureInPictureMode
+        AppVisibility.focused = hasWindowFocus()
         if (exitPending && !isInPictureInPictureMode) finishPipExit(dismissed = false)
+        // Without window focus (shade down, split screen) the notification keeps ringing until focus returns.
+        if (AppVisibility.flutterOwnsRing()) reclaimPendingRing()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        AppVisibility.focused = hasFocus
+        main.removeCallbacks(handOffIfUnfocused)
+        if (hasFocus) {
+            if (AppVisibility.flutterOwnsRing()) reclaimPendingRing()
+        } else if (AppVisibility.resumed) {
+            main.postDelayed(handOffIfUnfocused, FOCUS_LOSS_DEBOUNCE_MS)
+        }
+    }
+
+    /** Focus stayed lost after the debounce: the notification takes over the ring. */
+    private val handOffIfUnfocused = Runnable {
+        val handOff = RingOwnership.shouldHandOffOnFocusLoss(
+            resumed = AppVisibility.resumed,
+            focused = AppVisibility.focused,
+            hasPending = AppVisibility.pending != null,
+            callInProgress = AppVisibility.callInProgress,
+            launchedForCall = AppVisibility.launchedForCall,
+        )
+        if (handOff) handOffPendingRing()
+    }
+
+    /** The Flutter UI owns the screen again: the pending ring moves from the notification to the in-app screen. */
+    private fun reclaimPendingRing() {
         val pending = AppVisibility.pending ?: return
         // Opened for this very call (full-screen or tap): the native ring keeps sounding until
         // Answer, Decline, cancel, the deadline or Dart's dismiss, because the in-app ring is silent.
@@ -75,6 +105,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         started = false
+        main.removeCallbacks(handOffIfUnfocused)
+        AppVisibility.focused = false
         CallUiState.onChanged = null
         // Stopped while a PiP exit is undecided: the window was dismissed (X or swipe), not expanded.
         if (exitPending) finishPipExit(dismissed = true)
@@ -91,6 +123,7 @@ class MainActivity : FlutterActivity() {
         CallUiState.onChanged = null
         CallUiState.inPip = false
         ringback?.stop()
+        AppVisibility.focused = false
         AppVisibility.launchedForCall = false
         AppVisibility.onCallStateChanged = null
         main.removeCallbacksAndMessages(null)
@@ -308,5 +341,6 @@ class MainActivity : FlutterActivity() {
         const val CALL_SERVICE_CHANNEL = "luvzy/call_service"
         const val LAUNCH_GRACE_MS = 15_000L
         const val PIP_EXIT_SETTLE_MS = 400L
+        const val FOCUS_LOSS_DEBOUNCE_MS = 400L
     }
 }

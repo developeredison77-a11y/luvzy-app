@@ -19,9 +19,12 @@ import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../auth/gate/presentation/bloc/viewer_role.dart';
+import '../../../../calls/call_alerts/presentation/widgets/call_alerts_sheet.dart';
+import '../../../../calls/call_alerts/presentation/widgets/ring_device_required_dialog.dart';
 import '../../../../ratings/domain/entities/host_rating.dart';
 import '../../../domain/entities/my_profile.dart';
 import '../../../domain/entities/profile_photo.dart';
+import '../../../domain/usecases/set_presence.dart';
 import '../bloc/my_profile_bloc.dart';
 import '../bloc/my_profile_event.dart';
 import '../bloc/my_profile_state.dart';
@@ -60,8 +63,23 @@ class MyProfilePage extends StatelessWidget {
           current is MyProfilePresenceSaved,
       listener: (context, state) {
         if (state is MyProfilePresenceFailed) {
-          AppToast.error(context, l10n.failureMessage(state.failure));
+          final bloc = context.read<MyProfileBloc>();
+          ringDeviceRetryFailed(bloc, state.failure);
+          void toast() =>
+              AppToast.error(context, l10n.failureMessage(state.failure));
+          if (state.failure.code == SetPresence.ringDeviceRequired) {
+            handleRingDeviceRequired(
+              context,
+              bloc,
+              state.failure,
+              retry: () => bloc.add(const MyProfilePresenceChanged(true)),
+              fallback: toast,
+            );
+          } else {
+            toast();
+          }
         } else if (state is MyProfilePresenceSaved) {
+          ringDeviceRetryDone(context.read<MyProfileBloc>());
           AppToast.success(
             context,
             state.online
@@ -175,7 +193,7 @@ class MyProfilePage extends StatelessWidget {
               ),
             ),
             IconButton(
-              onPressed: () => context.go(AppRoutes.editProfile),
+              onPressed: () => context.push(AppRoutes.editProfile),
               icon: const Icon(Icons.edit_outlined),
               tooltip: l10n.profileMyProfileEditTooltip,
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -241,6 +259,21 @@ class MyProfilePage extends StatelessWidget {
           subtitle: _ratingsLine(state.ratings!),
           onTap: () => context.push(AppRoutes.ratings),
         ),
+      if (profile.isGirl)
+        ProfileLinkTile(
+          key: const ValueKey('my-profile-call-setup'),
+          icon: Icons.notifications_active_rounded,
+          title: l10n.presenceCheckSetup,
+          subtitle: l10n.callsChecklistTitle,
+          onTap: () => showCallChecklistSheet(context),
+        ),
+      if (!profile.isGirl)
+        ProfileLinkTile(
+          icon: Icons.card_giftcard_rounded,
+          title: l10n.referralsTitle,
+          subtitle: l10n.referralsLinkSubtitle,
+          onTap: () => context.push(AppRoutes.referrals),
+        ),
       ProfileLinkTile(
         icon: Icons.favorite_border,
         title: l10n.profileMyProfileLikedYouTitle,
@@ -257,19 +290,19 @@ class MyProfilePage extends StatelessWidget {
         icon: Icons.settings_outlined,
         title: l10n.commonNavSettings,
         subtitle: l10n.profileMyProfileSettingsSubtitle,
-        onTap: () => context.go(AppRoutes.settings),
+        onTap: () => context.push(AppRoutes.settings),
       ),
       ProfileLinkTile(
         icon: Icons.shield_outlined,
         title: l10n.commonNavSafetyCenter,
         subtitle: l10n.profileMyProfileSafetySubtitle,
-        onTap: () => context.go(AppRoutes.safety),
+        onTap: () => context.push(AppRoutes.safety),
       ),
       ProfileLinkTile(
         icon: Icons.help_outline,
         title: l10n.commonNavHelpFaq,
         subtitle: l10n.profileMyProfileHelpSubtitle,
-        onTap: () => context.go(AppRoutes.help),
+        onTap: () => context.push(AppRoutes.help),
       ),
       const SizedBox(height: 13),
       AppOutlineButton(
@@ -281,7 +314,7 @@ class MyProfilePage extends StatelessWidget {
       const SizedBox(height: 8),
       SkeletonBone(
         child: OutlinedButton.icon(
-          onPressed: () => context.go(AppRoutes.deleteAccount),
+          onPressed: () => context.push(AppRoutes.deleteAccount),
           icon: const Icon(Icons.person_remove_outlined),
           label: Text(l10n.safetyDeleteAccountAction),
           style: OutlinedButton.styleFrom(
@@ -334,10 +367,35 @@ class _PresenceSwitch extends StatelessWidget {
       : SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: value,
-          onChanged: onChanged,
+          onChanged: onChanged == null
+              ? null
+              : (next) => _confirm(context, next, onChanged!),
           title: title,
           subtitle: subtitle,
         );
+
+  /// Asks first, as the header switch does, so a stray touch never changes
+  /// her presence; [change] runs only when she confirms.
+  Future<void> _confirm(
+    BuildContext context,
+    bool goingOnline,
+    ValueChanged<bool> change,
+  ) async {
+    final text = appText;
+    final ok = await showConfirmDialog(
+      context,
+      title: goingOnline
+          ? text.presenceConfirmOnlineTitle
+          : text.presenceConfirmOfflineTitle,
+      message: goingOnline
+          ? text.presenceConfirmOnlineMessage
+          : text.presenceConfirmOfflineMessage,
+      confirm: goingOnline
+          ? text.presenceConfirmOnlineAction
+          : text.presenceConfirmOfflineAction,
+    );
+    if (ok == true && context.mounted) change(goingOnline);
+  }
 }
 
 class _InterestChips extends StatelessWidget {

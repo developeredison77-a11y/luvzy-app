@@ -72,6 +72,10 @@ class _StoryViewerPageState extends State<StoryViewerPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     resumed = state == AppLifecycleState.resumed;
     syncPlayback();
+    // Back from the background: stories may have been switched off.
+    if (resumed && mounted) {
+      context.read<ViewerBloc>().add(const ViewerRefreshRequested());
+    }
   }
 
   @override
@@ -245,6 +249,9 @@ class _StoryViewerPageState extends State<StoryViewerPage>
   Widget build(BuildContext context) => BlocConsumer<ViewerBloc, ViewerState>(
     listener: (context, state) {
       if (state is ViewerFinished) {
+        context.pop();
+      } else if (state is ViewerStoriesDisabled) {
+        AppToast.info(context, appText.storiesTurnedOff);
         context.pop();
       } else if (state is ViewerReady) {
         if (storyId != state.story.id) {
@@ -464,7 +471,12 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                               onPressed: report,
                               icon: const Icon(Icons.flag_outlined),
                             ),
-                          if (!state.own && state.settings.commentsEnabled)
+                          // The owner reads and replies to comments on her live
+                          // story too (as on the website); a pending, rejected or
+                          // expired story has no comment thread.
+                          if (state.settings.commentsEnabled &&
+                              (!state.own ||
+                                  story.status == StoryStatus.approved))
                             IconButton(
                               tooltip: appText.storiesViewerCommentsTooltip,
                               onPressed: () async {

@@ -164,6 +164,12 @@ void defineJourneys() {
         'Bengaluru',
       );
       await tapText(tester, 'Boy');
+      // A date of birth is required to register; the picker opens on a past date.
+      await tester.ensureVisible(find.text('Choose date'));
+      await tester.tap(find.text('Choose date'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
       await tapText(
         tester,
         'I confirm I am 18 or older and accept the Terms and Privacy Policy.',
@@ -173,6 +179,7 @@ void defineJourneys() {
       expect(register['registration_token'], registrationToken);
       expect(register['adult_consent'], true);
       expect(register['account_type'], 'boy');
+      expect(register['date_of_birth'], isA<String>());
 
       // The first-profile step asks for a date of birth.
       expect(find.text('Make it yours.'), findsOneWidget);
@@ -186,7 +193,7 @@ void defineJourneys() {
       // Home for a boy, inside the shell with its bottom navigation.
       await idle(tester);
       await tester.pumpAndSettle();
-      expect(find.text('YOUR VIDEO DATING COMMUNITY'), findsOneWidget);
+      expect(find.text('A PRIVATE SPACE TO CONNECT'), findsOneWidget);
       for (final tab in ['Home', 'Discover', 'Calls', 'Chats']) {
         expect(find.text(tab), findsWidgets, reason: 'nav tab $tab');
       }
@@ -213,7 +220,7 @@ void defineJourneys() {
         ..reply('POST', '/auth/logout', 200, {});
 
       await boot(tester, token: 'good');
-      expect(find.text('YOUR VIDEO DATING COMMUNITY'), findsOneWidget);
+      expect(find.text('A PRIVATE SPACE TO CONNECT'), findsOneWidget);
 
       // The header avatar opens My profile.
       await tester.tap(
@@ -231,6 +238,9 @@ void defineJourneys() {
       final toggle = find.widgetWithText(SwitchListTile, 'Notifications');
       expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
       await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      // Settings switches ask to confirm first.
+      await tester.tap(find.text('Turn off'));
       await idle(tester);
       await tester.pumpAndSettle();
       expect(adapter.sent('PATCH', '/notification-preferences').single.json, {

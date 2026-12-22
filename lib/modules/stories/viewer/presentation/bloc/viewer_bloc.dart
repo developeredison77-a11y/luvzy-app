@@ -374,12 +374,34 @@ class ViewerBloc extends Bloc<ViewerEvent, ViewerState> {
     if (start is! ViewerReady || request == null || _refreshing) return;
     _refreshing = true;
     try {
-      final results = await Future.wait<Object?>([
-        _getFeed(filter: request.filter).then<Object?>((page) => page.items),
-        _getMine().then<Object?>((mine) => mine),
-      ]);
+      // Settings are read too: a refresh is how the viewer learns that
+      // stories were switched off (settings error: unknown).
+      final settingsFuture = _getSettings().then<StorySettings?>(
+        (settings) => settings,
+        onError: (Object _) => null,
+      );
+      final List<Object?> results;
+      try {
+        results = await Future.wait<Object?>([
+          _getFeed(filter: request.filter).then<Object?>((page) => page.items),
+          _getMine().then<Object?>((mine) => mine),
+        ]);
+      } on Failure catch (failure) {
+        final current = state;
+        if (!isClosed &&
+            current is ViewerReady &&
+            failure.code == 'stories_disabled') {
+          emit(const ViewerStoriesDisabled());
+        }
+        return;
+      }
+      final settings = await settingsFuture;
       final current = state;
       if (isClosed || current is! ViewerReady) return;
+      if (settings != null && !settings.enabled) {
+        emit(const ViewerStoriesDisabled());
+        return;
+      }
       final fresh = {
         for (final list in results)
           for (final story in list! as List<Story>) story.id: story,

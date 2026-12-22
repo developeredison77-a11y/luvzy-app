@@ -2,8 +2,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../domain/entities/call_alerts.dart';
 import '../../../domain/usecases/claim_call_alerts_auto_prompt.dart';
+import '../../../domain/usecases/dismiss_battery_advice.dart';
 import '../../../domain/usecases/get_call_alerts_readiness.dart';
 import '../../../domain/usecases/get_call_member_role.dart';
+import '../../../domain/usecases/has_dismissed_battery_advice.dart';
 import '../../../domain/usecases/has_explained_call_alerts.dart';
 import '../../../domain/usecases/mark_call_alerts_explained.dart';
 import '../../../domain/usecases/open_call_alerts_settings.dart';
@@ -12,8 +14,8 @@ import 'call_alerts_event.dart';
 import 'call_alerts_state.dart';
 
 /// Incoming-call alerts setup for girls: shows what is missing (notifications,
-/// then the lock screen takeover) and walks through turning it on. Boys never
-/// get a banner.
+/// then the lock screen takeover) and walks through turning it on, then offers
+/// battery advice (never blocking). Boys never get a banner.
 class CallAlertsBloc extends Bloc<CallAlertsEvent, CallAlertsState> {
   CallAlertsBloc({
     required GetCallMemberRole getMemberRole,
@@ -23,6 +25,8 @@ class CallAlertsBloc extends Bloc<CallAlertsEvent, CallAlertsState> {
     required ClaimCallAlertsAutoPrompt claimAutoPrompt,
     required HasExplainedCallAlerts hasExplained,
     required MarkCallAlertsExplained markExplained,
+    required HasDismissedBatteryAdvice hasDismissedBatteryAdvice,
+    required DismissBatteryAdvice dismissBatteryAdvice,
     this.autoPrompt = true,
   }) : _getMemberRole = getMemberRole,
        _getReadiness = getReadiness,
@@ -31,12 +35,15 @@ class CallAlertsBloc extends Bloc<CallAlertsEvent, CallAlertsState> {
        _claimAutoPrompt = claimAutoPrompt,
        _hasExplained = hasExplained,
        _markExplained = markExplained,
+       _hasDismissedBatteryAdvice = hasDismissedBatteryAdvice,
+       _dismissBatteryAdvice = dismissBatteryAdvice,
        super(const CallAlertsInitial()) {
     on<CallAlertsStarted>(_onStarted);
     on<CallAlertsResumed>(_onResumed);
     on<CallAlertsEnableRequested>(_onEnableRequested);
     on<CallAlertsExplanationAccepted>(_onExplanationAccepted);
     on<CallAlertsExplanationDismissed>(_onExplanationDismissed);
+    on<CallAlertsAdviceDismissed>(_onAdviceDismissed);
   }
 
   final GetCallMemberRole _getMemberRole;
@@ -46,6 +53,8 @@ class CallAlertsBloc extends Bloc<CallAlertsEvent, CallAlertsState> {
   final ClaimCallAlertsAutoPrompt _claimAutoPrompt;
   final HasExplainedCallAlerts _hasExplained;
   final MarkCallAlertsExplained _markExplained;
+  final HasDismissedBatteryAdvice _hasDismissedBatteryAdvice;
+  final DismissBatteryAdvice _dismissBatteryAdvice;
 
   /// Whether this bloc may open its own explanation by itself the first time
   /// notifications are found off. The app turns it off: the general
@@ -55,9 +64,15 @@ class CallAlertsBloc extends Bloc<CallAlertsEvent, CallAlertsState> {
 
   bool get _isGirl => _getMemberRole() == 'girl';
 
-  CallAlertsState _stateFor(CallAlertsReadiness readiness) {
+  /// Notifications and the lock screen come first; the battery advice is
+  /// last, low priority and only while it was not closed in this app version.
+  /// Unknown battery values never show anything.
+  Future<CallAlertsState> _stateFor(CallAlertsReadiness readiness) async {
     if (!readiness.notifications) return const CallAlertsNotificationsOff();
     if (!readiness.fullScreen) return const CallAlertsFullScreenOff();
+    if (readiness.needsBatteryAdvice && !await _hasDismissedBatteryAdvice()) {
+      return const CallAlertsBatteryAdvice();
+    }
     return const CallAlertsReady();
   }
 
@@ -66,7 +81,7 @@ class CallAlertsBloc extends Bloc<CallAlertsEvent, CallAlertsState> {
     Emitter<CallAlertsState> emit,
   ) async {
     if (!_isGirl) return;
-    final next = _stateFor(await _getReadiness());
+    final next = await _stateFor(await _getReadiness());
     if (isClosed) return;
     if (next is CallAlertsNotificationsOff &&
         autoPrompt &&
@@ -83,7 +98,7 @@ class CallAlertsBloc extends Bloc<CallAlertsEvent, CallAlertsState> {
     Emitter<CallAlertsState> emit,
   ) async {
     if (!_isGirl || state is CallAlertsInitial) return;
-    final next = _stateFor(await _getReadiness());
+    final next = await _stateFor(await _getReadiness());
     if (isClosed) return;
     // Leave an open explanation alone while the member is still reading it.
     if (state is CallAlertsExplaining && next is CallAlertsNotificationsOff) {
@@ -106,6 +121,8 @@ class CallAlertsBloc extends Bloc<CallAlertsEvent, CallAlertsState> {
         }
       case CallAlertsFullScreenOff():
         await _openSettings(CallAlertsSetting.fullScreen);
+      case CallAlertsBatteryAdvice():
+        await _openSettings(CallAlertsSetting.battery);
       case CallAlertsInitial() || CallAlertsReady() || CallAlertsExplaining():
         break;
     }
@@ -129,6 +146,16 @@ class CallAlertsBloc extends Bloc<CallAlertsEvent, CallAlertsState> {
     }
   }
 
+  Future<void> _onAdviceDismissed(
+    CallAlertsAdviceDismissed event,
+    Emitter<CallAlertsState> emit,
+  ) async {
+    if (state is! CallAlertsBatteryAdvice) return;
+    await _dismissBatteryAdvice();
+    if (isClosed) return;
+    emit(const CallAlertsReady());
+  }
+
   /// The system prompt; when the system will not show it (asked twice already,
   /// or the switch is off in the settings) go to the notification settings.
   Future<void> _enableNotifications(Emitter<CallAlertsState> emit) async {
@@ -141,6 +168,6 @@ class CallAlertsBloc extends Bloc<CallAlertsEvent, CallAlertsState> {
       await _openSettings(CallAlertsSetting.notifications);
       return emit(const CallAlertsNotificationsOff());
     }
-    emit(_stateFor(readiness));
+    emit(await _stateFor(readiness));
   }
 }

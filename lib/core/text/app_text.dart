@@ -74,7 +74,7 @@ class AppText {
   String get authPendingChecking => 'Checking…';
 
   String get authPendingDeleteMessage =>
-      'Close your account and remove your profile.';
+      'Close your account and hide your profile from other members.';
 
   String get authPendingDeleteTitle => 'Delete account';
 
@@ -432,6 +432,48 @@ class AppText {
 
   String get callsAlertsExplainLater => 'Not now';
 
+  String get callsAlertsBatteryMessage =>
+      'Let LUVZY run in the background so calls ring reliably.';
+
+  String get callsAlertsBatteryDismiss => 'Dismiss';
+
+  String get callsChecklistTitle => 'Get calls reliably';
+
+  String get callsChecklistNotifications =>
+      'Allow notifications so calls can ring';
+
+  String get callsChecklistFullScreen =>
+      'Allow the call screen on the lock screen';
+
+  String get callsChecklistBattery =>
+      'Let LUVZY run in the background: Battery > Unrestricted';
+
+  String get callsChecklistSamsung =>
+      'Samsung: Settings > Battery > Background usage limits. Remove LUVZY from Sleeping and Deep sleeping apps, or add it to Never sleeping apps. Names can differ by phone.';
+
+  String get callsChecklistPowerSave =>
+      'Battery Saver is on. It can delay calls.';
+
+  String get callsChecklistMayMiss =>
+      'Calls can still be missed if the phone limits LUVZY in the background.';
+
+  String get callsChecklistAllow => 'Allow';
+
+  String get callsChecklistOpenBattery => 'Open battery settings';
+
+  String get callsChecklistDone => 'Done';
+
+  String get presenceRingDeviceRequiredNoDevice =>
+      'This phone is not ready for calls yet. Check your connection and try again.';
+
+  String get presenceRingDeviceRequiredNotifications =>
+      'Allow notifications to go online. Calls ring through notifications.';
+
+  String get presenceRingDeviceRequiredChannel =>
+      'Turn on the Incoming calls notification category to go online.';
+
+  String get presenceCheckSetup => 'Check call setup';
+
   String get permissionsPromptEyebrow => 'Get set up';
 
   String get permissionsPromptTitle => 'Get the most out of LUVZY';
@@ -608,6 +650,12 @@ class AppText {
 
   String get callsGiftUnavailable => 'Gifts are not available right now';
 
+  /// [max] is null when an older server did not send the limit.
+  String callsGiftCallCapReached(int? max) {
+    if (max == null) return "This call has reached its gift limit.";
+    return "This call has reached its limit of $max gifts.";
+  }
+
   String get callsGiftSendTitle => 'Send a gift';
 
   String callsGiftSendSubtitle(Object name) {
@@ -641,24 +689,6 @@ class AppText {
   String get callsGiftCatalogRetry => 'Try again';
 
   String get callsGiftCatalogEmpty => 'No gifts are available right now.';
-
-  String callsGiftDailyCapLeft(Object n) {
-    return 'You can send up to $n more coins today.';
-  }
-
-  String callsGiftDailyCapReached(Object when) {
-    return 'Daily gift limit reached. Resets at $when.';
-  }
-
-  String callsGiftPairCapLeft(Object n) {
-    return 'You can send up to $n more coins to this person today.';
-  }
-
-  String callsGiftPairCapReached(Object when) {
-    return "Today's gift limit for this person is reached. Resets at $when.";
-  }
-
-  String get callsGiftResetsMidnightIst => 'midnight (IST)';
 
   String callsGiftButtonUnavailableShort(Object label) {
     return '$label, unavailable';
@@ -1170,6 +1200,12 @@ class AppText {
 
   String get commonActionCancel => 'Cancel';
 
+  String get commonDiscardTitle => 'Discard changes?';
+
+  String get commonDiscardMessage => 'What you entered will be lost.';
+
+  String get commonDiscardConfirm => 'Discard';
+
   String get commonActionClose => 'Close';
 
   String get commonActionRetry => 'Retry';
@@ -1221,7 +1257,7 @@ class AppText {
   String get commonToastPresenceOnline => 'You are online now.';
 
   String get commonToastAutoOffline =>
-      "You declined or missed several calls in a row, so we set you offline. Go online again when you're ready to take calls.";
+      "You didn't answer calls from several members in a row, so we set you offline. Go online again when you're ready to take calls.";
 
   String get commonPresenceOnline => 'Online';
   String get presenceConfirmOnlineTitle => 'Go online?';
@@ -1598,6 +1634,9 @@ class AppText {
 
   String get earningsUnavailableTitle => 'Earnings unavailable';
 
+  String earningsUnderReview(String amount) =>
+      '$amount of your earnings is under review and cannot be withdrawn yet.';
+
   String get earningsWithdrawSheetAmountInvalid =>
       'Enter an amount in rupees, for example 500 or 500.50.';
 
@@ -1643,9 +1682,9 @@ class AppText {
 
   String get earningsWithdrawalsStatusCancelled => 'Cancelled';
 
-  String get earningsWithdrawalsStatusCompleted => 'Paid';
+  String get earningsWithdrawalsStatusCompleted => 'Completed';
 
-  String get earningsWithdrawalsStatusFailed => 'Payout failed';
+  String get earningsWithdrawalsStatusFailed => 'Failed';
 
   String get earningsWithdrawalsFailedNote =>
       'Payout failed — funds returned to your balance';
@@ -1662,11 +1701,76 @@ class AppText {
     return '$amount pending · available from $date';
   }
 
-  String earningsHoldNote(Object days) {
-    return days == 1
-        ? 'New earnings become withdrawable after 1 day'
-        : 'New earnings become withdrawable after $days days';
+  String earningsMinimumLabel(Object amount) {
+    return 'Minimum withdrawal: $amount';
   }
+
+  String earningsMinimumMore(Object amount) {
+    return '$amount more to reach the minimum';
+  }
+
+  String get earningsMinimumReached =>
+      "You've reached the minimum. You can request a withdrawal.";
+
+  String get earningsMinimumReachedOnly => "You've reached the minimum.";
+
+  String earningsWithdrawalsPendingNoteBy(Object date) {
+    return 'Waiting for review · usually paid by $date. You can cancel it until it is reviewed.';
+  }
+
+  String earningsWithdrawalsApprovedNoteBy(Object date) {
+    return 'Approved — the bank transfer has not been made yet · usually paid by $date.';
+  }
+
+  String earningsBalanceReserved(Object amount) {
+    return 'Reserved for withdrawal requests: $amount';
+  }
+
+  String get earningsBalanceReservedNote =>
+      'Reserved money is held for your open withdrawal requests and cannot be withdrawn again. Cancel a pending request to get it back.';
+
+  String earningsWithdrawalsRequestedOn(Object date) {
+    return 'Requested $date';
+  }
+
+  String get earningsWithdrawalsPendingNote =>
+      'Waiting for review. You can cancel it until it is reviewed.';
+
+  String get earningsWithdrawalsApprovedNote =>
+      'Approved — the bank transfer has not been made yet.';
+
+  String earningsWithdrawalsPaidOn(Object date, Object reference) {
+    return 'Paid on $date · Reference $reference';
+  }
+
+  String earningsWithdrawalsPaidOnDate(Object date) {
+    return 'Paid on $date';
+  }
+
+  String get earningsWithdrawalsReturnedNote =>
+      'The amount is back in your available balance.';
+
+  String earningsWithdrawalsCancelledOn(Object date) {
+    return 'Cancelled on $date · the amount is back in your available balance.';
+  }
+
+  String get earningsWithdrawalsCancelledNote =>
+      'Cancelled · the amount is back in your available balance.';
+
+  String get earningsWithdrawalsCancelAction => 'Cancel request';
+
+  String get earningsWithdrawalsCancelConfirmTitle =>
+      'Cancel this withdrawal request?';
+
+  String earningsWithdrawalsCancelConfirmMessage(Object amount) {
+    return 'The $amount held for this request goes back to your available balance.';
+  }
+
+  String get earningsWithdrawalsCancelled =>
+      'Withdrawal request cancelled. The amount is back in your available balance.';
+
+  String get earningsWithdrawalsCancelFailed =>
+      'The request could not be cancelled. Please try again.';
 
   String get earningsWithdrawalsStatusPending => 'Pending';
 
@@ -1757,9 +1861,7 @@ class AppText {
   String get helpTopicAll => 'All topics';
 
   // W3 home
-  String get homeHeroEyebrow => 'YOUR VIDEO DATING COMMUNITY';
-
-  String homeHeroGreeting(Object name) => 'Good to see you, $name!';
+  String get homeHeroEyebrow => 'A PRIVATE SPACE TO CONNECT';
 
   String get homeHeroText =>
       'Meet new people, start a video call, chat, and make real connections.';
@@ -1768,34 +1870,39 @@ class AppText {
 
   String get homeHeroExplore => 'Explore People';
 
-  String get homeTodayActivity => 'Today’s Activity';
+  // Home promos: the boy's coin packs and the paid girl's plan rates.
+  String get homePromoPacksTitle => 'Coin packs';
 
-  String get homeTodayActivityFoot => 'Activity from your community';
+  String get homePromoPacksViewAll => 'View all packs';
 
-  String get homeTodayActivityLoading => 'Loading today’s activity';
+  String get homePromoPacksLoading => 'Loading coin packs';
 
-  String homeGirlsOnline(Object count) => '$count Girls Online';
+  String homePromoPackLine(Object coins, Object price) =>
+      '$coins coins · $price';
 
-  String homeBoysOnline(Object count) => '$count Boys Online';
+  String homePromoRatesTitle(Object plan) => 'Your plan rates · $plan';
 
-  String homeLikedYouCount(Object count) => '$count Liked You';
+  String get homePromoRateVideo => 'Video call';
 
-  String homeUnreadChats(int count) =>
-      '$count ${count == 1 ? 'Unread Chat' : 'Unread Chats'}';
+  String get homePromoRateAudio => 'Audio call';
 
-  // Labels under the counts of the boy's Today's Activity columns.
-  String get homeActivityGirlsOnline => 'Girls Online';
+  String homePromoRateChat(Object amount, Object messages) =>
+      'You earn $amount per $messages-message chat';
 
-  String get homeActivityLikedYou => 'Liked You';
+  String get homePromoRatesNote =>
+      'Per-unit rates of your current plan. Not a forecast of earnings.';
 
-  String homeActivityUnreadChats(int count) =>
-      count == 1 ? 'Unread Chat' : 'Unread Chats';
+  String get homePromoRatesAction => 'View host plans';
+
+  String get homePromoRatesLoading => 'Loading your plan rates';
+
+  String get homePromoRatesFailed => 'Your plan rates could not be loaded.';
 
   String get homeActiveGirlsTitle => 'Active Girls';
 
   String get homeActiveBoysTitle => 'Active Boys';
 
-  String get homeActiveText => 'Explore adult members who are online now.';
+  String get homeActiveText => 'Explore members who are online now.';
 
   String homeActiveCount(Object count) => '$count active now';
 
@@ -1809,8 +1916,7 @@ class AppText {
 
   String get homeActiveEmptyHeading => 'No eligible profiles are online';
 
-  String get homeActiveEmptyText =>
-      'Adult members appear here when they’re online.';
+  String get homeActiveEmptyText => 'Members appear here when they’re online.';
 
   String get homeCheckAgain => 'Check again';
 
@@ -2291,6 +2397,12 @@ class AppText {
 
   String get settingsCommunicationKeepOne =>
       'Keep at least one way to reach you turned on.';
+  String settingsToggleConfirmTitle(String setting, {required bool on}) =>
+      on ? 'Turn on $setting?' : 'Turn off $setting?';
+  String get settingsToggleConfirmMessage =>
+      'You can change this again at any time in Settings.';
+  String get settingsToggleConfirmOn => 'Turn on';
+  String get settingsToggleConfirmOff => 'Turn off';
 
   String get settingsCommunicationVideoTitle => 'Video calls';
 
@@ -2348,6 +2460,17 @@ class AppText {
   String get supportThreadToastSent => 'Message sent to support.';
 
   String get callsToastRemoved => 'Call removed from your history.';
+
+  String get callsClearAction => 'Clear history';
+
+  String get callsClearConfirmTitle => 'Clear call history?';
+
+  String get callsClearConfirmMessage =>
+      'Finished calls will be removed from your call history on all your devices. A call still in progress, and any call after it, stays. This cannot be undone.';
+
+  String get callsClearConfirm => 'Clear';
+
+  String get callsToastCleared => 'Call history cleared.';
 
   String get settingsScreenOnlineTitle => 'Online availability';
 
@@ -2446,6 +2569,8 @@ class AppText {
   String get storiesDeleteConfirm => 'Delete story';
 
   String get storiesDeleteDone => 'Your story was deleted.';
+
+  String get storiesTurnedOff => 'Stories are turned off right now.';
 
   String get storiesDeleteMessage =>
       'It will be removed for everyone. This cannot be undone.';
@@ -3100,4 +3225,52 @@ class AppText {
   String ratingsCallMeta(Object type, Object duration) {
     return '$type · $duration';
   }
+
+  // Referrals (boys only).
+  String get referralsTitle => 'Invite friends';
+  String get referralsEyebrow => 'REFERRALS';
+  String get referralsSubtitle => 'Share your code and earn bonus coins.';
+  String get referralsLinkSubtitle => 'Share your code and earn bonus coins.';
+  String get referralsHowTitle => 'How it works';
+  String referralsHowBody(Object amount, Object coins) {
+    return 'Share your code or link. A friend signs up as a new member with your code. When your friend has spent $amount on coins, you get $coins bonus coins.';
+  }
+
+  String get referralsYourCode => 'Your code';
+  String get referralsCopyCode => 'Copy code';
+  String get referralsCopyLink => 'Copy link';
+  String get referralsCopied => 'Copied';
+  String get referralsQrLabel => 'QR code for your invite link';
+  String get referralsQrHint => 'Your friend can scan this to open your link.';
+  String referralsTotals(Object invited, Object qualified, Object coins) {
+    return '$invited invited · $qualified rewarded · $coins coins earned';
+  }
+
+  String get referralsFriendsHeading => 'Your friends';
+  String get referralsRewardsHeading => 'Rewards';
+  String referralsSpent(Object spent, Object target) {
+    return 'Spent $spent of $target';
+  }
+
+  String referralsProgressLabel(Object name, Object spent, Object target) {
+    return '$name. Spent $spent of $target';
+  }
+
+  String referralsRewardCoins(Object coins) {
+    return '+$coins coins';
+  }
+
+  String get referralsStatusInProgress => 'In progress';
+  String get referralsStatusRewardEarned => 'Reward earned';
+  String get referralsStatusUnderReview => 'Under review';
+  String get referralsStatusNotEligible => 'Not eligible';
+  String get referralsStatusReversed => 'Reversed';
+  String get referralsEmptyTitle => 'No friends yet';
+  String get referralsEmptyMessage =>
+      'Friends who join with your code will show up here.';
+  String get referralsUnavailableTitle => 'Invite friends unavailable';
+  String get referralsBoysOnlyTitle => 'Invites are for members';
+  String get referralsBoysOnlyMessage =>
+      'Only member accounts can invite friends.';
+  String get registrationFormReferralCode => 'Referral code (optional)';
 }

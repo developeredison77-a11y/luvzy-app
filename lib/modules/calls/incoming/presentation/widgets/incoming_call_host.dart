@@ -50,6 +50,7 @@ class IncomingCallHost extends StatefulWidget {
 class _IncomingCallHostState extends State<IncomingCallHost> {
   late final AppLifecycleListener _lifecycle;
   VoidCallback? _removeBackBlocker;
+  VoidCallback? _removeExitHook;
   bool _liveOpen = false;
 
   /// Completes when the live call screen is closed again.
@@ -61,16 +62,30 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
     _removeBackBlocker = widget.backBlockers?.add(
       () => context.read<IncomingCallBloc>().state is IncomingCallRinging,
     );
+    // Back on Home never exits while a call is active: it brings the live
+    // call screen back instead (a notification tap can leave it closed).
+    _removeExitHook = widget.backBlockers?.addExitHook(() {
+      if (!context.read<ActiveCallBloc>().state.isActive) return false;
+      _openLiveCall();
+      return true;
+    });
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) => context.read<IncomingCallBloc>().add(
-        IncomingCallForegroundChanged(state == AppLifecycleState.resumed),
+        IncomingCallForegroundChanged(_listensIn(state)),
       ),
     );
   }
 
+  /// `inactive` (notification shade, app switcher, split screen without
+  /// focus) still listens: the window is alive, so the in-app ring must not
+  /// go silent there. Only `hidden`, `paused` and `detached` stop.
+  static bool _listensIn(AppLifecycleState state) =>
+      state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+
   @override
   void dispose() {
     _removeBackBlocker?.call();
+    _removeExitHook?.call();
     _lifecycle.dispose();
     super.dispose();
   }

@@ -187,4 +187,54 @@ void main() {
     final keys = posts().map((r) => r.json['idempotency_key']).toList();
     expect(keys, ['key-1', 'key-1', 'key-2']);
   });
+
+  testWidgets('socket live: only a slow safety poll, hints still refresh at '
+      'once', (tester) async {
+    kit.socket.running = true;
+    await open(tester);
+    expect(chatSafetyPollInterval, const Duration(seconds: 30));
+    bloc.add(const ThreadForegroundChanged(foreground: true));
+    await pumpUntil(tester, () => polls == 1);
+
+    // Seven 4 s ticks pass with the socket up: no request.
+    await tester.pump(const Duration(seconds: 28));
+    expect(polls, 1);
+    // The eighth tick (32 s) is the safety poll.
+    await tester.pump(const Duration(seconds: 4));
+    await pumpUntil(tester, () => polls == 2);
+
+    // A realtime hint refreshes at once, live or not.
+    kit.pushUpdate(['chat']);
+    // The hub's debounce timer runs on the real clock.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 30)),
+    );
+    await pumpUntil(tester, () => polls == 3);
+
+    bloc.add(const ThreadForegroundChanged(foreground: false));
+    await tester.pump();
+  });
+
+  testWidgets('socket live then down: back to the fast poll at the next '
+      'tick, and slow again when it returns', (tester) async {
+    kit.socket.running = true;
+    await open(tester);
+    bloc.add(const ThreadForegroundChanged(foreground: true));
+    await pumpUntil(tester, () => polls == 1);
+    await tester.pump(const Duration(seconds: 12));
+    expect(polls, 1);
+
+    kit.socket.running = false;
+    await tester.pump(chatPollInterval);
+    await pumpUntil(tester, () => polls == 2);
+    await tester.pump(chatPollInterval);
+    await pumpUntil(tester, () => polls == 3);
+
+    kit.socket.running = true;
+    await tester.pump(const Duration(seconds: 24));
+    expect(polls, 3);
+
+    bloc.add(const ThreadForegroundChanged(foreground: false));
+    await tester.pump();
+  });
 }

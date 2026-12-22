@@ -324,4 +324,45 @@ void main() {
     final ready = await next as ViewerReady;
     expect(ready.story.viewed, isTrue);
   });
+
+  group('stories switched off while the viewer is open', () {
+    test('settings off on refresh closes with ViewerStoriesDisabled', () async {
+      stories.replyStories(feed: [storyJson(11, 9, 'Ana')]);
+      kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
+      await open(11);
+      stories.replyStories(
+        settings: const {'enabled': false, 'comments_enabled': true},
+      );
+      final next = await after(
+        const ViewerRefreshRequested(),
+        (s) => s is ViewerStoriesDisabled,
+      );
+      expect(next, isA<ViewerStoriesDisabled>());
+    });
+
+    test('a stories_disabled feed on refresh does the same', () async {
+      stories.replyStories(feed: [storyJson(11, 9, 'Ana')]);
+      kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
+      await open(11);
+      kit.adapter.reply('GET', '/home/stories', 404, {
+        'message': 'x',
+        'code': 'stories_disabled',
+      });
+      final next = await after(
+        const ViewerRefreshRequested(),
+        (s) => s is ViewerStoriesDisabled,
+      );
+      expect(next, isA<ViewerStoriesDisabled>());
+    });
+
+    test('an unreadable settings answer keeps playing', () async {
+      stories.replyStories(feed: [storyJson(11, 9, 'Ana')]);
+      kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
+      await open(11);
+      kit.adapter.reply('GET', '/home/stories/settings', 500, {'message': 'x'});
+      bloc.add(const ViewerRefreshRequested());
+      await pumpEventQueue();
+      expect(bloc.state, isA<ViewerReady>());
+    });
+  });
 }

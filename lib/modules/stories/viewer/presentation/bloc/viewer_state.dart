@@ -40,6 +40,12 @@ final class ViewerUnavailable extends ViewerState {
   const ViewerUnavailable();
 }
 
+/// The admin switched stories off while the viewer was open: the page
+/// closes and says so.
+final class ViewerStoriesDisabled extends ViewerState {
+  const ViewerStoriesDisabled();
+}
+
 /// The last story was played or deleted: the page closes.
 final class ViewerFinished extends ViewerState {
   const ViewerFinished();

@@ -13,6 +13,7 @@ import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../domain/entities/registration.dart';
+import '../../../domain/usecases/get_current_account.dart';
 import '../bloc/setup_bloc.dart';
 import '../bloc/setup_event.dart';
 import '../bloc/setup_state.dart';
@@ -20,7 +21,10 @@ import '../bloc/setup_state.dart';
 /// The optional first-profile step after registration: date of birth, a
 /// short introduction and interests. "Skip for now" goes straight Home.
 class SetupPage extends StatefulWidget {
-  const SetupPage({super.key});
+  const SetupPage({this.getCurrentAccount, super.key});
+
+  /// Reads the date of birth given at registration so it is not asked twice.
+  final GetCurrentAccount? getCurrentAccount;
 
   @override
   State<SetupPage> createState() => _SetupPageState();
@@ -37,6 +41,25 @@ class _SetupPageState extends State<SetupPage> {
   bool _dobEdited = false;
 
   @override
+  void initState() {
+    super.initState();
+    _prefillDateOfBirth();
+  }
+
+  Future<void> _prefillDateOfBirth() async {
+    final load = widget.getCurrentAccount;
+    if (load == null) return;
+    try {
+      final account = await load();
+      final known = account.dateOfBirth;
+      if (!mounted || known == null || _dateOfBirth != null) return;
+      setState(() => _dateOfBirth = known);
+    } on Object {
+      // The member can still pick the date by hand.
+    }
+  }
+
+  @override
   void dispose() {
     _bio.dispose();
     super.dispose();
@@ -47,7 +70,9 @@ class _SetupPageState extends State<SetupPage> {
     final latest = DateTime(now.year - AccountAge.minimum, now.month, now.day);
     final picked = await showDatePicker(
       context: context,
-      initialDate: _dateOfBirth ?? latest,
+      // As at sign-up: 1 January, 25 years ago, calendar only (no typing).
+      initialDate: _dateOfBirth ?? DateTime(now.year - 25, 1, 1),
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
       firstDate: DateTime(now.year - AccountAge.maximum),
       lastDate: latest,
     );

@@ -414,8 +414,51 @@ void main() {
         second,
       );
 
+      // A chosen file is unsaved: Close asks first.
       await tester.tap(find.byTooltip(_en.commonActionClose));
       await tester.pumpAndSettle();
+      expect(find.text(_en.commonDiscardTitle), findsOneWidget);
+      await tester.tap(find.text(_en.commonDiscardConfirm));
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+    });
+
+    testWidgets('system back with a chosen file asks; Cancel keeps it', (
+      tester,
+    ) async {
+      stories.replyStories();
+      final picker = FakeStoryMediaPicker(mediaFile('one.jpg', [1, 2, 3, 4]));
+      await pumpPage(tester, picker);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text(_en.commonDiscardTitle), findsOneWidget);
+      await tester.tap(find.text(_en.commonActionCancel));
+      await tester.pumpAndSettle();
+      expect(find.text(_en.commonDiscardTitle), findsNothing);
+      expect(find.byType(StoryMediaPreview), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_en.commonDiscardConfirm));
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateStoryPage), findsNothing);
+      expect(find.text('home'), findsOneWidget);
+    });
+
+    testWidgets('Close with no file chosen leaves without asking', (
+      tester,
+    ) async {
+      stories.replyStories(
+        settings: {'enabled': true, 'max_image_bytes': 2 * 1024 * 1024},
+      );
+      final picker = FakeStoryMediaPicker(
+        mediaFile('big.jpg', List.filled(2 * 1024 * 1024 + 1, 0)),
+      );
+      await pumpPage(tester, picker);
+      expect(find.byType(StoryMediaPreview), findsNothing);
+      await tester.tap(find.byTooltip(_en.commonActionClose));
+      await tester.pumpAndSettle();
+      expect(find.text(_en.commonDiscardTitle), findsNothing);
       expect(find.text('home'), findsOneWidget);
     });
 

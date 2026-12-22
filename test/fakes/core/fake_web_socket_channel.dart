@@ -17,6 +17,9 @@ class FakeWebSocketChannel implements WebSocketChannel {
   final sent = <Map<String, Object?>>[];
   bool clientClosed = false;
 
+  /// The connection is dead (the phone slept): closing never completes.
+  bool closeHangs = false;
+
   @override
   int? closeCode;
 
@@ -84,6 +87,7 @@ class _FakeSink implements WebSocketSink {
   @override
   Future<void> close([int? closeCode, String? closeReason]) async {
     _channel.clientClosed = true;
+    if (_channel.closeHangs) return Completer<void>().future;
     if (!_done.isCompleted) _done.complete();
   }
 

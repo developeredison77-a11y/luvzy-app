@@ -111,17 +111,37 @@ class EarningsPagedList<T> extends Equatable {
   ];
 }
 
+/// The result of the last withdrawal cancel, shown once as a toast.
+enum WithdrawalCancelNotice { idle, cancelled, failed }
+
 final class EarningsLoaded extends EarningsState {
   const EarningsLoaded({
     required this.data,
     required this.transactions,
     required this.withdrawals,
+    this.cancellingId,
+    this.cancelNotice = WithdrawalCancelNotice.idle,
+    this.cancelFailure,
   });
 
   final EarningsData data;
   final EarningsPagedList<EarningsTransaction> transactions;
   final EarningsPagedList<WithdrawalRecord> withdrawals;
 
+  /// The withdrawal whose cancel request is on its way.
+  final int? cancellingId;
+  final WithdrawalCancelNotice cancelNotice;
+
+  /// Why the cancel failed (notice [WithdrawalCancelNotice.failed]).
+  final Failure? cancelFailure;
+
   @override
-  List<Object?> get props => [data, transactions, withdrawals];
+  List<Object?> get props => [
+    data,
+    transactions,
+    withdrawals,
+    cancellingId,
+    cancelNotice,
+    cancelFailure,
+  ];
 }

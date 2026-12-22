@@ -439,4 +439,12 @@ class FakeCallAlertsPreferences implements CallAlertsPreferences {
 
   @override
   Future<void> markExplained() async => wasExplained = true;
+
+  bool batteryDismissed = false;
+
+  @override
+  Future<bool> batteryAdviceDismissed() async => batteryDismissed;
+
+  @override
+  Future<void> dismissBatteryAdvice() async => batteryDismissed = true;
 }

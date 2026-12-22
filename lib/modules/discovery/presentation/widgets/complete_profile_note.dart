@@ -26,7 +26,7 @@ class CompleteProfileNote extends StatelessWidget {
         AppOutlineButton(
           label: l10n.discoveryProfileIncompleteEdit,
           icon: Icons.edit_outlined,
-          onPressed: () => context.go(AppRoutes.editProfile),
+          onPressed: () => context.push(AppRoutes.editProfile),
         ),
       ],
     );

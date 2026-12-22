@@ -7,6 +7,8 @@ import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/glass/glass_card.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/busy_spinner.dart';
+import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/entrance_animation.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
@@ -82,16 +84,72 @@ class _CallsPageState extends State<CallsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => BlocListener<CallsBloc, CallsState>(
-    // The server confirmed a removal.
-    listenWhen: (previous, next) =>
-        previous is CallsLoaded &&
-        next is CallsLoaded &&
-        previous.hiddenCount != next.hiddenCount,
-    listener: (context, state) =>
-        AppToast.success(context, appText.callsToastRemoved),
+  Widget build(BuildContext context) => MultiBlocListener(
+    listeners: [
+      BlocListener<CallsBloc, CallsState>(
+        // The server confirmed a removal.
+        listenWhen: (previous, next) =>
+            previous is CallsLoaded &&
+            next is CallsLoaded &&
+            previous.hiddenCount != next.hiddenCount,
+        listener: (context, state) =>
+            AppToast.success(context, appText.callsToastRemoved),
+      ),
+      BlocListener<CallsBloc, CallsState>(
+        // The server cleared the history.
+        listenWhen: (previous, next) =>
+            previous is CallsLoaded &&
+            next is CallsLoaded &&
+            previous.clearedCount != next.clearedCount,
+        listener: (context, state) =>
+            AppToast.success(context, appText.callsToastCleared),
+      ),
+      BlocListener<CallsBloc, CallsState>(
+        // The server refused to clear it.
+        listenWhen: (previous, next) =>
+            next is CallsLoaded &&
+            next.clearFailure != null &&
+            (previous is! CallsLoaded ||
+                previous.clearFailure != next.clearFailure),
+        listener: (context, state) {
+          final failure = (state as CallsLoaded).clearFailure?.failure;
+          if (failure != null) {
+            AppToast.error(context, appText.failureMessage(failure));
+          }
+        },
+      ),
+    ],
     child: _consumer(context),
   );
+
+  /// Asks before clearing the whole log; only a confirmed answer sends it.
+  Future<void> _confirmClear(BuildContext context) async {
+    final l10n = appText;
+    final bloc = context.read<CallsBloc>();
+    final confirmed = await showConfirmDialog(
+      context,
+      title: l10n.callsClearConfirmTitle,
+      message: l10n.callsClearConfirmMessage,
+      confirm: l10n.callsClearConfirm,
+    );
+    if (confirmed == true) bloc.add(const CallHistoryClearRequested());
+  }
+
+  /// "Clear history" beside the activity heading: only while the log has
+  /// calls; busy while the server answers.
+  Widget? _clearAction(BuildContext context, CallsLoaded state) {
+    if (state.history is! CallsSectionReady || state.visibleHistory.isEmpty) {
+      return null;
+    }
+    return TextButton.icon(
+      key: const ValueKey('calls-clear-history'),
+      onPressed: state.clearing ? null : () => _confirmClear(context),
+      icon: state.clearing
+          ? const BusySpinner(size: 16, strokeWidth: 2)
+          : const Icon(Icons.delete_sweep_outlined, size: 18),
+      label: Text(appText.callsClearAction),
+    );
+  }
 
   /// Only for finished calls: every call type the member currently accepts,
   /// whatever the type of that earlier call.
@@ -156,6 +214,7 @@ class _CallsPageState extends State<CallsPage> {
     required bool unavailable,
     required Widget card,
     Widget? banner,
+    Widget? clearAction,
   }) {
     final l10n = appText;
     return Column(
@@ -172,9 +231,17 @@ class _CallsPageState extends State<CallsPage> {
         ],
         card,
         const SizedBox(height: 26),
-        Text(
-          l10n.callsListActivityHeading,
-          style: Styles.quicksandDynamic(size: 20, weight: FontWeight.w800),
+        // The button drops under the heading when large text leaves no room.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              l10n.callsListActivityHeading,
+              style: Styles.quicksandDynamic(size: 20, weight: FontWeight.w800),
+            ),
+            ?clearAction,
+          ],
         ),
         const SizedBox(height: 14),
         _CallFilterBar(
@@ -256,6 +323,7 @@ class _CallsPageState extends State<CallsPage> {
                   receivesCalls: state.receivesCalls,
                 ),
           banner: const CallAlertsBanner(),
+          clearAction: _clearAction(context, state),
         ),
       ),
       ...switch (state.history) {

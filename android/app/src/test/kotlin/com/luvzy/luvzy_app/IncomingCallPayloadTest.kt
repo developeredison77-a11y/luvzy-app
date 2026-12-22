@@ -42,6 +42,17 @@ class IncomingCallPayloadTest {
         assertNull(p.declineUrl)
     }
 
+    @Test fun parsesRingExpiresAtMs() {
+        assertNull(IncomingCallPayload.parse(incoming())!!.ringExpiresAtMs)
+        assertEquals(1_766_000_000_000L, IncomingCallPayload.parse(incoming("ring_expires_at_ms" to " 1766000000000 "))!!.ringExpiresAtMs)
+    }
+
+    @Test fun badRingExpiresAtMsIsNull() {
+        for (bad in listOf("abc", "0", "-5", "", "1.5", "99999999999999999999")) {
+            assertNull(bad, IncomingCallPayload.parse(incoming("ring_expires_at_ms" to bad))!!.ringExpiresAtMs)
+        }
+    }
+
     @Test fun parsesCancel() {
         assertEquals("7", IncomingCallPayload.parseCancel(mapOf("type" to "call.cancel", "call_id" to "7")))
         assertNull(IncomingCallPayload.parseCancel(mapOf("type" to "call.incoming", "call_id" to "7")))

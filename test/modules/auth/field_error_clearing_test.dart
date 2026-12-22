@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/modules/auth/domain/usecases/register_account.dart';
+import 'package:luvzy_app/modules/auth/domain/entities/account.dart';
+import 'package:luvzy_app/modules/auth/domain/usecases/get_current_account.dart';
 import 'package:luvzy_app/modules/auth/domain/usecases/request_otp.dart';
 import 'package:luvzy_app/modules/auth/gate/presentation/bloc/auth_gate_bloc.dart';
 import 'package:luvzy_app/modules/auth/login/presentation/bloc/login_bloc.dart';
@@ -135,6 +137,14 @@ void main() {
       ],
     );
 
+    Future<void> pickBirthDate(WidgetTester tester) async {
+      await tester.ensureVisible(find.byIcon(Icons.calendar_today_outlined));
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
     Future<void> tapCreate(WidgetTester tester) async {
       await tester.ensureVisible(find.text('Create account').last);
       await tester.tap(find.text('Create account').last);
@@ -169,6 +179,7 @@ void main() {
           'city': ['City unknown.'],
           'account_type': ['Pick a type.'],
           'adult_consent': ['Consent needed.'],
+          'date_of_birth': ['Check your birth year.'],
         },
       );
       await pumpRegister(tester);
@@ -177,6 +188,7 @@ void main() {
       await tester.enterText(name, 'Asha Rao');
       await tester.enterText(city, 'Kochi');
       await tester.tap(find.text('Girl'));
+      await pickBirthDate(tester);
       await tester.tap(find.text(_adultText));
       await tester.pump();
       await tapCreate(tester);
@@ -184,6 +196,7 @@ void main() {
         'Name taken.',
         'City unknown.',
         'Pick a type.',
+        'Check your birth year.',
         'Consent needed.',
       ]) {
         expect(find.text(message), findsOneWidget);
@@ -207,6 +220,10 @@ void main() {
       expect(find.text('Pick a type.'), findsNothing);
       expect(find.text('Consent needed.'), findsOneWidget);
 
+      expect(find.text('Check your birth year.'), findsOneWidget);
+      await pickBirthDate(tester);
+      expect(find.text('Check your birth year.'), findsNothing);
+
       await tester.ensureVisible(find.text(_adultText));
       await tester.tap(find.text(_adultText));
       await tester.pump();
@@ -215,6 +232,38 @@ void main() {
   });
 
   group('setup page', () {
+    testWidgets('the date of birth from registration is prefilled', (
+      tester,
+    ) async {
+      repository.onRefresh = () async => Account(
+        id: 4,
+        name: 'Asha Rao',
+        role: Account.roleGirl,
+        dateOfBirth: DateTime(1999, 4, 2),
+      );
+      await pumpRouter(
+        tester,
+        initial: AppRoutes.setup,
+        routes: [
+          GoRoute(
+            path: AppRoutes.setup,
+            builder: (context, state) => BlocProvider(
+              create: (_) => SetupBloc(
+                completeProfileSetup: CompleteProfileSetup(repository),
+              ),
+              child: SetupPage(
+                getCurrentAccount: GetCurrentAccount(repository),
+              ),
+            ),
+          ),
+          stubRoute(AppRoutes.home),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Apr 2, 1999'), findsOneWidget);
+      expect(find.text('Choose date'), findsNothing);
+    });
+
     testWidgets('picking a date clears the date of birth message', (
       tester,
     ) async {

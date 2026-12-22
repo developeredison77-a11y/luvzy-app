@@ -43,6 +43,7 @@ class _LuvzyAppState extends State<LuvzyApp> {
         supportedLocales: const [Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         routerConfig: _navigator.router,
+        onNavigationNotification: AppBackHandler.onNavigationNotification,
         builder: (context, child) {
           var wrapped = child ?? const SizedBox.shrink();
           for (final module in widget.modules.reversed) {

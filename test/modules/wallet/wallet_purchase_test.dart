@@ -114,6 +114,39 @@ void main() {
     await acknowledge();
   }
 
+  test(
+    'another Checkout\'s payment is never verified against this order',
+    () async {
+      adapter.reply('POST', '/wallet/orders/12/verify', 200, {
+        'data': {'order': orderJson('paid')},
+      });
+      await startCheckout();
+      // A second page's Checkout on the shared gateway paid its own order.
+      rig.gateway.emit(
+        const RazorpaySuccess(
+          paymentId: 'p2',
+          orderId: 'order_OTHER',
+          signature: 's2',
+        ),
+      );
+      await pumpEventQueue();
+      expect(adapter.sent('POST', '/wallet/orders/12/verify'), isEmpty);
+      expect(
+        bloc().state,
+        const PurchaseInProgress(PurchasePhase.awaitingCheckout),
+      );
+      // Its own payment still verifies.
+      await checkoutResult<PurchaseSucceeded>(
+        const RazorpaySuccess(
+          paymentId: 'p',
+          orderId: 'order_ABC',
+          signature: 's',
+        ),
+      );
+      expect(adapter.sent('POST', '/wallet/orders/12/verify'), hasLength(1));
+    },
+  );
+
   test('payments info parses platform and unavailable_reason', () {
     final info = PaymentsInfoModel.fromJson({
       'enabled': false,

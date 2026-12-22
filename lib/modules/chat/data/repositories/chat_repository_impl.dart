@@ -172,6 +172,9 @@ class ChatRepositoryImpl implements ChatRepository {
   }
 
   @override
+  bool get isLive => _realtime.isLive;
+
+  @override
   Stream<void> watchChanges({bool withWallet = false}) => _realtime
       .changesOf({
         RealtimeResource.chat,

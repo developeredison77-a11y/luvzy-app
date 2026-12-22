@@ -1,6 +1,7 @@
 // The bottom navigation: a boy's bar carries the round Random Call button
 // raised in its middle on every page; hosts get a flat bar without it.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -103,6 +104,49 @@ void main() {
       expect(find.text('🪙 610'), findsOneWidget);
     },
   );
+
+  // The balance pill with its Plus fits a small phone with big text on Home
+  // (pill look) and on other pages (plain look).
+  for (final route in const [AppRoutes.home, AppRoutes.explore]) {
+    for (final (width, scale) in const [
+      (320.0, 1.0),
+      (320.0, 1.3),
+      (320.0, 2.0),
+      (360.0, 1.0),
+      (360.0, 2.0),
+    ]) {
+      testWidgets(
+        'boy on $route at $width dp, text x$scale: balance and Plus fit',
+        (tester) async {
+          tester.view.physicalSize = Size(width, 700);
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.view.reset);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          await _pump(tester, role: 'boy', initial: route);
+          expect(tester.takeException(), isNull);
+          final plus = find.byKey(const ValueKey('shell-buy-coins-plus'));
+          expect(plus, findsOneWidget);
+          expect(tester.getRect(plus).right, lessThanOrEqualTo(width));
+          expect(tester.getSize(plus), const Size.square(24));
+          // On a 360 dp phone at normal text size the whole balance shows,
+          // not an ellipsis (narrower or bigger text may shorten it).
+          if (width == 360 && scale == 1.0) {
+            final paragraph = tester.renderObject<RenderParagraph>(
+              find.text('🪙 610'),
+            );
+            expect(paragraph.didExceedMaxLines, isFalse);
+          }
+          // The tap target stays at least 48 dp tall.
+          final target = find.ancestor(
+            of: plus,
+            matching: find.byType(InkWell),
+          );
+          expect(tester.getSize(target.first).height, greaterThanOrEqualTo(48));
+        },
+      );
+    }
+  }
 
   // Every other page gets the same round button.
   for (final route in const [AppRoutes.explore]) {

@@ -1,5 +1,6 @@
 import 'package:luvzy_app/modules/earnings/data/datasources/earnings_remote_data_source.dart';
 import 'package:luvzy_app/modules/earnings/data/repositories/earnings_repository_impl.dart';
+import 'package:luvzy_app/modules/earnings/domain/usecases/cancel_withdrawal.dart';
 import 'package:luvzy_app/modules/earnings/domain/usecases/create_withdrawal.dart';
 import 'package:luvzy_app/modules/earnings/domain/usecases/get_earnings_chart.dart';
 import 'package:luvzy_app/modules/earnings/domain/usecases/get_earnings_overview.dart';
@@ -38,9 +39,12 @@ Map<String, Object?> withdrawalJson(int id, String amount, String status) => {
   'requested_at': '2026-11-18T10:00:00+05:30',
   'processed_at': null,
   'completed_at': null,
+  'cancelled_at': null,
   'settlement_reference': null,
   'payout_method': {'bank_name': 'HDFC', 'masked_account_number': '••••1234'},
+  'host_message': status == 'rejected' ? 'Name mismatch' : null,
   'rejection_reason': status == 'rejected' ? 'Name mismatch' : null,
+  'can_cancel': status == 'pending',
 };
 
 /// Answers every `/host/*` read of a host's earnings page: overview,
@@ -178,6 +182,7 @@ class EarningsRig {
     getPayoutAccount: GetPayoutAccount(repository),
     getTransactions: GetEarningsTransactions(repository),
     getWithdrawals: GetWithdrawals(repository),
+    cancelWithdrawal: CancelWithdrawal(repository),
     watchChanges: WatchEarningsChanges(repository),
   );
 

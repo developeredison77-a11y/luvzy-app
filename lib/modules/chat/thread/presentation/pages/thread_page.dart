@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
+import '../../../../auth/gate/presentation/bloc/auth_gate_bloc.dart';
+import '../../../../auth/gate/presentation/bloc/auth_gate_state.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
@@ -56,6 +58,36 @@ class ThreadPage extends StatefulWidget {
 
 enum _Menu { profile, report, block, unblock }
 
+/// Unsent composer text kept while the app runs, so leaving a chat and
+/// coming back does not lose it. Memory only (never written to disk), keyed
+/// by signed-in account and conversation so it cannot reach another account.
+class ThreadDrafts {
+  const ThreadDrafts._();
+
+  static final _drafts = <String, String>{};
+
+  static String? read(String key) => _drafts[key];
+
+  static void write(String key, String text) {
+    if (text.trim().isEmpty) {
+      _drafts.remove(key);
+    } else {
+      _drafts[key] = text;
+    }
+  }
+
+  /// Bumped by [clear]; a page bound before it must not write its draft back.
+  static int get epoch => _epoch;
+  static int _epoch = 0;
+
+  /// Drops every draft (sign out, expiry, closed account). A thread page
+  /// still open when this runs keeps nothing when it closes.
+  static void clear() {
+    _epoch++;
+    _drafts.clear();
+  }
+}
+
 class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   final _input = TextEditingController();
   final _scroll = ScrollController();
@@ -63,10 +95,56 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   bool _visible = true;
   bool? _lastForeground;
 
+  /// The signed-in account, or null when unknown (nothing is kept then).
+  int? _accountId;
+
+  /// "$accountId:$conversationId" once the conversation is known.
+  String? _draftKey;
+
+  /// [ThreadDrafts.epoch] when [_draftKey] was bound.
+  int _draftEpoch = 0;
+
+  /// The page-scoped bloc, kept so dispose can tell whether a send is still
+  /// in flight (the bloc closes with the page).
+  late final ThreadBloc _bloc;
+
+  /// Trimmed text of the send last dispatched and not yet confirmed or failed.
+  String? _inFlight;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    try {
+      _accountId = context.read<AuthGateBloc>().state.account?.id;
+    } on Object {
+      _accountId = null;
+    }
+    _bloc = context.read<ThreadBloc>();
+    _bindDraft(_bloc.state);
+  }
+
+  /// Dispatches a send and drops the kept draft: the message is on its way,
+  /// so leaving the page must not bring it back as a draft to resend.
+  void _send(ThreadBloc bloc) {
+    final text = _input.text;
+    if (text.trim().isNotEmpty) {
+      _inFlight = text.trim();
+      final key = _draftKey;
+      if (key != null) ThreadDrafts.write(key, '');
+    }
+    bloc.add(ThreadSendRequested(text));
+  }
+
+  /// Restores the kept draft the first time the conversation is known.
+  void _bindDraft(ThreadState state) {
+    final account = _accountId;
+    if (_draftKey != null || account == null || state is! ThreadReady) return;
+    final key = '$account:${state.conversation.id}';
+    _draftKey = key;
+    _draftEpoch = ThreadDrafts.epoch;
+    final draft = ThreadDrafts.read(key);
+    if (draft != null && _input.text.isEmpty) _input.text = draft;
   }
 
   @override
@@ -97,6 +175,18 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    final key = _draftKey;
+    final sending =
+        _bloc.state is ThreadReady &&
+        (_bloc.state as ThreadReady).busy == ThreadBusy.sending;
+    // Drafts were dropped (signed out) after this page bound: keep nothing.
+    final sameSession = _draftEpoch == ThreadDrafts.epoch;
+    if (key != null &&
+        sameSession &&
+        !sending &&
+        _input.text.trim() != _inFlight) {
+      ThreadDrafts.write(key, _input.text);
+    }
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -122,6 +212,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     final name = state.conversation.participant.name;
     switch (state) {
       case ThreadMessageSent():
+        _inFlight = null;
         _input.clear();
       case ThreadExtensionBought(:final messagesAdded):
         AppToast.success(context, l10n.chatExtensionAdded(messagesAdded));
@@ -134,6 +225,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         AppToast.success(context, l10n.chatBlockDoneEverywhere(name));
         context.go(AppRoutes.chats);
       case ThreadActionFailed(:final action, :final actionFailure):
+        _inFlight = null;
         if (action != ThreadAction.block) {
           AppToast.error(context, l10n.failureMessage(actionFailure));
         }
@@ -216,30 +308,37 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   // from its body) by [_KeyboardScope] and handed only to the composer
   // padding; this page itself does not rebuild with the keyboard.
   Widget build(BuildContext context) => _KeyboardScope(
-    child: BlocConsumer<ThreadBloc, ThreadState>(
+    child: BlocListener<ThreadBloc, ThreadState>(
       listenWhen: (previous, current) =>
-          current is ThreadReady &&
-          (_isOutcome(current) ||
-              (previous is ThreadReady && previous.tick != current.tick)),
-      listener: (context, state) {
-        _onState(context, state);
-        if (state is ThreadReady) {
-          final previousTick = _lastTick;
-          _lastTick = state.tick;
-          if (state is ThreadMessageSent) {
-            _toBottom(force: true);
-          } else if (state.tick != previousTick) {
-            _toBottom(force: false);
-          }
+          _draftKey == null && current is ThreadReady,
+      listener: (context, state) => _bindDraft(state),
+      child: _thread(context),
+    ),
+  );
+
+  Widget _thread(BuildContext context) => BlocConsumer<ThreadBloc, ThreadState>(
+    listenWhen: (previous, current) =>
+        current is ThreadReady &&
+        (_isOutcome(current) ||
+            (previous is ThreadReady && previous.tick != current.tick)),
+    listener: (context, state) {
+      _onState(context, state);
+      if (state is ThreadReady) {
+        final previousTick = _lastTick;
+        _lastTick = state.tick;
+        if (state is ThreadMessageSent) {
+          _toBottom(force: true);
+        } else if (state.tick != previousTick) {
+          _toBottom(force: false);
         }
-      },
-      builder: (context, state) => BusyBackGuard(
-        // System Back waits while a chat pack is being bought.
-        busy: state is ThreadReady && state.busy == ThreadBusy.buying,
-        child: Scaffold(
-          appBar: _appBar(context, state),
-          body: SafeArea(child: _body(context, state)),
-        ),
+      }
+    },
+    builder: (context, state) => BusyBackGuard(
+      // System Back waits while a chat pack is being bought.
+      busy: state is ThreadReady && state.busy == ThreadBusy.buying,
+      child: Scaffold(
+        appBar: _appBar(context, state),
+        body: SafeArea(child: _body(context, state)),
       ),
     ),
   );
@@ -574,7 +673,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                   enabled: !allowance.locked && !allowance.startBlocked,
                   sending: state.busy == ThreadBusy.sending,
                   onChanged: () => bloc.add(const ThreadDraftChanged()),
-                  onSend: () => bloc.add(ThreadSendRequested(_input.text)),
+                  onSend: () => _send(bloc),
                 ),
             ],
           ),

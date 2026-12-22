@@ -69,6 +69,11 @@ class MethodChannelIncomingCallSystemUi implements IncomingCallSystemUi {
       return CallAlertsReadiness(
         notifications: raw['notifications'] != false,
         fullScreen: raw['fullScreen'] != false,
+        callChannel: raw['callChannel'] != false,
+        batteryOptimized: _flag(raw['batteryOptimized']),
+        backgroundRestricted: _flag(raw['backgroundRestricted']),
+        powerSaveMode: _flag(raw['powerSaveMode']),
+        manufacturer: _maker(raw['manufacturer']),
       );
     } catch (error) {
       debugPrint('Incoming call readiness failed: $error');
@@ -81,6 +86,7 @@ class MethodChannelIncomingCallSystemUi implements IncomingCallSystemUi {
       _invoke(switch (setting) {
         CallAlertsSetting.notifications => 'openNotificationSettings',
         CallAlertsSetting.fullScreen => 'openFullScreenSettings',
+        CallAlertsSetting.battery => 'openBatterySettings',
       }, const {});
 
   Future<void> _invoke(String method, Map<String, Object?> arguments) async {
@@ -91,6 +97,12 @@ class MethodChannelIncomingCallSystemUi implements IncomingCallSystemUi {
       debugPrint('Incoming call "$method" failed: $error');
     }
   }
+
+  /// A missing or non-boolean value is unknown (null), never a problem.
+  static bool? _flag(Object? value) => value is bool ? value : null;
+
+  static String _maker(Object? value) =>
+      value is String ? value.trim().toLowerCase() : '';
 
   static IncomingCallSystemAction? _parse(Object? raw) {
     if (raw is! Map) return null;

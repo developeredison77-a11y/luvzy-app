@@ -60,6 +60,9 @@ abstract class ChatRepository {
   /// balance in a conversation's allowance).
   Stream<void> watchChanges({bool withWallet = false});
 
+  /// Whether the live connection is up now (slow safety polling then).
+  bool get isLive;
+
   Stream<ChatActivity> watchActivity();
 
   /// Tells watchers that [activity] happened.

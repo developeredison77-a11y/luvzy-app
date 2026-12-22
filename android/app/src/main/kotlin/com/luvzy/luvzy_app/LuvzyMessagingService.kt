@@ -33,9 +33,9 @@ class LuvzyMessagingService : FirebaseMessagingService() {
         if (HandledCallStore.isHandled(this, payload.callId, now)) return
         val current = AppVisibility.pending
         if (current != null && current.payload.callId == payload.callId) return
-        val ring = ActiveRing(payload, now + payload.ringSeconds * 1000L)
+        val ring = ActiveRing(payload, RingDeadline.compute(now, payload.ringSeconds, payload.ringExpiresAtMs))
         AppVisibility.pending = ring
-        if (AppVisibility.resumed) {
+        if (AppVisibility.flutterOwnsRing()) {
             // On screen the notification is not posted: the native ring audio sounds at once (idempotent
             // by call id) and the poll is nudged so Flutter shows the incoming screen.
             if (BuildConfig.DEBUG) Log.d(RING_TAG, "fcm incoming while resumed call=${payload.callId}")
@@ -43,8 +43,11 @@ class LuvzyMessagingService : FirebaseMessagingService() {
             // two never both ring.
             val app = applicationContext
             Handler(Looper.getMainLooper()).post {
-                if (AppVisibility.resumed && !AppVisibility.callInProgress) {
-                    IncomingRingAudio.start(app, payload.callId, ring.deadlineMs, now)
+                if (AppVisibility.flutterOwnsRing()) {
+                    if (!AppVisibility.callInProgress) IncomingRingAudio.start(app, payload.callId, ring.deadlineMs, now)
+                } else if (!AppVisibility.callInProgress && !IncomingCallRinger.isRinging(app, payload.callId)) {
+                    // Focus was lost between the check above and here: the notification rings instead.
+                    IncomingCallRinger.post(app, payload, ring.deadlineMs, now)
                 }
             }
             IncomingCallEvents.dispatch(IncomingCallEvents.HINT, payload.callId)

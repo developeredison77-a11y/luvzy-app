@@ -58,3 +58,19 @@ final class EarningsMoreWithdrawalsRequested extends EarningsEvent {
 final class EarningsMoreWithdrawalsRetried extends EarningsEvent {
   const EarningsMoreWithdrawalsRetried();
 }
+
+/// The host confirmed cancelling her pending withdrawal request [id]. Ignored
+/// while another cancel is running.
+final class EarningsWithdrawalCancelRequested extends EarningsEvent {
+  const EarningsWithdrawalCancelRequested(this.id);
+
+  final int id;
+
+  @override
+  List<Object?> get props => [id];
+}
+
+/// The page showed the cancel result; back to no notice.
+final class EarningsCancelNoticeDismissed extends EarningsEvent {
+  const EarningsCancelNoticeDismissed();
+}

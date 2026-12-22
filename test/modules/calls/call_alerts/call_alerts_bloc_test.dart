@@ -13,6 +13,12 @@ const _noLockScreen = CallAlertsReadiness(
   fullScreen: false,
 );
 
+const _optimized = CallAlertsReadiness(
+  notifications: true,
+  fullScreen: true,
+  batteryOptimized: true,
+);
+
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
@@ -163,5 +169,98 @@ void main() {
     rig.bloc.add(const CallAlertsResumed());
     await _settle();
     expect(rig.bloc.state, const CallAlertsReady());
+  });
+
+  group('battery advice', () {
+    test('is shown last, only when everything required works', () async {
+      start();
+      rig.systemUi.readinessNow = _optimized;
+      rig.bloc.add(const CallAlertsStarted());
+      await _settle();
+      expect(rig.bloc.state, const CallAlertsBatteryAdvice());
+
+      rig.systemUi.readinessNow = const CallAlertsReadiness(
+        notifications: true,
+        fullScreen: false,
+        batteryOptimized: true,
+      );
+      rig.bloc.add(const CallAlertsResumed());
+      await _settle();
+      expect(rig.bloc.state, const CallAlertsFullScreenOff());
+    });
+
+    test('restricted background use also shows it', () async {
+      start();
+      rig.systemUi.readinessNow = const CallAlertsReadiness(
+        notifications: true,
+        fullScreen: true,
+        backgroundRestricted: true,
+      );
+      rig.bloc.add(const CallAlertsStarted());
+      await _settle();
+      expect(rig.bloc.state, const CallAlertsBatteryAdvice());
+    });
+
+    test(
+      'unknown, Battery Saver and Samsung alone never show a banner',
+      () async {
+        start();
+        rig.systemUi.readinessNow = const CallAlertsReadiness(
+          notifications: true,
+          fullScreen: true,
+          powerSaveMode: true,
+          manufacturer: 'samsung',
+        );
+        rig.bloc.add(const CallAlertsStarted());
+        await _settle();
+        expect(rig.bloc.state, const CallAlertsReady());
+        expect(rig.systemUi.readinessNow.isReady, isTrue);
+      },
+    );
+
+    test('battery fields never make the readiness not ready', () {
+      const readiness = CallAlertsReadiness(
+        notifications: true,
+        fullScreen: true,
+        batteryOptimized: true,
+        backgroundRestricted: true,
+        powerSaveMode: true,
+      );
+      expect(readiness.isReady, isTrue);
+    });
+
+    test('the button opens the battery settings', () async {
+      start();
+      rig.systemUi.readinessNow = _optimized;
+      rig.bloc.add(const CallAlertsStarted());
+      await _settle();
+      rig.bloc.add(const CallAlertsEnableRequested());
+      await _settle();
+      expect(rig.systemUi.openedSettings, [CallAlertsSetting.battery]);
+      expect(rig.permission.requests, 0);
+    });
+
+    test('dismissing hides it and it stays closed after a resume', () async {
+      start();
+      rig.systemUi.readinessNow = _optimized;
+      rig.bloc.add(const CallAlertsStarted());
+      await _settle();
+      rig.bloc.add(const CallAlertsAdviceDismissed());
+      await _settle();
+      expect(rig.bloc.state, const CallAlertsReady());
+      expect(rig.preferences.batteryDismissed, isTrue);
+
+      rig.bloc.add(const CallAlertsResumed());
+      await _settle();
+      expect(rig.bloc.state, const CallAlertsReady());
+    });
+
+    test('a boy never gets it', () async {
+      start(role: 'boy');
+      rig.systemUi.readinessNow = _optimized;
+      rig.bloc.add(const CallAlertsStarted());
+      await _settle();
+      expect(rig.bloc.state, const CallAlertsInitial());
+    });
   });
 }

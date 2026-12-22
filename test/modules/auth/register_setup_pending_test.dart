@@ -79,6 +79,14 @@ void main() {
       ],
     );
 
+    Future<void> pickBirthDate(WidgetTester tester) async {
+      await tester.ensureVisible(find.byIcon(Icons.calendar_today_outlined));
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
     Future<void> fillAndSubmit(WidgetTester tester) async {
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Full name'),
@@ -89,6 +97,7 @@ void main() {
         'Kochi',
       );
       await tester.tap(find.text('Girl'));
+      await pickBirthDate(tester);
       await tester.tap(
         find.text(
           'I confirm I am 18 or older and accept the Terms and Privacy Policy.',
@@ -130,6 +139,8 @@ void main() {
       expect(body['account_type'], 'girl');
       expect(body['name'], 'Asha Rao');
       expect(body['adult_consent'], true);
+      final year = DateTime.now().year - 25;
+      expect(body['date_of_birth'], '$year-01-01');
       expect(body['registration_token'], '1234567890abcdefABCDEF1234');
       expect(stack.tokens.token, 'tok');
       // The gate takes it from here (to the waiting page for her).
@@ -144,6 +155,7 @@ void main() {
         'errors': {
           'name': ['The name has already been taken.'],
           'adult_consent': ['You must confirm you are 18 or older.'],
+          'date_of_birth': ['You must be at least 18 years old to join.'],
           'registration_token': ['The registration has expired.'],
         },
       });
@@ -156,6 +168,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('The registration has expired.'), findsOneWidget);
+      expect(
+        find.text('You must be at least 18 years old to join.'),
+        findsOneWidget,
+      );
       expect(stack.tokens.token, isNull);
 
       await tester.enterText(
@@ -164,6 +180,24 @@ void main() {
       );
       await tester.pump();
       expect(find.text('The name has already been taken.'), findsNothing);
+    });
+
+    testWidgets('a missing date of birth is caught before any request', (
+      tester,
+    ) async {
+      await pumpRegister(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Full name'),
+        'Asha Rao',
+      );
+      await tester.ensureVisible(find.text('Create account').last);
+      await tester.tap(find.text('Create account').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Please select your date of birth.'), findsOneWidget);
+      expect(stack.adapter.requests, isEmpty);
+
+      await pickBirthDate(tester);
+      expect(find.text('Please select your date of birth.'), findsNothing);
     });
 
     testWidgets('an invalid name is caught before any request', (tester) async {

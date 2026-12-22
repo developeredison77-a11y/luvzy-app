@@ -55,3 +55,10 @@ final class StoriesRailActivityReceived extends StoriesRailEvent {
   @override
   List<Object?> get props => [activity];
 }
+
+/// The app came back to the foreground, or Home was tapped while showing:
+/// check quickly whether stories were switched on or off meanwhile. Ignored
+/// when the rail checked less than 30 seconds ago.
+final class StoriesRailRecheckRequested extends StoriesRailEvent {
+  const StoriesRailRecheckRequested();
+}

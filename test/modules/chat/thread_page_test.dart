@@ -19,6 +19,18 @@ import 'package:luvzy_app/modules/chat/thread/presentation/widgets/thread_compos
 import 'package:luvzy_app/shared/style/palette.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
 import 'package:luvzy_app/shared/widgets/pagination/pagination_footer.dart';
+import 'package:luvzy_app/core/composition/session_hooks.dart';
+import 'package:luvzy_app/injection_container.dart';
+import 'package:luvzy_app/modules/chat/chat_module.dart';
+import 'package:luvzy_app/modules/chat/domain/repositories/chat_repository.dart';
+import '../../helpers/pump_app.dart';
+import 'package:luvzy_app/modules/auth/domain/entities/account.dart';
+import 'package:luvzy_app/modules/auth/domain/usecases/refresh_session.dart';
+import 'package:luvzy_app/modules/auth/domain/usecases/restore_session.dart';
+import 'package:luvzy_app/modules/auth/domain/usecases/watch_session.dart';
+import 'package:luvzy_app/modules/auth/gate/presentation/bloc/auth_gate_bloc.dart';
+import 'package:luvzy_app/modules/auth/gate/presentation/bloc/auth_gate_state.dart';
+import '../../fakes/auth/fake_auth_repository.dart';
 import '../../fakes/core/fake_http_adapter.dart';
 
 import '../../fakes/chat/chat_kit.dart';
@@ -42,6 +54,20 @@ void _ignoreTestFontOverflow() {
   addTearDown(() => FlutterError.onError = original);
 }
 
+/// An [AuthGateBloc] that is already in [state] (it never starts).
+class _GateStub extends AuthGateBloc {
+  _GateStub(AuthGateState state, FakeAuthRepository repository)
+    : super(
+        restoreSession: RestoreSession(repository),
+        refreshSession: RefreshSession(repository),
+        watchSessionChanges: WatchSessionChanges(repository),
+        watchAccountChanges: WatchAccountChanges(repository),
+        hooks: SessionHooks(),
+      ) {
+    emit(state);
+  }
+}
+
 class _Page {
   _Page(this.kit, this.router);
 
@@ -59,6 +85,8 @@ class _Page {
 Future<_Page> _pump(
   WidgetTester tester, {
   void Function(ModuleTestKit kit)? setup,
+  int accountId = 1,
+  int conversationId = 5,
 }) async {
   _ignoreTestFontOverflow();
   useTallScreen(tester);
@@ -71,7 +99,14 @@ Future<_Page> _pump(
     ..reply('GET', '/chat/conversations/5/messages', 200, chatMessagesJson([]))
     ..reply('PATCH', '/chat/conversations/5/read', 200, {'read_count': 1});
   setup?.call(kit);
+  final gate = _GateStub(
+    AuthGateActive(
+      account: Account(id: accountId, name: 'Me', role: Account.roleBoy),
+    ),
+    FakeAuthRepository(),
+  );
   addTearDown(() async {
+    await gate.close();
     AppToast.dismiss();
     // Leave the page: its bloc closes and the poll timer is cancelled.
     await tester.pumpWidget(const SizedBox());
@@ -81,14 +116,18 @@ Future<_Page> _pump(
   final router = await pumpRouted(
     tester,
     mediaAuth: chat.mediaAuth,
-    initial: AppRoutes.threadFor(5),
+    initial: AppRoutes.threadFor(conversationId),
     routes: [
       GoRoute(
         path: AppRoutes.thread,
-        builder: (context, state) => BlocProvider(
-          create: (_) =>
-              chat.threadBloc()..add(const ThreadStarted(conversationId: 5)),
-          child: const ThreadPage(),
+        builder: (context, state) => BlocProvider<AuthGateBloc>.value(
+          value: gate,
+          child: BlocProvider(
+            create: (_) =>
+                chat.threadBloc()
+                  ..add(ThreadStarted(conversationId: conversationId)),
+            child: const ThreadPage(),
+          ),
         ),
       ),
       stubRoute(AppRoutes.wallet, 'wallet screen'),
@@ -556,6 +595,136 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(_contactRule), findsNothing);
     expect(find.text(_en.chatThreadSafetyNote), findsOneWidget);
+  });
+
+  group('the unsent draft is kept for the session', () {
+    setUp(ThreadDrafts.clear);
+    tearDown(ThreadDrafts.clear);
+
+    String fieldText(WidgetTester tester) =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+    Future<void> leave(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    }
+
+    void serveSix(ModuleTestKit kit) => kit.adapter
+      ..reply('GET', '/chat/conversations/6', 200, {
+        'data': chatConversationJson(id: 6),
+      })
+      ..reply(
+        'GET',
+        '/chat/conversations/6/messages',
+        200,
+        chatMessagesJson([]),
+      )
+      ..reply('PATCH', '/chat/conversations/6/read', 200, {'read_count': 1});
+
+    test('signing out drops every draft; a new session start keeps them', () async {
+      final kit = ModuleTestKit();
+      sl.registerSingleton<ChatRepository>(ChatKit(kit).repository);
+      addTearDown(resetServiceLocator);
+      ThreadDrafts.write('1:6', 'half a message');
+
+      const module = ChatModule();
+      await module.onSessionStarted(
+        const SessionContext(userId: 1, role: 'boy', isActive: true),
+      );
+      expect(ThreadDrafts.read('1:6'), 'half a message');
+
+      await module.onSessionEnded();
+      expect(ThreadDrafts.read('1:6'), isNull);
+    });
+
+    testWidgets('comes back for the same account and conversation', (
+      tester,
+    ) async {
+      await _pump(tester);
+      await tester.enterText(find.byType(TextField), 'half a thought');
+      await tester.pump();
+      await leave(tester);
+      await _pump(tester);
+      expect(fieldText(tester), 'half a thought');
+    });
+
+    testWidgets('a page still open at sign-out does not write it back', (
+      tester,
+    ) async {
+      await _pump(tester);
+      await tester.enterText(find.byType(TextField), 'typed before sign out');
+      await tester.pump();
+      // The session ends (its hooks run) before the router closes the page.
+      ThreadDrafts.clear();
+      await leave(tester);
+      await _pump(tester);
+      expect(fieldText(tester), isEmpty);
+    });
+
+    testWidgets('is not shown to another account', (tester) async {
+      await _pump(tester);
+      await tester.enterText(find.byType(TextField), 'private');
+      await tester.pump();
+      await leave(tester);
+      await _pump(tester, accountId: 2);
+      expect(fieldText(tester), isEmpty);
+    });
+
+    testWidgets('is not shown in another conversation', (tester) async {
+      await _pump(tester);
+      await tester.enterText(find.byType(TextField), 'for five only');
+      await tester.pump();
+      await leave(tester);
+      await _pump(tester, conversationId: 6, setup: serveSix);
+      expect(fieldText(tester), isEmpty);
+    });
+
+    testWidgets('is gone after the message is sent', (tester) async {
+      await _pump(
+        tester,
+        setup: (kit) => kit.adapter.reply(
+          'POST',
+          '/chat/conversations/5/messages',
+          201,
+          {'data': chatMessageJson(11, 'sent text', mine: true)},
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'sent text');
+      await tester.pump();
+      await tester.tap(find.byTooltip(_en.chatThreadSend));
+      await tester.pumpAndSettle();
+      expect(fieldText(tester), isEmpty);
+      await leave(tester);
+      await _pump(tester);
+      expect(fieldText(tester), isEmpty);
+    });
+
+    testWidgets('is not kept when leaving while the send is in flight', (
+      tester,
+    ) async {
+      final reply = Completer<FakeResponse>();
+      await _pump(
+        tester,
+        setup: (kit) => kit.adapter.on(
+          'POST',
+          '/chat/conversations/5/messages',
+          (r) => reply.future,
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'in flight');
+      await tester.pump();
+      await tester.tap(find.byTooltip(_en.chatThreadSend));
+      await tester.pump();
+      await leave(tester);
+      reply.complete(
+        FakeResponse.json(201, {
+          'data': chatMessageJson(11, 'in flight', mine: true),
+        }),
+      );
+      await tester.pumpAndSettle();
+      await _pump(tester);
+      expect(fieldText(tester), isEmpty);
+    });
   });
 
   group('older messages load by themselves', () {

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/text/text.dart';
 import '../../../../../core/utils/uuid.dart';
 import '../../../domain/entities/call_activity.dart';
 import '../../../domain/entities/call_config.dart';
@@ -1369,6 +1370,10 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     await _refetchCall(event.callId, emit);
   }
 
+  /// The server refused a gift because the call already holds the most it
+  /// allows; the refetch that follows shows the send button as unavailable.
+  static const _giftCallLimitCode = 'gift_call_limit_reached';
+
   /// Used when the server gave no expiry for a request.
   static const _giftRequestSeconds = 60;
 
@@ -1452,7 +1457,13 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         );
         return;
       }
-      _giftFailureMessage = failure.serverMessage;
+      _giftFailureMessage = failure.code == _giftCallLimitCode
+          ? (failure.serverMessage ??
+                failure.fieldError('gift_id') ??
+                appText.callsGiftCallCapReached(
+                  call.giftOptions?.callGiftLimit,
+                ))
+          : failure.serverMessage;
       _giftFailureKind = failure.kind;
       _giftFailureSeq++;
       if (_phase == _Phase.ongoing) emit(_live());

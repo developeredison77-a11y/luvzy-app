@@ -110,4 +110,59 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await h.close(tester);
   });
+
+  group('app lifecycle', () {
+    Future<(CallHarness, GatedHttpAdapter)> pumpPolling(
+      WidgetTester tester,
+    ) async {
+      final api = GatedHttpAdapter()
+        ..reply('GET', '/calls/incoming', 200, {'data': null});
+      final h = await _pumpHost(tester, api);
+      h.incoming.add(const IncomingCallSessionStarted(canReceive: true));
+      await tester.pump(tick);
+      return (h, api);
+    }
+
+    testWidgets('inactive (notification shade) keeps polling', (tester) async {
+      final (h, api) = await pumpPolling(tester);
+      final before = api.sent('GET', '/calls/incoming').length;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump(const Duration(seconds: 7));
+
+      expect(
+        api.sent('GET', '/calls/incoming').length,
+        greaterThan(before),
+        reason: 'the ring must still reach a girl with the shade pulled down',
+      );
+      await h.close(tester);
+    });
+
+    testWidgets('hidden and paused stop polling, resumed starts it again', (
+      tester,
+    ) async {
+      final (h, api) = await pumpPolling(tester);
+
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump(tick);
+      final hidden = api.sent('GET', '/calls/incoming').length;
+      await tester.pump(const Duration(seconds: 7));
+      expect(api.sent('GET', '/calls/incoming').length, hidden);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(seconds: 7));
+      expect(api.sent('GET', '/calls/incoming').length, hidden);
+
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(tick);
+      await tester.pump(const Duration(seconds: 4));
+      expect(api.sent('GET', '/calls/incoming').length, greaterThan(hidden));
+      await h.close(tester);
+    });
+  });
 }

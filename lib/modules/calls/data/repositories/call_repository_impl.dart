@@ -174,8 +174,17 @@ class CallRepositoryImpl implements CallRepository {
   Future<void> hide(int id) => guardApi(() => _remote.hide(id));
 
   @override
+  Future<int> clearHistory(int upToId) => guardApi(() async {
+    final data = asMap((await _remote.clearHistory(upToId))['data']);
+    return asInt(data['cleared_through_id'], upToId);
+  });
+
+  @override
   Stream<void> watchChanges() =>
-      _realtime.changesOf(const {RealtimeResource.calls});
+      _realtime.changesOf(const {RealtimeResource.calls}, ownChannelOnly: true);
+
+  @override
+  bool get isLive => _realtime.isLive;
 
   @override
   Stream<CallActivity> watchActivity() => _activity.stream;

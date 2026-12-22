@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/validation/validators.dart';
+import '../../../../profile/edit_profile/presentation/widgets/date_of_birth_field.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
@@ -33,8 +35,9 @@ class RegisterArgs {
   final String registrationToken;
 }
 
-/// Create the account: name, free-text city, account type and the 18+ /
-/// Terms consent. Laravel's field errors are shown under their fields.
+/// Create the account: name, free-text city, account type, date of birth and
+/// the 18+ / Terms consent. Laravel's field errors are shown under their
+/// fields.
 class RegisterPage extends StatefulWidget {
   const RegisterPage({required this.phone, super.key});
 
@@ -49,8 +52,11 @@ class _RegisterPageState extends State<RegisterPage> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _city = TextEditingController(text: Account.defaultCity);
+  final _referral = TextEditingController();
   final _fields = EditedFields();
   String _accountType = Account.roleGirl;
+  DateTime? _dateOfBirth;
+  DateOfBirthError? _dobError;
   bool _adultConsent = false;
   bool _notifications = true;
 
@@ -58,6 +64,7 @@ class _RegisterPageState extends State<RegisterPage> {
   void dispose() {
     _name.dispose();
     _city.dispose();
+    _referral.dispose();
     super.dispose();
   }
 
@@ -69,14 +76,23 @@ class _RegisterPageState extends State<RegisterPage> {
   void _submit() {
     FocusScope.of(context).unfocus();
     _fields.reset();
-    if (!(_form.currentState?.validate() ?? false)) return;
+    final referral = _referral.text.trim().toUpperCase();
+    final formValid = _form.currentState?.validate() ?? false;
+    final dateOfBirth = _dateOfBirth;
+    final dobError = validateAdultDate(dateOfBirth);
+    setState(() => _dobError = dobError);
+    if (!formValid || dobError != null || dateOfBirth == null) return;
     context.read<RegisterBloc>().add(
       RegisterSubmitted(
         name: _name.text.trim(),
         city: _city.text.trim(),
         accountType: _accountType,
+        dateOfBirth: dateOfBirth,
         adultConsent: _adultConsent,
         notificationsEnabled: _notifications,
+        referralCode: _accountType == Account.roleBoy && referral.isNotEmpty
+            ? referral
+            : null,
       ),
     );
   }
@@ -188,12 +204,55 @@ class _RegisterPageState extends State<RegisterPage> {
                         onSelectionChanged: busy
                             ? null
                             : (value) {
-                                setState(() => _accountType = value.first);
+                                setState(() {
+                                  _accountType = value.first;
+                                  // The code is for boys only.
+                                  if (_accountType != Account.roleBoy) {
+                                    _referral.clear();
+                                  }
+                                });
                                 _edited('account_type');
+                                _edited('referral_code');
                               },
                       ),
                       if (error('account_type') case final message?)
                         _FieldError(message),
+                      if (_accountType == Account.roleBoy) ...[
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          key: _fields.key('referral_code'),
+                          controller: _referral,
+                          enabled: !busy,
+                          textCapitalization: TextCapitalization.characters,
+                          textInputAction: TextInputAction.next,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          inputFormatters: [
+                            LengthLimitingTextInputFormatter(32),
+                            const _UpperCaseFormatter(),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: l10n.registrationFormReferralCode,
+                            errorText: error('referral_code'),
+                          ),
+                          onChanged: (_) => _edited('referral_code'),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      DateOfBirthField(
+                        value: _dateOfBirth,
+                        enabled: !busy,
+                        errorText: _dobError == null
+                            ? error('date_of_birth')
+                            : l10n.dateOfBirthError(_dobError!),
+                        onChanged: (value) {
+                          setState(() {
+                            _dateOfBirth = value;
+                            _dobError = null;
+                          });
+                          _edited('date_of_birth');
+                        },
+                      ),
                       const SizedBox(height: 12),
                       // Read the Terms and the Privacy Policy first; both
                       // checkboxes then sit together below them.
@@ -277,6 +336,17 @@ class _RegisterPageState extends State<RegisterPage> {
       ),
     );
   }
+}
+
+/// Keeps the referral code in capitals as the member types.
+class _UpperCaseFormatter extends TextInputFormatter {
+  const _UpperCaseFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) => newValue.copyWith(text: newValue.text.toUpperCase());
 }
 
 class _FieldError extends StatelessWidget {

@@ -56,12 +56,19 @@ const deactivatedRoutes = {
 const unverifiedRoutes = {AppRoutes.accountUnverified, ..._gatedCommonRoutes};
 
 /// Pages a host who must accept the Host Terms may open: also her earnings,
-/// payout account and withdrawals (the backend leaves those open).
+/// payout account and withdrawals, her notifications inbox and her blocked
+/// members (the backend leaves those open; none of them exposes her), and a
+/// live call already in progress (the lock never cuts it; the backend refuses
+/// starting or answering a new call, so no incoming-call route is listed).
 const hostTermsRoutes = {
   ..._gatedCommonRoutes,
   AppRoutes.earnings,
   AppRoutes.withdraw,
   AppRoutes.payoutAccount,
+  AppRoutes.notifications,
+  AppRoutes.blocked,
+  // An ongoing call is never cut by the lock; leaving this page would hang it up.
+  AppRoutes.liveCall,
 };
 
 /// Where [location] (a path without query) should go for [state], or null

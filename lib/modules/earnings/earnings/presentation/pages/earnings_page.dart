@@ -11,6 +11,8 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/widgets/app_card.dart';
+import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/entrance_animation.dart';
 import '../../../../../shared/widgets/error_note.dart';
@@ -27,6 +29,7 @@ import '../bloc/earnings_bloc.dart';
 import '../bloc/earnings_event.dart';
 import '../bloc/earnings_state.dart';
 import '../widgets/activity_tiles.dart';
+import '../format/rupee_format.dart';
 import '../widgets/earnings_balance_card.dart';
 import '../widgets/earnings_chart_card.dart';
 import '../widgets/earnings_metric_row.dart';
@@ -105,7 +108,13 @@ class _EarningsPageState extends State<EarningsPage> {
       ),
       body: SafeArea(
         top: false,
-        child: BlocBuilder<EarningsBloc, EarningsState>(
+        child: BlocConsumer<EarningsBloc, EarningsState>(
+          listenWhen: (previous, current) =>
+              current is EarningsLoaded &&
+              current.cancelNotice != WithdrawalCancelNotice.idle &&
+              (previous is! EarningsLoaded ||
+                  previous.cancelNotice != current.cancelNotice),
+          listener: _onCancelNotice,
           builder: (context, state) {
             final bloc = context.read<EarningsBloc>();
             final loaded = state is EarningsLoaded ? state : null;
@@ -167,6 +176,48 @@ class _EarningsPageState extends State<EarningsPage> {
         ),
       ),
     );
+  }
+
+  /// Shows the result of a withdrawal cancel once, then clears it.
+  void _onCancelNotice(BuildContext context, EarningsState state) {
+    if (state is! EarningsLoaded) return;
+    final l10n = appText;
+    switch (state.cancelNotice) {
+      case WithdrawalCancelNotice.cancelled:
+        AppToast.success(context, l10n.earningsWithdrawalsCancelled);
+      case WithdrawalCancelNotice.failed:
+        // The server's reason (for example "can no longer be cancelled")
+        // when it gave one; otherwise the generic retry text.
+        final failure = state.cancelFailure;
+        AppToast.error(
+          context,
+          failure?.fieldError('withdrawal') ??
+              failure?.serverMessage ??
+              l10n.earningsWithdrawalsCancelFailed,
+        );
+      case WithdrawalCancelNotice.idle:
+        return;
+    }
+    context.read<EarningsBloc>().add(const EarningsCancelNoticeDismissed());
+  }
+
+  /// Asks before cancelling; one confirmed cancel sends one request.
+  Future<void> _confirmCancel(
+    BuildContext context,
+    WithdrawalRecord record,
+  ) async {
+    final l10n = appText;
+    final bloc = context.read<EarningsBloc>();
+    final confirmed = await showConfirmDialog(
+      context,
+      title: l10n.earningsWithdrawalsCancelConfirmTitle,
+      message: l10n.earningsWithdrawalsCancelConfirmMessage(
+        formatRupees(l10n.localeName, record.amount),
+      ),
+      confirm: l10n.earningsWithdrawalsCancelAction,
+    );
+    if (confirmed != true || bloc.isClosed) return;
+    bloc.add(EarningsWithdrawalCancelRequested(record.id));
   }
 
   /// Everything above the lists.
@@ -339,7 +390,12 @@ class _EarningsPageState extends State<EarningsPage> {
           _rows<WithdrawalRecord>(
             list.items,
             (record) => ValueKey('withdrawal-${record.id}'),
-            (record) => WithdrawalTile(record: record),
+            (record) => WithdrawalTile(
+              record: record,
+              // One cancel at a time: every button waits for the running one.
+              cancelling: state.cancellingId != null,
+              onCancel: () => _confirmCancel(context, record),
+            ),
           ),
           SliverPaginationFooter(
             hasMore: list.hasMore,

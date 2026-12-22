@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/composition/app_module.dart';
 import '../../core/composition/session_hooks.dart';
 import '../../core/navigation/app_routes.dart';
+import '../../core/push/push_registrar.dart';
 import '../../injection_container.dart';
 import 'data/datasources/profile_remote_data_source.dart';
 import 'data/repositories/profile_repository_impl.dart';
@@ -45,7 +46,15 @@ class ProfileModule extends AppModule {
       )
       ..registerLazySingleton(() => GetMyProfile(sl(), sl()))
       ..registerLazySingleton(() => UpdateMyProfile(sl(), sl()))
-      ..registerLazySingleton(() => SetPresence(sl()))
+      ..registerLazySingleton(
+        () => SetPresence(
+          sl(),
+          // The server refuses a girl whose phone cannot ring, so it must have
+          // this phone's latest state first.
+          beforeOnline: sl<PushRegistrar>().refreshPermission,
+          refreshDevice: sl<PushRegistrar>().forcePost,
+        ),
+      )
       ..registerLazySingleton(() => SetCommunicationSettings(sl()))
       ..registerLazySingleton(() => GetProfilePhotoStatus(sl()))
       ..registerLazySingleton(() => UploadProfilePhoto(sl()))

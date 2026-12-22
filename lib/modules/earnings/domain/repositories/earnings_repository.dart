@@ -42,6 +42,9 @@ abstract interface class EarningsRepository {
     required String idempotencyKey,
   });
 
+  /// Cancels a pending withdrawal request; the answer is the updated record.
+  Future<WithdrawalRecord> cancelWithdrawal(int id);
+
   /// Fires when earnings may have changed (realtime `earnings`).
   Stream<void> watchChanges();
 }

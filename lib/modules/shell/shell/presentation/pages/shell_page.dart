@@ -7,8 +7,12 @@ import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/hero_call_anchor.dart';
+import '../../../../../shared/widgets/tab_reselect_scope.dart';
+import '../../../../calls/call_alerts/presentation/widgets/ring_device_required_dialog.dart';
 import '../../../../calls/random/presentation/sticky_random_call_button.dart';
+import '../../../../profile/domain/usecases/set_presence.dart';
 import '../bloc/shell_bloc.dart';
+import '../bloc/shell_event.dart';
 import '../bloc/shell_state.dart';
 import '../widgets/shell_header.dart';
 import '../widgets/shell_nav_bar.dart';
@@ -46,10 +50,16 @@ class _ShellPageState extends State<ShellPage> {
   /// has its scope. The bar's button no longer hides for it.
   final ValueNotifier<bool> _heroInView = ValueNotifier(false);
 
+  /// Bumped when Home is tapped while Home is showing.
+  final ValueNotifier<int> _homeReselects = ValueNotifier(0);
+
   @override
   void dispose() {
     // After the hero anchor's own post-frame reset (it registers first).
-    WidgetsBinding.instance.addPostFrameCallback((_) => _heroInView.dispose());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _heroInView.dispose();
+      _homeReselects.dispose();
+    });
     super.dispose();
   }
 
@@ -65,10 +75,25 @@ class _ShellPageState extends State<ShellPage> {
         next is ShellAutoOffline,
     listener: (context, state) {
       if (state is ShellPresenceFailed) {
-        AppToast.error(context, appText.failureMessage(state.failure));
+        final bloc = context.read<ShellBloc>();
+        ringDeviceRetryFailed(bloc, state.failure);
+        void toast() =>
+            AppToast.error(context, appText.failureMessage(state.failure));
+        if (state.failure.code == SetPresence.ringDeviceRequired) {
+          handleRingDeviceRequired(
+            context,
+            bloc,
+            state.failure,
+            retry: () => bloc.add(const ShellPresenceToggled(true)),
+            fallback: toast,
+          );
+        } else {
+          toast();
+        }
       } else if (state is ShellAutoOffline) {
         AppToast.info(context, appText.commonToastAutoOffline);
       } else if (state is ShellPresenceChanged) {
+        ringDeviceRetryDone(context.read<ShellBloc>());
         AppToast.success(
           context,
           state.online
@@ -111,7 +136,10 @@ class _ShellPageState extends State<ShellPage> {
                         context,
                       ).copyWith(bottom: 0),
                     ),
-                    child: HeroCallScope(notifier: _heroInView, child: child),
+                    child: TabReselectScope(
+                      homeReselects: _homeReselects,
+                      child: HeroCallScope(notifier: _heroInView, child: child),
+                    ),
                   ),
                 ),
               ),
@@ -120,7 +148,12 @@ class _ShellPageState extends State<ShellPage> {
         ),
         bottomNavigationBar: ShellNavBar(
           selected: selectedShellTab(location),
-          onSelected: context.go,
+          onSelected: (route) {
+            if (route == AppRoutes.home && location == AppRoutes.home) {
+              _homeReselects.value++;
+            }
+            context.go(route);
+          },
           showEarnings: frameRole == 'girl',
           showDiscover: frameRole != 'girl',
           center: boy

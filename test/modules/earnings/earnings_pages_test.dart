@@ -10,6 +10,7 @@ import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/shared/widgets/gradient_button.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_event.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/pages/earnings_page.dart';
+import 'package:luvzy_app/modules/earnings/earnings/presentation/format/rupee_format.dart';
 import 'package:luvzy_app/modules/earnings/payout_account/presentation/bloc/payout_account_bloc.dart';
 import 'package:luvzy_app/modules/earnings/payout_account/presentation/bloc/payout_account_event.dart';
 import 'package:luvzy_app/modules/earnings/payout_account/presentation/pages/payout_account_page.dart';
@@ -594,10 +595,8 @@ void main() {
       );
       expect(line.data, startsWith('₹310.25 pending · available from '));
       expect(line.data, contains('2026'));
-      expect(
-        find.text('New earnings become withdrawable after 7 days'),
-        findsOneWidget,
-      );
+      // No claim that new earnings are held before withdrawal.
+      expect(find.textContaining('become withdrawable'), findsNothing);
     });
 
     testWidgets('the withdraw page shows the same pending note', (
@@ -606,46 +605,111 @@ void main() {
       stubPending();
       await pump(tester, initial: AppRoutes.withdraw);
       expect(find.byKey(const ValueKey('pending-earnings')), findsOneWidget);
-      expect(
-        find.text('New earnings become withdrawable after 7 days'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('become withdrawable'), findsNothing);
+    });
+
+    testWidgets('zero pending with a hold-days value shows no hold claim', (
+      tester,
+    ) async {
+      stubHostEarnings(rig.adapter);
+      rig.adapter.reply('GET', '/host/earnings/overview', 200, {
+        'data': {
+          'withdrawable_balance': '1240.50',
+          'pending_earnings': '0.00',
+          'earnings_hold_days': 7,
+          'payout_target_days': 7,
+          'earnings_data_available': true,
+          'withdrawal': {'minimum_amount': '500.00', 'is_eligible': true},
+        },
+      });
+      await pump(tester);
+      expect(find.byKey(const ValueKey('pending-earnings')), findsNothing);
+      expect(find.textContaining('become withdrawable'), findsNothing);
     });
 
     testWidgets('nothing pending and no hold shows no note', (tester) async {
       stubHostEarnings(rig.adapter);
       await pump(tester);
       expect(find.byKey(const ValueKey('pending-earnings')), findsNothing);
-      expect(find.byKey(const ValueKey('earnings-hold-note')), findsNothing);
     });
 
-    testWidgets('a paid withdrawal shows Paid with its reference, a failed '
-        'one says the funds returned', (tester) async {
+    testWidgets('referral review balance above zero shows the review note', (
+      tester,
+    ) async {
       stubHostEarnings(rig.adapter);
-      rig.adapter.reply('GET', '/host/withdrawals', 200, {
+      rig.adapter.reply('GET', '/host/withdrawals/eligibility', 200, {
         'data': {
-          'data': [
-            {
-              ...withdrawalJson(3, '500.00', 'completed'),
-              'completed_at': '2026-11-20T10:00:00+05:30',
-              'settlement_reference': 'UTR123456',
-            },
-            withdrawalJson(4, '700.00', 'failed'),
-          ],
-          'current_page': 1,
-          'last_page': 1,
+          'is_eligible': true,
+          'minimum_withdrawal': '500.00',
+          'maximum_withdrawal': '1240.50',
+          'withdrawable_balance': '1240.50',
+          'referral_review_balance': '3.00',
+          'checks': <Object?>[],
+          'blocking_reasons': <Object?>[],
         },
       });
       await pump(tester);
-      await openWithdrawalsTab(tester);
-      expect(find.text('Paid'), findsOneWidget);
-      expect(find.text('Reference UTR123456'), findsOneWidget);
-      expect(find.text('Payout failed'), findsOneWidget);
       expect(
-        find.text('Payout failed — funds returned to your balance'),
+        find.text(
+          '${formatRupees('en', '3.00')} of your earnings is under review and cannot be withdrawn yet.',
+        ),
         findsOneWidget,
       );
     });
+
+    testWidgets('no referral review note when null or zero', (tester) async {
+      for (final value in <Object?>[null, '0.00']) {
+        stubHostEarnings(rig.adapter);
+        rig.adapter.reply('GET', '/host/withdrawals/eligibility', 200, {
+          'data': {
+            'is_eligible': true,
+            'minimum_withdrawal': '500.00',
+            'maximum_withdrawal': '1240.50',
+            'withdrawable_balance': '1240.50',
+            'referral_review_balance': value,
+            'checks': <Object?>[],
+            'blocking_reasons': <Object?>[],
+          },
+        });
+        await pump(tester);
+        expect(
+          find.textContaining('of your earnings is under review'),
+          findsNothing,
+        );
+      }
+    });
+
+    testWidgets(
+      'a paid withdrawal shows Completed with its date and reference, a failed '
+      'one says the funds returned',
+      (tester) async {
+        stubHostEarnings(rig.adapter);
+        rig.adapter.reply('GET', '/host/withdrawals', 200, {
+          'data': {
+            'data': [
+              {
+                ...withdrawalJson(3, '500.00', 'completed'),
+                'completed_at': '2026-11-20T10:00:00+05:30',
+                'settlement_reference': 'UTR123456',
+              },
+              withdrawalJson(4, '700.00', 'failed'),
+            ],
+            'current_page': 1,
+            'last_page': 1,
+          },
+        });
+        await pump(tester);
+        await openWithdrawalsTab(tester);
+        expect(find.text('Completed'), findsOneWidget);
+        expect(find.textContaining('Paid on '), findsOneWidget);
+        expect(find.textContaining('Reference UTR123456'), findsOneWidget);
+        expect(find.text('Failed'), findsOneWidget);
+        expect(
+          find.text('Payout failed — funds returned to your balance'),
+          findsOneWidget,
+        );
+      },
+    );
 
     test('the models read the new fields', () async {
       stubPending();
@@ -656,6 +720,400 @@ void main() {
       final eligibility = await rig.repository.eligibility();
       expect(eligibility.pendingBalance, '310.25');
       expect(eligibility.earningsHoldDays, 7);
+    });
+
+    test(
+      'the models read payout_target_days and suggested_payout_at',
+      () async {
+        stubHostEarnings(rig.adapter);
+        rig.adapter
+          ..reply('GET', '/host/earnings/overview', 200, {
+            'data': {'payout_target_days': 7},
+          })
+          ..reply('GET', '/host/withdrawals/eligibility', 200, {
+            'data': {'payout_target_days': 5},
+          })
+          ..reply('GET', '/host/withdrawals', 200, {
+            'data': {
+              'data': [
+                {
+                  ...withdrawalJson(1, '100.00', 'pending'),
+                  'suggested_payout_at': '2026-11-25T10:00:00+05:30',
+                },
+                withdrawalJson(2, '100.00', 'pending'),
+              ],
+              'current_page': 1,
+              'last_page': 1,
+            },
+          });
+        expect((await rig.repository.overview()).payoutTargetDays, 7);
+        expect((await rig.repository.eligibility()).payoutTargetDays, 5);
+        final page = await rig.repository.withdrawals(page: 1);
+        expect(page.items[0].suggestedPayoutAt, isNotNull);
+        expect(page.items[1].suggestedPayoutAt, isNull);
+      },
+    );
+  });
+
+  group('minimum withdrawal progress', () {
+    void stubBalance(
+      String balance, {
+      String? minimum = '100.00',
+      bool eligible = true,
+      bool noPayout = false,
+    }) {
+      stubHostEarnings(rig.adapter, eligible: eligible, noPayout: noPayout);
+      rig.adapter.reply('GET', '/host/earnings/overview', 200, {
+        'data': {
+          'withdrawable_balance': balance,
+          'earnings_data_available': true,
+          'withdrawal': {'minimum_amount': minimum, 'is_eligible': true},
+        },
+      });
+    }
+
+    double barValue(WidgetTester tester) => tester
+        .widget<LinearProgressIndicator>(
+          find.byKey(const ValueKey('earnings-minimum-bar')),
+        )
+        .value!;
+
+    testWidgets('below the minimum shows the label, bar and how much more', (
+      tester,
+    ) async {
+      stubBalance('33.00');
+      await pump(tester);
+      expect(find.text('Minimum withdrawal: ₹100'), findsOneWidget);
+      expect(find.text('₹67 more to reach the minimum'), findsOneWidget);
+      expect(barValue(tester), closeTo(0.33, 0.001));
+    });
+
+    testWidgets('at the minimum the bar is full and she can request', (
+      tester,
+    ) async {
+      stubBalance('100.00');
+      await pump(tester);
+      expect(find.text(en.earningsMinimumReached), findsOneWidget);
+      expect(barValue(tester), 1.0);
+    });
+
+    testWidgets('above the minimum the bar stays full', (tester) async {
+      stubBalance('450.00');
+      await pump(tester);
+      expect(find.text(en.earningsMinimumReached), findsOneWidget);
+      expect(find.textContaining('more to reach'), findsNothing);
+      expect(barValue(tester), 1.0);
+    });
+
+    testWidgets('below the minimum shows how much more (450 of 500)', (
+      tester,
+    ) async {
+      stubBalance('450.00', minimum: '500.00');
+      await pump(tester);
+      expect(find.text('₹50 more to reach the minimum'), findsOneWidget);
+      expect(find.text(en.earningsMinimumReached), findsNothing);
+      expect(find.text(en.earningsMinimumReachedOnly), findsNothing);
+      expect(barValue(tester), closeTo(0.9, 0.001));
+    });
+
+    testWidgets('reached but not eligible does not promise a request', (
+      tester,
+    ) async {
+      stubBalance('600.00', minimum: '500.00', eligible: false);
+      await pump(tester);
+      expect(
+        find.byKey(const ValueKey('earnings-minimum-progress')),
+        findsOneWidget,
+      );
+      expect(find.text(en.earningsMinimumReachedOnly), findsOneWidget);
+      expect(find.text(en.earningsMinimumReached), findsNothing);
+      expect(barValue(tester), 1.0);
+    });
+
+    testWidgets('reached and eligible but no payout account cannot request', (
+      tester,
+    ) async {
+      stubBalance('600.00', minimum: '500.00', noPayout: true);
+      await pump(tester);
+      expect(find.text(en.earningsMinimumReachedOnly), findsOneWidget);
+      expect(find.text(en.earningsMinimumReached), findsNothing);
+    });
+
+    testWidgets('reached, eligible and with a payout account can request', (
+      tester,
+    ) async {
+      stubBalance('600.00', minimum: '500.00');
+      await pump(tester);
+      expect(find.text(en.earningsMinimumReached), findsOneWidget);
+      expect(find.text(en.earningsMinimumReachedOnly), findsNothing);
+    });
+
+    testWidgets('hidden when the minimum is unknown', (tester) async {
+      stubBalance('33.00', minimum: null);
+      rig.adapter.reply('GET', '/host/withdrawals/eligibility', 200, {
+        'data': {'is_eligible': false, 'withdrawable_balance': '33.00'},
+      });
+      await pump(tester);
+      expect(
+        find.byKey(const ValueKey('earnings-minimum-progress')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('hidden when the minimum is 0', (tester) async {
+      stubBalance('33.00', minimum: '0.00');
+      await pump(tester);
+      expect(
+        find.byKey(const ValueKey('earnings-minimum-progress')),
+        findsNothing,
+      );
+    });
+  });
+
+  group('withdrawal transparency and cancel', () {
+    void stubOverview(String reserved) {
+      rig.adapter.reply('GET', '/host/earnings/overview', 200, {
+        'data': {
+          'withdrawable_balance': '1240.50',
+          'lifetime_earnings': '5000.00',
+          'total_withdrawn': '3000.00',
+          'reserved_withdrawals': reserved,
+          'earnings_data_available': true,
+          'withdrawal': {'minimum_amount': '500.00', 'is_eligible': true},
+        },
+      });
+    }
+
+    void stubWithdrawals(List<Map<String, Object?>> items) {
+      rig.adapter.reply('GET', '/host/withdrawals', 200, {
+        'data': {'data': items, 'current_page': 1, 'last_page': 1},
+      });
+    }
+
+    testWidgets('the balance card shows the reserved amount and its note', (
+      tester,
+    ) async {
+      stubHostEarnings(rig.adapter);
+      stubOverview('500.00');
+      await pump(tester);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('earnings-reserved')))
+            .data,
+        'Reserved for withdrawal requests: ₹500',
+      );
+      expect(
+        find.byKey(const ValueKey('earnings-reserved-note')),
+        findsOneWidget,
+      );
+      expect(find.text(en.earningsBalanceReservedNote), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('earnings-total-withdrawn')),
+            )
+            .data,
+        contains('Withdrawn ₹3,000'),
+      );
+    });
+
+    testWidgets('nothing reserved shows the line but no note', (tester) async {
+      stubHostEarnings(rig.adapter);
+      stubOverview('0.00');
+      await pump(tester);
+      expect(find.byKey(const ValueKey('earnings-reserved')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('earnings-reserved-note')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('every status shows the requested date and its info line', (
+      tester,
+    ) async {
+      stubHostEarnings(rig.adapter);
+      stubWithdrawals([
+        withdrawalJson(1, '100.00', 'pending'),
+        withdrawalJson(2, '200.00', 'approved'),
+        {
+          ...withdrawalJson(3, '300.00', 'completed'),
+          'completed_at': '2026-11-20T10:00:00+05:30',
+          'settlement_reference': 'UTR9',
+        },
+        withdrawalJson(4, '400.00', 'rejected'),
+        {
+          ...withdrawalJson(5, '500.00', 'rejected'),
+          'host_message': null,
+          'rejection_reason': 'INTERNAL',
+        },
+        {
+          ...withdrawalJson(6, '600.00', 'failed'),
+          'host_message': 'Bank said no',
+        },
+        {
+          ...withdrawalJson(7, '700.00', 'cancelled'),
+          'cancelled_at': '2026-11-19T10:00:00+05:30',
+        },
+        withdrawalJson(8, '800.00', 'cancelled'),
+      ]);
+      await pump(tester);
+      await openWithdrawalsTab(tester);
+      expect(find.textContaining('Requested '), findsNWidgets(8));
+      for (final label in [
+        'Pending',
+        'Approved',
+        'Completed',
+        'Rejected',
+        'Failed',
+        'Cancelled',
+      ]) {
+        expect(find.text(label), findsWidgets);
+      }
+      expect(find.text(en.earningsWithdrawalsPendingNote), findsOneWidget);
+      expect(find.text(en.earningsWithdrawalsApprovedNote), findsOneWidget);
+      expect(find.textContaining('usually paid by'), findsNothing);
+      expect(find.textContaining('Paid on '), findsOneWidget);
+      expect(find.textContaining('Reference UTR9'), findsOneWidget);
+      // The host message when there is one, the returned note otherwise; the
+      // internal reason is never shown.
+      expect(find.text('Name mismatch'), findsOneWidget);
+      expect(find.text(en.earningsWithdrawalsReturnedNote), findsOneWidget);
+      expect(find.text('INTERNAL'), findsNothing);
+      expect(find.text('Bank said no'), findsOneWidget);
+      expect(find.textContaining('Cancelled on '), findsOneWidget);
+      expect(find.text(en.earningsWithdrawalsCancelledNote), findsOneWidget);
+      // Only the pending request can be cancelled.
+      expect(find.text(en.earningsWithdrawalsCancelAction), findsOneWidget);
+    });
+
+    testWidgets('pending and approved rows say when they are usually paid', (
+      tester,
+    ) async {
+      stubHostEarnings(rig.adapter);
+      stubWithdrawals([
+        {
+          ...withdrawalJson(1, '100.00', 'pending'),
+          'suggested_payout_at': '2026-11-25T10:00:00+05:30',
+        },
+        {
+          ...withdrawalJson(2, '200.00', 'approved'),
+          'suggested_payout_at': '2026-11-25T10:00:00+05:30',
+        },
+      ]);
+      await pump(tester);
+      await openWithdrawalsTab(tester);
+      expect(
+        find.textContaining(
+          'Waiting for review · usually paid by Nov 25, 2026.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'Approved — the bank transfer has not been made yet · usually paid by Nov 25, 2026.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    void stubCancellable() {
+      stubHostEarnings(rig.adapter);
+      stubWithdrawals([withdrawalJson(5, '200.00', 'pending')]);
+    }
+
+    testWidgets('confirming cancels once, toasts and shows Cancelled', (
+      tester,
+    ) async {
+      stubCancellable();
+      rig.adapter.reply('POST', '/host/withdrawals/5/cancel', 200, {
+        'data': {
+          ...withdrawalJson(5, '200.00', 'cancelled'),
+          'cancelled_at': '2026-11-19T10:00:00+05:30',
+        },
+      });
+      await pump(tester);
+      await openWithdrawalsTab(tester);
+      await tester.tap(find.byKey(const ValueKey('withdrawal-cancel-5')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(en.earningsWithdrawalsCancelConfirmTitle),
+        findsOneWidget,
+      );
+      expect(
+        find.text(en.earningsWithdrawalsCancelConfirmMessage('₹200')),
+        findsOneWidget,
+      );
+      expect(rig.adapter.sent('POST', '/host/withdrawals/5/cancel'), isEmpty);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(en.earningsWithdrawalsCancelAction),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(en.earningsWithdrawalsCancelled), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 10));
+      expect(
+        rig.adapter.sent('POST', '/host/withdrawals/5/cancel'),
+        hasLength(1),
+      );
+      expect(find.text('Cancelled'), findsOneWidget);
+      expect(find.byKey(const ValueKey('withdrawal-cancel-5')), findsNothing);
+    });
+
+    testWidgets('dismissing the confirm sends nothing', (tester) async {
+      stubCancellable();
+      await pump(tester);
+      await openWithdrawalsTab(tester);
+      await tester.tap(find.byKey(const ValueKey('withdrawal-cancel-5')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(en.commonActionCancel),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(rig.adapter.sent('POST', '/host/withdrawals/5/cancel'), isEmpty);
+      expect(find.byKey(const ValueKey('withdrawal-cancel-5')), findsOneWidget);
+      expect(find.text('Pending'), findsOneWidget);
+    });
+
+    testWidgets('a refused cancel toasts the error and keeps the request', (
+      tester,
+    ) async {
+      stubCancellable();
+      rig.adapter.reply('POST', '/host/withdrawals/5/cancel', 422, {
+        'message': 'No.',
+        'errors': {
+          'withdrawal': ['This withdrawal request can no longer be cancelled.'],
+        },
+      });
+      await pump(tester);
+      await openWithdrawalsTab(tester);
+      await tester.tap(find.byKey(const ValueKey('withdrawal-cancel-5')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(en.earningsWithdrawalsCancelAction),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      // The server's reason is shown, not the generic retry text.
+      expect(
+        find.text('This withdrawal request can no longer be cancelled.'),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 10));
+      expect(
+        rig.adapter.sent('POST', '/host/withdrawals/5/cancel'),
+        hasLength(1),
+      );
+      expect(find.text('Pending'), findsOneWidget);
+      expect(find.byKey(const ValueKey('withdrawal-cancel-5')), findsOneWidget);
     });
   });
 }

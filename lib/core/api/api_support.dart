@@ -129,6 +129,7 @@ abstract final class ApiSupport {
   static const callConfig = '/calls/config';
   static const incomingCalls = '/calls/incoming';
   static const calls = '/calls';
+  static const callHistoryClear = '/calls/history/clear';
   static String call(Object id) => '/calls/$id';
   static String callAccept(Object id) => '/calls/$id/accept';
   static String callReject(Object id) => '/calls/$id/reject';
@@ -167,8 +168,12 @@ abstract final class ApiSupport {
   static const earningsTransactions = '/host/earnings/transactions';
   static const withdrawalEligibility = '/host/withdrawals/eligibility';
   static const withdrawals = '/host/withdrawals';
+  static String withdrawalCancel(int id) => '/host/withdrawals/$id/cancel';
   static const payoutAccount = '/host/payout-account';
   static const hostRatings = '/host/ratings';
+
+  // ---- Referrals ----
+  static const referrals = '/referrals';
 
   // ---- Spotlight ----
   static const spotlight = '/spotlight';

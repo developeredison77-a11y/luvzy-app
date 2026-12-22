@@ -1,7 +1,6 @@
 package com.luvzy.luvzy_app
 
 import android.app.Activity
-import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -53,6 +52,7 @@ class IncomingCallChannel(
                 "readiness" -> result.success(readiness())
                 "openNotificationSettings" -> guarded(result) { openNotificationSettings() }
                 "openFullScreenSettings" -> guarded(result) { openFullScreenSettings() }
+                "openBatterySettings" -> guarded(result) { openBatterySettings() }
                 else -> result.notImplemented()
             }
         }
@@ -90,17 +90,7 @@ class IncomingCallChannel(
         IncomingRingAudio.start(activity, callId, deadline, now)
     }
 
-    private fun readiness(): Map<String, Boolean> {
-        val fullScreen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            activity.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
-        } else {
-            true
-        }
-        return mapOf(
-            "notifications" to IncomingCallRinger.notificationsReady(activity),
-            "fullScreen" to fullScreen,
-        )
-    }
+    private fun readiness(): Map<String, Any?> = CallReadinessProbe.read(activity)
 
     private fun openNotificationSettings() {
         val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -122,6 +112,23 @@ class IncomingCallChannel(
                 return
             } catch (error: Exception) {
                 // Fall through to the app notification settings.
+            }
+        }
+        openNotificationSettings()
+    }
+
+    /** App details holds "App battery usage" (Unrestricted) on API 31+. Never asks for the battery-optimization exemption. */
+    private fun openBatterySettings() {
+        val attempts = listOf<() -> Intent>(
+            { appDetailsIntent() },
+            { Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) },
+        )
+        for (attempt in attempts) {
+            try {
+                activity.startActivity(attempt())
+                return
+            } catch (error: Exception) {
+                // Try the next screen.
             }
         }
         openNotificationSettings()

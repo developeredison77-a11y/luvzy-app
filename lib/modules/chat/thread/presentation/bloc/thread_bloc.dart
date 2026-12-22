@@ -25,6 +25,10 @@ import 'thread_state.dart';
 /// arrive through the socket; this is the fallback when it is down.
 const chatPollInterval = Duration(seconds: 4);
 
+/// How often it asks while the socket is live: a safety net, since every hint
+/// and every return to the front refreshes at once.
+const chatSafetyPollInterval = Duration(seconds: 30);
+
 /// One conversation: messages, sending, paid extensions, blocks. Website:
 /// Chats page (thread side).
 class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
@@ -40,6 +44,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     required WatchChatChanges watchChanges,
     required ReportChatActivity reportActivity,
     this.pollInterval = chatPollInterval,
+    this.safetyPollInterval = chatSafetyPollInterval,
     String Function() newKey = uuidV4,
   }) : _getConversation = getConversation,
        _openConversation = openConversation,
@@ -66,6 +71,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   }
 
   final Duration pollInterval;
+  final Duration safetyPollInterval;
   final GetConversation _getConversation;
   final OpenConversation _openConversation;
   final GetMessages _getMessages;
@@ -85,6 +91,13 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   bool _foreground = false;
   bool _refreshing = false;
   bool _refreshAgain = false;
+
+  // Timer ticks skipped since the last refresh (socket live).
+  int _quietTicks = 0;
+
+  int get _safetyTicks => pollInterval > Duration.zero
+      ? (safetyPollInterval.inMicroseconds / pollInterval.inMicroseconds).ceil()
+      : 1;
 
   /// Highest incoming message id already reported read.
   int _readSent = 0;
@@ -150,8 +163,12 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
     _timer?.cancel();
     _timer = null;
     if (!_foreground) return;
+    _quietTicks = 0;
     _timer = Timer.periodic(pollInterval, (_) {
-      if (!isClosed) add(const ThreadRefreshRequested());
+      if (isClosed) return;
+      // Socket live: hints refresh at once, so only a slow safety poll.
+      if (_watchChanges.isLive && ++_quietTicks < _safetyTicks) return;
+      add(const ThreadRefreshRequested());
     });
     final current = state;
     if (current is ThreadReady) {
@@ -169,6 +186,7 @@ class ThreadBloc extends Bloc<ThreadEvent, ThreadState> {
   ) async {
     final id = _conversationId;
     if (id == null || state is! ThreadReady) return;
+    _quietTicks = 0;
     if (_refreshing) {
       _refreshAgain = true;
       return;

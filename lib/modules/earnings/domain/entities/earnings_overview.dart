@@ -12,6 +12,7 @@ class EarningsOverview extends Equatable {
     this.pendingEarnings,
     this.pendingNextReleaseAt,
     this.earningsHoldDays,
+    this.payoutTargetDays,
     this.canWithdraw = false,
     this.dataAvailable = true,
   });
@@ -25,11 +26,15 @@ class EarningsOverview extends Equatable {
   /// Earnings still held back; not part of [withdrawableBalance].
   final String? pendingEarnings;
 
-  /// When the next held earnings become withdrawable.
+  /// Legacy: always null since earnings became withdrawable at once.
   final DateTime? pendingNextReleaseAt;
 
-  /// Days new earnings are held before they are withdrawable.
+  /// Legacy name for the informational payout window (no longer a hold).
   final int? earningsHoldDays;
+
+  /// Informational days after a request in which it is usually paid; never a
+  /// limit on withdrawing.
+  final int? payoutTargetDays;
   final bool canWithdraw;
   final bool dataAvailable;
 
@@ -43,6 +48,7 @@ class EarningsOverview extends Equatable {
     pendingEarnings,
     pendingNextReleaseAt,
     earningsHoldDays,
+    payoutTargetDays,
     canWithdraw,
     dataAvailable,
   ];

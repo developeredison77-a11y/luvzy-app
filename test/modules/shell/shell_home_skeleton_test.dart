@@ -121,8 +121,6 @@ Future<_Frame> _pump(
     '/home/stories',
     '/spotlight/current',
     '/spotlight',
-    // The girl's hero stays on its loading bar.
-    '/chat/unread-count',
   ]) {
     final gate = Completer<FakeResponse>();
     gates.add(gate);

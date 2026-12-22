@@ -1,8 +1,11 @@
 import '../../../../discovery/domain/entities/active_profile.dart';
 import '../../../../discovery/domain/entities/member_profile.dart';
 import '../../../../discovery/domain/entities/received_like.dart';
+import '../../../../host_plans/domain/entities/host_plan.dart';
 import '../../../../spotlight/domain/entities/featured_member.dart';
 import '../../../../spotlight/domain/entities/spotlight_settings.dart';
+import '../../../../wallet/domain/entities/coin_package.dart';
+import '../../../domain/entities/home_promo.dart';
 import '../../../domain/entities/home_spotlight.dart';
 
 /// Layout-only content for Home's loading skeletons: the sections draw their
@@ -59,6 +62,34 @@ abstract final class HomePlaceholders {
           ),
         ),
     ],
+  );
+
+  /// A boy's coin packs, as many as the card shows, each with a badge and a
+  /// price of real length, so the loading card matches.
+  static List<CoinPackage> coinPacks() => [
+    for (var i = 0; i < 3; i++)
+      CoinPackage(
+        id: -(i + 1),
+        code: 'placeholder-$i',
+        name: 'Pack',
+        coins: 500 * (i + 1),
+        bonusCoins: 0,
+        totalCoins: 500 * (i + 1),
+        priceMinor: 49900 * (i + 1),
+        currency: 'INR',
+        label: 'Popular',
+      ),
+  ];
+
+  /// A girl's plan rates, shaped like a real plan so the loading card matches.
+  static HomePlanRatesPromo planRates() => const HomePlanRatesPromo(
+    planName: 'Friendly',
+    earnings: HostPlanEarnings(
+      chatPackage: 200,
+      audioMinute: 400,
+      videoMinute: 600,
+    ),
+    chatMessageLimit: 20,
   );
 
   /// Today's featured member with a bio and interests; a boy can also book.

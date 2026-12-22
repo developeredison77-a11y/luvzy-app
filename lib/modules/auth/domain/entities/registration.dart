@@ -9,8 +9,10 @@ class Registration extends Equatable {
     required this.name,
     required this.city,
     required this.accountType,
+    required this.dateOfBirth,
     required this.adultConsent,
     this.notificationsEnabled = false,
+    this.referralCode,
   });
 
   /// E.164 phone number that was verified.
@@ -24,8 +26,15 @@ class Registration extends Equatable {
 
   /// `boy` or `girl`.
   final String accountType;
+
+  /// Calendar date only; sent as `YYYY-MM-DD`.
+  final DateTime dateOfBirth;
+
   final bool adultConsent;
   final bool notificationsEnabled;
+
+  /// Optional referral code (boys only; trimmed and uppercase).
+  final String? referralCode;
 
   @override
   List<Object?> get props => [
@@ -35,8 +44,10 @@ class Registration extends Equatable {
     name,
     city,
     accountType,
+    dateOfBirth,
     adultConsent,
     notificationsEnabled,
+    referralCode,
   ];
 }
 

@@ -242,7 +242,9 @@ class BoyLink extends StatelessWidget {
   const BoyLink({required this.label, required this.onPressed, super.key});
 
   final String label;
-  final VoidCallback onPressed;
+
+  /// Null disables the link (for example while a purchase runs).
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => TextButton.icon(

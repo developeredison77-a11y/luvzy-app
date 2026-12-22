@@ -87,9 +87,15 @@ object IncomingCallRinger {
         if (remaining < MIN_REMAINING_MS) return false
         val app = context.applicationContext
         ensureChannel(app)
-        val nonce = CallNonceStore.issue(app, payload.callId, deadlineMs + NONCE_GRACE_MS, now)
-        // The notification rings by itself: silence the in-app ring first so nothing sounds twice.
+        // post() only runs once the app left the screen (hand-off or background push), so the in-app ring must
+        // end here even when nothing can replace it; otherwise it would loop unseen until its deadline.
         IncomingRingAudio.stop(payload.callId, "notification-takeover")
+        // Blocked notifications ring nothing: report it instead of posting silently.
+        if (!notificationsReady(app)) {
+            Log.w(TAG, "notifications blocked")
+            return false
+        }
+        val nonce = CallNonceStore.issue(app, payload.callId, deadlineMs + NONCE_GRACE_MS, now)
         // CallStyle can be rejected while building or by the OS at notify() time on some OEM builds.
         val posted = tryPost(app, payload, remaining, nonce, callStyle = true) ||
             tryPost(app, payload, remaining, nonce, callStyle = false)

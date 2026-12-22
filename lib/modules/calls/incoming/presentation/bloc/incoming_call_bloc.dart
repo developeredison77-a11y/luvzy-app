@@ -18,7 +18,9 @@ import 'incoming_call_state.dart';
 /// Polls for calls ringing for this member (app-scoped). Listens only while
 /// a member who can receive calls is signed in, the app is in the
 /// foreground and no call is running; a realtime `calls` change polls at
-/// once.
+/// once. "Foreground" includes the `inactive` lifecycle state (notification
+/// shade, app switcher, split screen without focus); `hidden`, `paused` and
+/// `detached` are background.
 ///
 /// The Android call notification talks to it through [IncomingCallSystemUi]:
 /// Answer (also from a cold start) waits for a member who can receive calls,
@@ -33,6 +35,7 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
     required GetCall getCall,
     required IncomingCallSystemUi systemUi,
     this.pollInterval = const Duration(seconds: 3),
+    this.safetyPollInterval = const Duration(seconds: 30),
     this.pendingAnswerTimeout = const Duration(seconds: 45),
   }) : _getIncomingCall = getIncomingCall,
        _getCall = getCall,
@@ -62,8 +65,14 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
   final GetCall _getCall;
   final IncomingCallSystemUi _systemUi;
 
-  /// How often a listening member asks for ringing calls.
+  /// How often a listening member asks for ringing calls while the realtime
+  /// socket is down.
   final Duration pollInterval;
+
+  /// How often it asks while the socket is live (a safety net: the realtime
+  /// hint and the push ring at once, and every hint or resume polls
+  /// immediately).
+  final Duration safetyPollInterval;
 
   /// How long an answer from the notification may wait for the session
   /// (the ring itself lasts 45 s).
@@ -84,6 +93,13 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
   /// Calls answered or declined here; they must not ring again.
   final Set<int> _handled = {};
   bool _polling = false;
+
+  // A trigger that arrived while a poll was in flight: one more poll runs
+  // when it ends, so a hint is never lost.
+  bool _pollAgain = false;
+
+  // Timer ticks skipped since the last poll started (socket live).
+  int _quietTicks = 0;
 
   // Bumped whenever listening restarts or stops, so a poll that was in flight
   // then (for example at sign-out) cannot publish its result afterwards.
@@ -231,6 +247,8 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
   void _restart(Emitter<IncomingCallState> emit) {
     _generation++;
     _polling = false;
+    _pollAgain = false;
+    _quietTicks = 0;
     _timer?.cancel();
     _timer = null;
     if (state is! IncomingCallIdle) emit(const IncomingCallIdle());
@@ -239,20 +257,58 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
     // polling was paused (the server sets a host offline after unanswered
     // calls).
     _reportActivity(const IncomingListeningResumed());
-    _timer = Timer.periodic(
-      pollInterval,
-      (_) => _dispatch(const IncomingCallPollDue()),
-    );
+    _timer = Timer.periodic(pollInterval, (_) => _onTick());
     _dispatch(const IncomingCallPollDue());
   }
 
+  /// The periodic check: every [pollInterval] while the socket is down, only
+  /// every [safetyPollInterval] while it is live. A tick never overlaps a
+  /// poll in flight and is not queued behind it.
+  void _onTick() {
+    if (_polling) return;
+    if (_watchChanges.isLive) {
+      final every = pollInterval > Duration.zero
+          ? (safetyPollInterval.inMicroseconds / pollInterval.inMicroseconds)
+                .ceil()
+          : 1;
+      if (++_quietTicks < every) return;
+    }
+    _dispatch(const IncomingCallPollDue());
+  }
+
+  /// Polls once, then once more when a trigger came in meanwhile.
   Future<void> _onPollDue(
     IncomingCallEvent event,
     Emitter<IncomingCallState> emit,
   ) async {
-    if (!_listening || _polling) return;
+    if (!_listening) return;
+    if (_polling) {
+      _pollAgain = true;
+      return;
+    }
     _polling = true;
     final generation = _generation;
+    try {
+      do {
+        _pollAgain = false;
+        _quietTicks = 0;
+        await _pollOnce(emit, generation);
+      } while (_pollAgain &&
+          _listening &&
+          !isClosed &&
+          generation == _generation);
+    } finally {
+      if (generation == _generation) {
+        _polling = false;
+        _pollAgain = false;
+      }
+    }
+  }
+
+  Future<void> _pollOnce(
+    Emitter<IncomingCallState> emit,
+    int generation,
+  ) async {
     try {
       final call = await _getIncomingCall();
       if (isClosed || generation != _generation) return;
@@ -276,8 +332,6 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
       }
     } on Failure {
       // Keep polling; a 401 is handled by the auth module.
-    } finally {
-      if (generation == _generation) _polling = false;
     }
   }
 

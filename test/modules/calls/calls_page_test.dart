@@ -253,6 +253,185 @@ void main() {
     });
   });
 
+  group('clear history', () {
+    test('the repository posts up_to_id and returns the server mark', () async {
+      final api = GatedHttpAdapter()
+        ..reply('POST', '/calls/history/clear', 200, {
+          'data': {'cleared_through_id': 9, 'cleared': true},
+        });
+      final h = CallHarness(adapter: api);
+      expect(await h.repository.clearHistory(12), 9);
+      expect(api.sent('POST', '/calls/history/clear').single.json, {
+        'up_to_id': 12,
+      });
+      await h.dispose();
+    });
+
+    final ended = callJson(id: 11, status: 'ended', duration: 30)
+      ..['peer'] = {'id': 9, 'name': 'Ananya', 'age': 24, 'role': 'girl'};
+    final other = callJson(id: 12, status: 'ended', duration: 90)
+      ..['peer'] = {'id': 10, 'name': 'Meera', 'age': 25, 'role': 'girl'};
+    final live = callJson(id: 13, status: 'ongoing')
+      ..['peer'] = {'id': 14, 'name': 'Kavya', 'age': 27, 'role': 'girl'};
+
+    final clearButton = find.byKey(const ValueKey('calls-clear-history'));
+
+    Future<void> settleRequests(WidgetTester tester) async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(tick);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> confirm(WidgetTester tester) async {
+      await tester.tap(clearButton);
+      await tester.pumpAndSettle();
+      expect(find.text(_en.callsClearConfirmTitle), findsOneWidget);
+      await tester.tap(find.text(_en.callsClearConfirm));
+      await tester.pumpAndSettle();
+      await settleRequests(tester);
+    }
+
+    testWidgets('confirm sends the newest id, reloads and shows a toast', (
+      tester,
+    ) async {
+      _ignoreTestFontOverflow();
+      var cleared = false;
+      final api = _api(() => cleared ? const [] : [other, ended])
+        ..on('POST', '/calls/history/clear', (_) {
+          cleared = true;
+          return FakeResponse.json(200, {
+            'data': {'cleared_through_id': 12, 'cleared': true},
+          });
+        });
+      await _pumpCalls(tester, api);
+      expect(clearButton, findsOneWidget);
+      expect(find.text(_en.callsClearAction), findsOneWidget);
+
+      await confirm(tester);
+
+      final request = api.sent('POST', '/calls/history/clear').single;
+      expect(request.json['up_to_id'], 12);
+      // The log is read again after the clear.
+      expect(api.sent('GET', '/calls'), hasLength(2));
+      expect(find.byKey(const ValueKey(11)), findsNothing);
+      expect(find.byKey(const ValueKey(12)), findsNothing);
+      expect(find.text(_en.callsToastCleared), findsOneWidget);
+      // Nothing left: the button goes with the rows.
+      expect(clearButton, findsNothing);
+      expect(find.text(_en.callsListHistoryEmptyTitle), findsOneWidget);
+    });
+
+    testWidgets('a call still in progress stays after the clear', (
+      tester,
+    ) async {
+      _ignoreTestFontOverflow();
+      var cleared = false;
+      final api = _api(() => cleared ? [live] : [live, other, ended])
+        ..on('POST', '/calls/history/clear', (_) {
+          cleared = true;
+          return FakeResponse.json(200, {
+            'data': {'cleared_through_id': 12, 'cleared': true},
+          });
+        });
+      await _pumpCalls(tester, api);
+
+      await confirm(tester);
+
+      expect(api.sent('POST', '/calls/history/clear').single.json, {
+        'up_to_id': 13,
+      });
+      expect(find.byKey(const ValueKey(13)), findsOneWidget);
+      expect(find.byKey(const ValueKey(12)), findsNothing);
+      expect(clearButton, findsOneWidget);
+    });
+
+    testWidgets('cancel sends nothing', (tester) async {
+      _ignoreTestFontOverflow();
+      final api = _api(() => [other, ended]);
+      await _pumpCalls(tester, api);
+
+      await tester.tap(clearButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_en.commonActionCancel));
+      await tester.pumpAndSettle();
+
+      expect(api.sent('POST', '/calls/history/clear'), isEmpty);
+      expect(api.sent('GET', '/calls'), hasLength(1));
+      expect(find.byKey(const ValueKey(12)), findsOneWidget);
+    });
+
+    testWidgets('a refusal keeps the list and shows the message', (
+      tester,
+    ) async {
+      _ignoreTestFontOverflow();
+      final api = _api(() => [other, ended])
+        ..reply('POST', '/calls/history/clear', 429, {
+          'message': 'Too many attempts.',
+        });
+      await _pumpCalls(tester, api);
+
+      await confirm(tester);
+
+      expect(find.byKey(const ValueKey(12)), findsOneWidget);
+      expect(find.byKey(const ValueKey(11)), findsOneWidget);
+      expect(find.text('Too many attempts.'), findsOneWidget);
+      expect(find.text(_en.callsToastCleared), findsNothing);
+      expect(api.sent('GET', '/calls'), hasLength(1));
+      // It can be tried again.
+      expect(clearButton, findsOneWidget);
+    });
+
+    testWidgets('the button is busy while the server answers', (tester) async {
+      _ignoreTestFontOverflow();
+      final api = _api(() => [other, ended])
+        ..hold('/calls/history/clear')
+        ..reply('POST', '/calls/history/clear', 200, {
+          'data': {'cleared_through_id': 12, 'cleared': true},
+        });
+      await _pumpCalls(tester, api);
+
+      await tester.tap(clearButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_en.callsClearConfirm));
+      await tester.pump();
+      await tester.pump(tick);
+      expect(tester.widget<TextButton>(clearButton).onPressed, isNull);
+
+      api.release('/calls/history/clear');
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(tick);
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(api.sent('POST', '/calls/history/clear'), hasLength(1));
+    });
+
+    testWidgets('hidden when the log is empty', (tester) async {
+      _ignoreTestFontOverflow();
+      await _pumpCalls(tester, _api(() => []));
+      expect(clearButton, findsNothing);
+    });
+
+    testWidgets('swipe to delete still works beside it', (tester) async {
+      _ignoreTestFontOverflow();
+      var hidden = false;
+      final api = _api(() => [if (!hidden) ended, other])
+        ..on('DELETE', '/calls/11', (_) {
+          hidden = true;
+          return FakeResponse.json(200, {
+            'data': {'id': 11, 'hidden': true},
+          });
+        });
+      await _pumpCalls(tester, api);
+      await tester.drag(find.byKey(const ValueKey(11)), const Offset(-700, 0));
+      await tester.pumpAndSettle();
+      await settleRequests(tester);
+      expect(api.sent('DELETE', '/calls/11'), hasLength(1));
+      expect(api.sent('POST', '/calls/history/clear'), isEmpty);
+      expect(clearButton, findsOneWidget);
+    });
+  });
+
   group('Calls page (new)', () {
     testWidgets('a girl sees the receive-calls note and no random card', (
       tester,

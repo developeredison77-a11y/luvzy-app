@@ -109,4 +109,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(_banner, findsNothing);
   });
+
+  testWidgets('battery advice: message, settings link, dismiss', (
+    tester,
+  ) async {
+    final rig = await _pump(
+      tester,
+      readiness: const CallAlertsReadiness(
+        notifications: true,
+        fullScreen: true,
+        batteryOptimized: true,
+      ),
+    );
+    expect(find.text(_en.callsAlertsBatteryMessage), findsOneWidget);
+
+    await tester.tap(_action);
+    await tester.pumpAndSettle();
+    expect(rig.systemUi.openedSettings, [CallAlertsSetting.battery]);
+
+    await tester.tap(find.byKey(const ValueKey('call-alerts-dismiss')));
+    await tester.pumpAndSettle();
+    expect(_banner, findsNothing);
+    expect(rig.preferences.batteryDismissed, isTrue);
+  });
+
+  testWidgets('no dismiss button on the required banners', (tester) async {
+    await _pump(tester, readiness: _noLockScreen);
+    expect(find.byKey(const ValueKey('call-alerts-dismiss')), findsNothing);
+  });
 }

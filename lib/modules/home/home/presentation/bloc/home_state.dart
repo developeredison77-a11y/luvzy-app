@@ -4,6 +4,7 @@ import '../../../../../core/errors/failure.dart';
 import '../../../../discovery/domain/entities/active_profile.dart';
 import '../../../../discovery/domain/entities/received_like.dart';
 import '../../../../profile/domain/entities/my_profile.dart';
+import '../../../domain/entities/home_promo.dart';
 import '../../../domain/entities/home_spotlight.dart';
 
 /// One independent part of the page: still loading, loaded, or failed (its
@@ -71,7 +72,7 @@ final class HomeLoaded extends HomeState {
     required this.profile,
     required this.active,
     required this.likes,
-    required this.unread,
+    required this.promo,
     required this.spotlight,
     this.pendingLikes = const {},
     this.featuredInterested,
@@ -81,7 +82,7 @@ final class HomeLoaded extends HomeState {
   final MyProfile profile;
   final HomeSection<ActiveProfiles> active;
   final HomeSection<ReceivedLikesPage> likes;
-  final HomeSection<int> unread;
+  final HomeSection<HomePromo> promo;
   final HomeSection<HomeSpotlight> spotlight;
   final Set<String> pendingLikes;
   final bool? featuredInterested;
@@ -92,7 +93,7 @@ final class HomeLoaded extends HomeState {
     profile,
     active,
     likes,
-    unread,
+    promo,
     spotlight,
     pendingLikes,
     featuredInterested,
@@ -110,7 +111,7 @@ final class HomeInterestSet extends HomeLoaded {
          profile: from.profile,
          active: from.active,
          likes: from.likes,
-         unread: from.unread,
+         promo: from.promo,
          spotlight: from.spotlight,
          pendingLikes: from.pendingLikes,
          featuredInterested: from.featuredInterested,
@@ -132,7 +133,7 @@ final class HomeActionFailed extends HomeLoaded {
         profile: from.profile,
         active: from.active,
         likes: from.likes,
-        unread: from.unread,
+        promo: from.promo,
         spotlight: from.spotlight,
         pendingLikes: from.pendingLikes,
         featuredInterested: from.featuredInterested,

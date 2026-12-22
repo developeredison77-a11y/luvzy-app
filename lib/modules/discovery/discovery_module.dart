@@ -4,6 +4,8 @@ import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/composition/app_module.dart';
+import '../../core/lifecycle/app_lifecycle.dart';
+import '../../core/realtime/realtime_hub.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
 import '../auth/domain/entities/account.dart';
@@ -71,6 +73,8 @@ class DiscoveryModule extends AppModule {
           watchChanges: sl(),
           watchPresence: sl(),
           getCurrentAccount: sl(),
+          lifecycle: sl<AppLifecycle>(),
+          reopenPending: () => sl<RealtimeHub>().reopenPending,
         ),
       )
       ..registerFactory(

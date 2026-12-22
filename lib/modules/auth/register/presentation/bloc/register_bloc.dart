@@ -41,8 +41,10 @@ class RegisterBloc extends Bloc<RegisterEvent, RegisterState> {
           name: event.name,
           city: event.city,
           accountType: event.accountType,
+          dateOfBirth: event.dateOfBirth,
           adultConsent: event.adultConsent,
           notificationsEnabled: event.notificationsEnabled,
+          referralCode: event.referralCode,
         ),
       );
       emit(const RegisterSuccess());

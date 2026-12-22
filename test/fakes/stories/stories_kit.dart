@@ -164,12 +164,13 @@ class StoriesKit {
       ..reply('GET', '/home/stories/mine', 200, {'data': mine});
   }
 
-  StoriesRailBloc railBloc() => StoriesRailBloc(
+  StoriesRailBloc railBloc({DateTime Function()? now}) => StoriesRailBloc(
     getFeed: GetStoryFeed(repository),
     getMine: GetMyStories(repository),
     getSettings: GetStorySettings(repository),
     watchChanges: WatchStoryChanges(repository),
     watchActivity: WatchStoryActivity(repository),
+    now: now,
   );
 
   ViewerBloc viewerBloc() => ViewerBloc(

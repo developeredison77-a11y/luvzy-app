@@ -44,6 +44,12 @@ final class CallHideRequested extends CallsEvent {
   List<Object?> get props => [call];
 }
 
+/// The member confirmed "Clear history": remove their finished calls from
+/// the log.
+final class CallHistoryClearRequested extends CallsEvent {
+  const CallHistoryClearRequested();
+}
+
 /// Calls changed on the server or a call finished here: merge the newest
 /// page into the loaded log.
 final class CallHistoryChanged extends CallsEvent {

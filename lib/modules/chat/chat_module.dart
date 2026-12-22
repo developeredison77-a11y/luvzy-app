@@ -115,10 +115,17 @@ class ChatModule extends AppModule {
   // A new session never joins a request the previous member started (its end
   // hook may still be queued behind other modules).
   @override
-  Future<void> onSessionStarted(SessionContext session) => onSessionEnded();
+  Future<void> onSessionStarted(SessionContext session) async =>
+      _endRepositorySession();
 
   @override
   Future<void> onSessionEnded() async {
+    // Unsent drafts never outlive the session that typed them.
+    ThreadDrafts.clear();
+    _endRepositorySession();
+  }
+
+  void _endRepositorySession() {
     final repository = sl<ChatRepository>();
     if (repository is ChatRepositoryImpl) repository.sessionEnded();
   }

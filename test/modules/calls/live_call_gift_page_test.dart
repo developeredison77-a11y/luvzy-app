@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:intl/intl.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_gift.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/gift_catalog_item.dart';
@@ -176,18 +175,7 @@ Finder _tile(String name) => find.byKey(
   ValueKey('gift-tile-${_catalog.firstWhere((g) => g.name == name).id}'),
 );
 
-const _dailyMidnight = 'Daily gift limit reached. Resets at midnight (IST).';
-const _pairMidnight =
-    "Today's gift limit for this person is reached. Resets at midnight (IST).";
-
-/// The reset time as the app shows it for `resets_at` 18:30 UTC.
-String _resetClock({bool use24 = false}) {
-  final at = DateTime.utc(2026, 12, 7, 18, 30).toLocal();
-  final text = (use24 ? DateFormat.Hm('en') : DateFormat.jm('en')).format(at);
-  // Newer CLDR data puts a narrow no-break space before AM/PM; the app's
-  // loaded locale data uses a plain space.
-  return text.replaceAll(' ', ' ');
-}
+const _callCap = "This call has reached its limit of 50 gifts.";
 
 Future<void> main() async {
   await initializeDateFormatting('en');
@@ -228,8 +216,9 @@ Future<void> main() async {
       tester,
     ) async {
       final cases = <String?, String>{
-        'daily_cap': _dailyMidnight,
-        'pair_cap': _pairMidnight,
+        // A limit this app no longer knows reads as the generic reason.
+        'daily_cap': 'Not enough coins to send a gift',
+        'call_cap': _callCap,
         'balance': 'Not enough coins to send a gift',
         'paused': 'Gifts are not available right now',
         null: 'Not enough coins to send a gift',
@@ -237,7 +226,13 @@ Future<void> main() async {
       for (final entry in cases.entries) {
         await _pump(
           tester,
-          _call(options: {..._poorCallerOptions, 'limit': ?entry.key}),
+          _call(
+            options: {
+              ..._poorCallerOptions,
+              'limit': ?entry.key,
+              'call_gift_limit': 50,
+            },
+          ),
         );
         expect(find.text(entry.value), findsNothing);
         await tester.tap(find.text('Gift'));
@@ -254,13 +249,19 @@ Future<void> main() async {
       final handle = tester.ensureSemantics();
       await _pump(
         tester,
-        _call(options: {..._poorCallerOptions, 'limit': 'daily_cap'}),
+        _call(
+          options: {
+            ..._poorCallerOptions,
+            'limit': 'call_cap',
+            'call_gift_limit': 50,
+          },
+        ),
       );
       expect(
         tester.getSemantics(find.text('Gift')),
         matchesSemantics(
           label: 'Send a gift, unavailable',
-          hint: _dailyMidnight,
+          hint: _callCap,
           isButton: true,
           isEnabled: true,
           hasEnabledState: true,
@@ -611,85 +612,7 @@ Future<void> main() async {
     });
   });
 
-  group('daily gift caps', () {
-    Map<String, Object?> capped(
-      String? limit, {
-      required int remaining,
-      bool canSend = true,
-    }) => {
-      ..._callerOptions,
-      'can_send': canSend,
-      'max_sendable': remaining < 5 ? 0 : remaining,
-      'limit': ?limit,
-      'daily_remaining': remaining,
-      'pair_remaining': remaining,
-      'resets_at': '2026-12-07T18:30:00+00:00',
-    };
-
-    for (final c in [
-      (
-        'daily_cap',
-        'You can send up to 150 more coins today.',
-        'Daily gift limit reached. Resets at ${_resetClock()}.',
-      ),
-      (
-        'pair_cap',
-        'You can send up to 150 more coins to this person today.',
-        "Today's gift limit for this person is reached. "
-            'Resets at ${_resetClock()}.',
-      ),
-    ]) {
-      testWidgets('${c.$1}: the sheet shows the cap left and turns off gifts '
-          'above it', (tester) async {
-        final call = _call(options: capped(c.$1, remaining: 150));
-        await _pump(tester, call);
-        await _openGiftSheet(tester, 'Gift');
-        expect(find.text(c.$2), findsOneWidget);
-        await tester.tap(_tile('Crown'));
-        await tester.pump();
-        expect(find.text('Send Crown · 500 coins'), findsNothing);
-        await tester.tap(_tile('Ring'));
-        await tester.pump();
-        expect(find.text('Send Ring · 100 coins'), findsOneWidget);
-        await _end(tester);
-      });
-
-      testWidgets('${c.$1}: cap reached turns every tile off with the '
-          'reason', (tester) async {
-        final call = _call(options: capped(c.$1, remaining: 0, canSend: false));
-        // The sheet is open while sending is on; then the cap is reached.
-        final bloc = await _pump(
-          tester,
-          _call(options: capped(null, remaining: 400)),
-        );
-        await _openGiftSheet(tester, 'Gift');
-        bloc.show(_state(call));
-        await tester.pump();
-        await tester.pump();
-        expect(find.text(c.$3), findsWidgets);
-        await tester.tap(_tile('Rose'));
-        await tester.pump();
-        expect(find.text('Send Rose · 5 coins'), findsNothing);
-        expect(find.text('Send gift'), findsOneWidget);
-        await _end(tester);
-      });
-
-      testWidgets('${c.$1}: cap reached leaves Decline only on the card', (
-        tester,
-      ) async {
-        final call = _call(
-          options: capped(c.$1, remaining: 0, canSend: false),
-          request: _request(),
-        );
-        await _pump(tester, call);
-        await tester.pump(_armed);
-        expect(find.text(c.$3), findsOneWidget);
-        expect(find.text('Send'), findsNothing);
-        expect(find.text('Decline'), findsOneWidget);
-        await _end(tester);
-      });
-    }
-
+  group('gift caps', () {
     testWidgets('the card offers Send for an affordable request even when '
         'no listed gift is affordable', (tester) async {
       // She asked for a 5-coin gift; the cheapest gift now costs more, so
@@ -705,31 +628,62 @@ Future<void> main() async {
       await _end(tester);
     });
 
-    testWidgets('the reset time follows the 24-hour setting; no time reads '
-        'midnight (IST)', (tester) async {
-      tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
-      addTearDown(tester.platformDispatcher.clearAllTestValues);
+    testWidgets('call cap reads the same on the toast and the card', (
+      tester,
+    ) async {
+      final capOptions = {
+        ..._poorCallerOptions,
+        'limit': 'call_cap',
+        'call_gift_limit': 50,
+      };
+
+      await _pump(tester, _call(options: capOptions));
+      await tester.tap(find.text('Gift'));
+      await tester.pump();
+      expect(find.text(_callCap), findsOneWidget, reason: 'toast');
+      await _end(tester);
+
+      await _pump(tester, _call(options: capOptions, request: _request()));
+      expect(find.text(_callCap), findsOneWidget, reason: 'card');
+      await _end(tester);
+    });
+
+    testWidgets('a request at the call cap: no Send even with coins, only '
+        'Decline and the call limit', (tester) async {
       final call = _call(
-        options: capped('daily_cap', remaining: 0, canSend: false),
+        options: {
+          ..._callerOptions,
+          'max_sendable': 300,
+          'limit': 'call_cap',
+          'call_gifts_remaining': 0,
+          'call_gift_limit': 50,
+        },
         request: _request(),
       );
       await _pump(tester, call);
-      expect(
-        find.text(
-          'Daily gift limit reached. Resets at ${_resetClock(use24: true)}.',
-        ),
-        findsOneWidget,
-      );
+      await tester.pump(_armed);
+      expect(find.text('Send'), findsNothing);
+      expect(find.text('Accept'), findsNothing);
+      expect(find.text('Decline'), findsOneWidget);
+      expect(find.text(_callCap), findsOneWidget);
       await _end(tester);
+    });
 
-      await _pump(
-        tester,
-        _call(
-          options: {..._poorCallerOptions, 'limit': 'pair_cap'},
-          request: _request(),
-        ),
-      );
-      expect(find.text(_pairMidnight), findsOneWidget);
+    testWidgets('the Gift button at the call cap with coins explains instead '
+        'of opening the send sheet', (tester) async {
+      final capOptions = {
+        ..._callerOptions,
+        'can_send': false,
+        'max_sendable': 300,
+        'limit': 'call_cap',
+        'call_gifts_remaining': 0,
+        'call_gift_limit': 50,
+      };
+      await _pump(tester, _call(options: capOptions));
+      await tester.tap(find.text('Gift'));
+      await tester.pump();
+      expect(find.text(_callCap), findsOneWidget);
+      expect(find.text('Send a gift'), findsNothing);
       await _end(tester);
     });
 
@@ -1205,10 +1159,10 @@ Future<void> main() async {
       final handle = tester.ensureSemantics();
       final options = {
         ..._calleeOptions,
-        'limit': 'daily_cap',
-        'daily_remaining': 777,
-        'pair_remaining': 888,
-        'resets_at': '2026-12-07T18:30:00+00:00',
+        'limit': 'call_cap',
+        'max_sendable': 777,
+        'reserve_coins': 888,
+        'call_gift_limit': 50,
       };
       void noCaps(String where) {
         for (final needle in ['777', '888', 'today', 'limit', 'midnight']) {

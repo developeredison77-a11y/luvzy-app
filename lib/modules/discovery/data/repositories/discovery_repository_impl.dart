@@ -74,14 +74,26 @@ class DiscoveryRepositoryImpl implements DiscoveryRepository {
       });
 
   @override
-  Stream<void> watchChanges() => _realtime.changesOf(const {
+  Stream<void> watchChanges({bool excludePresenceOnly = false}) =>
+      _realtime.changesOf(
+        _watched,
+        presenceBatches: excludePresenceOnly
+            ? PresenceBatches.exclude
+            : PresenceBatches.include,
+      );
+
+  @override
+  Stream<void> watchPresenceOnlyChanges() =>
+      _realtime.changesOf(_watched, presenceBatches: PresenceBatches.only);
+
+  static const _watched = {
     RealtimeResource.home,
     RealtimeResource.explore,
     RealtimeResource.profiles,
     RealtimeResource.favorites,
     RealtimeResource.likes,
     RealtimeResource.presence,
-  });
+  };
 
   @override
   Stream<List<MemberPresence>> watchPresence() => _realtime.presence.map(

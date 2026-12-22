@@ -4,6 +4,7 @@ import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/composition/app_module.dart';
+import '../../core/lifecycle/app_lifecycle.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
@@ -118,10 +119,18 @@ class AuthModule extends AppModule {
       )
       ..registerFactory(() => SetupBloc(completeProfileSetup: sl()))
       ..registerFactory(
-        () => VerificationPendingBloc(refreshSession: sl(), signOut: sl()),
+        () => VerificationPendingBloc(
+          refreshSession: sl(),
+          signOut: sl(),
+          lifecycle: sl<AppLifecycle>(),
+        ),
       )
       ..registerFactory(
-        () => AccountLockedBloc(refreshSession: sl(), signOut: sl()),
+        () => AccountLockedBloc(
+          refreshSession: sl(),
+          signOut: sl(),
+          lifecycle: sl<AppLifecycle>(),
+        ),
       );
   }
 
@@ -180,7 +189,7 @@ class AuthModule extends AppModule {
       path: AppRoutes.setup,
       builder: (context, state) => BlocProvider(
         create: (_) => sl<SetupBloc>(),
-        child: const SetupPage(),
+        child: SetupPage(getCurrentAccount: sl<GetCurrentAccount>()),
       ),
     ),
     GoRoute(

@@ -369,4 +369,109 @@ void main() {
       expect(kit.adapter.sent('GET', '/home/stories'), hasLength(requests));
     },
   );
+
+  group('recheck on resume or Home reselect', () {
+    late DateTime clock;
+
+    setUp(() async {
+      clock = DateTime(2026, 12, 20, 10);
+      await bloc.close();
+      bloc = stories.railBloc(now: () => clock);
+    });
+
+    int settingsRequests() =>
+        kit.adapter.sent('GET', '/home/stories/settings').length;
+
+    test('is throttled to once per 30 seconds', () async {
+      stories.replyStories();
+      await start();
+      final base = settingsRequests();
+      bloc.add(const StoriesRailRecheckRequested());
+      await pumpEventQueue();
+      expect(settingsRequests(), base);
+
+      clock = clock.add(const Duration(seconds: 31));
+      bloc.add(const StoriesRailRecheckRequested());
+      await pumpEventQueue();
+      expect(settingsRequests(), base + 1);
+
+      clock = clock.add(const Duration(seconds: 10));
+      bloc.add(const StoriesRailRecheckRequested());
+      await pumpEventQueue();
+      expect(settingsRequests(), base + 1);
+
+      clock = clock.add(const Duration(seconds: 21));
+      bloc.add(const StoriesRailRecheckRequested());
+      await pumpEventQueue();
+      expect(settingsRequests(), base + 2);
+    });
+
+    test('switched off meanwhile: reloads and hides the rail', () async {
+      stories.replyStories();
+      final first = await start();
+      expect(first.groups, isNotEmpty);
+      stories.replyStories(
+        settings: const {'enabled': false, 'comments_enabled': true},
+      );
+      clock = clock.add(const Duration(seconds: 31));
+      final off = bloc.stream.firstWhere(
+        (s) => s is StoriesRailLoaded && !s.settings.enabled,
+      );
+      bloc.add(const StoriesRailRecheckRequested());
+      final loaded = await off.timeout(const Duration(seconds: 5));
+      expect((loaded as StoriesRailLoaded).groups, isEmpty);
+      expect(loaded.profileIncomplete, isFalse);
+    });
+
+    test('switched back on: reloads the feed', () async {
+      stories.replyStories(
+        settings: const {'enabled': false, 'comments_enabled': true},
+      );
+      await start();
+      stories.replyStories();
+      clock = clock.add(const Duration(seconds: 31));
+      final on = bloc.stream.firstWhere(
+        (s) => s is StoriesRailLoaded && s.settings.enabled,
+      );
+      bloc.add(const StoriesRailRecheckRequested());
+      final loaded = await on.timeout(const Duration(seconds: 5));
+      expect((loaded as StoriesRailLoaded).groups, isNotEmpty);
+    });
+
+    test('a failed recheck keeps what is on screen', () async {
+      stories.replyStories();
+      await start();
+      kit.adapter.reply('GET', '/home/stories/settings', 500, {'message': 'x'});
+      clock = clock.add(const Duration(seconds: 31));
+      bloc.add(const StoriesRailRecheckRequested());
+      await pumpEventQueue();
+      expect(bloc.state, isA<StoriesRailLoaded>());
+      expect((bloc.state as StoriesRailLoaded).groups, isNotEmpty);
+    });
+  });
+
+  test(
+    'a stories_disabled feed hides the rail without a profile hint',
+    () async {
+      stories.replyStories();
+      kit.adapter.reply('GET', '/home/stories', 404, {
+        'message': 'Stories are unavailable.',
+        'code': 'stories_disabled',
+      });
+      kit.adapter.reply('GET', '/home/stories/settings', 500, {'message': 'x'});
+      final loaded = await start();
+      expect(loaded.settings.enabled, isFalse);
+      expect(loaded.profileIncomplete, isFalse);
+      expect(loaded.feedFailure, isNull);
+      expect(loaded.groups, isEmpty);
+    },
+  );
+
+  test('a plain 404 feed is still a profile hint', () async {
+    stories.replyStories();
+    kit.adapter.reply('GET', '/home/stories', 404, {'message': 'x'});
+    final loaded = await start();
+    expect(loaded.profileIncomplete, isTrue);
+    expect(loaded.settings.enabled, isTrue);
+  });
 }

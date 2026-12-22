@@ -94,6 +94,12 @@ class EarningsRepositoryImpl implements EarningsRepository {
   });
 
   @override
+  Future<WithdrawalRecord> cancelWithdrawal(int id) => guardApi(() async {
+    final json = await _remote.cancelWithdrawal(id);
+    return WithdrawalRecordModel.fromJson(json['data']);
+  });
+
+  @override
   Stream<void> watchChanges() =>
       _realtime.changesOf(const {RealtimeResource.earnings});
 }

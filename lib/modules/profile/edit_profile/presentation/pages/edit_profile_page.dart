@@ -14,6 +14,7 @@ import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/page_skeleton.dart';
+import '../../../../../shared/widgets/unsaved_changes_guard.dart';
 import '../../../my_profile/presentation/widgets/my_profile_placeholders.dart';
 import '../../../domain/entities/profile_photo.dart';
 import '../../../domain/entities/profile_update.dart';
@@ -88,7 +89,11 @@ class EditProfilePage extends StatelessWidget {
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
-              onPressed: () => context.go(AppRoutes.myProfile),
+              onPressed: () async {
+                if (!await Navigator.maybePop(context) && context.mounted) {
+                  context.go(AppRoutes.myProfile);
+                }
+              },
               icon: const Icon(Icons.arrow_back),
               label: Text(l10n.commonNavMyProfile),
               style: TextButton.styleFrom(
@@ -193,6 +198,16 @@ class _EditFormState extends State<_EditForm> {
     ),
   );
 
+  bool get _dirty {
+    final profile = widget.state.profile;
+    return _city.text != profile.city ||
+        _occupation.text != profile.occupation ||
+        _bio.text != profile.bio ||
+        _dateOfBirth != profile.dateOfBirth ||
+        !(_interests.length == profile.interests.toSet().length &&
+            _interests.containsAll(profile.interests));
+  }
+
   void _edited(String field) =>
       context.read<EditProfileBloc>().add(EditProfileFieldEdited(field));
 
@@ -232,7 +247,7 @@ class _EditFormState extends State<_EditForm> {
       for (final value in _interests)
         if (!ProfileInterests.values.contains(value)) value,
     ];
-    return Column(
+    final form = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppCard(
@@ -371,6 +386,17 @@ class _EditFormState extends State<_EditForm> {
           onPressed: busy ? null : _save,
         ),
       ],
+    );
+    // Typing rebuilds the guard (the text controllers notify); the photo
+    // never counts as unsaved (it uploads straight away).
+    return ListenableBuilder(
+      listenable: Listenable.merge([_city, _occupation, _bio]),
+      builder: (context, _) => UnsavedChangesGuard(
+        dirty: _dirty && !busy,
+        onDiscard: () =>
+            context.canPop() ? context.pop() : context.go(AppRoutes.myProfile),
+        child: form,
+      ),
     );
   }
 }

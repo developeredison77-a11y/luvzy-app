@@ -6,6 +6,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
+import 'package:luvzy_app/modules/earnings/data/models/earnings_models.dart';
+import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_bloc.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_event.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_state.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/format/rupee_format.dart';
@@ -71,6 +73,9 @@ void main() {
       final withdrawals = await rig.repository.withdrawals();
       expect(withdrawals.items.first.status, 'under_review');
       expect(withdrawals.items.last.rejectionReason, 'Name mismatch');
+      expect(withdrawals.items.last.hostMessage, 'Name mismatch');
+      expect(withdrawals.items.last.canCancel, isFalse);
+      expect(withdrawals.items.last.cancelledAt, isNull);
       expect(withdrawals.page.hasMore, isFalse);
       final account = await rig.repository.payoutAccount();
       expect(account?.maskedNumber, '••••1234');
@@ -205,6 +210,199 @@ void main() {
         expect(state.transactions.moreFailure?.serverMessage, 'Later.');
       },
     );
+  });
+
+  group('withdrawal cancel', () {
+    test('the record reads host_message, cancelled_at and can_cancel', () {
+      final record = WithdrawalRecordModel.fromJson({
+        ...withdrawalJson(4, '200.00', 'cancelled'),
+        'cancelled_at': '2026-11-19T09:30:00+05:30',
+        'host_message': 'Hello',
+      });
+      expect(record.cancelledAt, DateTime.parse('2026-11-19T09:30:00+05:30'));
+      expect(record.hostMessage, 'Hello');
+      expect(record.canCancel, isFalse);
+      // An older server sends neither field.
+      final old = WithdrawalRecordModel.fromJson({
+        'id': 1,
+        'reference': 'x',
+        'amount': '1',
+        'status': 'pending',
+      });
+      expect(old.canCancel, isFalse);
+      expect(old.hostMessage, isNull);
+      expect(old.cancelledAt, isNull);
+      expect(
+        WithdrawalRecordModel.fromJson(
+          withdrawalJson(5, '1', 'pending'),
+        ).canCancel,
+        isTrue,
+      );
+    });
+
+    void stubPending() {
+      stubHostEarnings(rig.adapter);
+      rig.adapter.reply('GET', '/host/withdrawals', 200, {
+        'data': {
+          'data': [
+            withdrawalJson(5, '200.00', 'pending'),
+            withdrawalJson(1, '300.50', 'rejected'),
+          ],
+          'current_page': 1,
+          'last_page': 1,
+        },
+      });
+    }
+
+    Future<EarningsLoaded> withdrawalsReady(EarningsBloc bloc) async {
+      final loaded = bloc.stream.firstWhere(
+        (s) =>
+            s is EarningsLoaded &&
+            s.withdrawals.status == EarningsListStatus.ready,
+      );
+      bloc.add(const EarningsStarted());
+      await bloc.stream.firstWhere((s) => s is EarningsLoaded);
+      bloc.add(const EarningsWithdrawalsOpened());
+      return await loaded as EarningsLoaded;
+    }
+
+    test(
+      'success sends one POST, swaps the row and refreshes the balances',
+      () async {
+        stubPending();
+        rig.adapter.reply('POST', '/host/withdrawals/5/cancel', 200, {
+          'data': {
+            ...withdrawalJson(5, '200.00', 'cancelled'),
+            'cancelled_at': '2026-11-19T09:30:00+05:30',
+          },
+        });
+        final bloc = rig.earningsBloc();
+        addTearDown(bloc.close);
+        final first = await withdrawalsReady(bloc);
+        expect(first.withdrawals.items.first.canCancel, isTrue);
+        final overviewsBefore = rig.adapter
+            .sent('GET', '/host/earnings/overview')
+            .length;
+
+        final states = <EarningsLoaded>[];
+        final sub = bloc.stream.listen((s) {
+          if (s is EarningsLoaded) states.add(s);
+        });
+        addTearDown(sub.cancel);
+        final done = bloc.stream.firstWhere(
+          (s) =>
+              s is EarningsLoaded &&
+              s.cancelNotice == WithdrawalCancelNotice.cancelled,
+        );
+        bloc.add(const EarningsWithdrawalCancelRequested(5));
+        final state = await done as EarningsLoaded;
+        expect(state.cancellingId, isNull);
+        expect(state.withdrawals.items.first.status, 'cancelled');
+        expect(state.withdrawals.items.first.canCancel, isFalse);
+        expect(state.withdrawals.items.first.cancelledAt, isNotNull);
+        expect(state.withdrawals.items, hasLength(2));
+        expect(states.first.cancellingId, 5);
+
+        final dismissed = bloc.stream.firstWhere(
+          (s) =>
+              s is EarningsLoaded &&
+              s.cancelNotice == WithdrawalCancelNotice.idle,
+        );
+        bloc.add(const EarningsCancelNoticeDismissed());
+        await dismissed;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(
+          rig.adapter.sent('POST', '/host/withdrawals/5/cancel'),
+          hasLength(1),
+        );
+        expect(
+          rig.adapter.sent('POST', '/host/withdrawals/5/cancel').single.body,
+          anyOf(isNull, isEmpty, '{}'),
+        );
+        expect(
+          rig.adapter.sent('GET', '/host/earnings/overview').length,
+          greaterThan(overviewsBefore),
+        );
+      },
+    );
+
+    test(
+      'a refused cancel (422) shows the failed notice and keeps the row',
+      () async {
+        stubPending();
+        rig.adapter.reply('POST', '/host/withdrawals/5/cancel', 422, {
+          'message': 'No.',
+          'errors': {
+            'withdrawal': [
+              'This withdrawal request can no longer be cancelled.',
+            ],
+          },
+        });
+        final bloc = rig.earningsBloc();
+        addTearDown(bloc.close);
+        await withdrawalsReady(bloc);
+        final listReadsBefore = rig.adapter
+            .sent('GET', '/host/withdrawals')
+            .length;
+        final failed = bloc.stream.firstWhere(
+          (s) =>
+              s is EarningsLoaded &&
+              s.cancelNotice == WithdrawalCancelNotice.failed,
+        );
+        bloc.add(const EarningsWithdrawalCancelRequested(5));
+        final state = await failed as EarningsLoaded;
+        expect(state.cancelFailure, isNotNull);
+        expect(state.cancellingId, isNull);
+        expect(state.withdrawals.items.first.status, 'pending');
+        expect(state.withdrawals.items.first.canCancel, isTrue);
+        expect(
+          state.cancelFailure?.fieldError('withdrawal'),
+          'This withdrawal request can no longer be cancelled.',
+        );
+        // The server answered, so the list and balances are read again to
+        // show the request's real status.
+        await pumpEventQueue();
+        expect(
+          rig.adapter.sent('GET', '/host/withdrawals').length,
+          greaterThan(listReadsBefore),
+        );
+      },
+    );
+
+    test('a second tap while one cancel runs sends no second POST', () async {
+      stubPending();
+      final gate = Completer<void>();
+      rig.adapter.on('POST', '/host/withdrawals/5/cancel', (_) async {
+        await gate.future;
+        return FakeResponse.json(200, {
+          'data': withdrawalJson(5, '200.00', 'cancelled'),
+        });
+      });
+      final bloc = rig.earningsBloc();
+      addTearDown(bloc.close);
+      await withdrawalsReady(bloc);
+      final running = bloc.stream.firstWhere(
+        (s) => s is EarningsLoaded && s.cancellingId == 5,
+      );
+      bloc.add(const EarningsWithdrawalCancelRequested(5));
+      await running;
+      bloc
+        ..add(const EarningsWithdrawalCancelRequested(5))
+        ..add(const EarningsWithdrawalCancelRequested(1));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final done = bloc.stream.firstWhere(
+        (s) =>
+            s is EarningsLoaded &&
+            s.cancelNotice == WithdrawalCancelNotice.cancelled,
+      );
+      gate.complete();
+      await done;
+      expect(
+        rig.adapter.sent('POST', '/host/withdrawals/5/cancel'),
+        hasLength(1),
+      );
+      expect(rig.adapter.sent('POST', '/host/withdrawals/1/cancel'), isEmpty);
+    });
   });
 
   group('WithdrawBloc', () {

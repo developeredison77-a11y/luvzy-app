@@ -65,7 +65,7 @@ class CallGiftEvent extends Equatable {
 
 /// The constraint that sets the caller's `maxSendable`, as the server names
 /// it. Null on [CallGiftOptions.limit] means an older server.
-enum CallGiftLimit { balance, dailyCap, pairCap, paused }
+enum CallGiftLimit { balance, callCap, paused }
 
 /// What the signed-in member may do with gifts right now. The caller side
 /// fills [canSend], [maxSendable] and [reserveCoins]; the callee side fills
@@ -78,9 +78,8 @@ class CallGiftOptions extends Equatable {
     this.reserveCoins = 0,
     this.cooldownUntil,
     this.limit,
-    this.dailyRemaining,
-    this.pairRemaining,
-    this.resetsAt,
+    this.callGiftsRemaining,
+    this.callGiftLimit,
   });
 
   final bool canSend;
@@ -98,13 +97,18 @@ class CallGiftOptions extends Equatable {
   /// Caller only: what sets [maxSendable]; null from older servers.
   final CallGiftLimit? limit;
 
-  /// Caller only: coins left under the daily cap, and under the cap for this
-  /// pair.
-  final int? dailyRemaining;
-  final int? pairRemaining;
+  /// Gifts still allowed on this call; null from older servers.
+  final int? callGiftsRemaining;
 
-  /// Caller only: when the daily caps reset.
-  final DateTime? resetsAt;
+  /// The most gifts one call may carry (admin-editable on the server); null
+  /// from older servers.
+  final int? callGiftLimit;
+
+  /// True when the per-call gift cap is reached (the server names it as the
+  /// limit, or reports no gifts left on this call).
+  bool get callCapReached =>
+      limit == CallGiftLimit.callCap ||
+      (callGiftsRemaining != null && callGiftsRemaining! <= 0);
 
   @override
   List<Object?> get props => [
@@ -114,9 +118,8 @@ class CallGiftOptions extends Equatable {
     reserveCoins,
     cooldownUntil,
     limit,
-    dailyRemaining,
-    pairRemaining,
-    resetsAt,
+    callGiftsRemaining,
+    callGiftLimit,
   ];
 }
 

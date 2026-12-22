@@ -49,6 +49,19 @@ class CallHideFailure extends Equatable {
   List<Object?> get props => [failure, serial];
 }
 
+/// A "Clear history" the server refused; shown once.
+class CallClearFailure extends Equatable {
+  const CallClearFailure({required this.failure, required this.serial});
+
+  final Failure failure;
+
+  /// Distinguishes two equal refusals in a row.
+  final int serial;
+
+  @override
+  List<Object?> get props => [failure, serial];
+}
+
 sealed class CallsState extends Equatable {
   const CallsState();
 
@@ -73,6 +86,9 @@ final class CallsLoaded extends CallsState {
     this.restores = const {},
     this.hideFailure,
     this.hiddenCount = 0,
+    this.clearing = false,
+    this.clearedCount = 0,
+    this.clearFailure,
   });
 
   /// Girl accounts receive calls and do not place them.
@@ -102,6 +118,13 @@ final class CallsLoaded extends CallsState {
   /// How many removals the server confirmed (each one shows a toast).
   final int hiddenCount;
 
+  /// "Clear history" is waiting for the server.
+  final bool clearing;
+
+  /// How many history clears the server confirmed (each one shows a toast).
+  final int clearedCount;
+  final CallClearFailure? clearFailure;
+
   bool get callsUnavailable => availability == CallsAvailability.unavailable;
 
   /// The log without the calls being removed.
@@ -123,5 +146,8 @@ final class CallsLoaded extends CallsState {
     restores,
     hideFailure,
     hiddenCount,
+    clearing,
+    clearedCount,
+    clearFailure,
   ];
 }

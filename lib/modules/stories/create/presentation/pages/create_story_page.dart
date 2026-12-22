@@ -15,6 +15,7 @@ import '../../../../../shared/widgets/busy_spinner.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/glass/glass_icon_badge.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../../shared/widgets/unsaved_changes_guard.dart';
 import '../../../domain/entities/story_media_check.dart';
 import '../../../domain/entities/story_media_file.dart';
 import '../../../domain/entities/story_settings.dart';
@@ -64,55 +65,67 @@ class _CreateStoryPageState extends State<CreateStoryPage> {
           }
         },
         builder: (context, state) {
-          void close() => _leave(context);
+          Future<void> close() async {
+            if (!await Navigator.maybePop(context) && context.mounted) {
+              _leave(context);
+            }
+          }
+
           final uploading =
               state is CreateStoryForm &&
               state.phase == CreateStoryPhase.uploading;
+          // A chosen file is unsaved until it is shared.
+          final dirty =
+              state is CreateStoryForm && state.media != null && !uploading;
           // System back cannot leave mid-upload either (like Close).
           return BusyBackGuard(
             busy: uploading,
-            child: Scaffold(
-              backgroundColor: Palette.background,
-              body: SafeArea(
-                child: switch (state) {
-                  CreateStoryForm(:final media?) => _Composer(
-                    state: state,
-                    media: media,
-                    onClose: close,
-                  ),
-                  CreateStoryForm(phase: CreateStoryPhase.picking) => _Frame(
-                    onClose: close,
-                    child: const BusySpinner(size: 28, color: Palette.violet),
-                  ),
-                  CreateStoryForm() => _Frame(
-                    onClose: close,
-                    child: _ChooseCard(state: state),
-                  ),
-                  CreateStoryFailure(:final failure) => _Frame(
-                    onClose: close,
-                    child: ErrorNote(
-                      title: appText.storiesSectionUnavailableTitle,
-                      message: appText.failureMessage(failure),
-                      onRetry: () => context.read<CreateStoryBloc>().add(
-                        const CreateStoryRetried(),
+            child: UnsavedChangesGuard(
+              dirty: dirty,
+              onDiscard: () => _leave(context),
+              child: Scaffold(
+                backgroundColor: Palette.background,
+                body: SafeArea(
+                  child: switch (state) {
+                    CreateStoryForm(:final media?) => _Composer(
+                      state: state,
+                      media: media,
+                      onClose: close,
+                    ),
+                    CreateStoryForm(phase: CreateStoryPhase.picking) => _Frame(
+                      onClose: close,
+                      child: const BusySpinner(size: 28, color: Palette.violet),
+                    ),
+                    CreateStoryForm() => _Frame(
+                      onClose: close,
+                      child: _ChooseCard(state: state),
+                    ),
+                    CreateStoryFailure(:final failure) => _Frame(
+                      onClose: close,
+                      child: ErrorNote(
+                        title: appText.storiesSectionUnavailableTitle,
+                        message: appText.failureMessage(failure),
+                        onRetry: () => context.read<CreateStoryBloc>().add(
+                          const CreateStoryRetried(),
+                        ),
                       ),
                     ),
-                  ),
-                  CreateStoryUnavailable() => _Frame(
-                    onClose: close,
-                    child: Text(
-                      appText.storiesAddUnavailable,
-                      textAlign: TextAlign.center,
-                      style: Styles.quicksand14.copyWith(
-                        color: AppColors.of(context).textMuted,
+                    CreateStoryUnavailable() => _Frame(
+                      onClose: close,
+                      child: Text(
+                        appText.storiesAddUnavailable,
+                        textAlign: TextAlign.center,
+                        style: Styles.quicksand14.copyWith(
+                          color: AppColors.of(context).textMuted,
+                        ),
                       ),
                     ),
-                  ),
-                  _ => _Frame(
-                    onClose: close,
-                    child: const BusySpinner(size: 28, color: Palette.violet),
-                  ),
-                },
+                    _ => _Frame(
+                      onClose: close,
+                      child: const BusySpinner(size: 28, color: Palette.violet),
+                    ),
+                  },
+                ),
               ),
             ),
           );

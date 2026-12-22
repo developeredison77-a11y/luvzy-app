@@ -66,4 +66,7 @@ class CallRemoteDataSource {
       _api.get(ApiSupport.calls, query: {'page': page});
 
   Future<Map<String, Object?>> hide(int id) => _api.delete(ApiSupport.call(id));
+
+  Future<Map<String, Object?>> clearHistory(int upToId) =>
+      _api.post(ApiSupport.callHistoryClear, body: {'up_to_id': upToId});
 }

@@ -177,7 +177,6 @@ class _WithdrawPageState extends State<WithdrawPage> {
           PendingEarningsNote(
             pending: eligibility.pendingBalance,
             nextReleaseAt: eligibility.pendingNextReleaseAt,
-            holdDays: eligibility.earningsHoldDays,
             color: colors.textMuted,
           ),
           const SizedBox(height: 14),

@@ -578,10 +578,8 @@ void main() {
           ..._callerOptions,
           'can_send': false,
           'max_sendable': 0,
-          'limit': 'daily_cap',
-          'daily_remaining': 0,
-          'pair_remaining': 0,
-          'resets_at': '2026-12-07T18:30:00+00:00',
+          'limit': 'call_cap',
+          'call_gifts_remaining': 0,
         },
       );
 
@@ -593,10 +591,9 @@ void main() {
       expect(rig.gift.failureKind, FailureKind.validation);
       expect(rig.gift.busy, CallGiftBusy.none);
       expect(rig.gets, before + 1);
-      expect(rig.gift.options?.limit, CallGiftLimit.dailyCap);
+      expect(rig.gift.options?.limit, CallGiftLimit.callCap);
       expect(rig.gift.options?.canSend, isFalse);
-      expect(rig.gift.options?.dailyRemaining, 0);
-      expect(rig.gift.options?.resetsAt, DateTime.utc(2026, 12, 7, 18, 30));
+      expect(rig.gift.options?.callGiftsRemaining, 0);
       await rig.h.close(tester);
     });
 
@@ -1216,6 +1213,34 @@ void main() {
       await _settle(tester);
 
       expect(rig.gift.failureMessage, message);
+      expect(rig.gift.failureKind, FailureKind.validation);
+      expect(rig.h.api.sent('GET', '/calls/gift-catalog'), hasLength(1));
+      await rig.h.close(tester);
+    });
+
+    testWidgets('422 gift_call_limit_reached: shows the message and leaves the '
+        'list alone', (tester) async {
+      final rig = await _caller(tester);
+      await _settle(tester);
+      rig.h.api.reply('POST', '/calls/5/gifts', 422, {
+        'message': 'This call has reached its limit of 50 gifts.',
+        'code': 'gift_call_limit_reached',
+        'limit': 'call_cap',
+        'max_gifts': 50,
+        'gifts_sent': 50,
+        'errors': {
+          'gift_id': ['This call has reached its limit of 50 gifts.'],
+        },
+      });
+
+      rig.h.bloc.add(const CallGiftSendRequested(_ring));
+      await _settle(tester);
+      await _settle(tester);
+
+      expect(
+        rig.gift.failureMessage,
+        'This call has reached its limit of 50 gifts.',
+      );
       expect(rig.gift.failureKind, FailureKind.validation);
       expect(rig.h.api.sent('GET', '/calls/gift-catalog'), hasLength(1));
       await rig.h.close(tester);

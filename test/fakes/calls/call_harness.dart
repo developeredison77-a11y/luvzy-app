@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/api/api_support.dart';
 import 'package:luvzy_app/core/api/session_signal.dart';
 import 'package:luvzy_app/core/config/app_env.dart';
+import 'package:luvzy_app/core/lifecycle/app_lifecycle.dart';
 import 'package:luvzy_app/core/realtime/realtime_hub.dart';
 import 'package:luvzy_app/core/realtime/reverb_client.dart';
 import 'package:luvzy_app/core/text/text.dart';
@@ -23,6 +24,7 @@ import 'package:luvzy_app/modules/calls/domain/usecases/get_call_config.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call_history.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_call_member_role.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/get_incoming_call.dart';
+import 'package:luvzy_app/modules/calls/domain/usecases/clear_call_history.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/hide_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/open_call_permission_settings.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/rate_call.dart';
@@ -239,6 +241,16 @@ class CallHarness {
           },
     );
     hub = RealtimeHub(client: reverb, sessionSignals: _signals.stream);
+    // The member's own channel, as in the app: `serverChanged` arrives on it
+    // (call watchers ignore the shared members channel). The socket itself
+    // stays "down" (tests opt in with `reverb.running`).
+    unawaited(
+      hub.start(userId: 1, role: role, membersChannel: false).then((_) {
+        reverb
+          ..running = false
+          ..starts = 0;
+      }),
+    );
     repository = CallRepositoryImpl(
       remote: CallRemoteDataSource(testClient(api, tokens: tokens)),
       realtime: hub,
@@ -408,10 +420,17 @@ CallSummaryBloc callSummaryBlocFor(
 );
 
 /// Use cases for a [CallsBloc] over [repository].
-CallsBloc callsBlocFor(CallRepositoryImpl repository) => CallsBloc(
+CallsBloc callsBlocFor(
+  CallRepositoryImpl repository, {
+  AppLifecycle? lifecycle,
+  bool Function()? reopenPending,
+}) => CallsBloc(
+  lifecycle: lifecycle,
+  reopenPending: reopenPending,
   getConfig: GetCallConfig(repository),
   getHistory: GetCallHistory(repository),
   hideCall: HideCall(repository),
+  clearCallHistory: ClearCallHistory(repository),
   getMemberRole: GetCallMemberRole(repository),
   watchChanges: WatchCallChanges(repository),
   watchActivity: WatchCallActivity(repository),

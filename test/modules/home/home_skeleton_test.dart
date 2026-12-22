@@ -95,6 +95,9 @@ Future<_Page> _pump(
   final kit = ModuleTestKit();
   final discovery = DiscoveryKit(kit, role: role);
   final home = HomeKit(kit, role: role);
+  // A paid girl: the skeleton draws her plan rates card, so the loaded page
+  // has one too.
+  if (role == 'girl') home.hostPlan = hostPlanJson();
   final gates = <Completer<FakeResponse>>[];
   for (final path in const [
     '/home/active-profiles',
@@ -102,7 +105,7 @@ Future<_Page> _pump(
     '/home/stories',
     '/spotlight/current',
     '/spotlight',
-    '/chat/unread-count',
+    '/host/plans/current',
   ]) {
     final gate = Completer<FakeResponse>();
     gates.add(gate);
@@ -202,7 +205,6 @@ List<Rect Function()> _sections(WidgetTester tester, {required bool boy}) => [
       in boy
           ? [
               find.byType(BoyHomeWelcome),
-              find.byType(BoyHomeActivity),
               find.byType(BoyHomeActiveSection),
               find.byType(BoyHomeRandomCard),
             ]
@@ -285,7 +287,6 @@ void main() {
             final names = boy
                 ? const [
                     'welcome',
-                    'activity',
                     'active',
                     'random card',
                     'stories',

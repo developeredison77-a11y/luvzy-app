@@ -33,6 +33,12 @@ object AppVisibility {
     /** True between MainActivity.onResume and onStop: Flutter owns the ring. */
     @Volatile var resumed: Boolean = false
 
+    /** True while MainActivity's window has input focus (false with the shade down, in the app switcher, or unfocused split screen). */
+    @Volatile var focused: Boolean = false
+
+    /** Flutter owns the incoming ring only while resumed AND focused; otherwise a notification rings. */
+    fun flutterOwnsRing(): Boolean = RingOwnership.flutterOwns(resumed, focused)
+
     /** The unhandled call that is ringing, natively or in the Flutter overlay. */
     @Volatile var pending: ActiveRing? = null
 

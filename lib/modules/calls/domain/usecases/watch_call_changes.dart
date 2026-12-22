@@ -7,4 +7,7 @@ class WatchCallChanges {
   final CallRepository _repository;
 
   Stream<void> call() => _repository.watchChanges();
+
+  /// Whether the live connection is up now.
+  bool get isLive => _repository.isLive;
 }

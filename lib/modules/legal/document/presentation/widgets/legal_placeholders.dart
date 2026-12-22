@@ -30,7 +30,7 @@ abstract final class LegalPlaceholders {
   ];
 
   /// The Host Terms version as the server writes it.
-  static const hostTermsVersion = '2026-11-24';
+  static const hostTermsVersion = '2026-12-22';
 
   static const _subParagraph =
       'You must be at least 18 years old, legally able to enter into this '

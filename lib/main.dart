@@ -5,6 +5,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'app.dart';
 import 'core/config/app_env.dart';
 import 'core/config/font_licenses.dart';
+import 'core/lifecycle/app_lifecycle.dart';
 import 'injection_container.dart';
 
 Future<void> main() async {
@@ -22,5 +23,6 @@ Future<void> main() async {
   }
   registerFontLicenses();
   await initDependencyInjection();
+  sl<AppLifecycle>().start();
   runApp(const LuvzyApp());
 }

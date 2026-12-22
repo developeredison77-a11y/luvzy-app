@@ -11,6 +11,7 @@ import 'notification_permission/notification_permission_module.dart';
 import 'notifications/notifications_module.dart';
 import 'profile/profile_module.dart';
 import 'ratings/ratings_module.dart';
+import 'referrals/referrals_module.dart';
 import 'safety/safety_module.dart';
 import 'settings/settings_module.dart';
 import 'shell/shell_module.dart';
@@ -36,6 +37,7 @@ const List<AppModule> appModules = [
   RatingsModule(),
   HostPlansModule(),
   SpotlightModule(),
+  ReferralsModule(),
   NotificationsModule(),
   NotificationPermissionModule(),
   SafetyModule(),

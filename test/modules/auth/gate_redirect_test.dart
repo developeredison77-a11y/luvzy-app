@@ -33,6 +33,7 @@ const _routes = [
   AppRoutes.withdraw,
   AppRoutes.payoutAccount,
   AppRoutes.notifications,
+  AppRoutes.blocked,
   AppRoutes.deleteAccount,
   AppRoutes.help,
   AppRoutes.supportRequests,
@@ -145,6 +146,9 @@ void main() {
       AppRoutes.earnings,
       AppRoutes.withdraw,
       AppRoutes.payoutAccount,
+      AppRoutes.notifications,
+      AppRoutes.blocked,
+      AppRoutes.liveCall,
       AppRoutes.terms,
       AppRoutes.privacy,
       AppRoutes.guidelines,
@@ -163,6 +167,34 @@ void main() {
         for (final route in _routes)
           if (!open.contains(route)) route: AppRoutes.hostTerms,
       },
+    );
+  });
+
+  test('a Host Terms lock arriving during a live call keeps the call page', () {
+    expect(
+      gateRedirect(
+        const AuthGateHostTermsRequired(
+          testHostTermsGirl,
+          currentVersion: '2026-11-24',
+        ),
+        AppRoutes.liveCall,
+      ),
+      isNull,
+    );
+    // The other lock states still move her off the call page.
+    expect(
+      gateRedirect(
+        const AuthGateVerificationPending(testPendingGirl),
+        AppRoutes.liveCall,
+      ),
+      AppRoutes.verificationPending,
+    );
+    expect(
+      gateRedirect(
+        const AuthGateVerificationRemoved(testUnverifiedGirl),
+        AppRoutes.liveCall,
+      ),
+      AppRoutes.accountUnverified,
     );
   });
 

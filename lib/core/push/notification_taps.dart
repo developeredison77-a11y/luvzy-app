@@ -30,6 +30,7 @@ class NotificationTaps {
     required bool Function() isSignedIn,
     NotificationOpenedReporter? reportOpened,
     NotificationForegroundPresenter? presentForeground,
+    bool Function()? isCallActive,
     this.retryDelay = const Duration(milliseconds: 250),
     this.maxWait = const Duration(seconds: 10),
   }) : _source = source,
@@ -37,7 +38,8 @@ class NotificationTaps {
        _push = push,
        _isSignedIn = isSignedIn,
        _reportOpened = reportOpened,
-       _presentForeground = presentForeground;
+       _presentForeground = presentForeground,
+       _isCallActive = isCallActive;
 
   final NotificationTapSource _source;
   final NotificationRouteOpener _go;
@@ -45,6 +47,7 @@ class NotificationTaps {
   final bool Function() _isSignedIn;
   final NotificationOpenedReporter? _reportOpened;
   final NotificationForegroundPresenter? _presentForeground;
+  final bool Function()? _isCallActive;
   final Duration retryDelay;
   final Duration maxWait;
 
@@ -84,7 +87,13 @@ class NotificationTaps {
   void open(NotificationTapEvent event) {
     final destination = NotificationLinks.resolve(event.link);
     final parent = destination.parent;
-    if (parent != null) {
+    if (_isCallActive?.call() ?? false) {
+      // A go replaces the stack and would dispose the live call page, which
+      // hangs up. Push full-screen pages on top so Back returns to the call.
+      // A shell page pushed over a top-level route duplicates the shell
+      // page key, so it is skipped: the call screen stays.
+      if (!destination.shell) _push(destination.path);
+    } else if (parent != null) {
       _go(parent);
       _push(destination.path);
     } else {

@@ -10,7 +10,6 @@ import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/busy_back_guard.dart';
-import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../../shared/widgets/empty_state.dart';
 import '../../../../../shared/widgets/error_note.dart';
 import '../../../../../shared/widgets/luvzy_tabs.dart';
@@ -25,11 +24,11 @@ import '../../../domain/entities/wallet_summary.dart';
 import '../../../purchase/presentation/bloc/purchase_bloc.dart';
 import '../../../purchase/presentation/bloc/purchase_event.dart';
 import '../../../purchase/presentation/bloc/purchase_state.dart';
+import '../../../purchase/presentation/widgets/confirm_coin_pack.dart';
 import '../../../purchase/presentation/widgets/purchase_notice.dart';
 import '../bloc/wallet_bloc.dart';
 import '../bloc/wallet_event.dart';
 import '../bloc/wallet_state.dart';
-import '../format/coin_formats.dart';
 import '../widgets/balance_pill.dart';
 import '../widgets/coin_pack_grid.dart';
 import '../widgets/history_section.dart';
@@ -96,26 +95,13 @@ class _WalletPageState extends State<WalletPage> {
     CoinPackage package,
     WalletSummary? summary,
   ) async {
-    final l10n = appText;
     final purchase = context.read<PurchaseBloc>();
-    final yes = await showConfirmDialog(
+    final yes = await confirmCoinPack(
       context,
-      title: l10n.walletConfirmPackTitle,
-      message:
-          (summary?.payments.isTestMode ?? false
-          ? l10n.walletConfirmPackMessageTest
-          : l10n.walletConfirmPackMessage)(
-            formatCoins(l10n.localeName, package.totalCoins),
-            formatMoneyMinor(
-              l10n.localeName,
-              package.priceMinor,
-              package.currency,
-            ),
-          ),
-      confirm: l10n.walletConfirmPackConfirm,
-      confirmIcon: Icons.lock_rounded,
+      package,
+      testMode: summary?.payments.isTestMode ?? false,
     );
-    if (yes == true) {
+    if (yes) {
       _buyingId = package.id;
       purchase.add(
         PurchaseRequested(package, platform: summary?.payments.platform),

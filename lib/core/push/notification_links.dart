@@ -2,7 +2,7 @@ import '../navigation/app_routes.dart';
 
 /// Where a notification link leads inside the app.
 class NotificationDestination {
-  const NotificationDestination(this.path, {this.parent});
+  const NotificationDestination(this.path, {this.parent, this.shell = false});
 
   /// The route to open.
   final String path;
@@ -10,6 +10,11 @@ class NotificationDestination {
   /// A route to put underneath [path] so Back has somewhere to go (a chat
   /// or a profile opened from a notification); null opens [path] alone.
   final String? parent;
+
+  /// True when [path] is a ShellRoute child (Home, Calls, Chats). Pushing one
+  /// over a full-screen page duplicates the shell page key, so it is never
+  /// pushed over the live call page.
+  final bool shell;
 }
 
 /// Turns a notification's `link` (a server-sent app path such as
@@ -44,6 +49,12 @@ abstract final class NotificationLinks {
     '/chats': AppRoutes.chats,
   };
 
+  static const _shell = <String>{
+    AppRoutes.home,
+    AppRoutes.calls,
+    AppRoutes.chats,
+  };
+
   static final _id = RegExp(r'^\d{1,12}$');
 
   static NotificationDestination resolve(String? link) =>
@@ -57,7 +68,9 @@ abstract final class NotificationLinks {
     // A bare path only: no scheme, host, query, fragment or traversal.
     if (!value.startsWith('/') || value.startsWith('//')) return null;
     final fixed = _fixed[value];
-    if (fixed != null) return NotificationDestination(fixed);
+    if (fixed != null) {
+      return NotificationDestination(fixed, shell: _shell.contains(fixed));
+    }
     final parts = value.split('/');
     if (parts.length == 3 && _id.hasMatch(parts[2])) {
       switch (parts[1]) {

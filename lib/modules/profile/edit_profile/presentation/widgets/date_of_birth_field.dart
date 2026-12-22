@@ -26,7 +26,10 @@ class DateOfBirthField extends StatelessWidget {
     final latest = DateTime(now.year - AccountAge.minimum, now.month, now.day);
     final picked = await showDatePicker(
       context: context,
+      // An empty field opens on 1 January, 25 years ago. Calendar only: the
+      // date cannot be typed.
       initialDate: value ?? DateTime(now.year - 25, 1, 1),
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
       firstDate: DateTime(now.year - AccountAge.maximum),
       lastDate: latest,
       helpText: appText.profileDobLabel,

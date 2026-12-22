@@ -39,7 +39,15 @@ abstract interface class DiscoveryRepository {
   /// Fires when a member list may have changed (realtime `home`, `explore`,
   /// `profiles`, `favorites`, `likes`, `presence`, or the live connection
   /// came back).
-  Stream<void> watchChanges();
+  ///
+  /// With [excludePresenceOnly], a batch that only reports a member going
+  /// online or offline (see [watchPresenceOnlyChanges]) is left out: the
+  /// caller patches loaded rows from [watchPresence] instead.
+  Stream<void> watchChanges({bool excludePresenceOnly = false});
+
+  /// Fires only for batches that report nothing but a member's presence
+  /// change (the live connection coming back is never one).
+  Stream<void> watchPresenceOnlyChanges();
 
   /// Presence changes of listed members: batches of `{id, online}` pushed by
   /// the server, so loaded rows below page one update without a reload.

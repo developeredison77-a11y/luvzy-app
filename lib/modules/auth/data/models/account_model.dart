@@ -84,8 +84,12 @@ abstract final class AccountModel {
     'name': registration.name.trim(),
     'city': registration.city.trim(),
     'account_type': registration.accountType,
+    'date_of_birth': _date(registration.dateOfBirth),
     'notifications_enabled': registration.notificationsEnabled,
     'adult_consent': registration.adultConsent,
+    if (registration.accountType == Account.roleBoy &&
+        (registration.referralCode?.trim().isNotEmpty ?? false))
+      'referral_code': registration.referralCode!.trim().toUpperCase(),
   };
 
   /// `PATCH /home/profile` body for the first-profile step. The endpoint

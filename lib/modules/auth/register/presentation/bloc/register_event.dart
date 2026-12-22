@@ -13,8 +13,10 @@ final class RegisterSubmitted extends RegisterEvent {
     required this.name,
     required this.city,
     required this.accountType,
+    required this.dateOfBirth,
     required this.adultConsent,
     required this.notificationsEnabled,
+    this.referralCode,
   });
 
   final String name;
@@ -22,16 +24,22 @@ final class RegisterSubmitted extends RegisterEvent {
 
   /// `boy` or `girl`.
   final String accountType;
+  final DateTime dateOfBirth;
   final bool adultConsent;
   final bool notificationsEnabled;
+
+  /// Optional referral code the page sends for boys only.
+  final String? referralCode;
 
   @override
   List<Object?> get props => [
     name,
     city,
     accountType,
+    dateOfBirth,
     adultConsent,
     notificationsEnabled,
+    referralCode,
   ];
 }
 

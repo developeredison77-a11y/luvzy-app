@@ -27,6 +27,13 @@ class FakeReverbClient implements ReverbClient {
   @override
   bool get isRunning => running;
 
+  /// Channels whose authorization "failed": connected, but not subscribed.
+  final failedAuth = <String>{};
+
+  @override
+  bool isSubscribed(String channel) =>
+      running && subscribed.contains(channel) && !failedAuth.contains(channel);
+
   @override
   Duration get maxBackoff => const Duration(seconds: 30);
 
@@ -34,8 +41,15 @@ class FakeReverbClient implements ReverbClient {
   Duration get pongTimeout => const Duration(seconds: 30);
 
   @override
-  void start() {
+  Duration get closeTimeout => const Duration(seconds: 2);
+
+  /// The `announceConnect` of each [start], in order.
+  final announced = <bool>[];
+
+  @override
+  void start({bool announceConnect = false}) {
     starts++;
+    announced.add(announceConnect);
     running = true;
   }
 

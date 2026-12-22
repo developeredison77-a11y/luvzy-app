@@ -49,6 +49,18 @@ class _HomeStub extends AppModule {
   ];
 }
 
+/// Taps the [title] switch and confirms the "Turn on / Turn off" dialog.
+Future<void> toggle(WidgetTester tester, String title) async {
+  await tester.tap(find.widgetWithText(SwitchListTile, title));
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.textContaining(RegExp(r'^Turn (on|off)$')),
+    ),
+  );
+}
+
 void main() {
   group('page', () {
     late ModuleTestKit kit;
@@ -124,6 +136,34 @@ void main() {
       expect(find.text('Sign out'), findsOneWidget);
     });
 
+    testWidgets('a switch asks first; Cancel keeps it and saves nothing', (
+      tester,
+    ) async {
+      settingsRoutes(kit);
+      await open(tester);
+      await tester.tap(find.widgetWithText(SwitchListTile, 'Notifications'));
+      await tester.pumpAndSettle();
+      expect(find.text('Turn off Notifications?'), findsOneWidget);
+      expect(
+        find.text('You can change this again at any time in Settings.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(switchOf(tester, 'Notifications').value, isTrue);
+      expect(kit.adapter.sent('PATCH', '/notification-preferences'), isEmpty);
+
+      // Tapping outside the dialog cancels too.
+      await tester.tap(find.widgetWithText(SwitchListTile, 'Notifications'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(switchOf(tester, 'Notifications').value, isTrue);
+      expect(kit.adapter.sent('PATCH', '/notification-preferences'), isEmpty);
+    });
+
     testWidgets('notifications PATCH, then the server value stays', (
       tester,
     ) async {
@@ -132,7 +172,7 @@ void main() {
         'notifications_enabled': false,
       });
       await open(tester);
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Notifications'));
+      await toggle(tester, 'Notifications');
       await tester.pumpAndSettle();
       expect(
         kit.adapter.sent('PATCH', '/notification-preferences').single.json,
@@ -151,7 +191,7 @@ void main() {
         'message': 'Could not save.',
       });
       await open(tester);
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Notifications'));
+      await toggle(tester, 'Notifications');
       await tester.pumpAndSettle();
       expect(switchOf(tester, 'Notifications').value, isTrue);
       expect(find.text('Could not save.'), findsOneWidget);
@@ -171,7 +211,7 @@ void main() {
         findsOneWidget,
       );
       expect(switchOf(tester, 'Offline alerts').value, isTrue);
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Offline alerts'));
+      await toggle(tester, 'Offline alerts');
       await tester.pumpAndSettle();
       expect(
         kit.adapter.sent('PATCH', '/notification-preferences').single.json,
@@ -190,7 +230,7 @@ void main() {
         'message': 'Could not save.',
       });
       await open(tester);
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Offline alerts'));
+      await toggle(tester, 'Offline alerts');
       await tester.pumpAndSettle();
       expect(switchOf(tester, 'Offline alerts').value, isTrue);
       expect(find.text('Could not save.'), findsOneWidget);
@@ -229,9 +269,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(
-        find.widgetWithText(SwitchListTile, 'Promotional notifications'),
-      );
+      await toggle(tester, 'Promotional notifications');
       await tester.pumpAndSettle();
       expect(
         kit.adapter.sent('PATCH', '/notification-preferences').single.json,
@@ -250,9 +288,7 @@ void main() {
         'message': 'Could not save.',
       });
       await open(tester);
-      await tester.tap(
-        find.widgetWithText(SwitchListTile, 'Promotional notifications'),
-      );
+      await toggle(tester, 'Promotional notifications');
       await tester.pumpAndSettle();
       expect(switchOf(tester, 'Promotional notifications').value, isTrue);
       expect(find.text('Could not save.'), findsOneWidget);
@@ -265,9 +301,7 @@ void main() {
       settingsRoutes(kit);
       kit.adapter.reply('PATCH', '/home/presence', 200, {'online': false});
       await open(tester);
-      await tester.tap(
-        find.widgetWithText(SwitchListTile, 'Online availability'),
-      );
+      await toggle(tester, 'Online availability');
       await tester.pumpAndSettle();
       expect(kit.adapter.sent('PATCH', '/home/presence').single.json, {
         'online': false,
@@ -279,9 +313,7 @@ void main() {
       kit.adapter.reply('PATCH', '/home/presence', 403, {
         'message': 'Not allowed.',
       });
-      await tester.tap(
-        find.widgetWithText(SwitchListTile, 'Online availability'),
-      );
+      await toggle(tester, 'Online availability');
       await tester.pumpAndSettle();
       expect(switchOf(tester, 'Online availability').value, isFalse);
       expect(find.text('Not allowed.'), findsOneWidget);
@@ -314,7 +346,7 @@ void main() {
         'message': 'Saved.',
       });
       await open(tester);
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Video calls'));
+      await toggle(tester, 'Video calls');
       await tester.pumpAndSettle();
       expect(switchOf(tester, 'Video calls').value, isFalse);
       expect(find.text('Off: boys cannot video call you.'), findsOneWidget);
@@ -324,7 +356,7 @@ void main() {
       kit.adapter.reply('PATCH', '/home/communication', 500, {
         'message': 'Could not save.',
       });
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Chat'));
+      await toggle(tester, 'Chat');
       await tester.pumpAndSettle();
       expect(switchOf(tester, 'Chat').value, isTrue);
       expect(find.text('Could not save.'), findsOneWidget);
@@ -351,7 +383,7 @@ void main() {
         },
       });
       await open(tester);
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Chat'));
+      await toggle(tester, 'Chat');
       await tester.pumpAndSettle();
       expect(
         find.text('Your settings were changed elsewhere.'),
@@ -551,7 +583,7 @@ void main() {
       await idle(tester);
       await tester.pumpAndSettle();
       expect(find.text('Notifications'), findsOneWidget);
-      await tester.tap(find.widgetWithText(SwitchListTile, 'Notifications'));
+      await toggle(tester, 'Notifications');
       await idle(tester);
       await tester.pumpAndSettle();
       expect(adapter.sent('PATCH', '/notification-preferences'), hasLength(1));

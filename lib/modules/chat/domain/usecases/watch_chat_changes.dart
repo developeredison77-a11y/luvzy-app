@@ -10,4 +10,7 @@ class WatchChatChanges {
   /// With [withWallet] it also fires when the wallet changed.
   Stream<void> call({bool withWallet = false}) =>
       _repository.watchChanges(withWallet: withWallet);
+
+  /// Whether the live connection is up now.
+  bool get isLive => _repository.isLive;
 }

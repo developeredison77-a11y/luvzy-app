@@ -185,6 +185,10 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
       return;
     }
     switch (event.event) {
+      // Another page's Checkout (Home and the wallet each hold a purchase,
+      // over one gateway): its payment is not this order's to verify.
+      case RazorpaySuccess(:final orderId?) when orderId != _checkout?.orderId:
+        return;
       case final RazorpaySuccess success:
         await _verify(order, success, emit);
       case final RazorpayFailure failure:

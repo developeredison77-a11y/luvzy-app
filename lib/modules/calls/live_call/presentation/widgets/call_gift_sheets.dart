@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
@@ -206,11 +205,9 @@ class _GiftSheetState extends State<_GiftSheet> {
     if (ask || !open) {
       limitNote = null;
     } else {
-      limitNote =
-          _giftCapText(options) ??
-          (live.gift.catalog.any((gift) => gift.coinPrice > maxSendable)
-              ? l10n.callsGiftMaxNote(maxSendable)
-              : null);
+      limitNote = live.gift.catalog.any((gift) => gift.coinPrice > maxSendable)
+          ? l10n.callsGiftMaxNote(maxSendable)
+          : null;
     }
     return SafeArea(
       top: false,
@@ -549,60 +546,16 @@ class _GiftTile extends StatelessWidget {
   }
 }
 
-/// Coins left under the cap that sets the send limit, or null when no cap
-/// does (or an older server sent none).
-int? _giftCapRemaining(CallGiftOptions options) => switch (options.limit) {
-  CallGiftLimit.dailyCap => options.dailyRemaining ?? options.maxSendable,
-  CallGiftLimit.pairCap => options.pairRemaining ?? options.maxSendable,
-  _ => null,
-};
-
-/// A cap leaves nothing to send.
-bool _giftCapReached(CallGiftOptions options) {
-  final left = _giftCapRemaining(options);
-  return left != null && left <= 0;
-}
-
-/// When the daily caps reset, in the device's local time and 12/24h setting;
-/// "midnight (IST)" when an older server sent no time.
-String giftResetsAt(DateTime? at) {
-  if (at == null) return appText.callsGiftResetsMidnightIst;
-  final local = at.toLocal();
-  final use24 =
-      WidgetsBinding.instance.platformDispatcher.alwaysUse24HourFormat;
-  final format = use24
-      ? DateFormat.Hm(appText.localeName)
-      : DateFormat.jm(appText.localeName);
-  return format.format(local);
-}
-
 /// Why the caller cannot send now, named by the server's `limit`. One text
 /// for the call screen toast, the send sheet and the request card.
 String giftLimitReason(CallGiftOptions options) {
   final l10n = appText;
-  return _giftCapText(options) ??
-      switch (options.limit) {
-        CallGiftLimit.paused => l10n.callsGiftUnavailable,
-        _ => l10n.callsGiftUnavailableNoCoins,
-      };
-}
-
-/// The cap-specific message, or null so the caller keeps its usual text.
-String? _giftCapText(CallGiftOptions options) {
-  final left = _giftCapRemaining(options);
-  if (left == null) return null;
-  final l10n = appText;
-  final reached = left <= 0;
+  if (options.callCapReached) {
+    return l10n.callsGiftCallCapReached(options.callGiftLimit);
+  }
   return switch (options.limit) {
-    CallGiftLimit.dailyCap =>
-      reached
-          ? l10n.callsGiftDailyCapReached(giftResetsAt(options.resetsAt))
-          : l10n.callsGiftDailyCapLeft(left),
-    CallGiftLimit.pairCap =>
-      reached
-          ? l10n.callsGiftPairCapReached(giftResetsAt(options.resetsAt))
-          : l10n.callsGiftPairCapLeft(left),
-    _ => null,
+    CallGiftLimit.paused => l10n.callsGiftUnavailable,
+    _ => l10n.callsGiftUnavailableNoCoins,
   };
 }
 
@@ -786,18 +739,16 @@ class _IncomingGiftRequestCardState extends State<IncomingGiftRequestCard> {
     final compact = widget.compact;
     final name = widget.name;
     final max = options?.maxSendable ?? 0;
-    final capReached = options != null && _giftCapReached(options);
-    final capText = options == null ? null : _giftCapText(options);
     // Judged against this request's own coins, not `canSend`: the request
     // keeps the price it was asked at, even if the cheapest gift in the list
     // now costs more (or the list is empty).
-    final declineOnly = options == null || max <= 0 || capReached;
+    final declineOnly = options == null || max <= 0 || options.callCapReached;
     final tooMuch = !declineOnly && request.coins > max;
     final String? hint = declineOnly
         ? (options == null
               ? l10n.callsGiftUnavailableNoCoins
               : giftLimitReason(options))
-        : (tooMuch ? (capText ?? l10n.callsGiftRequestMaxHint(max)) : null);
+        : (tooMuch ? l10n.callsGiftRequestMaxHint(max) : null);
     final canAccept = !declineOnly && !tooMuch && !busy && !_arming;
     final title = l10n.callsGiftRequestTitle(name, request.gift.name);
     // Fades in while the delay runs; spoken as "available in a moment".

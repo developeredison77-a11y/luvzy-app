@@ -124,6 +124,28 @@ void main() {
     expect(find.text('home'), findsOneWidget);
   });
 
+  testWidgets('stories switched off while open: toast and close on resume', (
+    tester,
+  ) async {
+    stories.replyStories();
+    kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
+    await openViewer(tester);
+    expect(find.byTooltip(_en.storiesViewerClose), findsOneWidget);
+    stories.replyStories(
+      settings: const {'enabled': false, 'comments_enabled': true},
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text(_en.storiesTurnedOff), findsOneWidget);
+    expect(find.text('home'), findsOneWidget);
+    expect(find.byTooltip(_en.storiesViewerClose), findsNothing);
+    AppToast.dismiss();
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
   testWidgets('several own stories: one bar each, a tap plays the next', (
     tester,
   ) async {
@@ -430,6 +452,26 @@ void main() {
       await closeViewer(tester);
     },
   );
+
+  testWidgets('the owner can open the comments of her live story', (
+    tester,
+  ) async {
+    stories.replyStories(feed: [], mine: [storyJson(4, 1, 'Me', mine: true)]);
+    await openViewer(tester, id: 4);
+    expect(find.byTooltip(_en.storiesViewerCommentsTooltip), findsOneWidget);
+    expect(find.byTooltip(_en.storiesViewerReactTooltip('🔥')), findsNothing);
+    await closeViewer(tester);
+  });
+
+  testWidgets('a pending own story has no comments button', (tester) async {
+    stories.replyStories(
+      feed: [],
+      mine: [storyJson(4, 1, 'Me', mine: true, status: 'pending')],
+    );
+    await openViewer(tester, id: 4);
+    expect(find.byTooltip(_en.storiesViewerCommentsTooltip), findsNothing);
+    await closeViewer(tester);
+  });
 
   testWidgets('deleting two own stories in one session clears the busy state', (
     tester,

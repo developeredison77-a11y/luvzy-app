@@ -10,6 +10,8 @@ data class IncomingCallPayload(
     val callerName: String,
     val ringSeconds: Int,
     val declineUrl: String?,
+    /** Server ring expiry (epoch ms), or null from an older server. */
+    val ringExpiresAtMs: Long? = null,
 ) {
     companion object {
         const val TYPE_INCOMING = "call.incoming"
@@ -32,6 +34,7 @@ data class IncomingCallPayload(
                 callerName = data["caller_name"]?.trim().orEmpty(),
                 ringSeconds = ring,
                 declineUrl = data["decline_url"]?.trim()?.takeIf { it.isNotEmpty() },
+                ringExpiresAtMs = data["ring_expires_at_ms"]?.trim()?.toLongOrNull()?.takeIf { it > 0 },
             )
         }
 

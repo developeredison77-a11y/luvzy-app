@@ -73,9 +73,17 @@ abstract class CallRepository {
   /// (409) while it is still live.
   Future<void> hide(int id);
 
+  /// Removes the member's finished calls up to [upToId] (the highest call id
+  /// the member has loaded) from their history, on every device. Calls still
+  /// in progress stay. Returns the server's `cleared_through_id`.
+  Future<int> clearHistory(int upToId);
+
   /// Fires when the server says calls changed (realtime `calls`) or after a
   /// socket reconnect.
   Stream<void> watchChanges();
+
+  /// Whether the live connection is up now (slow safety polling then).
+  bool get isLive;
 
   /// Call activity other screens react to.
   Stream<CallActivity> watchActivity();

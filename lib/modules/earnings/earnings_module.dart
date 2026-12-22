@@ -12,6 +12,7 @@ import '../auth/gate/presentation/bloc/auth_gate_state.dart';
 import 'data/datasources/earnings_remote_data_source.dart';
 import 'data/repositories/earnings_repository_impl.dart';
 import 'domain/repositories/earnings_repository.dart';
+import 'domain/usecases/cancel_withdrawal.dart';
 import 'domain/usecases/create_withdrawal.dart';
 import 'domain/usecases/get_earnings_chart.dart';
 import 'domain/usecases/get_earnings_overview.dart';
@@ -59,6 +60,7 @@ class EarningsModule extends AppModule {
       ..registerLazySingleton(() => GetPayoutAccount(sl()))
       ..registerLazySingleton(() => SavePayoutAccount(sl()))
       ..registerLazySingleton(() => CreateWithdrawal(sl()))
+      ..registerLazySingleton(() => CancelWithdrawal(sl()))
       ..registerLazySingleton(() => WatchEarningsChanges(sl()))
       ..registerFactory(
         () => EarningsBloc(
@@ -69,6 +71,7 @@ class EarningsModule extends AppModule {
           getPayoutAccount: sl(),
           getTransactions: sl(),
           getWithdrawals: sl(),
+          cancelWithdrawal: sl(),
           watchChanges: sl(),
         ),
       )

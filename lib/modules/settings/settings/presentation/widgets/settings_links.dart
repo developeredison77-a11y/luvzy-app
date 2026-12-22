@@ -53,6 +53,12 @@ class SettingsLinks extends StatelessWidget {
           l10n.settingsLinkSpotlightSubtitle,
           AppRoutes.spotlight,
         ),
+        (
+          Icons.card_giftcard_rounded,
+          l10n.referralsTitle,
+          l10n.referralsLinkSubtitle,
+          AppRoutes.referrals,
+        ),
       ],
       (
         Icons.help_outline,

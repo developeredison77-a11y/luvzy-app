@@ -13,6 +13,9 @@ abstract final class Palette {
   static const dim = Color(0xFF78839F);
   static const purple = Color(0xFF7C3AED);
   static const violet = Color(0xFFA855F7);
+
+  /// Soft violet of the app-opening dot loader.
+  static const lilac = Color(0xFFA78BFA);
   static const pink = Color(0xFFEA68C9);
   static const good = Color(0xFF22C55E);
   static const danger = Color(0xFFF36D8E);

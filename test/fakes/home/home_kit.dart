@@ -1,6 +1,5 @@
 import 'package:luvzy_app/core/api/media_auth.dart';
-import 'package:luvzy_app/modules/chat/domain/usecases/get_chat_unread_count.dart';
-import 'package:luvzy_app/modules/chat/domain/usecases/watch_chat_changes.dart';
+import 'package:luvzy_app/core/lifecycle/app_lifecycle.dart';
 import 'package:luvzy_app/modules/discovery/data/datasources/discovery_remote_data_source.dart';
 import 'package:luvzy_app/modules/discovery/data/repositories/discovery_repository_impl.dart';
 import 'package:luvzy_app/modules/discovery/domain/usecases/get_active_profiles.dart';
@@ -9,8 +8,12 @@ import 'package:luvzy_app/modules/discovery/domain/usecases/set_active_profile_l
 import 'package:luvzy_app/modules/discovery/domain/usecases/set_member_interested.dart';
 import 'package:luvzy_app/modules/discovery/domain/usecases/watch_discovery_changes.dart';
 import 'package:luvzy_app/modules/home/domain/usecases/get_home_likes.dart';
+import 'package:luvzy_app/modules/home/domain/usecases/get_home_promo.dart';
 import 'package:luvzy_app/modules/home/domain/usecases/get_home_spotlight.dart';
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_bloc.dart';
+import 'package:luvzy_app/modules/host_plans/data/datasources/host_plans_remote_data_source.dart';
+import 'package:luvzy_app/modules/host_plans/data/repositories/host_plans_repository_impl.dart';
+import 'package:luvzy_app/modules/host_plans/domain/usecases/get_current_host_plan.dart';
 import 'package:luvzy_app/modules/profile/domain/usecases/watch_profile_changes.dart';
 import 'package:luvzy_app/modules/spotlight/data/datasources/spotlight_remote_data_source.dart';
 import 'package:luvzy_app/modules/spotlight/data/repositories/spotlight_repository_impl.dart';
@@ -20,6 +23,8 @@ import 'package:luvzy_app/modules/spotlight/domain/usecases/get_spotlight_bookin
 import 'package:luvzy_app/modules/spotlight/domain/usecases/get_spotlight_settings.dart';
 import 'package:luvzy_app/modules/spotlight/domain/usecases/watch_spotlight_changes.dart';
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_bloc.dart';
+import 'package:luvzy_app/modules/wallet/domain/usecases/get_coin_packages.dart';
+import 'package:luvzy_app/modules/wallet/domain/usecases/get_wallet_summary.dart';
 
 import '../core/fake_http_adapter.dart';
 import '../discovery/discovery_kit.dart';
@@ -79,6 +84,48 @@ Map<String, Object?> featuredJson({
   'dates': ['2026-12-03'],
 };
 
+/// A coin pack as `GET /wallet/packages` sends it ([label]: the admin's
+/// promotional badge).
+Map<String, Object?> packJson(
+  int id,
+  int coins,
+  int priceMinor, {
+  String? label,
+}) => {
+  'id': id,
+  'code': 'pack-$id',
+  'name': 'Pack $id',
+  'coins': coins,
+  'bonus_coins': 0,
+  'total_coins': coins,
+  'price_minor': priceMinor,
+  'currency': 'INR',
+  'label': label,
+};
+
+/// A host plan as `GET /host/plans/current` sends it under `plan`.
+Map<String, Object?> hostPlanJson({
+  String name = 'Gold',
+  int video = 600,
+  int audio = 400,
+  int chat = 150,
+  int messages = 10,
+}) => {
+  'id': 2,
+  'name': name,
+  'slug': name.toLowerCase(),
+  'is_default': false,
+  'chat_message_limit': messages,
+  'chat_coins_per_package': 5,
+  'audio_coins_per_minute': 10,
+  'video_coins_per_minute': 20,
+  'earnings_paise': {
+    'chat_package': chat,
+    'audio_minute': audio,
+    'video_minute': video,
+  },
+};
+
 /// A Spotlight booking as `GET /spotlight/bookings` sends it.
 Map<String, Object?> bookingJson(
   List<String> dates, {
@@ -103,7 +150,7 @@ final homeNow = DateTime.utc(2026, 12, 3, 10);
 /// answers from the public fields, so a test changes them and pushes the
 /// realtime update that makes the page reload.
 class HomeKit {
-  HomeKit(this.kit, {String role = 'boy'})
+  HomeKit(this.kit, {String role = 'boy', this.checkoutEnabled = false})
     : shell = ShellKit(kit, role: role),
       stories = StoriesKit(kit) {
     discovery = DiscoveryRepositoryImpl(
@@ -114,8 +161,31 @@ class HomeKit {
       SpotlightRemoteDataSource(kit.api),
       kit.hub,
     );
+    hostPlans = HostPlansRepositoryImpl(
+      HostPlansRemoteDataSource(kit.api),
+      kit.hub,
+    );
     stories.replyStories();
     kit.adapter
+      ..on('GET', '/wallet', (_) {
+        return FakeResponse.json(200, {
+          'data': {
+            'balance': shell.balance,
+            'payments': {'enabled': paymentsEnabled},
+          },
+        });
+      })
+      ..on('GET', '/wallet/packages', (_) {
+        return FakeResponse.json(200, {'data': packs});
+      })
+      ..on('GET', '/host/plans/current', (_) {
+        if (hostPlanStatus != 200) {
+          return FakeResponse.json(hostPlanStatus, {'message': 'No.'});
+        }
+        return FakeResponse.json(200, {
+          'data': {'plan': hostPlan, 'change_interval_days': 7},
+        });
+      })
       ..on('GET', '/home/active-profiles', (_) {
         if (failActive != null) return failActive!;
         return FakeResponse.json(200, {'data': active, 'online_count': online});
@@ -198,6 +268,17 @@ class HomeKit {
   final StoriesKit stories;
   late final DiscoveryRepositoryImpl discovery;
   late final SpotlightRepositoryImpl spotlight;
+  late final HostPlansRepositoryImpl hostPlans;
+
+  /// The build's in-app checkout switch (the boy's promo needs it on).
+  final bool checkoutEnabled;
+
+  /// What the promo reads: the payments state, the coin packs, and the
+  /// girl's current plan (null: none) or the status refusing it.
+  bool paymentsEnabled = true;
+  List<Map<String, Object?>> packs = [];
+  Map<String, Object?>? hostPlan;
+  int hostPlanStatus = 200;
 
   /// The members online now.
   List<Map<String, Object?>> active = [activeJson('k1', id: 9)];
@@ -229,15 +310,27 @@ class HomeKit {
 
   MediaAuth get mediaAuth => MediaAuth(kit.api);
 
-  HomeBloc homeBloc() => HomeBloc(
+  /// The promo use case as the Home page wires it.
+  GetHomePromo get promo => GetHomePromo(
+    wallet: GetWalletSummary(shell.wallet),
+    packages: GetCoinPackages(shell.wallet),
+    currentPlan: GetCurrentHostPlan(hostPlans),
+    checkoutEnabled: checkoutEnabled,
+  );
+
+  HomeBloc homeBloc({
+    AppLifecycle? lifecycle,
+    bool Function()? reopenPending,
+  }) => HomeBloc(
+    lifecycle: lifecycle,
+    reopenPending: reopenPending,
     getMyProfile: shell.profile.getMyProfile,
     watchProfileChanges: WatchProfileChanges(shell.profile.repository),
     getActiveProfiles: GetActiveProfiles(discovery),
     setLike: SetActiveProfileLike(discovery),
     watchDiscoveryChanges: WatchDiscoveryChanges(discovery),
     getLikes: GetHomeLikes(discovery),
-    getChatUnread: GetChatUnreadCount(shell.chat),
-    watchChatChanges: WatchChatChanges(shell.chat),
+    getPromo: promo,
     getSpotlight: GetHomeSpotlight(
       current: GetCurrentSpotlight(spotlight),
       settings: GetSpotlightSettings(spotlight),

@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
@@ -19,6 +18,7 @@ import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
+import 'package:luvzy_app/modules/home/domain/entities/home_promo.dart';
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_bloc.dart';
 import 'package:luvzy_app/modules/discovery/domain/entities/active_profile.dart';
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_event.dart';
@@ -136,23 +136,6 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-/// A count of the boy's Today's Activity: the number and the short label in
-/// the column with [key] (`online`, `likes` or `chats`).
-void _expectActivity(String key, String count, String label) {
-  final column = find.byKey(ValueKey('home-activity-$key'));
-  expect(column, findsOneWidget, reason: key);
-  expect(
-    find.descendant(of: column, matching: find.text(count)),
-    findsOneWidget,
-    reason: '$key count',
-  );
-  expect(
-    find.descendant(of: column, matching: find.text(label)),
-    findsOneWidget,
-    reason: '$key label',
-  );
-}
-
 /// The photo of the member with [key] in the active strip.
 Finder _photoOf(String key) => find.descendant(
   of: find.byKey(ValueKey('home-active-$key')),
@@ -182,7 +165,7 @@ void main() {
     testWidgets('sections follow the website order', (tester) async {
       await _pump(tester, setup: (home) => home.featured = featuredJson());
       final order = [
-        find.text('Good to see you, Asha!'),
+        find.text('A PRIVATE SPACE TO CONNECT'),
         find.text('Active Girls'),
         find.text('Random Video Calls'),
         find.text('YOUR DAILY MOMENT'),
@@ -200,19 +183,13 @@ void main() {
     testWidgets('shows the exact website texts', (tester) async {
       await _pump(tester);
       for (final text in [
-        'YOUR VIDEO DATING COMMUNITY',
-        'Good to see you, Asha!',
+        'A PRIVATE SPACE TO CONNECT',
         'Meet new people, start a video call, chat, and make real connections.',
         'Start Random Call',
         'Explore People',
-        'Today’s Activity',
-        'Girls Online',
-        'Liked You',
-        'Unread Chats',
-        'Activity from your community',
         'NOW ONLINE · LIVE',
         'Active Girls',
-        'Explore adult members who are online now.',
+        'Explore members who are online now.',
         '7 active now',
         'View all online',
         'Online',
@@ -240,11 +217,6 @@ void main() {
       expect(findProfileTitle('Ana', 24), findsWidgets);
     });
 
-    testWidgets('a single unread chat is singular', (tester) async {
-      await _pump(tester, setup: (home) => home.shell.unreadChats = 1);
-      _expectActivity('chats', '1', 'Unread Chat');
-    });
-
     testWidgets('the removed cards are gone', (tester) async {
       await _pump(tester);
       for (final text in [
@@ -263,33 +235,47 @@ void main() {
       expect(find.byType(Switch), findsNothing);
     });
 
-    testWidgets('the hero rows open Online, Likes and Messages', (
+    testWidgets('the welcome has no greeting and no Today\'s Activity', (
       tester,
     ) async {
-      final page = await _pump(tester);
-      Future<void> check(Finder target, String stub) async {
-        await _tap(tester, target);
-        expect(find.text(stub), findsOneWidget);
-        page.router.go(AppRoutes.home);
-        await tester.pumpAndSettle();
+      for (final role in ['boy', 'girl']) {
+        await _pump(tester, role: role);
+        for (final text in [
+          'Good to see you',
+          'Today’s Activity',
+          'Activity from your community',
+          'Unread Chat',
+          'Liked You',
+        ]) {
+          expect(
+            find.textContaining(text),
+            findsNothing,
+            reason: '$role $text',
+          );
+        }
+        expect(
+          find.byKey(const ValueKey('home-activity-online')),
+          findsNothing,
+        );
+        expect(find.byKey(const ValueKey('home-activity-chats')), findsNothing);
       }
+    });
 
-      _expectActivity('online', '7', 'Girls Online');
-      _expectActivity('likes', '1', 'Liked You');
-      _expectActivity('chats', '3', 'Unread Chats');
-      await check(
-        find.byKey(const ValueKey('home-activity-online')),
-        'page-explore',
-      );
-      await check(
-        find.byKey(const ValueKey('home-activity-likes')),
-        'page-likes',
-      );
-      await check(
-        find.byKey(const ValueKey('home-activity-chats')),
-        'page-chats',
-      );
-      await check(find.text('Explore People'), 'page-explore');
+    testWidgets('Explore People opens Explore', (tester) async {
+      await _pump(tester);
+      await _tap(tester, find.text('Explore People'));
+      expect(find.text('page-explore'), findsOneWidget);
+    });
+
+    testWidgets('Home never asks for the unread chat count', (tester) async {
+      for (final role in ['boy', 'girl']) {
+        final page = await _pump(tester, role: role);
+        expect(
+          page.kit.adapter.sent('GET', '/chat/unread-count'),
+          isEmpty,
+          reason: role,
+        );
+      }
     });
 
     testWidgets('View all online opens /online', (tester) async {
@@ -326,7 +312,7 @@ void main() {
       expect(find.text('A QUIET MOMENT'), findsOneWidget);
       expect(find.text('No eligible profiles are online'), findsOneWidget);
       expect(
-        find.text('Adult members appear here when they’re online.'),
+        find.text('Members appear here when they’re online.'),
         findsOneWidget,
       );
       page.home.active = [activeJson('k1', id: 9)];
@@ -361,7 +347,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('8 active now'), findsOneWidget);
-      _expectActivity('online', '8', 'Girls Online');
     });
 
     testWidgets('a girl card offers like, video, audio and chat', (
@@ -597,10 +582,9 @@ void main() {
       tester,
     ) async {
       await _pump(tester, role: 'girl');
-      expect(find.text('Good to see you, Asha!'), findsOneWidget);
+      expect(find.text('A PRIVATE SPACE TO CONNECT'), findsOneWidget);
       expect(find.text('Active Boys'), findsOneWidget);
       expect(find.text('Active Girls'), findsNothing);
-      expect(find.text('7 Boys Online'), findsOneWidget);
       expect(find.text('Random Video Calls'), findsNothing);
       expect(find.text('Start Random Call'), findsNothing);
       expect(find.text('Find Random Call'), findsNothing);
@@ -608,15 +592,9 @@ void main() {
       expect(find.text('Your Moment in the Spotlight'), findsNothing);
     });
 
-    testWidgets('has no Explore button; the online row opens Online now', (
-      tester,
-    ) async {
-      final page = await _pump(tester, role: 'girl');
+    testWidgets('has no Explore button', (tester) async {
+      await _pump(tester, role: 'girl');
       expect(find.text('Explore People'), findsNothing);
-      await _tap(tester, find.byKey(const ValueKey('home-activity-online')));
-      expect(find.text('page-online'), findsOneWidget);
-      expect(find.text('page-explore'), findsNothing);
-      expect(page.router.state.uri.path, AppRoutes.online);
     });
 
     testWidgets('sections follow the website order', (tester) async {
@@ -626,7 +604,7 @@ void main() {
         setup: (home) => home.featured = featuredJson(),
       );
       final order = [
-        find.text('Good to see you, Asha!'),
+        find.text('A PRIVATE SPACE TO CONNECT'),
         find.text('Active Boys'),
         find.text('Stories'),
         find.text('Featured Spotlight'),
@@ -831,14 +809,10 @@ void main() {
           home.failSettings = true;
         },
       );
-      expect(find.text('Good to see you, Asha!'), findsOneWidget);
+      expect(find.text('A PRIVATE SPACE TO CONNECT'), findsOneWidget);
       expect(find.text('Active profiles could not be loaded.'), findsOneWidget);
       expect(find.text('Likes could not be loaded.'), findsOneWidget);
       expect(find.text('Try again'), findsNWidgets(2));
-      // The hero shows a dash for what failed and the rest as usual.
-      _expectActivity('online', '–', 'Girls Online');
-      _expectActivity('likes', '–', 'Liked You');
-      _expectActivity('chats', '3', 'Unread Chats');
       // The Spotlight leaves itself out, like the website.
       expect(find.text('Featured Spotlight'), findsNothing);
       expect(find.text('Your Moment in the Spotlight'), findsNothing);
@@ -885,7 +859,7 @@ void main() {
       fail = false;
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
-      expect(find.text('Good to see you, Asha!'), findsOneWidget);
+      expect(find.text('A PRIVATE SPACE TO CONNECT'), findsOneWidget);
       expect(page.kit.adapter.sent('GET', '/auth/me'), hasLength(2));
     });
   });
@@ -906,7 +880,6 @@ void main() {
         },
       );
       expect(find.text('9 people'), findsOneWidget);
-      _expectActivity('likes', '9', 'Liked You');
       expect(find.text('♥ Liked you · Interested'), findsOneWidget);
       expect(find.text('✦ Interested in you'), findsOneWidget);
       expect(find.text('♥ Mutual like'), findsOneWidget);
@@ -1096,23 +1069,6 @@ void main() {
       });
     });
 
-    testWidgets('Today\'s Activity chats use the lucide message icon', (
-      tester,
-    ) async {
-      for (final role in ['boy', 'girl']) {
-        await _pump(tester, role: role);
-        expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('home-activity-chats')),
-            matching: find.byIcon(LucideIcons.messageCircle),
-          ),
-          findsOneWidget,
-          reason: role,
-        );
-        expect(find.byIcon(Icons.chat_bubble_outline_rounded), findsNothing);
-      }
-    });
-
     testWidgets('a changed featured member does not inherit the old state', (
       tester,
     ) async {
@@ -1276,12 +1232,15 @@ void main() {
                     s is HomeLoaded &&
                     s.active is HomeSectionReady &&
                     s.likes is HomeSectionReady &&
-                    s.unread is HomeSectionReady &&
+                    s.promo is HomeSectionReady &&
                     s.spotlight is HomeSectionReady,
               )
               as HomeLoaded;
       expect(loaded.profile.name, 'Asha Rao');
-      expect((loaded.unread as HomeSectionReady<int>).value, 3);
+      expect(
+        (loaded.promo as HomeSectionReady<HomePromo>).value,
+        isA<HomeNoPromo>(),
+      );
       expect(loaded.pendingLikes, isEmpty);
     });
 

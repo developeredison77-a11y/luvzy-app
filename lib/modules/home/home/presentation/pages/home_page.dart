@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/widgets/app_toast.dart';
+import '../../../../../shared/widgets/busy_back_guard.dart';
 import '../../../../../shared/widgets/page_failure.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../calls/domain/entities/call_record.dart';
@@ -16,15 +17,24 @@ import '../../../../discovery/domain/entities/active_profile.dart';
 import '../../../../discovery/domain/entities/received_like.dart';
 import '../../../../discovery/presentation/widgets/member_actions.dart';
 import '../../../../spotlight/domain/entities/featured_member.dart';
+import '../../../domain/entities/home_promo.dart';
 import '../../../domain/entities/home_spotlight.dart';
+import '../../../../wallet/domain/entities/coin_package.dart';
+import '../../../../wallet/purchase/presentation/bloc/purchase_bloc.dart';
+import '../../../../wallet/purchase/presentation/bloc/purchase_event.dart';
+import '../../../../wallet/purchase/presentation/bloc/purchase_state.dart';
+import '../../../../wallet/purchase/presentation/widgets/confirm_coin_pack.dart';
+import '../../../../wallet/purchase/presentation/widgets/purchase_notice.dart';
 import '../../../../stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import '../../../../stories/rail/presentation/bloc/stories_rail_event.dart';
 import '../../../../stories/rail/presentation/widgets/stories_rail.dart';
+import '../../../../stories/rail/presentation/widgets/stories_recheck_trigger.dart';
 import '../../../../stories/rail/presentation/widgets/stories_section_visibility.dart';
 import '../bloc/home_bloc.dart';
 import '../bloc/home_event.dart';
 import '../bloc/home_state.dart';
 import '../widgets/boy/boy_home_active_section.dart';
+import '../widgets/boy/boy_home_coin_packs_card.dart';
 import '../widgets/boy/boy_home_liked_section.dart';
 import '../widgets/boy/boy_home_parts.dart' show BoyEyebrow;
 import '../widgets/boy/boy_home_random_card.dart';
@@ -34,13 +44,15 @@ import '../widgets/boy/boy_home_welcome.dart';
 import '../widgets/home_active_section.dart';
 import '../widgets/home_hero.dart';
 import '../widgets/home_liked_section.dart';
+import '../widgets/home_placeholders.dart';
+import '../widgets/home_plan_rates_section.dart';
 import '../widgets/home_random_banner.dart';
 import '../widgets/home_skeleton_hint.dart';
 import '../widgets/home_skeleton_style.dart';
 import '../widgets/home_spotlight_section.dart';
 
-/// Home, in the website's order: the welcome and today's activity, the
-/// members online now, the random call banner (boys), stories, the featured
+/// Home, in the website's order: the welcome and the promo card (coin packs
+/// or plan rates, when there is one), the members online now, the random call banner (boys), stories, the featured
 /// Spotlight and who liked the member. Each section loads, fails and
 /// refreshes on its own. Needs a [HomeBloc] and a `StoriesRailBloc` above
 /// it (and the app's `ActiveCallBloc` for calls).
@@ -49,9 +61,14 @@ import '../widgets/home_spotlight_section.dart';
 /// skeleton, picked by [skeletonHint] (the signed-in account's role and first
 /// name, read at the route); without a hint it shows the boy's.
 class HomePage extends StatelessWidget {
-  const HomePage({this.skeletonHint, super.key});
+  const HomePage({this.skeletonHint, this.coinPacksOffered = false, super.key});
 
   final HomeSkeletonHint? skeletonHint;
+
+  /// Whether this build may sell coins (the wallet's checkout switch): only
+  /// then does a boy's Home hold a coin packs placeholder while they load. A
+  /// build that sells none shows no placeholder that would vanish.
+  final bool coinPacksOffered;
 
   Future<void> _refresh(BuildContext context) {
     final home = Completer<void>();
@@ -85,7 +102,10 @@ class HomePage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => BlocConsumer<HomeBloc, HomeState>(
+  Widget build(BuildContext context) =>
+      StoriesRecheckTrigger(child: _body(context));
+
+  Widget _body(BuildContext context) => BlocConsumer<HomeBloc, HomeState>(
     listenWhen: (previous, next) =>
         next is HomeInterestSet || next is HomeActionFailed,
     listener: _onState,
@@ -122,7 +142,7 @@ class HomePage extends StatelessWidget {
     const loading = _Sections(
       active: HomeSectionLoading<ActiveProfiles>(),
       likes: HomeSectionLoading<ReceivedLikesPage>(),
-      unread: HomeSectionLoading<int>(),
+      promo: HomeSectionLoading<HomePromo>(),
       spotlight: HomeSectionLoading<HomeSpotlight>(),
     );
     return PageScroll(
@@ -165,7 +185,7 @@ class HomePage extends StatelessWidget {
       sections: _Sections(
         active: state.active,
         likes: state.likes,
-        unread: state.unread,
+        promo: state.promo,
         spotlight: state.spotlight,
         pendingLikes: state.pendingLikes,
       ),
@@ -183,23 +203,32 @@ class HomePage extends StatelessWidget {
   }) {
     final bloc = context.read<HomeBloc>();
     String? readRole() => 'boy';
-    final first = name.trim().split(RegExp(r'\s+')).first;
     const gap = SizedBox(height: BoyHomeTokens.section);
+    final promo = sections.promo;
     return [
       BoyHomeWelcome(
-        firstName: first,
         readRole: readRole,
         onExplore: () => context.go(AppRoutes.explore),
       ),
-      const SizedBox(height: BoyHomeTokens.gapM),
-      BoyHomeActivity(
-        online: _count(sections.active, (value) => value.online),
-        liked: _count(sections.likes, (value) => value.total),
-        unread: sections.unread,
-        onOnline: () => context.go(AppRoutes.explore),
-        onLikes: () => context.go(AppRoutes.likes),
-        onChats: () => context.go(AppRoutes.chats),
-      ),
+      // While the packs load they show as bones, like the other sections;
+      // failed or none leave no empty box.
+      if (promo is HomeSectionLoading<HomePromo> && coinPacksOffered) ...[
+        const SizedBox(height: BoyHomeTokens.gapM),
+        HomeSkeletonStyle.part(
+          context,
+          BoyHomeCoinPacksCard(
+            packs: HomePlaceholders.coinPacks(),
+            onOpenWallet: () {},
+            onBuy: null,
+          ),
+          label: appText.homePromoPacksLoading,
+        ),
+      ],
+      if (promo is HomeSectionReady<HomePromo> &&
+          promo.value is HomeCoinPacksPromo) ...[
+        const SizedBox(height: BoyHomeTokens.gapM),
+        _CoinPacksBuy(promo: promo.value as HomeCoinPacksPromo),
+      ],
       gap,
       BoyHomeActiveSection(
         section: sections.active,
@@ -269,7 +298,7 @@ class HomePage extends StatelessWidget {
     sections: _Sections(
       active: state.active,
       likes: state.likes,
-      unread: state.unread,
+      promo: state.promo,
       spotlight: state.spotlight,
       pendingLikes: state.pendingLikes,
     ),
@@ -290,22 +319,19 @@ class HomePage extends StatelessWidget {
   }) {
     final bloc = context.read<HomeBloc>();
     String? readRole() => girl ? 'girl' : 'boy';
-    final first = name.trim().split(RegExp(r'\s+')).first;
+    final promo = sections.promo;
     return [
       HomeHero(
-        firstName: first,
-        forGirl: girl,
-        online: _count(sections.active, (value) => value.online),
-        liked: _count(sections.likes, (value) => value.total),
-        unread: sections.unread,
         readRole: readRole,
-        // Girls get no Explore: no hero button, and the online count opens
-        // the Online now page instead.
+        // Girls get no Explore: no hero button.
         onExplore: girl ? null : () => context.go(AppRoutes.explore),
-        onOnline: () => context.go(girl ? AppRoutes.online : AppRoutes.explore),
-        onLikes: () => context.go(AppRoutes.likes),
-        onChats: () => context.go(AppRoutes.chats),
       ),
+      if (girl)
+        HomePlanRatesSection(
+          section: promo,
+          onRetry: () => bloc.add(const HomePromoRetried()),
+          onOpenPlans: () => context.push(AppRoutes.hostPlans),
+        ),
       const SizedBox(height: 24),
       HomeActiveSection(
         forGirl: girl,
@@ -373,16 +399,6 @@ class HomePage extends StatelessWidget {
     ];
   }
 
-  /// A count section that follows [section]: loading, failed or its number.
-  static HomeSection<int> _count<T>(
-    HomeSection<T> section,
-    int Function(T value) number,
-  ) => switch (section) {
-    HomeSectionLoading<T>() => const HomeSectionLoading<int>(),
-    HomeSectionFailed<T>(:final failure) => HomeSectionFailed<int>(failure),
-    HomeSectionReady<T>(:final value) => HomeSectionReady<int>(number(value)),
-  };
-
   /// Places a call to [person]: the server prices and charges it; the rate
   /// only words the confirmation (free unless the member is a paid host).
   void _call(BuildContext context, ActiveProfile person, CallType type) {
@@ -440,14 +456,75 @@ class _Sections {
   const _Sections({
     required this.active,
     required this.likes,
-    required this.unread,
+    required this.promo,
     required this.spotlight,
     this.pendingLikes = const {},
   });
 
   final HomeSection<ActiveProfiles> active;
   final HomeSection<ReceivedLikesPage> likes;
-  final HomeSection<int> unread;
+  final HomeSection<HomePromo> promo;
   final HomeSection<HomeSpotlight> spotlight;
   final Set<String> pendingLikes;
+}
+
+/// The boy's coin packs on Home, bought right here: a tapped pack asks the
+/// wallet's confirm dialog, then runs the wallet's purchase ([PurchaseBloc],
+/// Razorpay Checkout, server verification). Its result shows as a toast, the
+/// packs reload quietly, and Back waits while it runs. The header balance
+/// follows the server's wallet update. "View all packs" opens the wallet.
+class _CoinPacksBuy extends StatefulWidget {
+  const _CoinPacksBuy({required this.promo});
+
+  final HomeCoinPacksPromo promo;
+
+  @override
+  State<_CoinPacksBuy> createState() => _CoinPacksBuyState();
+}
+
+class _CoinPacksBuyState extends State<_CoinPacksBuy> {
+  /// The pack whose purchase was last started, for its spinner.
+  int? _buyingId;
+
+  Future<void> _buy(CoinPackage package) async {
+    final purchase = context.read<PurchaseBloc>();
+    final yes = await confirmCoinPack(
+      context,
+      package,
+      testMode: widget.promo.testMode,
+    );
+    if (!yes || !mounted) return;
+    setState(() => _buyingId = package.id);
+    purchase.add(PurchaseRequested(package, platform: widget.promo.platform));
+  }
+
+  void _onPurchaseState(BuildContext context, PurchaseState state) {
+    final notice = purchaseNotice(appText, state);
+    if (notice == null) return;
+    AppToast.show(context, notice.text, type: notice.type);
+    if (state is PurchaseSucceeded || state is PurchasePending) {
+      // A first purchase can change the offered packs (Welcome pack).
+      context.read<HomeBloc>().add(const HomePromoRefreshRequested());
+    }
+    context.read<PurchaseBloc>().add(const PurchaseAcknowledged());
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocConsumer<PurchaseBloc, PurchaseState>(
+        listener: _onPurchaseState,
+        builder: (context, state) {
+          final busy = state is PurchaseInProgress;
+          return BusyBackGuard(
+            busy: busy,
+            child: BoyHomeCoinPacksCard(
+              packs: widget.promo.packs,
+              // No second purchase from the wallet while this one runs.
+              onOpenWallet: busy ? null : () => context.push(AppRoutes.wallet),
+              onBuy: busy ? null : _buy,
+              busyId: busy ? _buyingId : null,
+            ),
+          );
+        },
+      );
 }
