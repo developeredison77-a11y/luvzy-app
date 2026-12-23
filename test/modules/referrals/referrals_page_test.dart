@@ -215,16 +215,30 @@ void main() {
               'status': 'credited',
               'at': '2026-12-12T10:00:00+05:30',
             },
+            {
+              'id': 6,
+              'referral_id': 3,
+              'name': 'Friend 3 K.',
+              'coins': 500,
+              'status': 'voided',
+              'at': '2026-12-13T10:00:00+05:30',
+            },
           ],
         ),
       ),
     );
+    // The rewards sit below the friends; bring them into the built range.
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(find.text('Under review'), findsOneWidget);
+    expect(find.text('Not approved'), findsNWidgets(2));
+    expect(find.text(_en.referralsRewardNotApprovedNote), findsOneWidget);
     expect(find.text(_en.referralsStatusRewardEarned), findsWidgets);
     expect(find.text(_en.referralsStatusUnderReview), findsOneWidget);
-    expect(find.text(_en.referralsStatusNotEligible), findsOneWidget);
+    expect(find.text(_en.referralsStatusNotEligible), findsNWidgets(2));
     expect(find.text(_en.referralsStatusReversed), findsOneWidget);
     expect(find.text('Spent ₹500 of ₹500'), findsNWidgets(2));
-    expect(find.text('+500 coins'), findsOneWidget);
+    expect(find.text('+500 coins'), findsNWidgets(2));
   });
 
   testWidgets('no friends yet: an empty state, the code still shows', (

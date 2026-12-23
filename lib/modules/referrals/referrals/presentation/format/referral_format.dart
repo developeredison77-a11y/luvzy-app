@@ -24,6 +24,7 @@ String referralStatusLabel(ReferralStatus status) {
 }
 
 /// The reward row status, using the same names as the friend statuses.
+/// 'voided' is a reward our team did not approve.
 String referralRewardStatusLabel(String status) {
   final l10n = appText;
   return switch (status) {

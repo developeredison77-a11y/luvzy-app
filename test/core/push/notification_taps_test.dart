@@ -48,6 +48,7 @@ void main() {
       );
       expect(NotificationLinks.resolve('/spotlight').path, AppRoutes.spotlight);
       expect(NotificationLinks.resolve('/chats').path, AppRoutes.chats);
+      expect(NotificationLinks.resolve('/referrals').path, AppRoutes.referrals);
     });
 
     test('a chat or a profile keeps Home underneath', () {
@@ -70,6 +71,7 @@ void main() {
         '/settings',
         '/host-plans',
         '/spotlight',
+        '/referrals',
         '/chats/12',
         '/profile/5',
         '/unknown',

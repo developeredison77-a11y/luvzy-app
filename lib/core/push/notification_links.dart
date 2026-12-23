@@ -32,6 +32,7 @@ abstract final class NotificationLinks {
     '/settings',
     '/host-plans',
     '/spotlight',
+    '/referrals',
     '/chats',
     '/chats/{id}',
     '/profile/{id}',
@@ -46,6 +47,7 @@ abstract final class NotificationLinks {
     '/settings': AppRoutes.settings,
     '/host-plans': AppRoutes.hostPlans,
     '/spotlight': AppRoutes.spotlight,
+    '/referrals': AppRoutes.referrals,
     '/chats': AppRoutes.chats,
   };
 

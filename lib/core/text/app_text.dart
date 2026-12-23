@@ -2652,6 +2652,8 @@ class AppText {
     return 'Your story · $status';
   }
 
+  String get storiesViewerReactOpen => 'React';
+
   String storiesViewerReactTooltip(Object emoji) {
     return 'React $emoji';
   }
@@ -3233,7 +3235,7 @@ class AppText {
   String get referralsLinkSubtitle => 'Share your code and earn bonus coins.';
   String get referralsHowTitle => 'How it works';
   String referralsHowBody(Object amount, Object coins) {
-    return 'Share your code or link. A friend signs up as a new member with your code. When your friend has spent $amount on coins, you get $coins bonus coins.';
+    return 'Share your code or link. A friend signs up as a new member with your code. When your friend has spent $amount on coins, you get $coins bonus coins after our team approves the reward.';
   }
 
   String get referralsYourCode => 'Your code';
@@ -3263,7 +3265,9 @@ class AppText {
   String get referralsStatusInProgress => 'In progress';
   String get referralsStatusRewardEarned => 'Reward earned';
   String get referralsStatusUnderReview => 'Under review';
-  String get referralsStatusNotEligible => 'Not eligible';
+  String get referralsStatusNotEligible => 'Not approved';
+  String get referralsRewardNotApprovedNote =>
+      'Contact support if you have questions.';
   String get referralsStatusReversed => 'Reversed';
   String get referralsEmptyTitle => 'No friends yet';
   String get referralsEmptyMessage =>

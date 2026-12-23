@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../../../core/api/media_auth.dart';
@@ -44,6 +45,9 @@ class _StoryViewerPageState extends State<StoryViewerPage>
   bool deleting = false;
   bool videoFailed = false;
 
+  /// The reaction strip beside the React button is open.
+  bool picking = false;
+
   /// The app is in the foreground.
   bool resumed = true;
 
@@ -51,9 +55,9 @@ class _StoryViewerPageState extends State<StoryViewerPage>
   bool covered = false;
 
   /// Playback (progress and video) is held while the member presses and holds
-  /// the story, a sheet or page is open over it, the app is in the
-  /// background, or another route covers it.
-  bool get holding => pressing || modal || !resumed || covered;
+  /// the story, a sheet, page or the reaction strip is open over it, the app
+  /// is in the background, or another route covers it.
+  bool get holding => pressing || modal || picking || !resumed || covered;
 
   @override
   void initState() {
@@ -112,6 +116,7 @@ class _StoryViewerPageState extends State<StoryViewerPage>
     storyId = story.id;
     progress.value = 0;
     videoFailed = false;
+    picking = false;
     final old = video;
     video = null;
     await old?.dispose();
@@ -161,7 +166,10 @@ class _StoryViewerPageState extends State<StoryViewerPage>
   }
 
   Future<void> report() async {
-    hold(() => modal = true);
+    hold(() {
+      modal = true;
+      picking = false;
+    });
     final category = await showModalBottomSheet<StoryReportCategory>(
       context: context,
       isScrollControlled: true,
@@ -200,7 +208,10 @@ class _StoryViewerPageState extends State<StoryViewerPage>
 
   /// The own story's "more" sheet (Facebook style): Delete story.
   Future<void> more() async {
-    hold(() => modal = true);
+    hold(() {
+      modal = true;
+      picking = false;
+    });
     final chosen = await showModalBottomSheet<bool>(
       context: context,
       builder: (context) => SafeArea(
@@ -216,8 +227,25 @@ class _StoryViewerPageState extends State<StoryViewerPage>
     if (chosen == true) await delete();
   }
 
+  Future<void> openComments(Story story) async {
+    hold(() {
+      modal = true;
+      picking = false;
+    });
+    await context.push(AppRoutes.storyCommentsFor(story.id));
+    if (mounted) hold(() => modal = false);
+  }
+
+  void react(String emoji) {
+    hold(() => picking = false);
+    context.read<ViewerBloc>().add(ViewerReactionRequested(emoji));
+  }
+
   Future<void> delete() async {
-    hold(() => modal = true);
+    hold(() {
+      modal = true;
+      picking = false;
+    });
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -338,214 +366,424 @@ class _StoryViewerPageState extends State<StoryViewerPage>
         );
       }
       final story = state.story;
-      return Scaffold(
-        backgroundColor: Palette.background,
-        body: GestureDetector(
-          onLongPressStart: (_) => hold(() => pressing = true),
-          onLongPressEnd: (_) => hold(() => pressing = false),
-          onHorizontalDragEnd: (details) {
-            final speed = details.primaryVelocity ?? 0;
-            if (speed < -180) {
-              context.read<ViewerBloc>().add(const ViewerNextRequested());
-            }
-            if (speed > 180) {
-              context.read<ViewerBloc>().add(const ViewerPreviousRequested());
-            }
-          },
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              videoFailed
-                  ? Center(child: Text(appText.storiesViewerMediaError))
-                  : StoryMediaView(story: story, video: video),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.center,
-                    colors: [Color(0xCC090B18), Colors.transparent],
+      final engagement = story.engagement;
+      final canComment =
+          state.settings.commentsEnabled &&
+          (!state.own || story.status == StoryStatus.approved);
+      return PopScope(
+        // Back closes the reaction strip first, then the viewer.
+        canPop: !picking,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && picking) hold(() => picking = false);
+        },
+        child: Scaffold(
+          backgroundColor: Palette.background,
+          body: GestureDetector(
+            onLongPressStart: (_) => hold(() => pressing = true),
+            onLongPressEnd: (_) => hold(() => pressing = false),
+            onHorizontalDragEnd: (details) {
+              final speed = details.primaryVelocity ?? 0;
+              if (speed < -180) {
+                context.read<ViewerBloc>().add(const ViewerNextRequested());
+              }
+              if (speed > 180) {
+                context.read<ViewerBloc>().add(const ViewerPreviousRequested());
+              }
+            },
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                videoFailed
+                    ? Center(child: Text(appText.storiesViewerMediaError))
+                    : StoryMediaView(story: story, video: video),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.center,
+                      colors: [Color(0xCC090B18), Colors.transparent],
+                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                left: 0,
-                top: 80,
-                bottom: 80,
-                width: MediaQuery.sizeOf(context).width * .32,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: () => context.read<ViewerBloc>().add(
-                    const ViewerPreviousRequested(),
+                // Bottom shade so the author line and the action rail read on
+                // bright media (as in Reels).
+                const Align(
+                  alignment: Alignment.bottomCenter,
+                  child: FractionallySizedBox(
+                    widthFactor: 1,
+                    heightFactor: .45,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          colors: [Color(0xB3090B18), Colors.transparent],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                right: 0,
-                top: 80,
-                bottom: 80,
-                width: MediaQuery.sizeOf(context).width * .68,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: () => context.read<ViewerBloc>().add(
-                    const ViewerNextRequested(),
+                Positioned(
+                  left: 0,
+                  top: 80,
+                  bottom: 80,
+                  width: MediaQuery.sizeOf(context).width * .32,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () => context.read<ViewerBloc>().add(
+                      const ViewerPreviousRequested(),
+                    ),
                   ),
                 ),
-              ),
-              SafeArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(13, 9, 13, 0),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: RepaintBoundary(
-                              child: ValueListenableBuilder<double>(
-                                valueListenable: progress,
-                                builder: (context, value, _) => _StoryBars(
-                                  count: state.group.stories.length,
-                                  current: state.frame,
-                                  progress: value,
+                Positioned(
+                  right: 0,
+                  top: 80,
+                  bottom: 80,
+                  width: MediaQuery.sizeOf(context).width * .68,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () => context.read<ViewerBloc>().add(
+                      const ViewerNextRequested(),
+                    ),
+                  ),
+                ),
+                // While the reaction strip is open, a tap outside the strip
+                // and the controls closes it (and does not change story).
+                if (picking)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      key: const ValueKey('story-react-barrier'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => hold(() => picking = false),
+                    ),
+                  ),
+                SafeArea(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(13, 9, 13, 0),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: RepaintBoundary(
+                                child: ValueListenableBuilder<double>(
+                                  valueListenable: progress,
+                                  builder: (context, value, _) => _StoryBars(
+                                    count: state.group.stories.length,
+                                    current: state.frame,
+                                    progress: value,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: appText.storiesViewerClose,
-                            onPressed: () => context.pop(),
-                            icon: const Icon(Icons.close),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          MemberAvatar(
-                            name: story.author.name,
-                            photoUrl: story.author.photoUrl,
-                            size: 40,
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Text(
-                              state.own
-                                  ? appText.storiesViewerOwnLine(
-                                      storyStatusLabel(appText, story),
-                                    )
-                                  : appText.storiesViewerAuthorLine(
-                                      storyAgo(appText, story.publishedAt),
-                                      story.author.name,
-                                    ),
-                              style: Styles.quicksand13Bold,
-                            ),
-                          ),
-                          // Own story: Delete sits in the "more" menu at the
-                          // top, as in Facebook stories.
-                          if (state.own)
-                            deleting
-                                ? const Padding(
-                                    padding: EdgeInsets.all(12),
-                                    child: SizedBox.square(
-                                      dimension: 24,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  )
-                                : IconButton(
-                                    key: const ValueKey('story-more-menu'),
-                                    tooltip: appText.storiesViewerMoreTooltip,
-                                    onPressed: more,
-                                    icon: const Icon(Icons.more_horiz),
-                                  ),
-                          if (!state.own)
                             IconButton(
-                              tooltip: appText.storiesViewerReportTooltip,
-                              onPressed: report,
-                              icon: const Icon(Icons.flag_outlined),
+                              tooltip: appText.storiesViewerClose,
+                              onPressed: () => context.pop(),
+                              icon: const Icon(Icons.close),
                             ),
-                          // The owner reads and replies to comments on her live
-                          // story too (as on the website); a pending, rejected or
-                          // expired story has no comment thread.
-                          if (state.settings.commentsEnabled &&
-                              (!state.own ||
-                                  story.status == StoryStatus.approved))
-                            IconButton(
-                              tooltip: appText.storiesViewerCommentsTooltip,
-                              onPressed: () async {
-                                hold(() => modal = true);
-                                await context.push(
-                                  AppRoutes.storyCommentsFor(story.id),
-                                );
-                                if (mounted) hold(() => modal = false);
-                              },
-                              icon: const Icon(Icons.chat_bubble_outline),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    // No description block over the story (as in Facebook);
-                    // the owner still sees the activity counts.
-                    if (state.own)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-                        child: Text(
-                          appText.storiesViewerStats(
-                            story.engagement.commentCount,
-                            story.engagement.reactionCount,
-                            story.engagement.viewCount,
-                          ),
-                          style: Styles.quicksand12.copyWith(
-                            color: Palette.muted,
-                          ),
+                          ],
                         ),
                       ),
-                    if (!state.own && state.settings.reactionsEnabled)
+                      const Spacer(),
+                      // Reels layout: author bottom left, actions stacked on
+                      // the right. No caption over the story (as before).
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                        // Equal slots: large text scales fit each emoji to its
-                        // slot instead of pushing the row off screen.
-                        child: Row(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 8, 16),
+                        child: Stack(
                           children: [
-                            for (final emoji in storyReactions)
-                              Expanded(
-                                child: IconButton(
-                                  tooltip: appText.storiesViewerReactTooltip(
-                                    emoji,
-                                  ),
-                                  onPressed: () => context
-                                      .read<ViewerBloc>()
-                                      .add(ViewerReactionRequested(emoji)),
-                                  icon: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      story.reaction == emoji
-                                          ? '$emoji✓'
-                                          : emoji,
-                                      style: Styles.quicksand25,
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 14),
+                                    child: Row(
+                                      children: [
+                                        MemberAvatar(
+                                          name: story.author.name,
+                                          photoUrl: story.author.photoUrl,
+                                          size: 40,
+                                        ),
+                                        const SizedBox(width: 9),
+                                        Flexible(
+                                          child: Text(
+                                            state.own
+                                                ? appText.storiesViewerOwnLine(
+                                                    storyStatusLabel(
+                                                      appText,
+                                                      story,
+                                                    ),
+                                                  )
+                                                : appText
+                                                      .storiesViewerAuthorLine(
+                                                        storyAgo(
+                                                          appText,
+                                                          story.publishedAt,
+                                                        ),
+                                                        story.author.name,
+                                                      ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Styles.quicksand13Bold
+                                                .copyWith(
+                                                  shadows: _railShadows,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
+                                ),
+                                const SizedBox(width: 8),
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (state.own) ...[
+                                      // The owner sees the activity counts.
+                                      Semantics(
+                                        label: appText.storiesViewerStats(
+                                          engagement.commentCount,
+                                          engagement.reactionCount,
+                                          engagement.viewCount,
+                                        ),
+                                        excludeSemantics: true,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            _RailAction(
+                                              key: const ValueKey(
+                                                'story-views',
+                                              ),
+                                              icon: const Icon(
+                                                Icons.visibility_outlined,
+                                              ),
+                                              count: engagement.viewCount,
+                                            ),
+                                            _RailAction(
+                                              key: const ValueKey(
+                                                'story-reactions',
+                                              ),
+                                              icon: const Icon(
+                                                Icons.favorite_border,
+                                              ),
+                                              count: engagement.reactionCount,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                    if (!state.own &&
+                                        state.settings.reactionsEnabled)
+                                      _RailAction(
+                                        key: const ValueKey('story-react'),
+                                        tooltip: appText.storiesViewerReactOpen,
+                                        onPressed: () =>
+                                            hold(() => picking = !picking),
+                                        icon: story.reaction == null
+                                            ? const Icon(Icons.favorite_border)
+                                            : FittedBox(
+                                                child: Text(
+                                                  story.reaction!,
+                                                  style: Styles.quicksand25,
+                                                ),
+                                              ),
+                                        count: engagement.reactionCount,
+                                      ),
+                                    // The owner reads and replies to comments on
+                                    // her live story too (as on the website); a
+                                    // pending, rejected or expired story has no
+                                    // comment thread.
+                                    if (canComment)
+                                      _RailAction(
+                                        key: const ValueKey('story-comments'),
+                                        tooltip: appText
+                                            .storiesViewerCommentsTooltip,
+                                        onPressed: () => openComments(story),
+                                        icon: const Icon(
+                                          Icons.chat_bubble_outline,
+                                        ),
+                                        count: engagement.commentCount,
+                                      ),
+                                    if (!state.own)
+                                      _RailAction(
+                                        tooltip:
+                                            appText.storiesViewerReportTooltip,
+                                        onPressed: report,
+                                        icon: const Icon(Icons.flag_outlined),
+                                      ),
+                                    // Own story: Delete sits in the "more" menu.
+                                    if (state.own)
+                                      deleting
+                                          ? const Padding(
+                                              padding: EdgeInsets.fromLTRB(
+                                                12,
+                                                12,
+                                                12,
+                                                26,
+                                              ),
+                                              child: SizedBox.square(
+                                                dimension: 24,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      color: Colors.white,
+                                                    ),
+                                              ),
+                                            )
+                                          : _RailAction(
+                                              key: const ValueKey(
+                                                'story-more-menu',
+                                              ),
+                                              tooltip: appText
+                                                  .storiesViewerMoreTooltip,
+                                              onPressed: more,
+                                              icon: const Icon(
+                                                Icons.more_horiz,
+                                              ),
+                                            ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            // The strip opens to the left of the React
+                            // button, the top item of a viewer's rail.
+                            if (picking)
+                              Positioned(
+                                top: 2,
+                                right: 54,
+                                child: _ReactionStrip(
+                                  maxWidth:
+                                      MediaQuery.sizeOf(context).width - 96,
+                                  selected: story.reaction,
+                                  onSelected: react,
                                 ),
                               ),
                           ],
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
     },
+  );
+}
+
+const _railShadows = [Shadow(blurRadius: 6, color: Colors.black54)];
+
+/// One action in the right-hand rail (Reels style): an icon button with its
+/// count underneath. Without [onPressed] it only shows the count.
+class _RailAction extends StatelessWidget {
+  const _RailAction({
+    super.key,
+    required this.icon,
+    this.count,
+    this.tooltip,
+    this.onPressed,
+  });
+
+  final Widget icon;
+  final int? count;
+  final String? tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = IconThemeData(
+      color: Colors.white,
+      size: 30,
+      shadows: _railShadows,
+    );
+    final button = onPressed == null
+        ? SizedBox.square(
+            dimension: 48,
+            child: Center(
+              child: IconTheme.merge(
+                data: theme,
+                child: SizedBox.square(dimension: 30, child: icon),
+              ),
+            ),
+          )
+        : IconButton(
+            tooltip: tooltip,
+            onPressed: onPressed,
+            iconSize: 30,
+            color: Colors.white,
+            icon: IconTheme.merge(
+              data: theme,
+              child: SizedBox.square(dimension: 30, child: icon),
+            ),
+          );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          button,
+          if (count != null)
+            Text(
+              NumberFormat.compact(locale: 'en').format(count),
+              style: Styles.quicksand12.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                shadows: _railShadows,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The six reactions in a pill beside the React button. Large text scales
+/// shrink the strip to fit instead of pushing it off screen.
+class _ReactionStrip extends StatelessWidget {
+  const _ReactionStrip({
+    required this.maxWidth,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final double maxWidth;
+  final String? selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: maxWidth),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Palette.surface2,
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: const [BoxShadow(blurRadius: 12, color: Colors.black45)],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final emoji in storyReactions)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: appText.storiesViewerReactTooltip(emoji),
+                  onPressed: () => onSelected(emoji),
+                  icon: Text(
+                    selected == emoji ? '$emoji✓' : emoji,
+                    style: Styles.quicksand25,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 }
 

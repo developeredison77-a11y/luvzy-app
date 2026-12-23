@@ -103,6 +103,8 @@ void main() {
     expect(find.byTooltip(_en.storiesViewerCommentsTooltip), findsOneWidget);
     expect(kit.adapter.sent('POST', '/home/stories/11/view'), hasLength(1));
 
+    await tester.tap(find.byTooltip(_en.storiesViewerReactOpen));
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.byTooltip(_en.storiesViewerReactTooltip('🔥')));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
@@ -110,7 +112,13 @@ void main() {
       'reaction': '🔥',
       'active': true,
     });
-    expect(find.text('🔥✓'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('story-react')),
+        matching: find.text('🔥'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byTooltip(_en.storiesViewerClose));
     await pumpRoute(tester);

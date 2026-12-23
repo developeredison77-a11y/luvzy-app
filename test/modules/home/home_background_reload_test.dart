@@ -23,7 +23,8 @@ void main() {
     pending = false;
     home = HomeKit(kit);
     lifecycle = AppLifecycle();
-    bloc = home.homeBloc(lifecycle: lifecycle, reopenPending: () => pending)..add(const HomeStarted());
+    bloc = home.homeBloc(lifecycle: lifecycle, reopenPending: () => pending)
+      ..add(const HomeStarted());
     await bloc.stream.firstWhere((s) => s is HomeLoaded);
     await _settle();
   });
@@ -115,7 +116,6 @@ void main() {
     await _settle();
     expect(active(), before + 1);
   });
-
 
   test('resume after the hub stopped: no reload until the announced '
       'reconnect, then exactly one', () async {

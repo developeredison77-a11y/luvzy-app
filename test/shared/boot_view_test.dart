@@ -62,26 +62,53 @@ void main() {
     await tester.pumpWidget(_app());
     const period = ProgressiveDotLoader.period;
 
-    // Each dot peaks in its own slice of the cycle (0.2, 0.4 and 0.6).
+    // Each dot peaks a third of a cycle after the one on its left (1/6, 1/2
+    // and 5/6 of the cycle).
     int brightest() {
       final values = _opacities(tester);
       return values.indexOf(values.reduce((a, b) => a > b ? a : b));
     }
 
-    await tester.pump(period * 0.2);
+    await tester.pump(period * (1 / 6));
     expect(brightest(), 0);
     expect(_opacities(tester)[0], closeTo(1, 0.01));
-    await tester.pump(period * 0.2);
+    await tester.pump(period * (1 / 3));
     expect(brightest(), 1);
-    await tester.pump(period * 0.2);
+    expect(_opacities(tester)[1], closeTo(1, 0.01));
+    await tester.pump(period * (1 / 3));
     expect(brightest(), 2);
-    // Between pulses every dot rests at the low opacity, then the cycle repeats.
-    await tester.pump(period * 0.3);
-    for (final value in _opacities(tester)) {
-      expect(value, closeTo(ProgressiveDotLoader.restOpacity, 0.01));
-    }
-    await tester.pump(period * 0.3);
+    expect(_opacities(tester)[2], closeTo(1, 0.01));
+    // The next cycle starts again on the left.
+    await tester.pump(period * (1 / 3));
     expect(brightest(), 0);
+  });
+
+  testWidgets('the wave never pauses: a dot is always lit, across cycles', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app());
+    const period = ProgressiveDotLoader.period;
+    const steps = 48;
+    var previous = _opacities(tester);
+    // Two full cycles in small steps: no moment where every dot rests, and
+    // no jump between frames (including the wrap from one cycle to the next).
+    for (var i = 0; i < steps * 2; i++) {
+      await tester.pump(period ~/ steps);
+      final values = _opacities(tester);
+      expect(
+        values.reduce((a, b) => a > b ? a : b),
+        greaterThan(0.5),
+        reason: 'step $i: one dot is always lighting up',
+      );
+      for (var d = 0; d < 3; d++) {
+        expect(
+          (values[d] - previous[d]).abs(),
+          lessThan(0.2),
+          reason: 'step $i dot $d moves smoothly',
+        );
+      }
+      previous = values;
+    }
   });
 
   testWidgets('with reduced motion the dots stay still', (tester) async {

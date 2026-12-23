@@ -198,13 +198,27 @@ void main() {
         'reaction_count': 2,
       });
     await openViewer(tester);
+    // Reels layout: one React button in the right-hand rail opens the strip.
+    expect(find.byTooltip(_en.storiesViewerReactTooltip('🔥')), findsNothing);
+    await tester.tap(find.byTooltip(_en.storiesViewerReactOpen));
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.byTooltip(_en.storiesViewerReactTooltip('🔥')));
     await settle(tester);
     expect(kit.adapter.sent('PUT', '/home/stories/11/reaction').single.json, {
       'reaction': '🔥',
       'active': true,
     });
-    expect(find.text('🔥✓'), findsOneWidget);
+    // The strip closes; the rail shows the chosen reaction and the count.
+    expect(find.byTooltip(_en.storiesViewerReactTooltip('🔥')), findsNothing);
+    final react = find.byKey(const ValueKey('story-react'));
+    expect(
+      find.descendant(of: react, matching: find.text('🔥')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: react, matching: find.text('2')),
+      findsOneWidget,
+    );
     expect(find.text(_en.storiesViewerReactionSent), findsOneWidget);
     await closeViewer(tester);
     AppToast.dismiss();
@@ -282,6 +296,32 @@ void main() {
     expect(progress(tester)!, greaterThan(resumed));
     await closeViewer(tester);
   });
+
+  testWidgets(
+    'the reaction strip holds the clock; a tap outside closes it unsent',
+    (tester) async {
+      stories.replyStories();
+      kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
+      await openViewer(tester);
+      await tester.tap(find.byTooltip(_en.storiesViewerReactOpen));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        find.byTooltip(_en.storiesViewerReactTooltip('❤️')),
+        findsOneWidget,
+      );
+      final held = progress(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(progress(tester), held);
+      await tester.tapAt(const Offset(40, 400));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byTooltip(_en.storiesViewerReactTooltip('❤️')), findsNothing);
+      expect(kit.adapter.sent('PUT', '/home/stories/11/reaction'), isEmpty);
+      final resumed = progress(tester)!;
+      await tester.pump(const Duration(seconds: 1));
+      expect(progress(tester)!, greaterThan(resumed));
+      await closeViewer(tester);
+    },
+  );
 
   testWidgets('the viewer has no pause control, only close', (tester) async {
     stories.replyStories();
@@ -438,10 +478,18 @@ void main() {
     (tester) async {
       stories.replyStories(feed: [], mine: [storyJson(4, 1, 'Me', mine: true)]);
       await openViewer(tester, id: 4);
-      expect(find.text(_en.storiesViewerStats(2, 1, 3)), findsOneWidget);
+      // Counts sit in the right-hand rail: 3 views, 1 reaction, 2 comments.
+      Finder inRail(String key, String text) => find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.text(text),
+      );
+      expect(inRail('story-views', '3'), findsOneWidget);
+      expect(inRail('story-reactions', '1'), findsOneWidget);
+      expect(inRail('story-comments', '2'), findsOneWidget);
       expect(find.byTooltip(_en.storiesViewerReportTooltip), findsNothing);
+      expect(find.byTooltip(_en.storiesViewerReactOpen), findsNothing);
       expect(find.byTooltip(_en.storiesViewerReactTooltip('🔥')), findsNothing);
-      // Delete is in the "more" menu at the top, not a button at the bottom.
+      // Delete is in the "more" menu of the rail, not a separate button.
       expect(find.text(_en.storiesDeleteMenuItem), findsNothing);
       await tester.tap(find.byTooltip(_en.storiesViewerMoreTooltip));
       await tester.pump(const Duration(milliseconds: 400));

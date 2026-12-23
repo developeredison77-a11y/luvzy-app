@@ -40,7 +40,8 @@ class ReferralRewardsList extends StatelessWidget {
                 container: true,
                 label:
                     '${reward.name}. ${l10n.referralsRewardCoins(reward.coins)}. '
-                    '${referralRewardStatusLabel(reward.status)}',
+                    '${referralRewardStatusLabel(reward.status)}'
+                    '${reward.status == 'voided' ? '. ${l10n.referralsRewardNotApprovedNote}' : ''}',
                 excludeSemantics: true,
                 child: Row(
                   children: [
@@ -63,6 +64,16 @@ class ReferralRewardsList extends StatelessWidget {
                               color: colors.textMuted,
                             ),
                           ),
+                          // Rejected by our team: generic, no reason shown.
+                          if (reward.status == 'voided') ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              l10n.referralsRewardNotApprovedNote,
+                              style: Styles.quicksand12.copyWith(
+                                color: colors.textMuted,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/text/text.dart';
@@ -26,7 +28,9 @@ class BootView extends StatelessWidget {
   );
 }
 
-/// Three dots that fade in and out one after another, left to right.
+/// Three dots that light up one after another, left to right, as one
+/// continuous rolling wave: some dot is always brightening, with no pause
+/// between cycles, until the loader is replaced.
 ///
 /// One controller drives all three dots through [FadeTransition]s, so each
 /// frame only repaints three small opacity layers (no rebuilds). The
@@ -60,25 +64,13 @@ class _ProgressiveDotLoaderState extends State<ProgressiveDotLoader>
     duration: ProgressiveDotLoader.period,
   );
 
-  /// Each dot pulses during its own slice of the cycle, staggered by a third.
-  late final List<Animation<double>> _opacities = List.generate(3, (index) {
-    final start = index / 3 * 0.6;
-    return TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween(begin: ProgressiveDotLoader.restOpacity, end: 1),
-        weight: 1,
-      ),
-      TweenSequenceItem(
-        tween: Tween(begin: 1, end: ProgressiveDotLoader.restOpacity),
-        weight: 1,
-      ),
-    ]).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Interval(start, start + 0.4, curve: Curves.easeInOut),
-      ),
-    );
-  });
+  /// Each dot follows the same periodic wave, a third of a cycle behind the
+  /// dot on its left (peaks at 1/6, 1/2 and 5/6 of the cycle). The wave is
+  /// periodic, so the end of one cycle flows into the next without a jump.
+  late final List<Animation<double>> _opacities = List.generate(
+    3,
+    (index) => _controller.drive(_DotWave(peak: (index + 0.5) / 3)),
+  );
 
   @override
   void didChangeDependencies() {
@@ -120,5 +112,22 @@ class _ProgressiveDotLoaderState extends State<ProgressiveDotLoader>
         ],
       ),
     );
+  }
+}
+
+/// Opacity of one dot over a cycle: a smooth periodic pulse that is brightest
+/// at [peak] and rests at [ProgressiveDotLoader.restOpacity] half a cycle
+/// away. Squaring the raised cosine narrows the pulse so it reads as a
+/// highlight travelling across the dots.
+class _DotWave extends Animatable<double> {
+  const _DotWave({required this.peak});
+
+  final double peak;
+
+  @override
+  double transform(double t) {
+    final raised = (1 + math.cos(2 * math.pi * (t - peak))) / 2;
+    const rest = ProgressiveDotLoader.restOpacity;
+    return rest + (1 - rest) * raised * raised;
   }
 }
