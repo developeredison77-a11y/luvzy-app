@@ -130,6 +130,28 @@ void main() {
       expect(IndianMobileInputFormatter.fromHint('+915876543210'), isNull);
       expect(IndianMobileInputFormatter.fromHint('98765'), isNull);
       expect(IndianMobileInputFormatter.fromHint(null), isNull);
+      // Another country's mobile is never taken for an Indian one.
+      expect(IndianMobileInputFormatter.fromHint('+447911123456'), isNull);
+      expect(IndianMobileInputFormatter.fromHint('+14155550199'), isNull);
+      expect(IndianMobileInputFormatter.fromHint('+9719876543210'), isNull);
+    });
+
+    test('fromHint accepts the formats Google returns', () {
+      for (final value in [
+        '9876543210',
+        '09876543210',
+        '+919876543210',
+        '91 98765-43210',
+        '00919876543210',
+        // A SIM that stores 91… (no +) gets the phone's region code in front:
+        // +91 again, or +44 on a phone set to the UK (seen on a Realme RMX5250).
+        '+91919876543210',
+        '+44919876543210',
+        '+1919876543210',
+        '+91 0 98765 43210',
+      ]) {
+        expect(IndianMobileInputFormatter.fromHint(value), '9876543210');
+      }
     });
   });
 
