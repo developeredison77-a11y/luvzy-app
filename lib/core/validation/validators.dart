@@ -11,6 +11,15 @@ enum DateOfBirthError { required, tooYoung, implausible }
 abstract final class AccountAge {
   static const minimum = 18;
   static const maximum = 110;
+
+  /// The latest date of birth that is [minimum] years old today. 29 Feb
+  /// falls back to 28 Feb in a non-leap year (never rolls into March).
+  static DateTime latestBirthDate({DateTime? today}) {
+    final now = today ?? DateTime.now();
+    final year = now.year - minimum;
+    final lastDay = DateTime(year, now.month + 1, 0).day;
+    return DateTime(year, now.month, now.day > lastDay ? lastDay : now.day);
+  }
 }
 
 /// A ten-digit Indian mobile number starting with 6, 7, 8 or 9.

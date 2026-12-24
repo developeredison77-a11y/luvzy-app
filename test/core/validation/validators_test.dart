@@ -48,5 +48,21 @@ void main() {
       );
       expect(validateAdultDate(null), DateOfBirthError.required);
     });
+    test('latest birth date is exactly 18 today and passes the 18+ check', () {
+      final today = DateTime(2026, 12, 24);
+      final latest = AccountAge.latestBirthDate(today: today);
+      expect(latest, DateTime(2008, 12, 24));
+      expect(validateAdultDate(latest, today: today), isNull);
+      expect(
+        validateAdultDate(latest.add(const Duration(days: 1)), today: today),
+        DateOfBirthError.tooYoung,
+      );
+    });
+    test('latest birth date on 29 Feb falls back to 28 Feb, not March', () {
+      final today = DateTime(2028, 2, 29);
+      final latest = AccountAge.latestBirthDate(today: today);
+      expect(latest, DateTime(2010, 2, 28));
+      expect(validateAdultDate(latest, today: today), isNull);
+    });
   });
 }

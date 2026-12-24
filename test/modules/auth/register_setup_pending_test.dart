@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
+import 'package:luvzy_app/core/validation/validators.dart';
+import 'package:luvzy_app/modules/profile/edit_profile/presentation/widgets/date_of_birth_field.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/account.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/registration.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/session_change.dart';
@@ -139,8 +141,13 @@ void main() {
       expect(body['account_type'], 'girl');
       expect(body['name'], 'Asha Rao');
       expect(body['adult_consent'], true);
-      final year = DateTime.now().year - 25;
-      expect(body['date_of_birth'], '$year-01-01');
+      // The field starts on today - 18 years and the picker keeps it.
+      final dob = AccountAge.latestBirthDate();
+      String two(int n) => n.toString().padLeft(2, '0');
+      expect(
+        body['date_of_birth'],
+        '${dob.year}-${two(dob.month)}-${two(dob.day)}',
+      );
       expect(body['registration_token'], '1234567890abcdefABCDEF1234');
       expect(stack.tokens.token, 'tok');
       // The gate takes it from here (to the waiting page for her).
@@ -182,10 +189,16 @@ void main() {
       expect(find.text('The name has already been taken.'), findsNothing);
     });
 
-    testWidgets('a missing date of birth is caught before any request', (
+    testWidgets('the date of birth starts on today - 18 years, with no error', (
       tester,
     ) async {
       await pumpRegister(tester);
+      final field = tester.widget<DateOfBirthField>(
+        find.byType(DateOfBirthField),
+      );
+      expect(field.value, AccountAge.latestBirthDate());
+      expect(field.errorText, isNull);
+
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Full name'),
         'Asha Rao',
@@ -193,11 +206,14 @@ void main() {
       await tester.ensureVisible(find.text('Create account').last);
       await tester.tap(find.text('Create account').last);
       await tester.pumpAndSettle();
-      expect(find.text('Please select your date of birth.'), findsOneWidget);
-      expect(stack.adapter.requests, isEmpty);
-
-      await pickBirthDate(tester);
+      // The pre-filled date passes the 18+ check: no date message.
       expect(find.text('Please select your date of birth.'), findsNothing);
+      expect(
+        tester
+            .widget<DateOfBirthField>(find.byType(DateOfBirthField))
+            .errorText,
+        isNull,
+      );
     });
 
     testWidgets('an invalid name is caught before any request', (tester) async {

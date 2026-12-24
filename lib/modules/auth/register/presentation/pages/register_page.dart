@@ -55,7 +55,8 @@ class _RegisterPageState extends State<RegisterPage> {
   final _referral = TextEditingController();
   final _fields = EditedFields();
   String _accountType = Account.roleGirl;
-  DateTime? _dateOfBirth;
+  // Starts on the latest 18+ date (today - 18 years); the member can change it.
+  DateTime? _dateOfBirth = AccountAge.latestBirthDate();
   DateOfBirthError? _dobError;
   bool _adultConsent = false;
   bool _notifications = true;
