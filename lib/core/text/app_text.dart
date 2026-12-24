@@ -149,8 +149,6 @@ class AppText {
 
   String get authSetupDobChoose => 'Choose date';
 
-  String get authSetupDobLabel => 'Date of birth';
-
   String get authSetupEyebrow => 'Your profile';
 
   String get authSetupInterestArt => 'Art';

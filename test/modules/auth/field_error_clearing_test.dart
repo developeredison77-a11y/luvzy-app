@@ -290,7 +290,7 @@ void main() {
         ],
       );
       Future<void> pickDate() async {
-        await tester.tap(find.byIcon(Icons.calendar_today_rounded));
+        await tester.tap(find.byIcon(Icons.calendar_today_outlined));
         await tester.pumpAndSettle();
         await tester.tap(find.text('OK'));
         await tester.pumpAndSettle();

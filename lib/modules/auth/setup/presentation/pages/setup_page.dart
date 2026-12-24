@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/validation/validators.dart';
-import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
@@ -14,6 +12,7 @@ import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../domain/entities/registration.dart';
 import '../../../domain/usecases/get_current_account.dart';
+import '../../../../profile/edit_profile/presentation/widgets/date_of_birth_field.dart';
 import '../bloc/setup_bloc.dart';
 import '../bloc/setup_event.dart';
 import '../bloc/setup_state.dart';
@@ -65,18 +64,7 @@ class _SetupPageState extends State<SetupPage> {
     super.dispose();
   }
 
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final latest = DateTime(now.year - AccountAge.minimum, now.month, now.day);
-    final picked = await showDatePicker(
-      context: context,
-      // As at sign-up: 1 January, 25 years ago, calendar only (no typing).
-      initialDate: _dateOfBirth ?? DateTime(now.year - 25, 1, 1),
-      initialEntryMode: DatePickerEntryMode.calendarOnly,
-      firstDate: DateTime(now.year - AccountAge.maximum),
-      lastDate: latest,
-    );
-    if (picked == null || !mounted) return;
+  void _dateChosen(DateTime picked) {
     setState(() {
       _dateOfBirth = picked;
       _dobError = null;
@@ -107,7 +95,6 @@ class _SetupPageState extends State<SetupPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
-    final colors = AppColors.of(context);
     return Scaffold(
       body: SafeArea(
         child: BlocConsumer<SetupBloc, SetupState>(
@@ -125,7 +112,6 @@ class _SetupPageState extends State<SetupPage> {
           },
           builder: (context, state) {
             final busy = state is SetupSaving || state is SetupSaved;
-            final dob = _dateOfBirth;
             final dobError = switch ((_dobError, state)) {
               (final DateOfBirthError local?, _) => l10n.dateOfBirthError(
                 local,
@@ -141,26 +127,12 @@ class _SetupPageState extends State<SetupPage> {
                   title: l10n.authSetupTitle,
                   subtitle: l10n.authSetupSubtitle,
                 ),
-                InkWell(
-                  onTap: busy ? null : _pickDate,
-                  borderRadius: BorderRadius.circular(15),
-                  child: InputDecorator(
-                    decoration: InputDecoration(
-                      labelText: l10n.authSetupDobLabel,
-                      errorText: dobError,
-                      suffixIcon: const Icon(Icons.calendar_today_rounded),
-                    ),
-                    child: Text(
-                      dob == null
-                          ? l10n.authSetupDobChoose
-                          : DateFormat.yMMMd(l10n.localeName).format(dob),
-                      style: Styles.quicksand15.copyWith(
-                        color: dob == null
-                            ? colors.textDim
-                            : colors.textPrimary,
-                      ),
-                    ),
-                  ),
+                // The same picker as sign-up and edit profile (18+ only).
+                DateOfBirthField(
+                  value: _dateOfBirth,
+                  errorText: dobError,
+                  enabled: !busy,
+                  onChanged: _dateChosen,
                 ),
                 const SizedBox(height: 16),
                 TextField(
