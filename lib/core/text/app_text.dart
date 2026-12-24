@@ -2646,6 +2646,22 @@ class AppText {
 
   String get storiesViewerMoreTooltip => 'More options';
 
+  String get storiesViewersTooltip => 'Viewers';
+
+  String get storiesViewersTitle => 'Viewers';
+
+  String storiesViewersCount(int count) {
+    return count == 1 ? '1 viewer' : '$count viewers';
+  }
+
+  String get storiesViewersEmpty => 'No views yet';
+
+  String get storiesReportMenuItem => 'Report';
+
+  String storiesOpenProfile(Object name) {
+    return 'Open $name\'s profile';
+  }
+
   String get storiesDeleteMenuItem => 'Delete story';
 
   String storiesViewerOwnLine(Object status) {
@@ -2661,8 +2677,6 @@ class AppText {
   String get storiesViewerReactionRemoved => 'Reaction removed.';
 
   String get storiesViewerReactionSent => 'Reaction sent.';
-
-  String get storiesViewerReportTooltip => 'Report story';
 
   String storiesViewerStats(Object comments, Object reactions, Object views) {
     return '$views views · $reactions reactions · $comments comments';

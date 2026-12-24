@@ -5,6 +5,7 @@ import '../entities/story_comment.dart';
 import '../entities/story_media_file.dart';
 import '../entities/story_report.dart';
 import '../entities/story_settings.dart';
+import '../entities/story_viewer.dart';
 
 /// Stories, reactions, comments, uploads and reports. Every method throws
 /// a `Failure` when the call fails.
@@ -37,6 +38,10 @@ abstract class StoriesRepository {
   Future<CommentsPage> comments(int storyId, {int page = 1});
 
   Future<CommentsPage> replies(int storyId, int commentId, {int page = 1});
+
+  /// Viewers of the member's own story, newest first. Fails with not found
+  /// for a story that is not the member's.
+  Future<StoryViewersPage> viewers(int storyId, {int page = 1});
 
   /// Posts a comment, or a reply when [parentId] is set. A retry of the
   /// same draft reuses [idempotencyKey].

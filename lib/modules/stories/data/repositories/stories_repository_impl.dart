@@ -12,6 +12,7 @@ import '../../domain/entities/story_comment.dart';
 import '../../domain/entities/story_media_file.dart';
 import '../../domain/entities/story_report.dart';
 import '../../domain/entities/story_settings.dart';
+import '../../domain/entities/story_viewer.dart';
 import '../../domain/repositories/stories_repository.dart';
 import '../datasources/stories_remote_data_source.dart';
 import '../models/stories_models.dart';
@@ -97,6 +98,12 @@ class StoriesRepositoryImpl implements StoriesRepository {
           await _remote.replies(storyId, commentId, page: page),
         ),
       );
+
+  @override
+  Future<StoryViewersPage> viewers(int storyId, {int page = 1}) => guardApi(
+    () async =>
+        StoriesModels.viewersPage(await _remote.viewers(storyId, page: page)),
+  );
 
   @override
   Future<StoryComment> postComment(

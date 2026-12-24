@@ -60,6 +60,10 @@ class StoriesRemoteDataSource {
     required int page,
   }) => _api.get(ApiSupport.storyReplies(id, commentId), query: {'page': page});
 
+  /// `GET /home/stories/{id}/viewers?page=` (owner only).
+  Future<Map<String, Object?>> viewers(int id, {required int page}) =>
+      _api.get(ApiSupport.storyViewers(id), query: {'page': page});
+
   /// `POST /home/stories/{id}/comments`.
   Future<Map<String, Object?>> postComment(int id, Map<String, Object?> body) =>
       _api.post(ApiSupport.storyComments(id), body: body);

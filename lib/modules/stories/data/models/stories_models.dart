@@ -6,6 +6,7 @@ import '../../domain/entities/story_author.dart';
 import '../../domain/entities/story_comment.dart';
 import '../../domain/entities/story_media_file.dart';
 import '../../domain/entities/story_settings.dart';
+import '../../domain/entities/story_viewer.dart';
 
 /// Maps the stories API's JSON to domain entities. Media URLs are re-rooted
 /// on the configured API origin; text is kept exactly as received.
@@ -31,6 +32,13 @@ abstract final class StoriesModels {
       city: asStringOrNull(map['city']),
       photoUrl: photo == null ? null : ApiSupport.resolveMediaUrl(photo),
     );
+  }
+
+  static String? _photo(Object? value) {
+    final photo = asStringOrNull(value);
+    return photo == null || photo.isEmpty
+        ? null
+        : ApiSupport.resolveMediaUrl(photo);
   }
 
   static String? _reason(Object? value) {
@@ -93,6 +101,7 @@ abstract final class StoriesModels {
       replyCount: asInt(map['reply_count']),
       authorId: asInt(author['id']),
       authorName: asString(author['name']),
+      authorPhotoUrl: _photo(author['photo']),
     );
   }
 
@@ -103,6 +112,32 @@ abstract final class StoriesModels {
       items: asList(data['data']).map(comment).toList(growable: false),
       currentPage: asInt(data['current_page'], 1),
       lastPage: asInt(data['last_page'], 1),
+    );
+  }
+
+  static StoryViewer viewer(Object? json) {
+    final map = asMap(json);
+    final member = asMap(map['viewer']);
+    final reaction = asStringOrNull(map['reaction']);
+    return StoryViewer(
+      id: asInt(map['id']),
+      memberId: asInt(member['id']),
+      name: asString(member['name']),
+      photoUrl: _photo(member['photo']),
+      viewedAt: asDate(map['viewed_at'])?.toLocal(),
+      reaction: reaction == null || reaction.isEmpty ? null : reaction,
+    );
+  }
+
+  /// The backend nests the paginator under `data`.
+  static StoryViewersPage viewersPage(Map<String, Object?> json) {
+    final data = asMap(json['data']);
+    final items = asList(data['data']).map(viewer).toList(growable: false);
+    return StoryViewersPage(
+      items: items,
+      currentPage: asInt(data['current_page'], 1),
+      lastPage: asInt(data['last_page'], 1),
+      total: asInt(data['total'], items.length),
     );
   }
 

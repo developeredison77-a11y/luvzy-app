@@ -206,7 +206,7 @@ void main() {
       'data': commentJson(8, 'Same!', parent: 5, mine: true),
     });
     await show(tester);
-    await tester.tap(find.byTooltip(appText.storiesCommentsReply));
+    await tester.tap(find.text(appText.storiesCommentsReply));
     await tester.pump();
     await tester.enterText(find.byType(TextField), 'Same!');
     await tester.tap(find.byTooltip(appText.storiesCommentsSend));

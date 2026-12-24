@@ -108,6 +108,7 @@ abstract final class ApiSupport {
       '/home/stories/$id/comments/$comment';
   static String storyReplies(Object id, Object comment) =>
       '/home/stories/$id/comments/$comment/replies';
+  static String storyViewers(Object id) => '/home/stories/$id/viewers';
   static String storyReports(Object id) => '/home/stories/$id/reports';
 
   // ---- Chat ----

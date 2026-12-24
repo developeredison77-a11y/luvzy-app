@@ -14,6 +14,7 @@ import 'package:luvzy_app/modules/stories/domain/usecases/get_my_stories.dart';
 import 'package:luvzy_app/modules/stories/domain/usecases/get_story_comments.dart';
 import 'package:luvzy_app/modules/stories/domain/usecases/get_story_feed.dart';
 import 'package:luvzy_app/modules/stories/domain/usecases/get_story_settings.dart';
+import 'package:luvzy_app/modules/stories/domain/usecases/get_story_viewers.dart';
 import 'package:luvzy_app/modules/stories/domain/usecases/mark_story_viewed.dart';
 import 'package:luvzy_app/modules/stories/domain/usecases/pick_story_media.dart';
 import 'package:luvzy_app/modules/stories/domain/usecases/post_story_comment.dart';
@@ -26,6 +27,7 @@ import 'package:luvzy_app/modules/stories/domain/usecases/watch_story_changes.da
 import 'package:luvzy_app/modules/stories/mine/presentation/bloc/mine_bloc.dart';
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import 'package:luvzy_app/modules/stories/viewer/presentation/bloc/viewer_bloc.dart';
+import 'package:luvzy_app/modules/stories/viewers/presentation/bloc/story_viewers_bloc.dart';
 
 import '../support/module_test_kit.dart';
 
@@ -79,6 +81,7 @@ Map<String, Object?> commentJson(
   int? parent,
   bool mine = false,
   int replies = 0,
+  String? photo,
 }) => {
   'id': id,
   'parent_id': parent,
@@ -86,7 +89,36 @@ Map<String, Object?> commentJson(
   'created_at': '2026-11-19T09:00:00+00:00',
   'can_delete': mine,
   'reply_count': replies,
-  'author': {'id': mine ? 1 : 9, 'name': mine ? 'Test' : 'Ana'},
+  'author': {'id': mine ? 1 : 9, 'name': mine ? 'Test' : 'Ana', 'photo': photo},
+};
+
+/// One viewer row as the API sends it.
+Map<String, Object?> viewerJson(
+  int id,
+  String name, {
+  String? photo,
+  String? reaction,
+}) => {
+  'id': id,
+  'viewer': {'id': 100 + id, 'name': name, 'photo': photo},
+  'viewed_at': '2026-11-19T09:00:00+00:00',
+  'reaction': reaction,
+};
+
+/// One page of viewers as the API sends it (the paginator sits under data).
+Map<String, Object?> viewersPageJson(
+  List<Map<String, Object?>> rows, {
+  int page = 1,
+  int lastPage = 1,
+  int? total,
+}) => {
+  'data': {
+    'current_page': page,
+    'per_page': 20,
+    'total': total ?? rows.length,
+    'last_page': lastPage,
+    'data': rows,
+  },
 };
 
 /// A picker that hands back [file] (or null for backing out).
@@ -185,6 +217,9 @@ class StoriesKit {
     watchActivity: WatchStoryActivity(repository),
     reportActivity: ReportStoryActivity(repository),
   );
+
+  StoryViewersBloc viewersBloc() =>
+      StoryViewersBloc(getViewers: GetStoryViewers(repository));
 
   CommentsBloc commentsBloc({String Function()? newKey}) => CommentsBloc(
     getComments: GetStoryComments(repository),

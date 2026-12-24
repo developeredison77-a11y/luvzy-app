@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../../../../core/api/media_auth.dart';
 import '../../../../../core/navigation/app_routes.dart';
+import '../../../../../injection_container.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
@@ -18,13 +19,21 @@ import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../domain/entities/story.dart';
 import '../../../domain/entities/story_report.dart';
 import '../../../presentation/story_labels.dart';
+import '../../../presentation/story_profile_tap.dart';
+import '../../../viewers/presentation/bloc/story_viewers_bloc.dart';
+import '../../../viewers/presentation/bloc/story_viewers_event.dart';
+import '../../../viewers/presentation/widgets/story_viewers_sheet.dart';
 import '../bloc/viewer_bloc.dart';
 import '../bloc/viewer_event.dart';
 import '../bloc/viewer_state.dart';
 import '../widgets/story_media_view.dart';
 
 class StoryViewerPage extends StatefulWidget {
-  const StoryViewerPage({super.key});
+  const StoryViewerPage({this.viewersBloc, super.key});
+
+  /// Makes the viewers sheet's bloc; the app's container when null.
+  final StoryViewersBloc Function()? viewersBloc;
+
   @override
   State<StoryViewerPage> createState() => _StoryViewerPageState();
 }
@@ -225,6 +234,55 @@ class _StoryViewerPageState extends State<StoryViewerPage>
     if (!mounted) return;
     hold(() => modal = false);
     if (chosen == true) await delete();
+  }
+
+  Future<void> openProfile(int memberId) async {
+    hold(() {
+      modal = true;
+      picking = false;
+    });
+    await context.push(AppRoutes.memberProfileFullFor(memberId));
+    if (mounted) hold(() => modal = false);
+  }
+
+  /// The "more" sheet of someone else's story: Report.
+  Future<void> viewerMenu() async {
+    hold(() {
+      modal = true;
+      picking = false;
+    });
+    final chosen = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.flag_outlined, color: Palette.gold),
+          title: Text(appText.storiesReportMenuItem),
+          onTap: () => Navigator.pop(context, true),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    hold(() => modal = false);
+    if (chosen == true) await report();
+  }
+
+  /// The members who viewed the member's own [story].
+  Future<void> openViewers(Story story) async {
+    hold(() {
+      modal = true;
+      picking = false;
+    });
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => BlocProvider(
+        create: (_) =>
+            (widget.viewersBloc?.call() ?? sl<StoryViewersBloc>())
+              ..add(StoryViewersStarted(story.id)),
+        child: const StoryViewersSheet(),
+      ),
+    );
+    if (mounted) hold(() => modal = false);
   }
 
   Future<void> openComments(Story story) async {
@@ -498,40 +556,48 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                                 Expanded(
                                   child: Padding(
                                     padding: const EdgeInsets.only(bottom: 14),
-                                    child: Row(
-                                      children: [
-                                        MemberAvatar(
-                                          name: story.author.name,
-                                          photoUrl: story.author.photoUrl,
-                                          size: 40,
-                                        ),
-                                        const SizedBox(width: 9),
-                                        Flexible(
-                                          child: Text(
-                                            state.own
-                                                ? appText.storiesViewerOwnLine(
-                                                    storyStatusLabel(
-                                                      appText,
-                                                      story,
-                                                    ),
-                                                  )
-                                                : appText
-                                                      .storiesViewerAuthorLine(
-                                                        storyAgo(
-                                                          appText,
-                                                          story.publishedAt,
-                                                        ),
-                                                        story.author.name,
-                                                      ),
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Styles.quicksand13Bold
-                                                .copyWith(
-                                                  shadows: _railShadows,
-                                                ),
+                                    child: StoryProfileTap(
+                                      name: story.author.name,
+                                      onTap: state.own
+                                          ? null
+                                          : () => openProfile(story.author.id),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          MemberAvatar(
+                                            name: story.author.name,
+                                            photoUrl: story.author.photoUrl,
+                                            size: 40,
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(width: 9),
+                                          Flexible(
+                                            child: Text(
+                                              state.own
+                                                  ? appText
+                                                        .storiesViewerOwnLine(
+                                                          storyStatusLabel(
+                                                            appText,
+                                                            story,
+                                                          ),
+                                                        )
+                                                  : appText
+                                                        .storiesViewerAuthorLine(
+                                                          storyAgo(
+                                                            appText,
+                                                            story.publishedAt,
+                                                          ),
+                                                          story.author.name,
+                                                        ),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Styles.quicksand13Bold
+                                                  .copyWith(
+                                                    shadows: _railShadows,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -540,7 +606,25 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     if (state.own) ...[
-                                      // The owner sees the activity counts.
+                                      // The owner sees the activity counts;
+                                      // the eye opens the list of viewers.
+                                      _RailAction(
+                                        key: const ValueKey('story-views'),
+                                        // A removed story has no viewers list
+                                        // (the server answers 404).
+                                        tooltip:
+                                            story.status == StoryStatus.removed
+                                            ? null
+                                            : appText.storiesViewersTooltip,
+                                        onPressed:
+                                            story.status == StoryStatus.removed
+                                            ? null
+                                            : () => openViewers(story),
+                                        icon: const Icon(
+                                          Icons.visibility_outlined,
+                                        ),
+                                        count: engagement.viewCount,
+                                      ),
                                       Semantics(
                                         label: appText.storiesViewerStats(
                                           engagement.commentCount,
@@ -548,28 +632,14 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                                           engagement.viewCount,
                                         ),
                                         excludeSemantics: true,
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            _RailAction(
-                                              key: const ValueKey(
-                                                'story-views',
-                                              ),
-                                              icon: const Icon(
-                                                Icons.visibility_outlined,
-                                              ),
-                                              count: engagement.viewCount,
-                                            ),
-                                            _RailAction(
-                                              key: const ValueKey(
-                                                'story-reactions',
-                                              ),
-                                              icon: const Icon(
-                                                Icons.favorite_border,
-                                              ),
-                                              count: engagement.reactionCount,
-                                            ),
-                                          ],
+                                        child: _RailAction(
+                                          key: const ValueKey(
+                                            'story-reactions',
+                                          ),
+                                          icon: const Icon(
+                                            Icons.favorite_border,
+                                          ),
+                                          count: engagement.reactionCount,
                                         ),
                                       ),
                                     ],
@@ -582,6 +652,12 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                                             hold(() => picking = !picking),
                                         icon: story.reaction == null
                                             ? const Icon(Icons.favorite_border)
+                                            : story.reaction ==
+                                                  storyReactions.first
+                                            ? const Icon(
+                                                Icons.favorite,
+                                                color: Colors.red,
+                                              )
                                             : FittedBox(
                                                 child: Text(
                                                   story.reaction!,
@@ -601,16 +677,21 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                                             .storiesViewerCommentsTooltip,
                                         onPressed: () => openComments(story),
                                         icon: const Icon(
-                                          Icons.chat_bubble_outline,
+                                          Icons.mode_comment_outlined,
                                         ),
                                         count: engagement.commentCount,
                                       ),
+                                    // Someone else's story: Report sits in the
+                                    // "more" menu.
                                     if (!state.own)
                                       _RailAction(
+                                        key: const ValueKey(
+                                          'story-viewer-menu',
+                                        ),
                                         tooltip:
-                                            appText.storiesViewerReportTooltip,
-                                        onPressed: report,
-                                        icon: const Icon(Icons.flag_outlined),
+                                            appText.storiesViewerMoreTooltip,
+                                        onPressed: viewerMenu,
+                                        icon: const Icon(Icons.more_vert),
                                       ),
                                     // Own story: Delete sits in the "more" menu.
                                     if (state.own)
@@ -638,9 +719,7 @@ class _StoryViewerPageState extends State<StoryViewerPage>
                                               tooltip: appText
                                                   .storiesViewerMoreTooltip,
                                               onPressed: more,
-                                              icon: const Icon(
-                                                Icons.more_horiz,
-                                              ),
+                                              icon: const Icon(Icons.more_vert),
                                             ),
                                   ],
                                 ),

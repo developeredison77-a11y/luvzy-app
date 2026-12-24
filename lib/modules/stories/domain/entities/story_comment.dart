@@ -12,6 +12,7 @@ class StoryComment extends Equatable {
     this.parentId,
     this.createdAt,
     this.replyCount = 0,
+    this.authorPhotoUrl,
   });
 
   final int id;
@@ -24,6 +25,7 @@ class StoryComment extends Equatable {
   final int replyCount;
   final int authorId;
   final String authorName;
+  final String? authorPhotoUrl;
 
   /// The same comment after a reply was added.
   StoryComment withReplyAdded() => StoryComment(
@@ -35,6 +37,7 @@ class StoryComment extends Equatable {
     replyCount: replyCount + 1,
     authorId: authorId,
     authorName: authorName,
+    authorPhotoUrl: authorPhotoUrl,
   );
 
   /// The same comment after a reply was removed.
@@ -47,6 +50,7 @@ class StoryComment extends Equatable {
     replyCount: replyCount > 0 ? replyCount - 1 : 0,
     authorId: authorId,
     authorName: authorName,
+    authorPhotoUrl: authorPhotoUrl,
   );
 
   @override
@@ -59,6 +63,7 @@ class StoryComment extends Equatable {
     replyCount,
     authorId,
     authorName,
+    authorPhotoUrl,
   ];
 }
 

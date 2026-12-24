@@ -13,6 +13,7 @@ import 'package:luvzy_app/modules/stories/viewer/presentation/pages/story_viewer
 import 'package:luvzy_app/shared/style/app_theme.dart';
 import 'package:luvzy_app/shared/widgets/app_toast.dart';
 import 'package:luvzy_app/shared/widgets/gradient_button.dart';
+import 'package:luvzy_app/shared/widgets/member_avatar.dart';
 
 import '../../fakes/stories/stories_kit.dart';
 import '../../fakes/support/module_test_kit.dart';
@@ -63,6 +64,12 @@ void main() {
           builder: (context, state) => const Scaffold(body: Text('cover')),
         ),
         GoRoute(
+          path: AppRoutes.memberProfileFull,
+          builder: (context, state) => Scaffold(
+            body: Text('profile ${state.pathParameters[AppRoutes.idParam]}'),
+          ),
+        ),
+        GoRoute(
           path: AppRoutes.storyComments,
           builder: (context, state) =>
               const Scaffold(body: Text('comments page')),
@@ -71,7 +78,7 @@ void main() {
           path: AppRoutes.storyViewer,
           builder: (context, state) => BlocProvider(
             create: (_) => stories.viewerBloc()..add(ViewerStarted(id)),
-            child: const StoryViewerPage(),
+            child: StoryViewerPage(viewersBloc: stories.viewersBloc),
           ),
         ),
       ],
@@ -117,7 +124,7 @@ void main() {
     expect(find.textContaining('Ana'), findsOneWidget);
     // No description over the story, as in Facebook stories.
     expect(find.text('Golden hour'), findsNothing);
-    expect(find.byTooltip(_en.storiesViewerReportTooltip), findsOneWidget);
+    expect(find.byTooltip(_en.storiesViewerMoreTooltip), findsOneWidget);
     expect(find.byTooltip(_en.storiesViewerCommentsTooltip), findsOneWidget);
     expect(kit.adapter.sent('POST', '/home/stories/11/view'), hasLength(1));
     await closeViewer(tester);
@@ -227,11 +234,13 @@ void main() {
   });
 
   Future<void> reportAs(WidgetTester tester, String option) async {
-    await tester.tap(find.byTooltip(_en.storiesViewerReportTooltip));
+    await tester.tap(find.byKey(const ValueKey('story-viewer-menu')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text(_en.storiesReportMenuItem));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text(option));
-    await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
     await settle(tester);
   }
@@ -283,7 +292,7 @@ void main() {
     stories.replyStories();
     kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
     await openViewer(tester);
-    await tester.tap(find.byTooltip(_en.storiesViewerReportTooltip));
+    await tester.tap(find.byTooltip(_en.storiesViewerMoreTooltip));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
     final held = progress(tester);
@@ -486,7 +495,7 @@ void main() {
       expect(inRail('story-views', '3'), findsOneWidget);
       expect(inRail('story-reactions', '1'), findsOneWidget);
       expect(inRail('story-comments', '2'), findsOneWidget);
-      expect(find.byTooltip(_en.storiesViewerReportTooltip), findsNothing);
+      expect(find.byKey(const ValueKey('story-viewer-menu')), findsNothing);
       expect(find.byTooltip(_en.storiesViewerReactOpen), findsNothing);
       expect(find.byTooltip(_en.storiesViewerReactTooltip('🔥')), findsNothing);
       // Delete is in the "more" menu of the rail, not a separate button.
@@ -559,6 +568,192 @@ void main() {
     await deleteShown();
     expect(kit.adapter.sent('DELETE', '/home/stories/5'), hasLength(1));
     await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  Future<void> openViewersSheet(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('story-views')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await settle(tester);
+  }
+
+  testWidgets('the eye of an own story opens the viewers sheet', (
+    tester,
+  ) async {
+    stories.replyStories(feed: [], mine: [storyJson(4, 1, 'Me', mine: true)]);
+    kit.adapter.reply(
+      'GET',
+      '/home/stories/4/viewers',
+      200,
+      viewersPageJson([
+        viewerJson(2, 'Aman', reaction: '🔥', photo: 'https://x.test/p.jpg'),
+        viewerJson(1, 'Bela'),
+      ], total: 2),
+    );
+    await openViewer(tester, id: 4);
+    await openViewersSheet(tester);
+    expect(kit.adapter.sent('GET', '/home/stories/4/viewers'), hasLength(1));
+    expect(find.text(_en.storiesViewersTitle), findsOneWidget);
+    // The sheet shows the endpoint's total, the rail the story's count (3).
+    expect(find.text('2 viewers'), findsOneWidget);
+    expect(find.text('Aman'), findsOneWidget);
+    expect(find.text('Bela'), findsOneWidget);
+    expect(find.text('🔥'), findsOneWidget);
+    // A photo that fails to load (or none) shows the initial, no toast.
+    expect(find.text('A'), findsOneWidget);
+    expect(find.text('B'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump(const Duration(milliseconds: 400));
+    await closeViewer(tester);
+  });
+
+  testWidgets('the viewers sheet says when nobody viewed yet', (tester) async {
+    stories.replyStories(feed: [], mine: [storyJson(4, 1, 'Me', mine: true)]);
+    kit.adapter.reply(
+      'GET',
+      '/home/stories/4/viewers',
+      200,
+      viewersPageJson([]),
+    );
+    await openViewer(tester, id: 4);
+    await openViewersSheet(tester);
+    expect(find.text(_en.storiesViewersEmpty), findsOneWidget);
+    expect(find.text('0 viewers'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump(const Duration(milliseconds: 400));
+    await closeViewer(tester);
+  });
+
+  // The viewer never shows removed stories (the own group keeps approved and
+  // pending ones), so the inert eye for `removed` cannot be reached from the
+  // page; a pending story, which the server answers with an empty list, keeps
+  // a working eye.
+  testWidgets('a pending own story keeps a working eye with an empty list', (
+    tester,
+  ) async {
+    stories.replyStories(
+      feed: [],
+      mine: [storyJson(4, 1, 'Me', mine: true, status: 'pending')],
+    );
+    kit.adapter.reply(
+      'GET',
+      '/home/stories/4/viewers',
+      200,
+      viewersPageJson([]),
+    );
+    await openViewer(tester, id: 4);
+    final views = find.byKey(const ValueKey('story-views'));
+    expect(
+      find.descendant(of: views, matching: find.text('3')),
+      findsOneWidget,
+    );
+    await openViewersSheet(tester);
+    expect(find.text(_en.storiesViewersEmpty), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump(const Duration(milliseconds: 400));
+    await closeViewer(tester);
+  });
+
+  testWidgets('the author line of someone else\'s story opens the profile', (
+    tester,
+  ) async {
+    stories.replyStories();
+    kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
+    await openViewer(tester);
+    await tester.tap(find.textContaining('Ana'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('profile 9'), findsOneWidget);
+    // The story is held while the profile is open, and Back returns to it.
+    router.pop();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('profile 9'), findsNothing);
+    expect(find.textContaining('Ana'), findsOneWidget);
+    await closeViewer(tester);
+  });
+
+  testWidgets('the member\'s own author line does not open a profile', (
+    tester,
+  ) async {
+    stories.replyStories(feed: [], mine: [storyJson(4, 1, 'Me', mine: true)]);
+    await openViewer(tester, id: 4);
+    await tester.tap(find.byType(MemberAvatar));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('profile'), findsNothing);
+    await closeViewer(tester);
+  });
+
+  testWidgets('a viewer row opens that member\'s profile on top of the sheet', (
+    tester,
+  ) async {
+    stories.replyStories(feed: [], mine: [storyJson(4, 1, 'Me', mine: true)]);
+    kit.adapter.reply(
+      'GET',
+      '/home/stories/4/viewers',
+      200,
+      viewersPageJson([viewerJson(2, 'Aman')]),
+    );
+    await openViewer(tester, id: 4);
+    await openViewersSheet(tester);
+    await tester.tap(find.text('Aman'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    // viewerJson gives member id 100 + row id.
+    expect(find.text('profile 102'), findsOneWidget);
+    router.pop();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    // Back returns to the sheet.
+    expect(find.text('Aman'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump(const Duration(milliseconds: 400));
+    await closeViewer(tester);
+  });
+
+  testWidgets('the story clock holds while the viewers sheet is open', (
+    tester,
+  ) async {
+    stories.replyStories(feed: [], mine: [storyJson(4, 1, 'Me', mine: true)]);
+    kit.adapter.reply(
+      'GET',
+      '/home/stories/4/viewers',
+      200,
+      viewersPageJson([viewerJson(2, 'Aman')]),
+    );
+    await openViewer(tester, id: 4);
+    await openViewersSheet(tester);
+    final held = progress(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(progress(tester), held);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump(const Duration(milliseconds: 400));
+    final resumed = progress(tester)!;
+    await tester.pump(const Duration(seconds: 1));
+    expect(progress(tester)!, greaterThan(resumed));
+    await closeViewer(tester);
+  });
+
+  testWidgets('the story clock holds while a profile is open on top', (
+    tester,
+  ) async {
+    stories.replyStories();
+    kit.adapter.reply('POST', '/home/stories/11/view', 200, {'viewed': true});
+    await openViewer(tester);
+    await tester.tap(find.textContaining('Ana'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('profile 9'), findsOneWidget);
+    final held = progress(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(progress(tester), held);
+    router.pop();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    final resumed = progress(tester)!;
+    await tester.pump(const Duration(seconds: 1));
+    expect(progress(tester)!, greaterThan(resumed));
+    await closeViewer(tester);
   });
 }
 

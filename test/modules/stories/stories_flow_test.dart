@@ -99,7 +99,7 @@ void main() {
     await tester.tap(find.text('Ana'));
     await pumpRoute(tester);
     expect(find.textContaining('Ana · '), findsOneWidget);
-    expect(find.byTooltip(_en.storiesViewerReportTooltip), findsOneWidget);
+    expect(find.byTooltip(_en.storiesViewerMoreTooltip), findsOneWidget);
     expect(find.byTooltip(_en.storiesViewerCommentsTooltip), findsOneWidget);
     expect(kit.adapter.sent('POST', '/home/stories/11/view'), hasLength(1));
 

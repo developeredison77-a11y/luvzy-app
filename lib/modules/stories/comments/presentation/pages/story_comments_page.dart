@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
+import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
@@ -13,6 +15,7 @@ import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
 import '../../../domain/entities/story_comment.dart';
 import '../../../presentation/story_labels.dart';
+import '../../../presentation/story_profile_tap.dart';
 import '../bloc/comments_bloc.dart';
 import '../bloc/comments_event.dart';
 import '../bloc/comments_state.dart';
@@ -283,37 +286,73 @@ class _StoryCommentsPageState extends State<StoryCommentsPage> {
     );
   }
 
+  /// Opens the author's profile on top of the comments; nothing for the
+  /// signed-in member's own comment (or a skeleton row).
+  VoidCallback? _openAuthor(BuildContext context, StoryComment comment) =>
+      comment.canDelete || comment.authorId <= 0
+      ? null
+      : () => context.push(AppRoutes.memberProfileFullFor(comment.authorId));
+
   Widget _tile(
     BuildContext context,
     StoryComment comment, {
     bool reply = false,
-  }) => ListTile(
-    contentPadding: EdgeInsetsDirectional.only(start: reply ? 36 : 0),
-    leading: MemberAvatar(name: comment.authorName, size: 32),
-    title: Text(comment.body, style: Styles.quicksand13),
-    subtitle: Text(
-      '${comment.authorName} · ${commentAgo(appText, comment.createdAt)}',
-      style: Styles.quicksand10.copyWith(color: AppColors.of(context).textDim),
-    ),
-    trailing: Wrap(
-      children: [
-        if (!reply)
-          IconButton(
-            tooltip: appText.storiesCommentsReply,
-            onPressed: () => setState(() => replyTo = comment),
-            icon: const Icon(Icons.reply, size: 18),
+  }) {
+    final open = _openAuthor(context, comment);
+    return ListTile(
+      contentPadding: EdgeInsetsDirectional.only(start: reply ? 36 : 0),
+      leading: StoryProfileTap(
+        name: comment.authorName,
+        onTap: open,
+        excludeFromSemantics: true,
+        child: MemberAvatar(
+          name: comment.authorName,
+          photoUrl: comment.authorPhotoUrl,
+          size: 32,
+        ),
+      ),
+      title: Text(comment.body, style: Styles.quicksand13),
+      subtitle: StoryProfileTap(
+        name: comment.authorName,
+        onTap: open,
+        detail: commentAgo(appText, comment.createdAt),
+        child: Text(
+          '${comment.authorName} · ${commentAgo(appText, comment.createdAt)}',
+          style: Styles.quicksand10.copyWith(
+            color: AppColors.of(context).textDim,
           ),
-        if (comment.canDelete)
-          IconButton(
-            tooltip: appText.storiesCommentsDelete,
-            onPressed: () => context.read<CommentsBloc>().add(
-              CommentDeleteRequested(comment),
+        ),
+      ),
+      trailing: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (!reply)
+            TextButton(
+              onPressed: () => setState(() => replyTo = comment),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                minimumSize: const Size(0, 36),
+              ),
+              child: Text(
+                appText.storiesCommentsReply,
+                style: Styles.quicksand12.copyWith(
+                  color: AppColors.of(context).textMuted,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
-            icon: const Icon(Icons.delete_outline, size: 18),
-          ),
-      ],
-    ),
-  );
+          if (comment.canDelete)
+            IconButton(
+              tooltip: appText.storiesCommentsDelete,
+              onPressed: () => context.read<CommentsBloc>().add(
+                CommentDeleteRequested(comment),
+              ),
+              icon: const Icon(Icons.delete_outline, size: 18),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Publishes the keyboard height measured above the Scaffold. Only

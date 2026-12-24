@@ -22,6 +22,7 @@ import 'domain/usecases/get_my_stories.dart';
 import 'domain/usecases/get_story_comments.dart';
 import 'domain/usecases/get_story_feed.dart';
 import 'domain/usecases/get_story_settings.dart';
+import 'domain/usecases/get_story_viewers.dart';
 import 'domain/usecases/mark_story_viewed.dart';
 import 'domain/usecases/pick_story_media.dart';
 import 'domain/usecases/post_story_comment.dart';
@@ -35,6 +36,7 @@ import 'mine/presentation/bloc/mine_bloc.dart';
 import 'mine/presentation/bloc/mine_event.dart';
 import 'mine/presentation/pages/my_stories_page.dart';
 import 'rail/presentation/bloc/stories_rail_bloc.dart';
+import 'viewers/presentation/bloc/story_viewers_bloc.dart';
 import 'viewer/presentation/bloc/viewer_bloc.dart';
 import 'viewer/presentation/bloc/viewer_event.dart';
 import 'viewer/presentation/pages/story_viewer_page.dart';
@@ -59,6 +61,7 @@ class StoriesModule extends AppModule {
       ..registerLazySingleton(() => GetStoryComments(sl()))
       ..registerLazySingleton(() => GetStoryFeed(sl()))
       ..registerLazySingleton(() => GetStorySettings(sl()))
+      ..registerLazySingleton(() => GetStoryViewers(sl()))
       ..registerLazySingleton(() => MarkStoryViewed(sl()))
       ..registerLazySingleton(() => PickStoryMedia(sl()))
       ..registerLazySingleton(() => PostStoryComment(sl()))
@@ -68,6 +71,7 @@ class StoriesModule extends AppModule {
       ..registerLazySingleton(() => UploadStory(sl()))
       ..registerLazySingleton(() => WatchStoryActivity(sl()))
       ..registerLazySingleton(() => WatchStoryChanges(sl()))
+      ..registerFactory(() => StoryViewersBloc(getViewers: sl()))
       ..registerFactory(
         () => CreateStoryBloc(
           getSettings: sl(),
