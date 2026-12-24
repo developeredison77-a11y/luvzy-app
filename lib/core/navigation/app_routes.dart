@@ -10,6 +10,11 @@ abstract final class AppRoutes {
   /// Shown while the stored session is being checked.
   static const boot = '/boot';
 
+  // ---- App status (version gate, maintenance, migration) ----
+  static const maintenance = '/maintenance';
+  static const appMigration = '/app-migration';
+  static const appUpdate = '/app-update';
+
   // ---- Auth ----
   static const welcome = '/welcome';
   static const login = '/login';

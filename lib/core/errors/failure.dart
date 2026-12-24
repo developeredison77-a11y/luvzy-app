@@ -15,6 +15,9 @@ enum FailureKind {
   rateLimited,
   unavailable,
   server,
+
+  /// The server no longer accepts this app version (426).
+  updateRequired,
   badResponse,
 
   /// Reading or writing on-device storage failed.

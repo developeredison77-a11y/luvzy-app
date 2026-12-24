@@ -57,6 +57,9 @@ abstract final class ApiSupport {
         .toString();
   }
 
+  // ---- App status (public) ----
+  static const appStatus = '/app-status';
+
   // ---- Auth (public unless noted) ----
   static const authOtpRequest = '/auth/otp/request';
   static const authOtpVerify = '/auth/otp/verify';

@@ -1,4 +1,5 @@
 import '../core/composition/app_module.dart';
+import 'app_status/app_status_module.dart';
 import 'auth/auth_module.dart';
 import 'calls/calls_module.dart';
 import 'chat/chat_module.dart';
@@ -24,6 +25,8 @@ import 'wallet/wallet_module.dart';
 /// app wrappers (first = outermost) and redirects (first non-null wins)
 /// follow this order.
 const List<AppModule> appModules = [
+  // First: a maintenance, migration or update block wins over every redirect.
+  AppStatusModule(),
   AuthModule(),
   LegalModule(),
   ProfileModule(),

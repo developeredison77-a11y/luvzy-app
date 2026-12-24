@@ -2,11 +2,13 @@ import 'package:get_it/get_it.dart';
 
 import 'core/api/api_support.dart';
 import 'core/api/dio_api_client.dart';
+import 'core/app_info/app_info.dart';
 import 'core/api/media_auth.dart';
 import 'core/composition/app_module.dart';
 import 'core/composition/session_hooks.dart';
 import 'core/config/app_env.dart';
 import 'core/lifecycle/app_lifecycle.dart';
+import 'core/lifecycle/call_activity.dart';
 import 'core/navigation/app_navigator.dart';
 import 'core/phone/phone_auth_service.dart';
 import 'core/push/notification_tap_source.dart';
@@ -41,13 +43,17 @@ Future<void> initDependencyInjection({
 }) async {
   final environment = env ?? AppEnv.fromDotenv();
   ApiSupport.configure(environment);
+  // Read once: every API request sends it as `X-App-Version`.
+  final AppInfo appInfo = MethodChannelAppInfo();
+  final appVersion = await appInfo.installedVersion();
 
   sl
     ..registerSingleton<AppEnv>(environment)
+    ..registerSingleton<AppInfo>(appInfo)
     ..registerLazySingleton<SecureStorageService>(SecureStorageService.new)
     ..registerLazySingleton<TokenStore>(() => SecureTokenStore(sl()))
     ..registerLazySingleton<DioApiClient>(
-      () => DioApiClient(tokenStore: sl(), env: sl()),
+      () => DioApiClient(tokenStore: sl(), env: sl(), appVersion: appVersion),
       dispose: (client) => client.dispose(),
     )
     ..registerLazySingleton<MediaAuth>(() => MediaAuth(sl()))
@@ -60,6 +66,16 @@ Future<void> initDependencyInjection({
     ..registerLazySingleton<AppLifecycle>(
       AppLifecycle.new,
       dispose: (lifecycle) => lifecycle.dispose(),
+    )
+    // Whether a call is ringing, active or ending, and when that changes:
+    // the app status gate never interrupts one.
+    ..registerLazySingleton<CallActivity>(
+      () => CallActivity(
+        inProgress: () =>
+            sl<ActiveCallBloc>().state.isActive ||
+            sl<IncomingCallBloc>().state is! IncomingCallIdle,
+        triggers: [sl<ActiveCallBloc>().stream, sl<IncomingCallBloc>().stream],
+      ),
     )
     ..registerLazySingleton<RealtimeHub>(
       () => RealtimeHub(

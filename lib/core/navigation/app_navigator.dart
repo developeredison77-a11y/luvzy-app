@@ -80,7 +80,11 @@ class AppNavigator {
   String? _redirect(BuildContext context, GoRouterState state) {
     for (final module in _modules) {
       final target = module.redirect(context, state);
-      if (target != null && target != state.matchedLocation) return target;
+      // The first answer wins; answering the current location stays put and
+      // stops the other modules from moving it.
+      if (target != null) {
+        return target == state.matchedLocation ? null : target;
+      }
     }
     return null;
   }

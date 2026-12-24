@@ -29,6 +29,9 @@ enum ApiErrorKind {
   /// Other 5xx.
   server,
 
+  /// 426: this app version is no longer accepted by the server.
+  updateRequired,
+
   /// A 2xx answer that could not be read.
   badResponse,
   unknown,
@@ -54,6 +57,7 @@ class ApiException implements Exception {
     404 => ApiErrorKind.notFound,
     409 => ApiErrorKind.conflict,
     422 => ApiErrorKind.validation,
+    426 => ApiErrorKind.updateRequired,
     429 => ApiErrorKind.rateLimited,
     502 || 503 || 504 => ApiErrorKind.unavailable,
     >= 500 => ApiErrorKind.server,
@@ -105,6 +109,7 @@ class ApiException implements Exception {
       ApiErrorKind.rateLimited => FailureKind.rateLimited,
       ApiErrorKind.unavailable => FailureKind.unavailable,
       ApiErrorKind.server => FailureKind.server,
+      ApiErrorKind.updateRequired => FailureKind.updateRequired,
       ApiErrorKind.badResponse => FailureKind.badResponse,
       ApiErrorKind.unknown => FailureKind.unknown,
     },

@@ -164,9 +164,9 @@ void defineJourneys() {
         'Bengaluru',
       );
       await tapText(tester, 'Boy');
-      // A date of birth is required to register; the picker opens on a past date.
-      await tester.ensureVisible(find.text('Choose date'));
-      await tester.tap(find.text('Choose date'));
+      // The date of birth starts on today - 18 years; the picker keeps it.
+      await tester.ensureVisible(find.byIcon(Icons.calendar_today_outlined));
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
@@ -183,7 +183,7 @@ void defineJourneys() {
 
       // The first-profile step asks for a date of birth.
       expect(find.text('Make it yours.'), findsOneWidget);
-      await tester.tap(find.text('Choose date'));
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();

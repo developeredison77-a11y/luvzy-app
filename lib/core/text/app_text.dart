@@ -1827,6 +1827,9 @@ class AppText {
   String get errorsUnknown =>
       'The LUVZY service could not complete this request.';
 
+  String get errorsUpdateRequired =>
+      'Please update LUVZY to the latest version to continue.';
+
   String get errorsValidation => 'Some details need to be corrected.';
 
   String get helpContactMessage =>
@@ -3289,4 +3292,29 @@ class AppText {
   String get referralsBoysOnlyMessage =>
       'Only member accounts can invite friends.';
   String get registrationFormReferralCode => 'Referral code (optional)';
+
+  // ---- App status (maintenance, migration, version gate) ----
+  String get appStatusMaintenanceTitle => 'We will be right back';
+  String get appStatusMaintenanceMessage =>
+      'LUVZY is down for maintenance. Please check back in a little while.';
+  String get appStatusLogOut => 'Log out';
+  String get appStatusMigrationTitle => 'We have moved to a new app';
+  String appStatusMigrationMessage(String appName) =>
+      'Please install $appName to keep using LUVZY.';
+  String get appStatusMigrationMessageGeneric =>
+      'Please install the new LUVZY app to keep using it.';
+  String appStatusMigrationNewApp(String appName) => 'New app: $appName';
+  String get appStatusInstallNewApp => 'Install new app';
+  String get appStatusUpdateRequiredTitle => 'Update required';
+  String get appStatusUpdateRequiredMessage =>
+      'This version of LUVZY is no longer supported. Please update to continue.';
+  String get appStatusOptionalUpdateTitle => 'Update available';
+  String appStatusOptionalUpdateMessage(String version) =>
+      'LUVZY $version is available with the latest improvements.';
+  String get appStatusOptionalUpdateMessageGeneric =>
+      'A new version of LUVZY is available with the latest improvements.';
+  String get appStatusUpdateNow => 'Update now';
+  String get appStatusLater => 'Later';
+  String get appStatusStoreUnavailable =>
+      'The store could not be opened. Please try again.';
 }

@@ -291,6 +291,7 @@ class MainActivity : FlutterActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         PushChannel(applicationContext, messenger)
         NotificationTapChannel(messenger)
+        AppInfoChannel(applicationContext, messenger)
         IncomingCallChannel(this, messenger) { updateLockScreenFlags(dismissKeyguard = true) }
         PermissionAccessChannel(this, messenger)
         phoneAuth?.dispose()

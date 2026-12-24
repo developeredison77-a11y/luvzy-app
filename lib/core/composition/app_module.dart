@@ -38,7 +38,8 @@ abstract class AppModule {
   Widget wrapApp(Widget child, AppNavigator navigator) => child;
 
   /// A redirect for [state], or null to leave the location alone. The first
-  /// module returning non-null wins.
+  /// module returning non-null wins; returning the current location keeps it
+  /// and stops the later modules (a full-screen block that no gate may move).
   String? redirect(BuildContext context, GoRouterState state) => null;
 
   /// A session started or its gate changed.

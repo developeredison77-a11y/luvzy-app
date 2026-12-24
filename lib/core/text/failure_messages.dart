@@ -28,6 +28,7 @@ extension FailureMessages on AppText {
       FailureKind.rateLimited => errorsRateLimited,
       FailureKind.unavailable => errorsUnavailable,
       FailureKind.server => errorsServer,
+      FailureKind.updateRequired => errorsUpdateRequired,
       FailureKind.badResponse => errorsBadResponse,
       FailureKind.storage => errorsGenericTryAgain,
       FailureKind.unknown => errorsUnknown,

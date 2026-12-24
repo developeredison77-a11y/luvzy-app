@@ -41,7 +41,9 @@ class DioApiClient {
     bool requireHttps = kReleaseMode,
     this.timeout = defaultTimeout,
     ApiLogger? logger,
+    String? appVersion,
   }) : _tokens = tokenStore,
+       _appVersion = appVersion,
        _origin = env.apiBaseUrl,
        _requireHttps = requireHttps,
        _dio = Dio(
@@ -70,6 +72,8 @@ class DioApiClient {
   static const timeoutExtra = 'luvzy_timeout';
   static const _sentTokenExtra = 'luvzy_sent_token';
 
+  static const _maintenanceCode = 'app_maintenance';
+
   static const _jsonContentType = 'application/json; charset=utf-8';
 
   final TokenStore _tokens;
@@ -77,10 +81,14 @@ class DioApiClient {
   final bool _requireHttps;
   final Dio _dio;
 
+  /// Installed `versionName`, sent as `X-App-Version` (null: header omitted).
+  final String? _appVersion;
+
   /// Default whole-request deadline.
   final Duration timeout;
 
   final _signals = StreamController<SessionSignal>.broadcast();
+  final _appStatusHints = StreamController<void>.broadcast();
 
   /// True after [SessionExpired] was reported (or the token was cleared on
   /// purpose) until a new token is saved.
@@ -93,8 +101,14 @@ class DioApiClient {
   /// Session events for the auth module.
   Stream<SessionSignal> get sessionSignals => _signals.stream;
 
+  /// Fires when an answer says the app status changed under the member: a
+  /// 426 (version no longer accepted) or a 503 `app_maintenance`. Separate
+  /// from [sessionSignals]; the app status gate refetches on it.
+  Stream<void> get appStatusHints => _appStatusHints.stream;
+
   void dispose() {
     _signals.close();
+    _appStatusHints.close();
     _dio.close(force: true);
   }
 
@@ -364,6 +378,10 @@ class DioApiClient {
     RequestInterceptorHandler handler,
   ) {
     options.headers['X-Client-Platform'] = clientPlatformName();
+    final version = _appVersion;
+    if (version != null && version.isNotEmpty) {
+      options.headers['X-App-Version'] = version;
+    }
     if (options.data == null) {
       options.headers.remove(Headers.contentTypeHeader);
       options.contentType = null;
@@ -435,6 +453,10 @@ class DioApiClient {
         code != null &&
         AccessGated.codes.contains(code)) {
       _emit(AccessGated(code: code, serverMessage: serverMessage));
+    } else if (status == 426 || (status == 503 && code == _maintenanceCode)) {
+      // The status read itself never hints (it would refetch forever).
+      final own = response.requestOptions.path == ApiSupport.appStatus;
+      if (!own && !_appStatusHints.isClosed) _appStatusHints.add(null);
     }
     throw ApiException(
       ApiException.kindForStatus(status),

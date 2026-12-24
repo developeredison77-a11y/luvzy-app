@@ -22,7 +22,11 @@ enum RealtimeResource {
   spotlight('spotlight'),
   referrals('referrals'),
   safety('safety'),
-  support('support');
+  support('support'),
+
+  /// Maintenance, migration or version rules changed (public, not member
+  /// specific).
+  appStatus('app_status');
 
   const RealtimeResource(this.wireName);
 
