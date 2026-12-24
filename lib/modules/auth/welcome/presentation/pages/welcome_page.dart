@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
-import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_header_base.dart';
@@ -12,57 +12,85 @@ import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../gate/presentation/widgets/auth_gate_listener.dart';
 import '../../../login/presentation/pages/login_page.dart';
 
-/// The first page for a signed-out member: the brand, Get started
-/// (registration) and Sign in.
+/// The first page for a signed-out member: a full-screen photo with the
+/// brand on top and the welcome text, Get started (registration) and Sign in
+/// over its lower part.
 class WelcomePage extends StatelessWidget {
   const WelcomePage({super.key});
-
-  static const _gutter = EdgeInsets.symmetric(horizontal: 16);
 
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
-    final colors = AppColors.of(context);
+    // Light status bar icons over the photo, in light and dark theme alike.
     return SessionNoticeListener(
-      child: Scaffold(
-        body: DecoratedBox(
-          decoration: const BoxDecoration(gradient: Palette.glow),
-          child: SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                // No side padding: the poster runs edge to edge; the rest keeps
-                // the 16 px gutter.
-                padding: const EdgeInsets.only(top: 12, bottom: 16),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: constraints.maxHeight - 28,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent,
+        ),
+        child: Scaffold(
+          backgroundColor: Palette.background,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Same hero as the website (main-model), edge to edge and behind
+              // the status bar; the face stays in the upper half.
+              Image.asset(
+                'assets/images/main-model.webp',
+                fit: BoxFit.cover,
+                alignment: const Alignment(0, -0.35),
+                excludeFromSemantics: true,
+              ),
+              // Keeps the status bar and the logo readable.
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xB3090618), Color(0x00090618)],
+                    stops: [0, .24],
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: _gutter,
-                        child: Row(
-                          children: [const LuvzyWordmark(), const Spacer()],
-                        ),
+                ),
+              ),
+              // Darkens the lower part for the text and the buttons.
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [
+                      Color(0xF7090618),
+                      Color(0xD9090618),
+                      Color(0x00090618),
+                    ],
+                    stops: [0, .34, .66],
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight - 24,
                       ),
-                      const SizedBox(height: 12),
-                      Padding(
-                        padding: _gutter,
-                        child: Eyebrow(l10n.authEyebrowConnectionStartsHere),
-                      ),
-                      const SizedBox(height: 12),
-                      _Poster(
-                        tagline: l10n.authWelcomeTagline,
-                        title: l10n.authWelcomeTitle,
-                        subtitle: l10n.authWelcomeSubtitle,
-                      ),
-                      const SizedBox(height: 16),
-                      Padding(
-                        padding: _gutter,
+                      child: IntrinsicHeight(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            const Row(children: [LuvzyWordmark(), Spacer()]),
+                            const SizedBox(height: 10),
+                            Eyebrow(l10n.authEyebrowConnectionStartsHere),
+                            // The photo shows through between the brand and
+                            // the welcome text.
+                            const Spacer(),
+                            const SizedBox(height: 120),
+                            _WelcomeText(
+                              tagline: l10n.authWelcomeTagline,
+                              title: l10n.authWelcomeTitle,
+                              subtitle: l10n.authWelcomeSubtitle,
+                            ),
+                            const SizedBox(height: 24),
                             GradientButton(
                               label: l10n.authWelcomeGetStarted,
                               icon: Icons.arrow_forward_rounded,
@@ -77,7 +105,7 @@ class WelcomePage extends StatelessWidget {
                                 Text(
                                   l10n.authSwitchHaveAccount,
                                   style: Styles.quicksand13.copyWith(
-                                    color: colors.textMuted,
+                                    color: Palette.muted,
                                   ),
                                 ),
                                 TextButton(
@@ -85,6 +113,7 @@ class WelcomePage extends StatelessWidget {
                                       context.push(AppRoutes.login),
                                   style: TextButton.styleFrom(
                                     minimumSize: const Size(48, 48),
+                                    foregroundColor: Palette.white,
                                   ),
                                   child: Text(
                                     l10n.commonSignIn,
@@ -93,22 +122,22 @@ class WelcomePage extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 4),
                             Text(
                               l10n.authWelcomeFooter,
                               textAlign: TextAlign.center,
                               style: Styles.quicksand11.copyWith(
-                                color: colors.textDim,
+                                color: Palette.dim,
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -116,8 +145,9 @@ class WelcomePage extends StatelessWidget {
   }
 }
 
-class _Poster extends StatelessWidget {
-  const _Poster({
+/// Tagline, title and subtitle over the lower part of the photo.
+class _WelcomeText extends StatelessWidget {
+  const _WelcomeText({
     required this.tagline,
     required this.title,
     required this.subtitle,
@@ -128,79 +158,41 @@ class _Poster extends StatelessWidget {
   final String subtitle;
 
   @override
-  // Full width, so no rounded corners against the screen edges.
-  Widget build(BuildContext context) => ClipRect(
-    child: AspectRatio(
-      aspectRatio: 3 / 4,
-      child: Stack(
-        fit: StackFit.expand,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
         children: [
-          // Same hero as the website (main-model); keep the face in frame.
-          Image.asset(
-            'assets/images/main-model.webp',
-            fit: BoxFit.cover,
-            alignment: const Alignment(0, -0.4),
-            excludeFromSemantics: true,
+          const Icon(
+            Icons.favorite_border_rounded,
+            size: 15,
+            color: Palette.eyebrow,
           ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [Color(0xEB090618), Color(0x29110824)],
-                stops: [0, .6],
-              ),
-            ),
-          ),
-          PositionedDirectional(
-            start: 20,
-            end: 20,
-            bottom: 22,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.favorite_border_rounded,
-                      size: 15,
-                      color: Palette.eyebrow,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        tagline,
-                        style: Styles.quicksand12Bold.copyWith(
-                          color: Palette.eyebrow,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: Styles.quicksand28Bold.copyWith(
-                      color: Palette.white,
-                      height: 1.2,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  subtitle,
-                  style: Styles.quicksand13.copyWith(
-                    color: Palette.text,
-                    height: 1.5,
-                  ),
-                ),
-              ],
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              tagline,
+              style: Styles.quicksand12Bold.copyWith(color: Palette.eyebrow),
             ),
           ),
         ],
       ),
-    ),
+      const SizedBox(height: 10),
+      Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: Styles.quicksand32Bold.copyWith(
+            color: Palette.white,
+            height: 1.15,
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        subtitle,
+        style: Styles.quicksand13.copyWith(color: Palette.text, height: 1.5),
+      ),
+    ],
   );
 }
