@@ -1550,6 +1550,7 @@ class AppText {
   String get earningsBalanceLabel => 'WITHDRAWABLE BALANCE';
 
   String get earningsBalanceRequestWithdrawal => 'Request withdrawal';
+  String get earningsBalanceStillNeeded => 'Still needed to withdraw';
 
   String earningsBalanceTotals(Object lifetime, Object withdrawn) {
     return 'Lifetime $lifetime · Withdrawn $withdrawn';

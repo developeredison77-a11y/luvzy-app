@@ -8,12 +8,16 @@ import '../../../gate/presentation/bloc/app_status_bloc.dart';
 import '../../../gate/presentation/bloc/app_status_event.dart';
 import '../../../gate/presentation/bloc/app_status_state.dart';
 import '../../../presentation/widgets/app_block_view.dart';
+import '../../../presentation/widgets/logout_action.dart';
 import '../../../presentation/widgets/store_failure_listener.dart';
 
 /// Shown when LUVZY moved to another Play Store listing. Mandatory: no other
 /// page opens; the button opens the new app's store page.
 class MigrationPage extends StatelessWidget {
-  const MigrationPage({super.key});
+  const MigrationPage({required this.signedIn, super.key});
+
+  /// Whether a member is signed in (shows Log out).
+  final bool signedIn;
 
   @override
   Widget build(BuildContext context) => StoreFailureListener(
@@ -43,6 +47,7 @@ class MigrationPage extends StatelessWidget {
                   const AppStatusStoreOpenRequested(),
                 ),
               ),
+            if (signedIn) const LogoutAction(),
           ],
         );
       },

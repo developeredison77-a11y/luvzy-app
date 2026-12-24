@@ -137,7 +137,7 @@ void main() {
         ),
       );
       await startBloc(tester);
-      await pumpPage(tester, const MigrationPage());
+      await pumpPage(tester, const MigrationPage(signedIn: false));
       expect(find.text('We moved'), findsOneWidget);
       expect(find.text('Install the new app.'), findsOneWidget);
       expect(find.text('New app: LUVZY Plus'), findsOneWidget);
@@ -155,7 +155,7 @@ void main() {
         migration: MigrationStatus(enabled: true, storeUrl: _store),
       );
       await startBloc(tester);
-      await pumpPage(tester, const MigrationPage());
+      await pumpPage(tester, const MigrationPage(signedIn: false));
       await tester.tap(find.text('Install new app'));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 30)),
@@ -170,8 +170,23 @@ void main() {
         migration: MigrationStatus(enabled: true),
       );
       await startBloc(tester);
-      await pumpPage(tester, const MigrationPage());
+      await pumpPage(tester, const MigrationPage(signedIn: false));
       expect(find.text('Install new app'), findsNothing);
+    });
+    testWidgets('Log out only when signed in', (tester) async {
+      repository.status = const AppStatus(
+        migration: MigrationStatus(enabled: true, storeUrl: _store),
+      );
+      await startBloc(tester);
+      await pumpPage(tester, const MigrationPage(signedIn: false));
+      expect(find.text('Log out'), findsNothing);
+
+      await pumpPage(tester, const MigrationPage(signedIn: true));
+      await tester.tap(find.text('Log out'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      expect(auth.signOutCalls, 1);
     });
   });
 
@@ -186,7 +201,7 @@ void main() {
         ),
       );
       await startBloc(tester);
-      await pumpPage(tester, const ForceUpdatePage());
+      await pumpPage(tester, const ForceUpdatePage(signedIn: false));
       expect(find.text('Please update now.'), findsOneWidget);
       expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isFalse);
       await tester.tap(find.text('Update now'));
@@ -194,6 +209,23 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 30)),
       );
       expect(repository.opened, [_store]);
+    });
+
+    testWidgets('Log out only when signed in', (tester) async {
+      repository.version = '1.0.0';
+      repository.status = const AppStatus(
+        update: UpdateStatus(minimumVersion: '2.0.0', storeUrl: _store),
+      );
+      await startBloc(tester);
+      await pumpPage(tester, const ForceUpdatePage(signedIn: false));
+      expect(find.text('Log out'), findsNothing);
+
+      await pumpPage(tester, const ForceUpdatePage(signedIn: true));
+      await tester.tap(find.text('Log out'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      expect(auth.signOutCalls, 1);
     });
   });
 
@@ -299,7 +331,7 @@ class _ShellModule extends AppModule {
     GoRoute(path: AppRoutes.welcome, builder: (_, _) => const Text('start')),
     GoRoute(
       path: AppRoutes.appUpdate,
-      builder: (_, _) => const ForceUpdatePage(),
+      builder: (_, _) => const ForceUpdatePage(signedIn: false),
     ),
   ];
 

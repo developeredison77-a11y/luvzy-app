@@ -120,9 +120,18 @@ class EarningsBalanceCard extends StatelessWidget {
           if (!eligibility.eligible && eligibility.blockingReasons.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                eligibility.blockingReasons.join(' · '),
-                style: Styles.quicksand12.copyWith(color: muted),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.earningsBalanceStillNeeded,
+                    style: Styles.quicksand12.copyWith(color: muted),
+                  ),
+                  Text(
+                    eligibility.blockingReasons.join(' · '),
+                    style: Styles.quicksand12.copyWith(color: muted),
+                  ),
+                ],
               ),
             ),
         ],

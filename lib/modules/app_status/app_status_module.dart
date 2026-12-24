@@ -83,11 +83,19 @@ class AppStatusModule extends AppModule {
     ),
     GoRoute(
       path: AppRoutes.appMigration,
-      builder: (context, state) => const MigrationPage(),
+      builder: (context, state) => BlocBuilder<AuthGateBloc, AuthGateState>(
+        builder: (context, gate) => MigrationPage(
+          signedIn: gate is! AuthGateSignedOut && gate is! AuthGateChecking,
+        ),
+      ),
     ),
     GoRoute(
       path: AppRoutes.appUpdate,
-      builder: (context, state) => const ForceUpdatePage(),
+      builder: (context, state) => BlocBuilder<AuthGateBloc, AuthGateState>(
+        builder: (context, gate) => ForceUpdatePage(
+          signedIn: gate is! AuthGateSignedOut && gate is! AuthGateChecking,
+        ),
+      ),
     ),
   ];
 

@@ -220,6 +220,7 @@ void main() {
       );
       await pump(tester);
       expect(find.text('Payout account verified'), findsOneWidget);
+      expect(find.text(en.earningsBalanceStillNeeded), findsOneWidget);
       expect(find.text(en.earningsPayoutPending), findsOneWidget);
       expect(buttonOpacity(tester, en.earningsBalanceRequestWithdrawal), .5);
       await tester.ensureVisible(

@@ -8,12 +8,16 @@ import '../../../gate/presentation/bloc/app_status_bloc.dart';
 import '../../../gate/presentation/bloc/app_status_event.dart';
 import '../../../gate/presentation/bloc/app_status_state.dart';
 import '../../../presentation/widgets/app_block_view.dart';
+import '../../../presentation/widgets/logout_action.dart';
 import '../../../presentation/widgets/store_failure_listener.dart';
 
 /// Shown when this version is older than the minimum the server accepts.
 /// Blocks every other page until the app is updated.
 class ForceUpdatePage extends StatelessWidget {
-  const ForceUpdatePage({super.key});
+  const ForceUpdatePage({required this.signedIn, super.key});
+
+  /// Whether a member is signed in (shows Log out).
+  final bool signedIn;
 
   @override
   Widget build(BuildContext context) => StoreFailureListener(
@@ -36,6 +40,7 @@ class ForceUpdatePage extends StatelessWidget {
                   const AppStatusStoreOpenRequested(),
                 ),
               ),
+            if (signedIn) const LogoutAction(),
           ],
         );
       },

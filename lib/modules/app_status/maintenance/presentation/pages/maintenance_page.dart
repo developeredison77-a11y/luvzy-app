@@ -2,13 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/text/text.dart';
-import '../../../../../shared/style/app_colors.dart';
-import '../../../../../shared/style/text_styles.dart';
 import '../../../domain/entities/app_block.dart';
 import '../../../gate/presentation/bloc/app_status_bloc.dart';
-import '../../../gate/presentation/bloc/app_status_event.dart';
 import '../../../gate/presentation/bloc/app_status_state.dart';
 import '../../../presentation/widgets/app_block_view.dart';
+import '../../../presentation/widgets/logout_action.dart';
 
 /// Shown while the service is down for maintenance. Blocks every other
 /// page; leaves by itself when the status turns off.
@@ -33,20 +31,7 @@ class MaintenancePage extends StatelessWidget {
               block.description ?? appText.appStatusMaintenanceMessage,
               ?block.restoreMessage,
             ],
-            actions: [
-              if (signedIn)
-                TextButton(
-                  onPressed: () => context.read<AppStatusBloc>().add(
-                    const AppStatusLogoutRequested(),
-                  ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.of(context).textMuted,
-                    textStyle: Styles.quicksand14SemiBold,
-                    minimumSize: const Size.fromHeight(44),
-                  ),
-                  child: Text(appText.appStatusLogOut),
-                ),
-            ],
+            actions: [if (signedIn) const LogoutAction()],
           );
         },
       );
