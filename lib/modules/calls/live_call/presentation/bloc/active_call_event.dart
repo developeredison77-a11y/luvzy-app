@@ -184,6 +184,22 @@ final class ActiveCallTokenRenewalDue extends ActiveCallEvent {
   List<Object?> get props => [attempt];
 }
 
+/// Next round of recovering from an expired media token.
+final class ActiveCallTokenRecoveryDue extends ActiveCallEvent {
+  const ActiveCallTokenRecoveryDue();
+
+  @override
+  List<Object?> get props => [];
+}
+
+/// The recovery window is over without the media link coming back.
+final class ActiveCallTokenRecoveryExpired extends ActiveCallEvent {
+  const ActiveCallTokenRecoveryExpired();
+
+  @override
+  List<Object?> get props => [];
+}
+
 final class ActiveCallRtcEventReceived extends ActiveCallEvent {
   const ActiveCallRtcEventReceived(this.event);
 

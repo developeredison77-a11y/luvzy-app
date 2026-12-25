@@ -128,6 +128,8 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     on<ActiveCallExhaustionDue>(_onExhaustionDue);
     on<ActiveCallPeerGraceExpired>(_onPeerGraceExpired);
     on<ActiveCallTokenRenewalDue>(_onTokenRenewalDue);
+    on<ActiveCallTokenRecoveryDue>(_onTokenRecoveryDue);
+    on<ActiveCallTokenRecoveryExpired>(_onTokenRecoveryExpired);
     on<ActiveCallRtcEventReceived>(_onRtcEvent);
     on<ActiveCallServerChanged>(_onServerChanged);
     on<ActiveCallGiftCatalogRequested>(_onGiftCatalog);
@@ -186,6 +188,20 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     Duration(seconds: 5),
     Duration(seconds: 10),
   ];
+
+  /// How long the app tries to bring the media link back after its token
+  /// expired (a short network drop across the expiry) before it asks the
+  /// server to conclude. Within the server's 60 s heartbeat-silence rule.
+  static const _tokenRecoveryWindow = Duration(seconds: 30);
+
+  /// Wait after a renewal for the link to come back before rejoining.
+  static const _recoveryVerifyWait = Duration(seconds: 6);
+
+  /// Wait before another recovery round after a failed server or engine call.
+  static const _recoveryRetryGap = Duration(seconds: 3);
+
+  /// Wait before trying to conclude again while another conclusion runs.
+  static const _recoveryConcludeGap = Duration(seconds: 1);
 
   // ---- The call (the state is built from these) ----
   _Phase _phase = _Phase.idle;
@@ -280,6 +296,17 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   bool _concluding = false;
   bool _renewActive = false;
 
+  // Recovery from an expired media token: open while the window runs.
+  bool _recovering = false;
+  bool _recoveryBusy = false;
+  bool _recoveryRejoin = false;
+  // The engine is busy joining or reconnecting: it must not be left now.
+  bool _linkSettling = false;
+  String? _recoveryToken;
+  DateTime? _recoveryTokenExpires;
+  Timer? _recoveryWindowTimer;
+  Timer? _recoveryRoundTimer;
+
   // When the token the engine holds stops working, and the funded_until a
   // renewal was already started for (one renewal per change of it).
   DateTime? _tokenExpiresAt;
@@ -291,6 +318,9 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   // is their union.
   bool _ownReconnecting = false;
   bool _peerReconnecting = false;
+  // The server cannot be reached: heartbeats keep failing on the network.
+  bool _serverUnreachable = false;
+  int _heartbeatMisses = 0;
   int? _droppedPeerUid;
 
   // Running for 1 s after an exhaustion heartbeat so they cannot come in a
@@ -788,6 +818,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     if (call == null || _phase != _Phase.ringing || _ending) return;
     try {
       final latest = await _getCall(call.id);
+      _serverAnswered(emit);
       if (isClosed || _phase != _Phase.ringing || _call?.id != call.id) {
         return;
       }
@@ -1086,6 +1117,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     if (call == null || _phase != _Phase.ongoing || _ending) return;
     try {
       final latest = await _sendHeartbeat(call.id);
+      _serverAnswered(emit);
       if (isClosed || _phase != _Phase.ongoing || _call?.id != call.id) {
         return;
       }
@@ -1100,8 +1132,27 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       }
       debugPrint('Call heartbeat failed: ${failure.kind}');
       // Other failures: the next heartbeat retries; the server ends the call
-      // itself if heartbeats stay missing.
+      // itself if heartbeats stay missing. Two network failures in a row show
+      // Reconnecting; the call is never ended here, the server decides.
+      if (failure.kind == FailureKind.network ||
+          failure.kind == FailureKind.timeout) {
+        if (++_heartbeatMisses >= 2 && !_serverUnreachable && !isClosed) {
+          _serverUnreachable = true;
+          _syncReconnecting(emit);
+        }
+      } else {
+        // The server answered (4xx/409/5xx): it is reachable.
+        _serverAnswered(emit);
+      }
     }
+  }
+
+  /// Any successful server answer: the server is reachable again.
+  void _serverAnswered(Emitter<ActiveCallState> emit) {
+    _heartbeatMisses = 0;
+    if (!_serverUnreachable || isClosed) return;
+    _serverUnreachable = false;
+    _syncReconnecting(emit);
   }
 
   Future<void> _onServerChanged(
@@ -1126,6 +1177,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       do {
         _serverCheckPending = false;
         final latest = await _getCall(call.id);
+        _serverAnswered(emit);
         if (isClosed || _phase != _Phase.ongoing || _call?.id != call.id) {
           return;
         }
@@ -1401,6 +1453,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   Future<void> _refetchCall(int id, Emitter<ActiveCallState> emit) async {
     try {
       final latest = await _getCall(id);
+      _serverAnswered(emit);
       if (isClosed || _phase != _Phase.ongoing || _call?.id != id) return;
       await _applyServerCall(latest, emit);
     } on Failure {
@@ -1671,18 +1724,34 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   ) async {
     switch (event.state) {
       case RtcLinkState.reconnecting:
+        _linkSettling = true;
         _ownReconnecting = true;
         _syncReconnecting(emit);
       case RtcLinkState.connected:
+        _linkSettling = false;
+        _stopTokenRecovery();
         _ownReconnecting = false;
         _syncReconnecting(emit);
       case RtcLinkState.failed:
-        await _concludeFromServer(emit);
+        // An expired token (or a failed rejoin during its recovery) is not a
+        // reason to hang up: the server still runs the call.
+        _linkSettling = false;
+        final serverCut =
+            event.reason == RtcLinkReason.bannedByServer ||
+            event.reason == RtcLinkReason.rejectedByServer;
+        if (event.reason == RtcLinkReason.tokenExpired ||
+            (_recovering && !serverCut)) {
+          _startTokenRecovery(emit, rejoin: true);
+        } else {
+          await _concludeFromServer(emit);
+        }
       case RtcLinkState.disconnected:
+        _linkSettling = false;
         switch (event.reason) {
+          case RtcLinkReason.tokenExpired:
+            _startTokenRecovery(emit, rejoin: false);
           case RtcLinkReason.bannedByServer ||
               RtcLinkReason.invalidToken ||
-              RtcLinkReason.tokenExpired ||
               RtcLinkReason.rejectedByServer:
             await _concludeFromServer(emit);
           case RtcLinkReason.leftChannel ||
@@ -1691,12 +1760,12 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
             break;
         }
       case RtcLinkState.connecting:
-        break;
+        _linkSettling = true;
     }
   }
 
   void _syncReconnecting(Emitter<ActiveCallState> emit) {
-    final value = _ownReconnecting || _peerReconnecting;
+    final value = _ownReconnecting || _peerReconnecting || _serverUnreachable;
     if (value != _reconnecting) {
       _reconnecting = value;
       _emitCurrent(emit);
@@ -1731,6 +1800,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       CallRecord? latest;
       try {
         latest = await _getCall(call.id);
+        _serverAnswered(emit);
       } on Object {
         // Unreachable server: stay in the call, ask again below.
       }
@@ -1778,6 +1848,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       if (call != null) {
         try {
           latest = await _getCall(call.id);
+          _serverAnswered(emit);
         } on Object {
           // Unreachable server: treat the connection as lost below.
         }
@@ -1802,6 +1873,168 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     } finally {
       _concluding = false;
     }
+  }
+
+  /// The media token expired while the link was down (a short network drop
+  /// across the expiry). The server may still run the call, so the link is
+  /// recovered with a fresh token instead of hanging up; the server decides
+  /// when the call is over. After [_tokenRecoveryWindow] without a link the
+  /// server conclusion runs as for any lost connection.
+  void _startTokenRecovery(
+    Emitter<ActiveCallState> emit, {
+    required bool rejoin,
+  }) {
+    // A server check running elsewhere (peer grace) must not drop this: a
+    // failed link reports no further event. Recovery rounds and the window
+    // end wait for that check themselves.
+    if (_ending || isClosed || _engine == null) return;
+    if (rejoin) _recoveryRejoin = true;
+    if (_recovering) return;
+    _recovering = true;
+    _ownReconnecting = true;
+    _syncReconnecting(emit);
+    _recoveryWindowTimer = Timer(_tokenRecoveryWindow, () {
+      _recoveryWindowTimer = null;
+      _dispatch(const ActiveCallTokenRecoveryExpired());
+    });
+    _dispatch(const ActiveCallTokenRecoveryDue());
+  }
+
+  void _stopTokenRecovery() {
+    _recovering = false;
+    _recoveryRejoin = false;
+    _recoveryToken = null;
+    _recoveryTokenExpires = null;
+    _recoveryWindowTimer?.cancel();
+    _recoveryWindowTimer = null;
+    _recoveryRoundTimer?.cancel();
+    _recoveryRoundTimer = null;
+  }
+
+  void _scheduleRecoveryRound(Duration after) {
+    _recoveryRoundTimer?.cancel();
+    _recoveryRoundTimer = Timer(after, () {
+      _recoveryRoundTimer = null;
+      _dispatch(const ActiveCallTokenRecoveryDue());
+    });
+  }
+
+  Future<void> _onTokenRecoveryDue(
+    ActiveCallTokenRecoveryDue event,
+    Emitter<ActiveCallState> emit,
+  ) async {
+    if (!_recovering || _recoveryBusy) return;
+    final call = _call;
+    final engine = _engine;
+    if (call == null || engine == null || _ending || isClosed) {
+      _stopTokenRecovery();
+      return;
+    }
+    bool stillCurrent() =>
+        _recovering &&
+        !isClosed &&
+        !_ending &&
+        _engine == engine &&
+        _call?.id == call.id;
+    _recoveryBusy = true;
+    try {
+      CallRecord? latest;
+      try {
+        latest = await _getCall(call.id);
+        _serverAnswered(emit);
+      } on Object {
+        // Unreachable server: the token request below tells more.
+      }
+      if (!stillCurrent()) return;
+      if (latest != null && latest.status.isTerminal) {
+        _stopTokenRecovery();
+        _call = latest;
+        await _finish(emit, reason: _endReason(latest), notifyServer: false);
+        return;
+      }
+      // Joining or reconnecting: never leave the channel under it.
+      if (_linkSettling) {
+        _scheduleRecoveryRound(_recoveryVerifyWait);
+        return;
+      }
+      final expires = _recoveryTokenExpires;
+      final reuse =
+          _recoveryToken != null &&
+          expires != null &&
+          expires.isAfter(clock().add(const Duration(seconds: 10)));
+      final String token;
+      if (reuse) {
+        token = _recoveryToken!;
+      } else {
+        final RtcCredentials rtc;
+        try {
+          rtc = await _renewCallToken(call.id);
+        } catch (error) {
+          if (!stillCurrent()) return;
+          final status = error is Failure ? error.statusCode : null;
+          if (status == 404 || status == 409 || status == 403) {
+            if (_concluding) {
+              // Another conclusion is checking the server: look again soon.
+              _scheduleRecoveryRound(_recoveryConcludeGap);
+            } else {
+              _stopTokenRecovery();
+              await _concludeFromServer(emit);
+            }
+          } else {
+            _scheduleRecoveryRound(_recoveryRetryGap);
+          }
+          return;
+        }
+        if (!stillCurrent()) return;
+        token = rtc.token;
+        _recoveryToken = rtc.token;
+        _recoveryTokenExpires = rtc.expiresAt;
+        _tokenExpiresAt = rtc.expiresAt;
+      }
+      if (!stillCurrent()) return;
+      // The engine may have started joining during the requests above.
+      if (_linkSettling) {
+        _scheduleRecoveryRound(_recoveryVerifyWait);
+        return;
+      }
+      try {
+        if (_recoveryRejoin) {
+          await engine.rejoin(token);
+        } else {
+          await engine.renewToken(token);
+        }
+      } catch (error) {
+        debugPrint('Agora token recovery failed: $error');
+        if (!stillCurrent()) return;
+        _recoveryRejoin = true;
+        _scheduleRecoveryRound(_recoveryRetryGap);
+        return;
+      }
+      if (!stillCurrent()) return;
+      // Still down after this wait: the next round rejoins.
+      _recoveryRejoin = true;
+      _scheduleRecoveryRound(_recoveryVerifyWait);
+    } finally {
+      _recoveryBusy = false;
+    }
+  }
+
+  Future<void> _onTokenRecoveryExpired(
+    ActiveCallTokenRecoveryExpired event,
+    Emitter<ActiveCallState> emit,
+  ) async {
+    if (!_recovering || _ending || isClosed) return;
+    if (_concluding) {
+      // Another check of the server is running: ask again once it is done.
+      _recoveryWindowTimer?.cancel();
+      _recoveryWindowTimer = Timer(_recoveryConcludeGap, () {
+        _recoveryWindowTimer = null;
+        _dispatch(const ActiveCallTokenRecoveryExpired());
+      });
+      return;
+    }
+    _stopTokenRecovery();
+    await _concludeFromServer(emit);
   }
 
   Future<void> _onTokenRenewalDue(
@@ -2022,6 +2255,8 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _stopRingback();
     _cancelTimers();
     _ownReconnecting = _peerReconnecting = false;
+    _serverUnreachable = false;
+    _heartbeatMisses = 0;
     _droppedPeerUid = null;
     try {
       if (notifyServer && call != null) {
@@ -2226,6 +2461,8 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _resetGifts();
     _ownReconnecting = false;
     _peerReconnecting = false;
+    _serverUnreachable = false;
+    _heartbeatMisses = 0;
     _droppedPeerUid = null;
   }
 
@@ -2362,6 +2599,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   }
 
   void _cancelTimers() {
+    _stopTokenRecovery();
     _ringTimer?.cancel();
     _heartbeatTimer?.cancel();
     _tickTimer?.cancel();

@@ -1,5 +1,8 @@
 // Port of test/call_controller_test.dart (44 scenarios) to ActiveCallBloc and
 // IncomingCallBloc. Same fake media engine, same API answers, same timings.
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_activity.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_outcomes.dart';
@@ -629,7 +632,7 @@ void main() {
       h.rtc.emit(
         const RtcLinkChanged(
           RtcLinkState.disconnected,
-          reason: RtcLinkReason.tokenExpired,
+          reason: RtcLinkReason.bannedByServer,
         ),
       );
       await tester.pump(tick);
@@ -657,6 +660,395 @@ void main() {
         h.api.sent('POST', '/calls/5/end').single.json['reason'],
         'connection_lost',
       );
+      await h.close(tester);
+    });
+  });
+
+  group('media token expiry recovery', () {
+    const expired = RtcLinkChanged(
+      RtcLinkState.disconnected,
+      reason: RtcLinkReason.tokenExpired,
+    );
+
+    CallHarness recoveryHarness({
+      String callStatus = 'ongoing',
+      int tokenStatus = 200,
+    }) {
+      final h = CallHarness(role: 'girl');
+      h.api
+        ..reply(
+          'POST',
+          '/calls/5/token',
+          tokenStatus,
+          tokenStatus == 200
+              ? {
+                  'data': {'rtc': rtcJson('tok2')},
+                }
+              : {'message': 'refused'},
+        )
+        ..reply(
+          'POST',
+          '/calls/5/end',
+          200,
+          callBody(callJson(status: 'ended')),
+        )
+        ..reply(
+          'GET',
+          '/calls/5',
+          200,
+          callBody(
+            callJson(
+              status: callStatus,
+              direction: 'incoming',
+              endReason: callStatus == 'ongoing' ? null : 'hangup',
+            ),
+          ),
+        )
+        ..reply(
+          'POST',
+          '/calls/5/heartbeat',
+          200,
+          callBody(callJson(status: 'ongoing', direction: 'incoming')),
+        );
+      return h;
+    }
+
+    testWidgets('disconnected(tokenExpired) renews the token, no end', (
+      tester,
+    ) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(expired);
+      await tester.pump(tick);
+      await tester.pump(tick);
+      expect(h.live.reconnecting, isTrue);
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(1));
+      expect(h.rtc.renewedTokens, ['tok2']);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      expect(h.phase, CallPhase.ongoing);
+
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.connected));
+      await tester.pump(tick);
+      expect(h.live.reconnecting, isFalse);
+      expect(h.phase, CallPhase.ongoing);
+      // The recovery is over: nothing fires when its window ends.
+      await tester.pump(const Duration(seconds: 40));
+      expect(h.phase, CallPhase.ongoing);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      expect(h.rtc.rejoinedTokens, isEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('no link after the renewal: rejoins with a fresh token', (
+      tester,
+    ) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(expired);
+      await tester.pump(const Duration(seconds: 7));
+      expect(h.rtc.renewedTokens, ['tok2']);
+      expect(h.rtc.rejoinedTokens, ['tok2']);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.connected));
+      await tester.pump(tick);
+      expect(h.live.reconnecting, isFalse);
+      expect(h.phase, CallPhase.ongoing);
+      await h.close(tester);
+    });
+
+    testWidgets('server call already terminal: its reason, no end', (
+      tester,
+    ) async {
+      final h = recoveryHarness(callStatus: 'ended');
+      await h.acceptCall(tester);
+      h.rtc.emit(expired);
+      await tester.pump(tick);
+      await tester.pump(tick);
+      expect(h.phase, CallPhase.ended);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      expect(h.api.sent('POST', '/calls/5/token'), isEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('token refused with 409 concludes through the server', (
+      tester,
+    ) async {
+      final h = recoveryHarness(tokenStatus: 409);
+      await h.acceptCall(tester);
+      h.rtc.emit(expired);
+      await tester.pump(tick);
+      await tester.pump(tick);
+      await tester.pump(tick);
+      expect(h.phase, CallPhase.ended);
+      expect(h.rtc.renewedTokens, isEmpty);
+      expect(h.rtc.rejoinedTokens, isEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('no link within the window falls back to connection_lost', (
+      tester,
+    ) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(expired);
+      await tester.pump(const Duration(seconds: 20));
+      expect(h.phase, CallPhase.ongoing);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      await tester.pump(const Duration(seconds: 11));
+      expect(h.phase, CallPhase.ended);
+      expect(
+        h.api.sent('POST', '/calls/5/end').single.json['reason'],
+        'connection_lost',
+      );
+      await h.close(tester);
+    });
+
+    testWidgets('failed(tokenExpired) recovers by rejoining', (tester) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(
+        const RtcLinkChanged(
+          RtcLinkState.failed,
+          reason: RtcLinkReason.tokenExpired,
+        ),
+      );
+      await tester.pump(tick);
+      await tester.pump(tick);
+      expect(h.rtc.rejoinedTokens, ['tok2']);
+      expect(h.rtc.renewedTokens, isEmpty);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      expect(h.live.reconnecting, isTrue);
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.connected));
+      await tester.pump(tick);
+      expect(h.live.reconnecting, isFalse);
+      expect(h.phase, CallPhase.ongoing);
+      await h.close(tester);
+    });
+
+    testWidgets('banned and failed(other) still conclude at once', (
+      tester,
+    ) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(
+        const RtcLinkChanged(
+          RtcLinkState.disconnected,
+          reason: RtcLinkReason.bannedByServer,
+        ),
+      );
+      await tester.pump(tick);
+      expect(h.phase, CallPhase.ended);
+      expect(h.api.sent('POST', '/calls/5/end'), hasLength(1));
+      expect(h.api.sent('POST', '/calls/5/token'), isEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('hang-up during the recovery ends once', (tester) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(expired);
+      await tester.pump(tick);
+      await _hangUp(tester, h);
+      expect(h.phase, CallPhase.ended);
+      await tester.pump(const Duration(seconds: 40));
+      final ends = h.api.sent('POST', '/calls/5/end');
+      expect(ends, hasLength(1));
+      expect(ends.single.json['reason'], 'hangup');
+      await h.close(tester);
+    });
+    Future<CallHarness> callerOngoing(
+      WidgetTester tester, {
+      int tokenStatus = 200,
+      String endStatus = 'ended',
+      String? endReason,
+    }) async {
+      final h = CallHarness();
+      h.api
+        ..reply('POST', '/calls', 201, sessionBody(callJson()))
+        ..reply('GET', '/calls/5', 200, callBody(callJson(status: 'ongoing')))
+        ..reply(
+          'POST',
+          '/calls/5/token',
+          tokenStatus,
+          tokenStatus == 200
+              ? {
+                  'data': {'rtc': rtcJson('tok2')},
+                }
+              : {'message': 'refused'},
+        )
+        ..reply(
+          'POST',
+          '/calls/5/end',
+          200,
+          callBody(callJson(status: endStatus, endReason: endReason)),
+        )
+        ..reply(
+          'POST',
+          '/calls/5/heartbeat',
+          200,
+          callBody(callJson(status: 'ongoing')),
+        );
+      await h.placeCall(tester);
+      await tester.pump(const Duration(seconds: 4));
+      expect(h.phase, CallPhase.ongoing);
+      return h;
+    }
+
+    testWidgets('caller: renews, reconnects and keeps the call', (
+      tester,
+    ) async {
+      final h = await callerOngoing(tester);
+      h.rtc.emit(expired);
+      await tester.pump(tick);
+      await tester.pump(tick);
+      expect(h.rtc.renewedTokens, ['tok2']);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.connected));
+      await tester.pump(tick);
+      expect(h.live.reconnecting, isFalse);
+      expect(h.phase, CallPhase.ongoing);
+      await h.close(tester);
+    });
+
+    testWidgets('caller at the funded horizon: token 409 shows the server '
+        'reason', (tester) async {
+      final h = await callerOngoing(
+        tester,
+        tokenStatus: 409,
+        endReason: 'insufficient_balance',
+      );
+      h.rtc.emit(expired);
+      await tester.pump(tick);
+      await tester.pump(tick);
+      await tester.pump(tick);
+      expect(h.phase, CallPhase.ended);
+      expect(h.rtc.rejoinedTokens, isEmpty);
+      expect(
+        endMessageOf(h.state),
+        isNot('Call ended because the connection was lost.'),
+      );
+      await h.close(tester);
+    });
+
+    testWidgets('no rejoin while the engine is connecting or reconnecting', (
+      tester,
+    ) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(expired);
+      await tester.pump(tick);
+      await tester.pump(tick);
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.connecting));
+      await tester.pump(const Duration(seconds: 13));
+      expect(h.rtc.rejoinedTokens, isEmpty);
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.reconnecting));
+      await tester.pump(const Duration(seconds: 7));
+      expect(h.rtc.rejoinedTokens, isEmpty);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      // The attempt fails: now it rejoins.
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.failed));
+      await tester.pump(const Duration(seconds: 7));
+      expect(h.rtc.rejoinedTokens, isNotEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('a token still valid is reused across rounds', (tester) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(expired);
+      await tester.pump(const Duration(seconds: 20));
+      expect(h.rtc.rejoinedTokens.length, greaterThanOrEqualTo(2));
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(1));
+      await h.close(tester);
+    });
+
+    testWidgets('failed(bannedByServer) during recovery concludes at once', (
+      tester,
+    ) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(expired);
+      await tester.pump(tick);
+      await tester.pump(tick);
+      h.rtc.emit(
+        const RtcLinkChanged(
+          RtcLinkState.failed,
+          reason: RtcLinkReason.bannedByServer,
+        ),
+      );
+      await tester.pump(tick);
+      expect(h.phase, CallPhase.ended);
+      expect(h.api.sent('POST', '/calls/5/end'), hasLength(1));
+      await h.close(tester);
+    });
+
+    testWidgets('failed(other) outside recovery concludes at once', (
+      tester,
+    ) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.failed));
+      await tester.pump(tick);
+      expect(h.phase, CallPhase.ended);
+      expect(h.api.sent('POST', '/calls/5/token'), isEmpty);
+      expect(
+        h.api.sent('POST', '/calls/5/end').single.json['reason'],
+        'connection_lost',
+      );
+      await h.close(tester);
+    });
+
+    testWidgets('a peer-grace server check overlapping the window end still '
+        'ends the call', (tester) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(const RtcRemoteJoined(77));
+      await tester.pump(tick);
+      h.rtc.emit(expired);
+      await tester.pump(tick);
+      await tester.pump(tick);
+      h.api.hold('/calls/5');
+      h.rtc.emit(const RtcRemoteOffline(77, dropped: true));
+      await tester.pump(const Duration(seconds: 31));
+      expect(h.phase, CallPhase.ongoing);
+      h.api.release('/calls/5');
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(h.phase, CallPhase.ended);
+      expect(h.api.sent('POST', '/calls/5/end'), hasLength(1));
+      await h.close(tester);
+    });
+
+    testWidgets('failed(tokenExpired) during a slow peer-grace server check '
+        'still recovers the link', (tester) async {
+      final h = recoveryHarness();
+      await h.acceptCall(tester);
+      h.rtc.emit(const RtcRemoteJoined(77));
+      await tester.pump(tick);
+      h.api.hold('/calls/5');
+      h.rtc.emit(const RtcRemoteOffline(77, dropped: true));
+      // The peer grace ends and its server check hangs.
+      await tester.pump(const Duration(seconds: 21));
+      // A failed link sends no later event: this one must not be dropped.
+      h.rtc.emit(
+        const RtcLinkChanged(
+          RtcLinkState.failed,
+          reason: RtcLinkReason.tokenExpired,
+        ),
+      );
+      await tester.pump(tick);
+      expect(h.live.reconnecting, isTrue);
+      h.api.release('/calls/5');
+      await tester.pump(tick);
+      await tester.pump(tick);
+      expect(h.api.sent('POST', '/calls/5/token'), hasLength(1));
+      expect(h.rtc.rejoinedTokens, ['tok2']);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      expect(h.phase, CallPhase.ongoing);
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.connected));
+      await tester.pump(tick);
+      expect(h.phase, CallPhase.ongoing);
       await h.close(tester);
     });
   });
@@ -981,6 +1373,185 @@ void main() {
       expect(h.phase, CallPhase.ended);
       await tester.pump(const Duration(seconds: 30));
       expect(h.api.sent('GET', '/calls/5'), isEmpty);
+      await h.close(tester);
+    });
+  });
+
+  group('server unreachable during the call', () {
+    late bool down;
+    late int status;
+
+    CallHarness unreachableHarness({String serverStatus = 'ongoing'}) {
+      down = false;
+      status = 200;
+      final h = CallHarness(role: 'girl');
+      h.api
+        ..reply(
+          'POST',
+          '/calls/5/end',
+          200,
+          callBody(callJson(status: 'ended')),
+        )
+        ..on('POST', '/calls/5/heartbeat', (_) {
+          if (down) throw const SocketException('offline');
+          if (status != 200) {
+            return FakeResponse.json(status, {'message': 'refused'});
+          }
+          return FakeResponse.json(
+            200,
+            callBody(
+              callJson(
+                status: serverStatus,
+                direction: 'incoming',
+                endReason: serverStatus == 'ongoing' ? null : 'connection_lost',
+              ),
+            ),
+          );
+        });
+      return h;
+    }
+
+    Future<void> beat(WidgetTester tester) =>
+        tester.pump(const Duration(seconds: 15));
+
+    testWidgets('two network failures show Reconnecting, a success hides it', (
+      tester,
+    ) async {
+      final h = unreachableHarness();
+      await h.acceptCall(tester);
+      down = true;
+      await beat(tester);
+      expect(h.live.reconnecting, isFalse);
+      await beat(tester);
+      expect(h.live.reconnecting, isTrue);
+      expect(h.phase, CallPhase.ongoing);
+
+      down = false;
+      await beat(tester);
+      expect(h.live.reconnecting, isFalse);
+      expect(h.phase, CallPhase.ongoing);
+      await h.close(tester);
+    });
+
+    testWidgets('a success between failures resets the count', (tester) async {
+      final h = unreachableHarness();
+      await h.acceptCall(tester);
+      down = true;
+      await beat(tester);
+      down = false;
+      await beat(tester);
+      down = true;
+      await beat(tester);
+      expect(h.live.reconnecting, isFalse);
+      await h.close(tester);
+    });
+
+    testWidgets('Agora connected does not hide an unreachable server', (
+      tester,
+    ) async {
+      final h = unreachableHarness();
+      await h.acceptCall(tester);
+      down = true;
+      await beat(tester);
+      await beat(tester);
+      expect(h.live.reconnecting, isTrue);
+
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.connected));
+      await tester.pump(tick);
+      expect(h.live.reconnecting, isTrue);
+      await h.close(tester);
+    });
+
+    testWidgets('a heartbeat success does not hide Agora reconnecting', (
+      tester,
+    ) async {
+      final h = unreachableHarness();
+      await h.acceptCall(tester);
+      down = true;
+      await beat(tester);
+      await beat(tester);
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.reconnecting));
+      await tester.pump(tick);
+      expect(h.live.reconnecting, isTrue);
+
+      down = false;
+      await beat(tester);
+      expect(h.live.reconnecting, isTrue);
+
+      h.rtc.emit(const RtcLinkChanged(RtcLinkState.connected));
+      await tester.pump(tick);
+      expect(h.live.reconnecting, isFalse);
+      await h.close(tester);
+    });
+
+    testWidgets('no end request is sent while unreachable', (tester) async {
+      final h = unreachableHarness();
+      await h.acceptCall(tester);
+      down = true;
+      for (var i = 0; i < 8; i++) {
+        await beat(tester);
+      }
+      expect(h.live.reconnecting, isTrue);
+      expect(h.phase, CallPhase.ongoing);
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('timeout failures count too', (tester) async {
+      final h = unreachableHarness();
+      h.api.on('POST', '/calls/5/heartbeat', (_) {
+        throw TimeoutException('slow');
+      });
+      await h.acceptCall(tester);
+      await beat(tester);
+      await beat(tester);
+      expect(h.live.reconnecting, isTrue);
+      await h.close(tester);
+    });
+
+    testWidgets('a 409 heartbeat answer does not count as unreachable', (
+      tester,
+    ) async {
+      final h = unreachableHarness();
+      await h.acceptCall(tester);
+      status = 409;
+      for (var i = 0; i < 4; i++) {
+        await beat(tester);
+      }
+      expect(h.api.sent('POST', '/calls/5/heartbeat'), hasLength(4));
+      expect(h.live.reconnecting, isFalse);
+
+      // A server answer between two network failures resets the count.
+      status = 200;
+      down = true;
+      await beat(tester);
+      status = 409;
+      down = false;
+      await beat(tester);
+      down = true;
+      await beat(tester);
+      expect(h.live.reconnecting, isFalse);
+      await h.close(tester);
+    });
+
+    testWidgets('a terminal answer after reconnecting ends with its reason', (
+      tester,
+    ) async {
+      final h = unreachableHarness(serverStatus: 'ended');
+      await h.acceptCall(tester);
+      down = true;
+      await beat(tester);
+      await beat(tester);
+      expect(h.live.reconnecting, isTrue);
+
+      down = false;
+      await beat(tester);
+      expect(h.phase, CallPhase.ended);
+      expect(
+        endMessageOf(h.state),
+        'Call ended because the connection was lost.',
+      );
+      expect(h.api.sent('POST', '/calls/5/end'), isEmpty);
       await h.close(tester);
     });
   });

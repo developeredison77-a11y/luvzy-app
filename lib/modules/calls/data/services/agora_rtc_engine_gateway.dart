@@ -36,6 +36,10 @@ class AgoraRtcEngineGateway implements RtcEngineGateway, RtcVideoViews {
   bool _publishedMuted = false;
   bool _publishedCameraOff = false;
 
+  // The channel of the join, kept so a rejoin with a fresh token can reuse it.
+  String? _channelId;
+  int? _uid;
+
   // Toggles run one after the other, each applying the wish as it is when
   // its turn comes, so two quick taps can never interleave native calls.
   Future<void> _queue = Future<void>.value();
@@ -163,6 +167,8 @@ class AgoraRtcEngineGateway implements RtcEngineGateway, RtcVideoViews {
     // The state the options below really carry.
     _publishedMuted = _muted;
     _publishedCameraOff = captureOff;
+    _channelId = channel;
+    _uid = uid;
     await engine.joinChannel(
       token: token,
       channelId: channel,
@@ -459,6 +465,32 @@ class AgoraRtcEngineGateway implements RtcEngineGateway, RtcVideoViews {
 
   @override
   Future<void> renewToken(String token) async => _engine?.renewToken(token);
+
+  @override
+  Future<void> rejoin(String token) async {
+    final engine = _engine;
+    final channel = _channelId;
+    final uid = _uid;
+    if (engine == null || channel == null || uid == null || _released) return;
+    await _serial(() async {
+      if (_released) return;
+      await engine.leaveChannel();
+      if (_released) return;
+      await engine.joinChannel(
+        token: token,
+        channelId: channel,
+        uid: uid,
+        options: ChannelMediaOptions(
+          channelProfile: ChannelProfileType.channelProfileCommunication,
+          clientRoleType: ClientRoleType.clientRoleBroadcaster,
+          publishMicrophoneTrack: !_publishedMuted,
+          publishCameraTrack: _video && !_publishedCameraOff,
+          autoSubscribeAudio: true,
+          autoSubscribeVideo: _video,
+        ),
+      );
+    });
+  }
 
   @override
   Future<void> leave() async {

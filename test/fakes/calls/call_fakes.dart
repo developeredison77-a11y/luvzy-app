@@ -313,6 +313,11 @@ class FakeRtc implements RtcEngineGateway, RtcVideoViews {
   @override
   Future<void> renewToken(String token) async => renewedTokens.add(token);
 
+  final rejoinedTokens = <String>[];
+
+  @override
+  Future<void> rejoin(String token) async => rejoinedTokens.add(token);
+
   @override
   Future<void> leave() async {
     if (hangLeave) await Completer<void>().future;

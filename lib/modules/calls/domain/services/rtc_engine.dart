@@ -130,6 +130,11 @@ abstract class RtcEngineGateway {
   Future<void> setSpeakerphone(bool on);
   Future<void> switchCamera();
   Future<void> renewToken(String token);
+
+  /// Leaves and joins the same channel again (same uid and media options)
+  /// with a fresh [token]: the way back once the engine gave up after its
+  /// token expired.
+  Future<void> rejoin(String token);
   Future<void> leave();
   Future<void> release();
 }

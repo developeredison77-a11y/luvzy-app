@@ -161,6 +161,16 @@ void main() {
     expect(find.text('page-thread'), findsOneWidget);
   });
 
+  // The button starts the same confirmed, paid video call as the website's
+  // "Video Call" button (confirmation and charging: call_flow_test.dart), so
+  // it says so instead of "Video intro".
+  testWidgets('the video button is labelled Video call', (tester) async {
+    await _pump(tester, role: 'boy');
+    expect(_en.discoveryProfileVideoIntro, 'Video call');
+    expect(find.text('Video call'), findsOneWidget);
+    expect(find.text('Video intro'), findsNothing);
+  });
+
   testWidgets('the back button still leaves the page', (tester) async {
     await _pump(tester, role: 'boy');
     await tester.tap(find.text(_en.discoveryProfileBack));

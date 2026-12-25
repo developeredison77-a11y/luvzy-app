@@ -1516,7 +1516,7 @@ class AppText {
 
   String get discoveryProfileVerified => 'VERIFIED PROFILE';
 
-  String get discoveryProfileVideoIntro => 'Video intro';
+  String get discoveryProfileVideoIntro => 'Video call';
 
   String discoveryToastInterestSent(Object name) {
     return 'Interest sent to $name.';
