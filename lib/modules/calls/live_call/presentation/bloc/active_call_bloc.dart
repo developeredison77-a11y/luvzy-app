@@ -83,6 +83,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     CallTimings timings = const CallTimings(),
     String Function() newKey = uuidV4,
     DateTime Function() now = DateTime.now,
+    int Function()? monotonicMs,
   }) : _getConfig = getConfig,
        _startCall = startCall,
        _acceptCall = acceptCall,
@@ -108,6 +109,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
        _timings = timings,
        _newKey = newKey,
        clock = now,
+       _monotonicMs = monotonicMs,
        super(const ActiveCallIdle()) {
     on<ActiveCallStarted>(_onStarted);
     on<OutgoingCallRequested>(_onOutgoingRequested);
@@ -169,6 +171,12 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
 
   /// The device clock; sheets read it too so countdowns can be tested.
   final DateTime Function() clock;
+
+  // Milliseconds from a clock that never jumps (tests inject it). The call
+  // timer uses it so a device time change or a slow reply cannot move it.
+  final int Function()? _monotonicMs;
+  late final Stopwatch _watch = Stopwatch()..start();
+  int _mono() => _monotonicMs?.call() ?? _watch.elapsedMilliseconds;
 
   /// Minimum gap between two exhaustion heartbeats.
   static const _exhaustionGap = Duration(seconds: 1);
@@ -284,6 +292,13 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   // when the call was answered (for its chronometer).
   OngoingCallSnapshot _systemSnapshot = OngoingCallSnapshot.none;
   DateTime? _ongoingSince;
+  // The call timer's server anchor: answer time and (server minus device
+  // clock) offset, both from the call payload. Null on an older backend,
+  // where the timer counts locally.
+  int? _anchorMs;
+  int? _clockOffsetMs;
+  // True once a payload carried the precise millisecond fields.
+  bool _preciseClock = false;
   Timer? _ringTimer;
   Timer? _heartbeatTimer;
   Timer? _tickTimer;
@@ -408,9 +423,12 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     final OngoingCallSnapshot snapshot;
     if (next is ActiveCallLive && phase != OngoingCallPhase.none) {
       if (next is ActiveCallOngoing) {
-        _ongoingSince ??= clock().subtract(
-          Duration(seconds: next.elapsedSeconds),
-        );
+        // Anchored calls set it in `_syncCallClock`.
+        if (!_anchored) {
+          _ongoingSince ??= clock().subtract(
+            Duration(seconds: next.elapsedSeconds),
+          );
+        }
       }
       snapshot = OngoingCallSnapshot(
         phase: phase,
@@ -609,6 +627,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
         return;
       }
       _elapsed = session.call.durationSeconds;
+      _syncCallClock(session.call);
       _trackGifts(null, session.call);
       _call = session.call;
       _rtc = session.rtc;
@@ -860,6 +879,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       _phase = _Phase.ongoing;
       _stopRingback();
       if (wasRinging) _elapsed = latest.durationSeconds;
+      _syncCallClock(latest);
     }
     if (billing != null) _balance = billing.balance;
     _lowBalance = billing?.lowBalance ?? false;
@@ -988,11 +1008,80 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   void _startOngoingTimers() {
     _heartbeatTimer?.cancel();
     _tickTimer?.cancel();
-    _tickTimer = Timer.periodic(
-      _timings.tick,
-      (_) => _dispatch(const ActiveCallTicked()),
-    );
+    if (_anchored) {
+      _phaseTicks();
+    } else {
+      _tickTimer = Timer.periodic(
+        _timings.tick,
+        (_) => _dispatch(const ActiveCallTicked()),
+      );
+    }
     unawaited(_scheduleHeartbeat());
+  }
+
+  bool get _anchored => _anchorMs != null && _clockOffsetMs != null;
+
+  int _sinceAnswerMs() => _mono() + _clockOffsetMs! - _anchorMs!;
+
+  /// Whole seconds since the call was answered, on the server's clock.
+  int _anchoredElapsed() {
+    final ms = _sinceAnswerMs();
+    return ms < 0 ? 0 : ms ~/ 1000;
+  }
+
+  /// Takes the answer time and clock offset from [call] so both phones count
+  /// the same second. The least delayed sample (largest offset) is the best
+  /// estimate, so the offset only grows and the timer never goes backwards.
+  /// [call] must be the current call.
+  void _syncCallClock(CallRecord call) {
+    if (call.status != CallStatus.ongoing) return;
+    final preciseAnchor = call.answeredAtMs;
+    final serverTimeMs = call.serverTimeMs;
+    final int anchor;
+    final int serverNowMs;
+    if (preciseAnchor != null && serverTimeMs != null) {
+      anchor = preciseAnchor;
+      serverNowMs = serverTimeMs;
+      if (!_preciseClock) {
+        // Switch from the whole-second estimate to the precise one, once.
+        _preciseClock = true;
+        _clockOffsetMs = null;
+      }
+    } else {
+      // An older backend: the answer time in whole seconds plus the server's
+      // whole-second duration give the server's time truncated to a second.
+      // Truncation and latency both make the sample low, so the largest one
+      // over the heartbeats converges on the true offset.
+      final answeredAt = call.answeredAt;
+      if (_preciseClock || answeredAt == null) return;
+      anchor = answeredAt.millisecondsSinceEpoch;
+      serverNowMs = anchor + call.durationSeconds * 1000;
+    }
+    final sample = serverNowMs - _mono();
+    final offset = _clockOffsetMs;
+    _clockOffsetMs = offset == null || sample > offset ? sample : offset;
+    _anchorMs = anchor;
+    _elapsed = _anchoredElapsed();
+    final since = clock().subtract(Duration(milliseconds: _sinceAnswerMs()));
+    final current = _ongoingSince;
+    if (current == null ||
+        current.difference(since).inMilliseconds.abs() > 500) {
+      _ongoingSince = since;
+    }
+    if (_tickTimer != null && _phase == _Phase.ongoing) _phaseTicks();
+  }
+
+  /// Fires ticks just after each anchored second boundary.
+  void _phaseTicks() {
+    _tickTimer?.cancel();
+    final intoSecond = _sinceAnswerMs() % 1000;
+    _tickTimer = Timer(Duration(milliseconds: 1030 - intoSecond), () {
+      _dispatch(const ActiveCallTicked());
+      _tickTimer = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => _dispatch(const ActiveCallTicked()),
+      );
+    });
   }
 
   Future<void> _scheduleHeartbeat() async {
@@ -1014,7 +1103,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     if (_phase != _Phase.ongoing) return;
     final remaining = _secondsRemaining;
     final next = remaining == null ? null : (remaining > 0 ? remaining - 1 : 0);
-    _elapsed++;
+    _elapsed = _anchored ? _anchoredElapsed() : _elapsed + 1;
     _secondsRemaining = next;
     final talk = _talk;
     if (talk != null) _talk = talk > 0 ? talk - 1 : 0;
@@ -2448,6 +2537,9 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     _reconnecting = false;
     _elapsed = 0;
     _ongoingSince = null;
+    _anchorMs = null;
+    _clockOffsetMs = null;
+    _preciseClock = false;
     _lowBalance = false;
     _secondsRemaining = null;
     _balance = null;

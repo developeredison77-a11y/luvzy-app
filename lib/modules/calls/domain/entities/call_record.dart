@@ -137,6 +137,8 @@ class CallRecord extends Equatable {
     this.createdAt,
     this.ringExpiresAt,
     this.answeredAt,
+    this.answeredAtMs,
+    this.serverTimeMs,
     this.endedAt,
     this.endReason,
     this.billing,
@@ -164,6 +166,11 @@ class CallRecord extends Equatable {
   final DateTime? createdAt;
   final DateTime? ringExpiresAt;
   final DateTime? answeredAt;
+
+  /// Answer time and server clock, epoch milliseconds (server clock). Both
+  /// are null from an older backend; the call timer then counts locally.
+  final int? answeredAtMs;
+  final int? serverTimeMs;
   final DateTime? endedAt;
 
   /// The server's machine-readable reason, for example `insufficient_balance`.
@@ -206,6 +213,8 @@ class CallRecord extends Equatable {
     createdAt,
     ringExpiresAt,
     answeredAt,
+    answeredAtMs,
+    serverTimeMs,
     endedAt,
     endReason,
     billing,

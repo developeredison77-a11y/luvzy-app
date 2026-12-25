@@ -1,5 +1,7 @@
 import 'dart:async';
 
+// ignore: depend_on_referenced_packages
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/api/api_support.dart';
 import 'package:luvzy_app/core/api/session_signal.dart';
@@ -73,6 +75,8 @@ Map<String, Object?> callJson({
   bool answered = false,
   int billedMinutes = 0,
   int coinsCharged = 0,
+  int? answeredAtMs,
+  int? serverTimeMs,
 }) => {
   'id': id,
   'type': type,
@@ -86,11 +90,13 @@ Map<String, Object?> callJson({
   'coins_charged': coinsCharged,
   'created_at': '2026-11-19T10:00:00+00:00',
   'ring_expires_at': '2026-11-19T10:00:45+00:00',
-  'answered_at': status == 'ongoing' || answered
-      ? '2026-11-19T10:00:05+00:00'
-      : null,
+  // Ongoing calls carry no answer time unless asked, so their timer counts
+  // locally (an answer time anchors it to the server clock instead).
+  'answered_at': answered ? '2026-11-19T10:00:05+00:00' : null,
   'ended_at': status == 'ended' ? '2026-11-19T10:02:20+00:00' : null,
   'duration_seconds': duration,
+  if (answeredAtMs != null) 'answered_at_ms': answeredAtMs,
+  if (serverTimeMs != null) 'server_time_ms': serverTimeMs,
   'end_reason': endReason,
   'billing': billing,
   'earnings': earnings,
@@ -219,6 +225,7 @@ class CallHarness {
     FakeOngoingCallControls? ongoingControls,
     Map<String, Object?>? config,
     DateTime Function()? now,
+    int Function()? monotonicMs,
   }) : api = adapter ?? GatedHttpAdapter(),
        rtc = rtcEngine ?? FakeRtc(),
        background = backgroundService ?? FakeBackgroundService(),
@@ -281,6 +288,8 @@ class CallHarness {
       cancelGiftRequest: CancelCallGiftRequest(repository),
       newKey: giftKeys,
       now: now ?? DateTime.now,
+      // Fake-async time, so the call timer follows `tester.pump`.
+      monotonicMs: monotonicMs ?? () => clock.now().millisecondsSinceEpoch,
     )..add(const ActiveCallStarted());
     incoming = IncomingCallBloc(
       getIncomingCall: GetIncomingCall(repository),

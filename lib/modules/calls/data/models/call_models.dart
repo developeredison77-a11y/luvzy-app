@@ -190,6 +190,8 @@ abstract final class CallModels {
       createdAt: asDate(map['created_at']),
       ringExpiresAt: asDate(map['ring_expires_at']),
       answeredAt: asDate(map['answered_at']),
+      answeredAtMs: asIntOrNull(map['answered_at_ms']),
+      serverTimeMs: asIntOrNull(map['server_time_ms']),
       endedAt: asDate(map['ended_at']),
       endReason: asStringOrNull(map['end_reason']),
       billing: map['billing'] is Map ? billing(map['billing']) : null,

@@ -2906,4 +2906,421 @@ void main() {
       await h.close(tester);
     });
   });
+
+  group('call timer anchored to the server clock', () {
+    // Server time (ms). Each harness reads it through its own wall clock
+    // (device time, may be changed) and its own monotonic clock (arbitrary
+    // base, never jumps).
+    const answeredAt = 990300;
+    var server = 0;
+    var lag = 0;
+    var wall = 0;
+    // An older backend: whole-second answered_at, no millisecond fields.
+    var legacy = false;
+
+    /// Moves server time and the fake async clock together, in small steps
+    /// so timers and requests see the right time.
+    Future<void> advance(
+      WidgetTester tester,
+      int ms, {
+      void Function()? each,
+    }) async {
+      for (var left = ms; left > 0; left -= 50) {
+        final step = left < 50 ? left : 50;
+        server += step;
+        await tester.pump(Duration(milliseconds: step));
+        each?.call();
+      }
+    }
+
+    int expected() => (server - answeredAt) ~/ 1000;
+
+    Map<String, Object?> json({
+      required int stamp,
+      String status = 'ongoing',
+      String direction = 'incoming',
+    }) => legacy
+        ? {
+            ...callJson(
+              status: status,
+              direction: direction,
+              duration: status == 'ongoing' ? stamp ~/ 1000 - 990 : 0,
+            ),
+            'answered_at': status == 'ongoing'
+                ? '1970-01-01T00:16:30+00:00'
+                : null,
+          }
+        : callJson(
+            status: status,
+            direction: direction,
+            answeredAtMs: status == 'ongoing' ? answeredAt : null,
+            serverTimeMs: stamp,
+          );
+
+    CallHarness harness({
+      String role = 'girl',
+      int skew = 0,
+      required int monoBase,
+    }) => CallHarness(
+      role: role,
+      now: () => DateTime.fromMillisecondsSinceEpoch(server + skew + wall),
+      monotonicMs: () => server - monoBase,
+    );
+
+    void heartbeats(CallHarness h, String direction) => h.api.on(
+      'POST',
+      '/calls/5/heartbeat',
+      (_) => FakeResponse.json(
+        200,
+        callBody(json(stamp: server - lag, direction: direction)),
+      ),
+    );
+
+    Future<CallHarness> callee(
+      WidgetTester tester, {
+      int skew = 0,
+      int monoBase = 500000,
+    }) async {
+      final h = harness(skew: skew, monoBase: monoBase);
+      h.api.on(
+        'POST',
+        '/calls/5/accept',
+        (_) => FakeResponse.json(200, sessionBody(json(stamp: server))),
+      );
+      h.api.on(
+        'GET',
+        '/calls/5',
+        (_) => FakeResponse.json(
+          200,
+          callBody(json(stamp: server - lag, direction: 'incoming')),
+        ),
+      );
+      heartbeats(h, 'incoming');
+      h.bloc.add(
+        IncomingCallAcceptRequested(
+          callRecord(callJson(direction: 'incoming', type: 'video')),
+        ),
+      );
+      await tester.pump(tick);
+      expect(h.phase, CallPhase.ongoing);
+      return h;
+    }
+
+    Future<CallHarness> caller(
+      WidgetTester tester, {
+      int skew = 0,
+      int monoBase = 70000,
+    }) async {
+      final h = harness(role: 'boy', skew: skew, monoBase: monoBase);
+      h.api
+        ..on(
+          'POST',
+          '/calls',
+          (_) => FakeResponse.json(
+            201,
+            sessionBody(
+              json(stamp: server, status: 'ringing', direction: 'outgoing'),
+            ),
+          ),
+        )
+        ..on(
+          'GET',
+          '/calls/5',
+          (_) => FakeResponse.json(
+            200,
+            callBody(json(stamp: server, direction: 'outgoing')),
+          ),
+        );
+      heartbeats(h, 'outgoing');
+      await h.placeCall(tester, type: CallType.audio);
+      expect(h.phase, CallPhase.ringing);
+      return h;
+    }
+
+    setUp(() {
+      server = answeredAt + 2100;
+      lag = 0;
+      wall = 0;
+      legacy = false;
+    });
+
+    testWidgets('two callee phones with different clocks agree', (
+      tester,
+    ) async {
+      final a = await callee(tester, skew: 0);
+      await advance(tester, 1400);
+      final b = await callee(tester, skew: -7300, monoBase: 12345);
+      for (var i = 0; i < 40; i++) {
+        await advance(tester, 250);
+        expect(a.live.elapsedSeconds, b.live.elapsedSeconds, reason: '$i');
+      }
+      expect(a.live.elapsedSeconds, expected());
+      await a.close(tester);
+      await b.close(tester);
+    });
+
+    testWidgets('caller and callee show the same second', (tester) async {
+      final c = await caller(tester, skew: 4100);
+      await advance(tester, 2100); // The ring poll sees the call answered.
+      expect(c.phase, CallPhase.ongoing);
+      await advance(tester, 700);
+      final b = await callee(tester, skew: -7300, monoBase: 12345);
+      for (var i = 0; i < 80; i++) {
+        await advance(tester, 250);
+        expect(c.live.elapsedSeconds, b.live.elapsedSeconds, reason: '$i');
+      }
+      expect(c.live.elapsedSeconds, expected());
+      await c.close(tester);
+      await b.close(tester);
+    });
+
+    testWidgets('missed ticks catch up to the anchored value', (tester) async {
+      final h = await callee(tester);
+      expect(h.live.elapsedSeconds, 2);
+      server += 10000; // Background freeze: the clock moves, no ticks run.
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(h.live.elapsedSeconds, expected());
+      expect(h.live.elapsedSeconds, greaterThanOrEqualTo(12));
+      await h.close(tester);
+    });
+
+    testWidgets('a reply delayed over 3 s never moves the timer back', (
+      tester,
+    ) async {
+      final h = await callee(tester);
+      var last = h.live.elapsedSeconds;
+      void check() {
+        expect(h.live.elapsedSeconds, greaterThanOrEqualTo(last));
+        last = h.live.elapsedSeconds;
+      }
+
+      await advance(tester, 15000, each: check);
+      lag = 5000; // Every heartbeat reply is stamped 5 s before it arrives.
+      await advance(tester, 45000, each: check);
+      expect(h.live.elapsedSeconds, expected());
+      lag = 0;
+      await advance(tester, 16000, each: check);
+      expect(h.live.elapsedSeconds, expected());
+      await h.close(tester);
+    });
+
+    testWidgets('changing the device time mid-call does not move the timer', (
+      tester,
+    ) async {
+      final h = await callee(tester);
+      var last = h.live.elapsedSeconds;
+      void check() {
+        // At most one tick behind the server second, never backwards.
+        expect(
+          h.live.elapsedSeconds,
+          inInclusiveRange(expected() - 1, expected()),
+        );
+        expect(h.live.elapsedSeconds, greaterThanOrEqualTo(last));
+        last = h.live.elapsedSeconds;
+      }
+
+      await advance(tester, 3000, each: check);
+      wall = 3600000; // +1 h
+      await advance(tester, 20000, each: check);
+      wall = -3600000; // -1 h
+      await advance(tester, 20000, each: check);
+      wall = 0;
+      await advance(tester, 20000, each: check);
+      expect(h.live.elapsedSeconds, expected());
+      await h.close(tester);
+    });
+
+    // Asks both phones to reload the call so the reply is built just after a
+    // whole server second (the legacy sample is exact then). A change hint
+    // reaches the call fetch 300 ms later.
+    Future<void> reloadAtBoundary(
+      WidgetTester tester,
+      List<CallHarness> phones,
+    ) async {
+      await advance(tester, (710 - server % 1000 + 1000) % 1000);
+      for (final h in phones) {
+        h.serverChanged();
+      }
+      await advance(tester, 300);
+    }
+
+    testWidgets('legacy payloads: two phones converge on the same second', (
+      tester,
+    ) async {
+      legacy = true;
+      final a = await callee(tester);
+      await advance(tester, 1700);
+      final b = await callee(tester, skew: -7300, monoBase: 12345);
+      await advance(tester, 33000); // A couple of heartbeats each.
+      lag = 400;
+      await reloadAtBoundary(tester, [a, b]); // Delayed sample: no help.
+      lag = 0;
+      await advance(tester, 4000);
+      await reloadAtBoundary(tester, [a, b]);
+      for (var i = 0; i < 60; i++) {
+        await advance(tester, 250);
+        final into = server % 1000;
+        if (into < 150 || into > 850) continue; // Next to a tick.
+        expect(a.live.elapsedSeconds, b.live.elapsedSeconds, reason: '$i');
+        expect(a.live.elapsedSeconds, (server - 990000) ~/ 1000);
+      }
+      await a.close(tester);
+      await b.close(tester);
+    });
+
+    testWidgets('legacy samples never move the timer back', (tester) async {
+      legacy = true;
+      final h = await callee(tester);
+      var last = h.live.elapsedSeconds;
+      void check() {
+        expect(h.live.elapsedSeconds, greaterThanOrEqualTo(last));
+        last = h.live.elapsedSeconds;
+      }
+
+      for (var i = 0; i < 12; i++) {
+        lag = (i * 370) % 1000; // Replies stamped earlier and earlier.
+        await advance(tester, 5300, each: check);
+        h.serverChanged();
+        await advance(tester, 100, each: check);
+      }
+      await h.close(tester);
+    });
+
+    testWidgets('switching from legacy to precise fields takes the precise '
+        'anchor', (tester) async {
+      legacy = true;
+      final h = await callee(tester);
+      await advance(tester, 20000);
+      legacy = false; // The backend is deployed mid-call.
+      h.serverChanged();
+      await tester.pump(tick);
+      await advance(tester, 2500);
+      expect(h.live.elapsedSeconds, expected());
+      legacy = true; // A stale legacy reply no longer moves it.
+      lag = 900;
+      h.serverChanged();
+      await advance(tester, 2000);
+      expect(h.live.elapsedSeconds, expected());
+      await h.close(tester);
+    });
+
+    // Leak check: after the call ends, the bloc must stop every timer. Any
+    // leftover tick would emit states or send heartbeats while time passes.
+    Future<void> expectQuiet(WidgetTester tester, CallHarness h) async {
+      final states = <ActiveCallState>[];
+      final sub = h.bloc.stream.listen(states.add);
+      final sent = h.api.sent('POST', '/calls/5/heartbeat').length;
+      final polls = h.api.sent('GET', '/calls/5').length;
+      for (var i = 0; i < 200; i++) {
+        server += 50;
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      unawaited(sub.cancel()); // Does not complete in the widget-test zone.
+      expect(h.phase, CallPhase.ended);
+      expect(states, isEmpty, reason: 'state changed after the call ended');
+      expect(h.api.sent('POST', '/calls/5/heartbeat'), hasLength(sent));
+      expect(h.api.sent('GET', '/calls/5'), hasLength(polls));
+    }
+
+    testWidgets('no ticks or requests after a hang up of an anchored call', (
+      tester,
+    ) async {
+      final h = await callee(tester);
+      h.api.on(
+        'POST',
+        '/calls/5/end',
+        (_) => FakeResponse.json(
+          200,
+          callBody(json(stamp: server, status: 'ended')),
+        ),
+      );
+      await advance(tester, 3300);
+      h.bloc.add(const ActiveCallHangUpRequested());
+      await tester.pump(tick);
+      expect(h.phase, CallPhase.ended);
+      await expectQuiet(tester, h);
+      await h.close(tester);
+    });
+
+    testWidgets('no ticks or requests after the server ends an anchored call', (
+      tester,
+    ) async {
+      final h = await callee(tester);
+      await advance(tester, 3300);
+      h.api.on(
+        'POST',
+        '/calls/5/heartbeat',
+        (_) => FakeResponse.json(
+          200,
+          callBody(json(stamp: server, status: 'ended')),
+        ),
+      );
+      h.api.on(
+        'GET',
+        '/calls/5',
+        (_) => FakeResponse.json(
+          200,
+          callBody(json(stamp: server, status: 'ended')),
+        ),
+      );
+      await advance(tester, 20000); // The next heartbeat sees the end.
+      expect(h.phase, CallPhase.ended);
+      await expectQuiet(tester, h);
+      await h.close(tester);
+    });
+
+    testWidgets('a long local-count call keeps one step per tick', (
+      tester,
+    ) async {
+      final h = CallHarness(role: 'girl');
+      // No answer time at all: only then the timer counts locally.
+      h.api.reply(
+        'POST',
+        '/calls/5/accept',
+        200,
+        sessionBody({
+          ...callJson(status: 'ongoing', direction: 'incoming'),
+          'answered_at': null,
+        }),
+      );
+      h.bloc.add(
+        IncomingCallAcceptRequested(
+          callRecord(callJson(direction: 'incoming', type: 'video')),
+        ),
+      );
+      await tester.pump(tick);
+      final start = h.live.elapsedSeconds;
+      for (var i = 1; i <= 5; i++) {
+        await tester.pump(const Duration(seconds: 1));
+        expect(h.live.elapsedSeconds, start + i);
+      }
+      await h.close(tester);
+    });
+
+    testWidgets('without the new fields the timer counts locally', (
+      tester,
+    ) async {
+      final h = CallHarness(role: 'girl');
+      // No answer time at all: only then the timer counts locally.
+      h.api.reply(
+        'POST',
+        '/calls/5/accept',
+        200,
+        sessionBody({
+          ...callJson(status: 'ongoing', direction: 'incoming'),
+          'answered_at': null,
+        }),
+      );
+      h.bloc.add(
+        IncomingCallAcceptRequested(
+          callRecord(callJson(direction: 'incoming', type: 'video')),
+        ),
+      );
+      await tester.pump(tick);
+      final start = h.live.elapsedSeconds;
+      await tester.pump(const Duration(seconds: 3));
+      expect(h.live.elapsedSeconds, start + 3);
+      await h.close(tester);
+    });
+  });
 }
