@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/composition/app_module.dart';
 import '../../core/composition/session_hooks.dart';
 import '../../core/lifecycle/app_lifecycle.dart';
+import '../../core/lifecycle/call_block.dart';
 import '../../core/realtime/realtime_hub.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_routes.dart';
@@ -286,6 +287,7 @@ class CallsModule extends AppModule {
     router: navigator.router,
     navigatorKey: navigator.navigatorKey,
     backBlockers: navigator.backBlockers,
+    callBlock: sl<CallBlock>(),
     child: child,
   );
 

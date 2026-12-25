@@ -3294,6 +3294,15 @@ class AppText {
       'Only member accounts can invite friends.';
   String get registrationFormReferralCode => 'Referral code (optional)';
 
+  // ---- Developer options gate ----
+  String get developerOptionsTitle => 'Turn off Developer Options';
+  String get developerOptionsMessage =>
+      'For the safety of your account and payments, LUVZY cannot be used '
+      'while Developer Options are on. Turn them off in Settings, then come '
+      'back to the app.';
+  String get developerOptionsOpenSettings => 'Open Settings';
+  String get developerOptionsCloseApp => 'Close App';
+
   // ---- App status (maintenance, migration, version gate) ----
   String get appStatusMaintenanceTitle => 'We will be right back';
   String get appStatusMaintenanceMessage =>

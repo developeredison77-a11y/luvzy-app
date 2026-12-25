@@ -242,6 +242,24 @@ void main() {
     expect(systemUi.dismissed, [7, 5]);
   });
 
+  test('declining a call answered from the notification rejects it', () async {
+    api.reply('POST', '/calls/5/reject', 200, callBody(callJson()));
+    start();
+    signIn();
+    await pumpEventQueue();
+    systemUi.raise(_answer, 5);
+    await pumpEventQueue();
+    expect(states.last, isA<IncomingCallAnswering>());
+
+    bloc.add(const IncomingCallDeclined());
+    await pumpEventQueue();
+
+    expect(states.last, isA<IncomingCallIdle>());
+    expect(api.sent('POST', '/calls/5/reject'), hasLength(1));
+    expect(systemUi.dismissed, contains(5));
+    expect(h.activity, contains(const IncomingRingEnded()));
+  });
+
   test('declining in-app reports the ring ended, even if the server '
       'could not record it', () async {
     api.reply('POST', '/calls/5/reject', 500);

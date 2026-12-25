@@ -15,11 +15,17 @@ class AppLifecycle with WidgetsBindingObserver {
   bool _foreground;
   bool _observing = false;
   final _changes = StreamController<bool>.broadcast();
+  final _resumes = StreamController<void>.broadcast();
 
   bool get isForeground => _foreground;
 
   /// Fires with the new value on every foreground/background change.
   Stream<bool> get changes => _changes.stream;
+
+  /// Fires on every transition into `resumed` (also from `inactive`, which
+  /// [changes] ignores because both count as foreground), for checks that
+  /// must run whenever the member returns, such as after Picture-in-Picture.
+  Stream<void> get resumes => _resumes.stream;
 
   /// Starts observing the engine's lifecycle (once).
   void start() {
@@ -31,8 +37,12 @@ class AppLifecycle with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      _set(_isForeground(state));
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _set(_isForeground(state));
+    if (state == AppLifecycleState.resumed && !_resumes.isClosed) {
+      _resumes.add(null);
+    }
+  }
 
   void dispose() {
     if (_observing) {
@@ -40,6 +50,7 @@ class AppLifecycle with WidgetsBindingObserver {
       WidgetsBinding.instance.removeObserver(this);
     }
     unawaited(_changes.close());
+    unawaited(_resumes.close());
   }
 
   static bool _isForeground(AppLifecycleState state) =>

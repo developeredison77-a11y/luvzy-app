@@ -54,4 +54,41 @@ void main() {
     );
     expect(lifecycle.isForeground, isTrue);
   });
+
+  test('resumes fires on paused->resumed and inactive->resumed only', () async {
+    final lifecycle = AppLifecycle();
+    var resumes = 0;
+    final changes = <bool>[];
+    lifecycle.resumes.listen((_) => resumes++);
+    lifecycle.changes.listen(changes.add);
+
+    lifecycle.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    await Future<void>.delayed(Duration.zero);
+    expect(resumes, 0, reason: 'resumed -> inactive is not a resume');
+
+    lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await Future<void>.delayed(Duration.zero);
+    expect(resumes, 1, reason: 'inactive -> resumed');
+    expect(changes, isEmpty, reason: 'both are foreground: no change event');
+
+    lifecycle.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await Future<void>.delayed(Duration.zero);
+    expect(resumes, 1, reason: 'paused is not a resume');
+
+    lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await Future<void>.delayed(Duration.zero);
+    expect(resumes, 2, reason: 'paused -> resumed');
+    expect(changes, [false, true]);
+    lifecycle.dispose();
+  });
+
+  test('resumes stays quiet after dispose', () async {
+    final lifecycle = AppLifecycle();
+    var resumes = 0;
+    lifecycle.resumes.listen((_) => resumes++);
+    lifecycle.dispose();
+    lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await Future<void>.delayed(Duration.zero);
+    expect(resumes, 0);
+  });
 }

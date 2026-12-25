@@ -3,12 +3,15 @@ import 'dart:async';
 /// Whether an audio/video call is ringing, being set up, running or ending,
 /// and when that changes. Built from the call blocs in
 /// `injection_container.dart`, so features that must never interrupt a call
-/// (the app status gate) do not depend on the calls module.
+/// (the app status gate) or must end one (the developer options gate) do not
+/// depend on the calls module.
 class CallActivity {
   CallActivity({
     required bool Function() inProgress,
     required Iterable<Stream<Object?>> triggers,
-  }) : _inProgress = inProgress {
+    required void Function() end,
+  }) : _inProgress = inProgress,
+       _end = end {
     _changes = StreamController<bool>.broadcast(
       onListen: () {
         _last = _inProgress();
@@ -26,6 +29,7 @@ class CallActivity {
   }
 
   final bool Function() _inProgress;
+  final void Function() _end;
   late final StreamController<bool> _changes;
   List<StreamSubscription<Object?>> _subscriptions = const [];
   bool _last = false;
@@ -35,6 +39,10 @@ class CallActivity {
 
   /// Fires with the new value whenever [isInProgress] flips.
   Stream<bool> get changes => _changes.stream;
+
+  /// Ends whatever call is ringing, being placed or running (decline, cancel
+  /// or hang up, through the calls module).
+  void endAll() => _end();
 
   void _check() {
     final now = _inProgress();

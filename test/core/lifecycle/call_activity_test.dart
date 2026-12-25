@@ -10,6 +10,7 @@ void main() {
     final activity = CallActivity(
       inProgress: () => active,
       triggers: [trigger.stream],
+      end: () {},
     );
     final seen = <bool>[];
     final subscription = activity.changes.listen(seen.add);
@@ -33,5 +34,16 @@ void main() {
     trigger.add(4);
     await Future<void>.delayed(Duration.zero);
     expect(seen, [true, false]);
+  });
+
+  test('endAll runs the end callback', () {
+    var ended = 0;
+    final activity = CallActivity(
+      inProgress: () => true,
+      triggers: const [],
+      end: () => ended++,
+    );
+    activity.endAll();
+    expect(ended, 1);
   });
 }

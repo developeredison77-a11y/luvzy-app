@@ -9,6 +9,7 @@ import 'core/composition/session_hooks.dart';
 import 'core/config/app_env.dart';
 import 'core/lifecycle/app_lifecycle.dart';
 import 'core/lifecycle/call_activity.dart';
+import 'core/lifecycle/call_block.dart';
 import 'core/navigation/app_navigator.dart';
 import 'core/phone/phone_auth_service.dart';
 import 'core/push/notification_tap_source.dart';
@@ -24,8 +25,10 @@ import 'modules/auth/gate/presentation/bloc/auth_gate_bloc.dart';
 import 'modules/auth/gate/presentation/bloc/auth_gate_state.dart';
 import 'modules/calls/domain/usecases/get_call_alerts_readiness.dart';
 import 'modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
+import 'modules/calls/incoming/presentation/bloc/incoming_call_event.dart';
 import 'modules/calls/incoming/presentation/bloc/incoming_call_state.dart';
 import 'modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
+import 'modules/calls/live_call/presentation/bloc/active_call_event.dart';
 import 'modules/modules.dart';
 import 'modules/notification_permission/domain/usecases/get_notification_permission_status.dart';
 import 'modules/notifications/domain/repositories/notifications_repository.dart';
@@ -75,8 +78,24 @@ Future<void> initDependencyInjection({
             sl<ActiveCallBloc>().state.isActive ||
             sl<IncomingCallBloc>().state is! IncomingCallIdle,
         triggers: [sl<ActiveCallBloc>().stream, sl<IncomingCallBloc>().stream],
+        // Hang up through the calls module: the server is told, a ringing
+        // call is declined, a placed one is cancelled.
+        end: () {
+          final active = sl<ActiveCallBloc>();
+          if (active.state.isActive) {
+            active.add(const ActiveCallHangUpRequested());
+          }
+          final incoming = sl<IncomingCallBloc>();
+          // Ringing, or answered from the notification and not yet accepted.
+          if (incoming.state is IncomingCallRinging ||
+              incoming.state is IncomingCallAnswering) {
+            incoming.add(const IncomingCallDeclined());
+          }
+        },
       ),
     )
+    // Whether calls are forbidden (the developer options gate is up).
+    ..registerLazySingleton<CallBlock>(CallBlock.new)
     ..registerLazySingleton<RealtimeHub>(
       () => RealtimeHub(
         client: sl(),

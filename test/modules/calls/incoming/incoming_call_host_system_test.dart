@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/api/media_auth.dart';
+import 'package:luvzy_app/core/lifecycle/call_block.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/incoming_call_system_action.dart';
@@ -19,7 +20,11 @@ import '../../../fakes/calls/call_fakes.dart';
 import '../../../fakes/calls/call_harness.dart';
 import '../../../helpers/pump_app.dart';
 
-Future<CallHarness> _pumpHost(WidgetTester tester, GatedHttpAdapter api) async {
+Future<CallHarness> _pumpHost(
+  WidgetTester tester,
+  GatedHttpAdapter api, {
+  CallBlock? callBlock,
+}) async {
   final h = CallHarness(adapter: api, role: 'girl');
   final navigatorKey = GlobalKey<NavigatorState>();
   final router = GoRouter(
@@ -49,6 +54,7 @@ Future<CallHarness> _pumpHost(WidgetTester tester, GatedHttpAdapter api) async {
           builder: (context, child) => IncomingCallHost(
             router: router,
             navigatorKey: navigatorKey,
+            callBlock: callBlock,
             child: child ?? const SizedBox.shrink(),
           ),
         ),
@@ -84,6 +90,36 @@ void main() {
     expect(api.sent('POST', '/calls/5/accept'), hasLength(1));
     expect(h.systemUi.dismissed, contains(5));
     expect(find.text('Accept'), findsNothing);
+    await h.close(tester);
+  });
+
+  testWidgets('Answering while calls are blocked rejects, never accepts', (
+    tester,
+  ) async {
+    final api = GatedHttpAdapter()
+      ..reply('GET', '/calls/incoming', 200, {'data': null})
+      ..reply('GET', '/calls/5', 200, callBody(callJson(direction: 'incoming')))
+      ..reply('POST', '/calls/5/reject', 200, callBody(callJson()))
+      ..reply(
+        'POST',
+        '/calls/5/accept',
+        200,
+        sessionBody(callJson(status: 'ongoing', direction: 'incoming')),
+      );
+    final block = CallBlock()..set(true);
+    final h = await _pumpHost(tester, api, callBlock: block);
+    h.incoming.add(const IncomingCallSessionStarted(canReceive: true));
+    await tester.pump(tick);
+
+    h.systemUi.raise(IncomingCallSystemActionKind.answer, 5);
+    await tester.pump(tick);
+    await tester.pump(tick);
+    await tester.pump(tick);
+    await tester.pump(tick);
+
+    expect(api.sent('POST', '/calls/5/accept'), isEmpty);
+    expect(api.sent('POST', '/calls/5/reject'), hasLength(1));
+    expect(h.systemUi.dismissed, contains(5));
     await h.close(tester);
   });
 

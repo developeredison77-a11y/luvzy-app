@@ -355,9 +355,17 @@ class IncomingCallBloc extends Bloc<IncomingCallEvent, IncomingCallState> {
     IncomingCallDeclined event,
     Emitter<IncomingCallState> emit,
   ) async {
+    // Also a call answered from the notification that is not accepted yet
+    // (the app forbids calls): it is rejected, never accepted.
     final current = state;
-    if (current is! IncomingCallRinging) return;
-    final call = current.call;
+    final CallRecord call;
+    if (current is IncomingCallRinging) {
+      call = current.call;
+    } else if (current is IncomingCallAnswering) {
+      call = current.call;
+    } else {
+      return;
+    }
     _handled.add(call.id);
     emit(const IncomingCallIdle());
     unawaited(_systemUi.dismiss(call.id));

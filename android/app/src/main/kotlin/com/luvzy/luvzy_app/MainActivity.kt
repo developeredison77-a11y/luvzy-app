@@ -16,6 +16,7 @@ class MainActivity : FlutterActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var ringback: CallRingback? = null
     private var phoneAuth: PhoneAuthChannel? = null
+    private var developerOptions: DeveloperOptionsChannel? = null
     private var started = false
 
     /** Left PiP while still started: expanded (onResume) or dismissed (onStop) is not known yet. */
@@ -294,6 +295,8 @@ class MainActivity : FlutterActivity() {
         AppInfoChannel(applicationContext, messenger)
         IncomingCallChannel(this, messenger) { updateLockScreenFlags(dismissKeyguard = true) }
         PermissionAccessChannel(this, messenger)
+        developerOptions?.dispose()
+        developerOptions = DeveloperOptionsChannel(this, messenger)
         phoneAuth?.dispose()
         phoneAuth = PhoneAuthChannel(this, messenger)
         ringback = CallRingback(messenger, applicationContext)
@@ -318,6 +321,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         phoneAuth?.dispose()
         phoneAuth = null
+        developerOptions?.dispose()
+        developerOptions = null
         ringback?.stop()
         ringback = null
         IncomingCallEvents.attach(null)
