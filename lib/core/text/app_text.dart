@@ -1530,6 +1530,16 @@ class AppText {
 
   String get discoveryToastUnliked => 'Like removed.';
 
+  String earningsActivityCallDetails(Object span, Object earned) {
+    return '$span · Earned $earned';
+  }
+
+  String earningsActivityCallMinutes(Object minutes) => '$minutes min';
+
+  String earningsActivityShortCallReduction(Object amount) {
+    return 'Reduced −$amount';
+  }
+
   String get earningsActivityEmptyMessage =>
       'Earnings from calls and chats will appear here.';
 

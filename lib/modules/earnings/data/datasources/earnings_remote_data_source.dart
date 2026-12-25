@@ -26,7 +26,7 @@ class EarningsRemoteDataSource {
     required int perPage,
   }) => _api.get(
     ApiSupport.earningsTransactions,
-    query: {'page': page, 'per_page': perPage},
+    query: {'page': page, 'per_page': perPage, 'group': 'call'},
   );
 
   Future<Map<String, Object?>> withdrawals({

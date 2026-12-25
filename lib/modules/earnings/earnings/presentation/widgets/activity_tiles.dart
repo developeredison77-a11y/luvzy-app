@@ -29,6 +29,13 @@ class EarningsTransactionTile extends StatelessWidget {
       _ => (l10n.earningsActivityTypeAdjustment, Icons.tune),
     };
     final date = item.date;
+    final earned = item.earnedPaise;
+    final reduced = item.reducedPaise ?? 0;
+    final callMinutes = item.minutes;
+    final seconds = item.durationSeconds;
+    final span = seconds != null
+        ? '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}'
+        : l10n.earningsActivityCallMinutes(callMinutes ?? 0);
     return AppCard(
       padding: const EdgeInsets.all(14),
       child: Row(
@@ -53,6 +60,21 @@ class EarningsTransactionTile extends StatelessWidget {
                   Text(
                     formatDay(locale, date),
                     style: Styles.quicksand11.copyWith(color: colors.textMuted),
+                  ),
+                if (callMinutes != null && earned != null)
+                  Text(
+                    l10n.earningsActivityCallDetails(
+                      span,
+                      formatRupees(locale, earned / 100),
+                    ),
+                    style: Styles.quicksand11.copyWith(color: colors.textMuted),
+                  ),
+                if (callMinutes != null && reduced > 0)
+                  Text(
+                    l10n.earningsActivityShortCallReduction(
+                      formatRupees(locale, reduced / 100),
+                    ),
+                    style: Styles.quicksand11.copyWith(color: Palette.danger),
                   ),
               ],
             ),

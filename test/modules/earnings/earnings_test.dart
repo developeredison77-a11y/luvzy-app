@@ -64,12 +64,56 @@ void main() {
       expect(eligibility.checks.single.passed, isTrue);
     });
 
+    test('parses a per-call row with its minutes and reduction', () {
+      final row = EarningsTransactionModel.fromJson({
+        'transaction_id': 'call:7',
+        'type': 'video',
+        'host_earnings': 480,
+        'finalized_amount': 480,
+        'minutes': 3,
+        'earned_paise': 720,
+        'reduced_paise': 240,
+        'duration_seconds': 125,
+        'date': '2026-11-10T10:00:00+05:30',
+        'interaction_reference': 'call:7',
+      });
+      expect(row.id, 'call:7');
+      expect(row.amountPaise, 480);
+      expect(row.minutes, 3);
+      expect(row.earnedPaise, 720);
+      expect(row.reducedPaise, 240);
+      expect(row.durationSeconds, 125);
+      final open = EarningsTransactionModel.fromJson({
+        'transaction_id': 'call:8',
+        'type': 'audio',
+        'host_earnings': 120,
+        'minutes': 1,
+        'earned_paise': 120,
+        'reduced_paise': 0,
+        'duration_seconds': null,
+      });
+      expect(open.durationSeconds, isNull);
+      expect(open.reducedPaise, 0);
+    });
+
     test('parses nested paginators and the payout account', () async {
       stubHostEarnings(rig.adapter);
       final transactions = await rig.repository.transactions();
       expect(transactions.page.hasMore, isTrue);
       expect(transactions.items.single.amountPaise / 100, 12.5);
       expect(transactions.items.single.type, 'video');
+      // Activity is asked for as one row per call.
+      expect(
+        rig.adapter
+            .sent('GET', '/host/earnings/transactions')
+            .single
+            .uri
+            .queryParameters['group'],
+        'call',
+      );
+      // An older per-minute row has no call details.
+      expect(transactions.items.single.minutes, isNull);
+      expect(transactions.items.single.earnedPaise, isNull);
       final withdrawals = await rig.repository.withdrawals();
       expect(withdrawals.items.first.status, 'under_review');
       expect(withdrawals.items.last.rejectionReason, 'Name mismatch');

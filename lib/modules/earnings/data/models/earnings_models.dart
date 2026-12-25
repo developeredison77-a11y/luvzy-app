@@ -154,6 +154,10 @@ class EarningsTransactionModel extends EarningsTransaction {
     required super.amountPaise,
     super.date,
     super.reference,
+    super.minutes,
+    super.earnedPaise,
+    super.reducedPaise,
+    super.durationSeconds,
   });
 
   factory EarningsTransactionModel.fromJson(Object? json) {
@@ -164,9 +168,16 @@ class EarningsTransactionModel extends EarningsTransaction {
       amountPaise: asInt(map['host_earnings'] ?? map['finalized_amount']),
       date: asDate(map['date']),
       reference: asStringOrNull(map['interaction_reference']),
+      minutes: _intOrNull(map['minutes']),
+      earnedPaise: _intOrNull(map['earned_paise']),
+      reducedPaise: _intOrNull(map['reduced_paise']),
+      durationSeconds: _intOrNull(map['duration_seconds']),
     );
   }
 }
+
+/// A whole number, or null when the key is absent (older responses).
+int? _intOrNull(Object? value) => value == null ? null : asInt(value);
 
 class WithdrawalRecordModel extends WithdrawalRecord {
   const WithdrawalRecordModel({
