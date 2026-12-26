@@ -8,9 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
-import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
-import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_bloc.dart';
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_event.dart';
 import 'package:luvzy_app/modules/home/home/presentation/pages/home_page.dart';
@@ -82,6 +80,7 @@ Future<_Page> _pump(
         ),
       ),
       stubRoute(AppRoutes.memberProfile, 'page-member'),
+      stubRoute(AppRoutes.randomCall, 'page-random-call'),
       stubRoute(AppRoutes.explore, 'page-explore'),
       stubRoute(AppRoutes.online, 'page-online'),
       stubRoute(AppRoutes.likes, 'page-likes'),
@@ -93,23 +92,11 @@ Future<_Page> _pump(
   return _Page(kit, home, router, calls);
 }
 
-/// The call requests `startCall` and the random action hand to the call bloc.
-List<StartCallRequest> _recordCallRequests(_Page page) {
-  final requests = <StartCallRequest>[];
-  final sub = page.calls.bloc.stream.listen((state) {
-    if (state is ActiveCallPreparing) requests.add(state.request);
-  });
-  addTearDown(sub.cancel);
-  return requests;
-}
-
 void main() {
   testWidgets('banner and hero Start tapped in one frame send one request', (
     tester,
   ) async {
     final page = await _pump(tester);
-    final requests = _recordCallRequests(page);
-    final before = page.calls.api.sent('GET', '/calls/config').length;
     final banner = find.text('Random Video Calls');
     final hero = find.text('Start Random Call');
     await tester.ensureVisible(hero.first);
@@ -119,10 +106,14 @@ void main() {
     await tester.tap(hero.first);
     await tester.pump(tick);
     await tester.pump(tick);
-    expect(requests, hasLength(1));
-    expect(requests.single.target.random, isTrue);
-    await tester.pump(const Duration(seconds: 25));
-    expect(page.calls.api.sent('GET', '/calls/config'), hasLength(before + 1));
+    await tester.pumpAndSettle();
+    expect(find.text('page-random-call'), findsOneWidget);
+    // One page on the stack: a single Back returns to Home.
+    page.router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('page-random-call'), findsNothing);
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(page.calls.api.sent('POST', '/calls'), isEmpty);
   });
 
   testWidgets('active strip: 40-char verified name, text x2, 320 wide', (

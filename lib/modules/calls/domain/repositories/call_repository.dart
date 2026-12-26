@@ -2,6 +2,7 @@ import '../entities/call_activity.dart';
 import '../entities/call_config.dart';
 import '../entities/call_record.dart';
 import '../entities/call_target.dart';
+import '../entities/random_match.dart';
 import '../entities/gift_catalog_item.dart';
 
 /// Calls on the LUVZY server. Every method throws `Failure` on error.
@@ -13,6 +14,15 @@ abstract class CallRepository {
     required CallType type,
     required CallTarget target,
     required String idempotencyKey,
+  });
+
+  /// Picks an online host for a Random Call without placing a call. Pass
+  /// [exclude] (profile keys already shown) to search, or [matchToken] to
+  /// re-check one match.
+  Future<RandomMatch> randomMatch({
+    required CallType type,
+    List<String> exclude = const [],
+    String? matchToken,
   });
 
   /// The newest unexpired ringing call for the signed-in callee, if any.

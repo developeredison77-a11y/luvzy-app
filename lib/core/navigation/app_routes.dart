@@ -62,6 +62,9 @@ abstract final class AppRoutes {
   static const calls = '/calls';
   static const liveCall = '/call/live';
 
+  /// Random Call matchmaking (`?type=audio|video`, default video).
+  static const randomCall = '/call/random';
+
   // ---- Stories ----
   /// Literal story paths must be registered before [storyViewer].
   static const createStory = '/stories/new';

@@ -249,7 +249,10 @@ class CallRig {
     FakeRtc? rtc,
     bool withTile = false,
     this.tileRequest = const StartCallRequest.random(),
+    List<RouteBase> extraRoutes = const [],
+    ActiveCallBloc Function(CallHarness h)? activeCall,
   }) : h = CallHarness(adapter: api, role: role, rtcEngine: rtc) {
+    _custom = activeCall?.call(h);
     router = GoRouter(
       navigatorKey: navigatorKey,
       initialLocation: '/home',
@@ -278,6 +281,7 @@ class CallRig {
           path: AppRoutes.wallet,
           builder: (context, state) => const Text('wallet page'),
         ),
+        ...extraRoutes,
       ],
     );
   }
@@ -291,7 +295,8 @@ class CallRig {
 
   GatedHttpAdapter get api => h.api;
   FakeRtc get rtc => h.rtc;
-  ActiveCallBloc get bloc => h.bloc;
+  ActiveCallBloc? _custom;
+  ActiveCallBloc get bloc => _custom ?? h.bloc;
   IncomingCallBloc get incoming => h.incoming;
 
   Future<void> pump(WidgetTester tester, {double textScale = 1}) async {
@@ -300,7 +305,7 @@ class CallRig {
         value: testMediaAuth(),
         child: MultiBlocProvider(
           providers: [
-            BlocProvider<ActiveCallBloc>.value(value: h.bloc),
+            BlocProvider<ActiveCallBloc>.value(value: bloc),
             BlocProvider<IncomingCallBloc>.value(value: h.incoming),
             BlocProvider<CallPipBloc>.value(value: h.pipBloc),
           ],
@@ -328,6 +333,7 @@ class CallRig {
   Future<void> tearDown(WidgetTester tester) async {
     AppToast.dismiss();
     await tester.pumpWidget(const SizedBox.shrink());
+    unawaited(_custom?.close());
     await h.close(tester);
     unawaited(summary.close());
     router.dispose();

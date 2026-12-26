@@ -4,6 +4,7 @@ import '../../domain/entities/call_config.dart';
 import '../../domain/entities/call_gift.dart';
 import '../../domain/entities/call_record.dart';
 import '../../domain/entities/gift_catalog_item.dart';
+import '../../domain/entities/random_match.dart';
 
 /// Maps `/calls` JSON to domain entities. Media URLs are re-rooted on the
 /// API origin so authenticated photos reach the same host as the API.
@@ -15,6 +16,33 @@ abstract final class CallModels {
       appId: asStringOrNull(data['app_id']),
       ringTimeoutSeconds: asInt(data['ring_timeout_seconds'], 45),
       heartbeatIntervalSeconds: asInt(data['heartbeat_interval_seconds'], 15),
+    );
+  }
+
+  /// `POST /calls/random-match`. [type] is the type that was asked for (the
+  /// answer repeats it, but the request decides).
+  static RandomMatch randomMatch(Map<String, Object?> json, CallType type) {
+    final data = asMap(json['data']);
+    final match = asMap(data['match']);
+    final orbit = [
+      for (final item in asList(data['orbit']))
+        if (_photo(asMap(item)['photo']) case final photo?) photo,
+    ];
+    return RandomMatch(
+      type: type,
+      host: RandomMatchHost(
+        profileKey: asString(match['profile_key']),
+        matchToken: asString(match['match_token']),
+        name: asString(match['name']),
+        age: asIntOrNull(match['age']),
+        photoUrl: _photo(match['photo']),
+        online: asStringOrNull(match['presence']) == 'online',
+        paidHost: asBool(match['is_paid_host']),
+        billable: asBool(match['billable']),
+        coinsPerMinute: asInt(match['coins_per_minute']),
+      ),
+      orbitPhotos: orbit,
+      balance: asIntOrNull(data['balance']),
     );
   }
 

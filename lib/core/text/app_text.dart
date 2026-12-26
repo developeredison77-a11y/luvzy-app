@@ -918,6 +918,12 @@ class AppText {
     return '$minutes min';
   }
 
+  String callsRandomConnectingIn(int seconds) {
+    return seconds == 1
+        ? 'Connecting in 1 second...'
+        : 'Connecting in $seconds seconds...';
+  }
+
   String get callsSummaryNoAnswer => 'No answer';
 
   String get callsSummaryNotConnected => 'Not connected';
@@ -3165,6 +3171,46 @@ class AppText {
   // W2 random call action.
   String get randomCallStarting => 'Starting call…';
   String get randomCallStickyLabel => 'Start Random Call';
+  // Random Call matchmaking page.
+  String get randomMatchTitleLead => 'Finding someone';
+  String get randomMatchTitleAccent => 'special...';
+  String get randomMatchTitleNew => 'Finding someone new...';
+  String get randomMatchLabel => 'Random Call';
+  String get randomMatchSearching => 'Searching for online users...';
+  String get randomMatchFewSeconds => 'This will just take a few seconds ❤️';
+  String get randomMatchShuffling => 'Shuffling...';
+  String get randomMatchWaiting => 'Someone special is waiting for you!';
+  String get randomMatchOnline => 'Online';
+  String get randomMatchPaused => 'Paused';
+  String get randomMatchPausedHint =>
+      'Come back to continue. We check that they are still online first.';
+  String get randomMatchConnecting => 'Connecting...';
+  String get randomMatchShuffle => 'Shuffle';
+  String get randomMatchCancel => 'Cancel';
+  String get randomMatchAddCoins => 'Add coins';
+  String get randomMatchViewPacks => 'View packs';
+  String get randomMatchSheetTitle => 'Add coins to start this call';
+  String randomMatchPersonAge(Object name, Object age) => '$name, $age';
+  String randomMatchBalance(Object coins) => '$coins coins';
+  String randomMatchNotEnough(Object required, Object balance) =>
+      'Not enough coins (need $required, you have $balance).';
+  String randomMatchNotEnoughNeed(Object required) =>
+      'Not enough coins (need $required).';
+  String get randomMatchNoHosts =>
+      'No one is online right now. Try again in a moment.';
+  String get randomMatchNoHostsSeenAll =>
+      'You have seen everyone who is online right now. Try again to look from the start.';
+  String get randomMatchTryAgain => 'Try again';
+  String get randomMatchHostGone => 'They just became unavailable.';
+  String get randomMatchFindElse => 'Find someone else';
+  String get randomMatchNoConnection =>
+      'No connection. Check your internet and try again.';
+  String get randomMatchUnavailable =>
+      'Random calls are unavailable right now.';
+  String get randomMatchForbidden =>
+      'Random calls are not available for this account.';
+  String get randomMatchError => 'Something went wrong. Please try again.';
+  String get randomMatchClose => 'Close';
   // W7b settings role links
   String get settingsLinkEarningsSubtitle =>
       'See your earnings and request a payout.';

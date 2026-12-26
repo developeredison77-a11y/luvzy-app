@@ -9,6 +9,7 @@ import '../../domain/entities/call_config.dart';
 import '../../domain/entities/call_record.dart';
 import '../../domain/entities/call_target.dart';
 import '../../domain/entities/gift_catalog_item.dart';
+import '../../domain/entities/random_match.dart';
 import '../../domain/repositories/call_repository.dart';
 import '../datasources/call_remote_data_source.dart';
 import '../models/call_models.dart';
@@ -59,6 +60,22 @@ class CallRepositoryImpl implements CallRepository {
     });
     return CallModels.sessionResponse(response);
   });
+
+  @override
+  Future<RandomMatch> randomMatch({
+    required CallType type,
+    List<String> exclude = const [],
+    String? matchToken,
+  }) => guardApi(
+    () async => CallModels.randomMatch(
+      await _remote.randomMatch({
+        'type': type.name,
+        'exclude': exclude,
+        if (matchToken != null) 'match_token': matchToken,
+      }),
+      type,
+    ),
+  );
 
   @override
   Future<CallRecord?> incoming() => guardApi(() async {

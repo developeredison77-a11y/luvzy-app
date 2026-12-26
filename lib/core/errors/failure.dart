@@ -37,6 +37,7 @@ class Failure extends Equatable implements Exception {
     this.fieldErrors = const {},
     this.requiredCoins,
     this.balance,
+    this.exhausted,
   });
 
   /// Any error as a failure: a [Failure] as is, anything else as
@@ -60,6 +61,10 @@ class Failure extends Equatable implements Exception {
   final int? requiredCoins;
   final int? balance;
 
+  /// Random match: true when every eligible host was already shown to the
+  /// member (`no_hosts_available`).
+  final bool? exhausted;
+
   /// True when no answer arrived (no connection, timeout or TLS failure).
   bool get isConnectionFailure =>
       kind == FailureKind.network ||
@@ -82,5 +87,6 @@ class Failure extends Equatable implements Exception {
     fieldErrors,
     requiredCoins,
     balance,
+    exhausted,
   ];
 }

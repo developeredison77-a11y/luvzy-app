@@ -12,6 +12,7 @@ import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../core/push/push_registrar.dart';
 import '../../injection_container.dart';
+import '../wallet/purchase/presentation/bloc/purchase_bloc.dart';
 import 'call_alerts/presentation/bloc/call_alerts_bloc.dart';
 import 'call_alerts/presentation/bloc/call_alerts_event.dart';
 import 'call_summary/presentation/bloc/call_summary_bloc.dart';
@@ -29,6 +30,7 @@ import 'data/services/method_channel_ongoing_call_controls.dart';
 import 'data/services/plugin_call_alerts_permission.dart';
 import 'data/services/plugin_call_permissions.dart';
 import 'data/services/secure_call_alerts_preferences.dart';
+import 'domain/entities/call_record.dart' show CallType;
 import 'domain/repositories/call_repository.dart';
 import 'domain/services/call_device_services.dart';
 import 'domain/services/rtc_engine.dart';
@@ -49,7 +51,9 @@ import 'domain/usecases/get_call_config.dart';
 import 'domain/usecases/get_call_history.dart';
 import 'domain/usecases/get_call_member_role.dart';
 import 'domain/usecases/get_gift_catalog.dart';
+import 'domain/usecases/confirm_random_match.dart';
 import 'domain/usecases/get_incoming_call.dart';
+import 'domain/usecases/find_random_match.dart';
 import 'domain/usecases/clear_call_history.dart';
 import 'domain/usecases/hide_call.dart';
 import 'domain/usecases/open_call_permission_settings.dart';
@@ -67,6 +71,9 @@ import 'domain/usecases/start_call.dart';
 import 'domain/usecases/watch_call_activity.dart';
 import 'domain/usecases/watch_call_changes.dart';
 import 'incoming/presentation/bloc/incoming_call_bloc.dart';
+import 'random/presentation/bloc/random_match_bloc.dart';
+import 'random/presentation/bloc/random_match_event.dart';
+import 'random/presentation/pages/random_match_page.dart';
 import 'incoming/presentation/bloc/incoming_call_event.dart';
 import 'incoming/presentation/widgets/incoming_call_host.dart';
 import 'live_call/presentation/bloc/active_call_bloc.dart';
@@ -149,6 +156,8 @@ class CallsModule extends AppModule {
       ..registerLazySingleton(() => GetIncomingCall(sl()))
       ..registerLazySingleton(() => GetCallHistory(sl()))
       ..registerLazySingleton(() => HideCall(sl()))
+      ..registerLazySingleton(() => FindRandomMatch(sl()))
+      ..registerLazySingleton(() => ConfirmRandomMatch(sl()))
       ..registerLazySingleton(() => ClearCallHistory(sl()))
       ..registerLazySingleton(() => WatchCallChanges(sl()))
       ..registerLazySingleton(() => WatchCallActivity(sl()))
@@ -225,6 +234,16 @@ class CallsModule extends AppModule {
       ..registerFactory(
         () => CallSummaryBloc(getCall: sl(), rateCall: sl(), skipRating: sl()),
       )
+      ..registerFactoryParam<RandomMatchBloc, CallType, void>(
+        (type, _) => RandomMatchBloc(
+          findMatch: sl(),
+          confirmMatch: sl(),
+          getPromo: sl(),
+          getWallet: sl(),
+          watchWallet: sl(),
+          type: type,
+        ),
+      )
       ..registerFactory(
         () => CallsBloc(
           getConfig: sl(),
@@ -242,6 +261,25 @@ class CallsModule extends AppModule {
 
   @override
   List<RouteBase> routes() => [
+    GoRoute(
+      path: AppRoutes.randomCall,
+      builder: (context, state) {
+        final type = state.uri.queryParameters['type'] == 'audio'
+            ? CallType.audio
+            : CallType.video;
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider(
+              create: (_) =>
+                  sl<RandomMatchBloc>(param1: type)
+                    ..add(const RandomMatchStarted()),
+            ),
+            BlocProvider(create: (_) => sl<PurchaseBloc>()),
+          ],
+          child: const RandomMatchPage(),
+        );
+      },
+    ),
     GoRoute(
       path: AppRoutes.liveCall,
       builder: (context, state) => BlocProvider(

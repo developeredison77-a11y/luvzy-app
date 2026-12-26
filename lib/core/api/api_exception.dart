@@ -87,6 +87,8 @@ class ApiException implements Exception {
   String? get reason => _nonEmptyString(data['reason']);
   int? get requiredCoins => _asInt(data['required_coins']);
   int? get balance => _asInt(data['balance']);
+  bool? get exhausted =>
+      data['exhausted'] is bool ? data['exhausted'] as bool : null;
 
   /// True when the request never got an answer (no connection, timeout, TLS).
   bool get isConnectionFailure => statusCode == null && !_local;
@@ -120,6 +122,7 @@ class ApiException implements Exception {
     fieldErrors: fieldErrors,
     requiredCoins: requiredCoins,
     balance: balance,
+    exhausted: exhausted,
   );
 
   static String? _nonEmptyString(Object? value) =>

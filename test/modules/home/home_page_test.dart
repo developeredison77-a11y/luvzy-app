@@ -101,6 +101,7 @@ Future<_Page> _pump(
         ),
       ),
       stubRoute(AppRoutes.memberProfile, 'page-member'),
+      stubRoute(AppRoutes.randomCall, 'page-random-call'),
       stubRoute(AppRoutes.explore, 'page-explore'),
       stubRoute(AppRoutes.online, 'page-online'),
       stubRoute(AppRoutes.likes, 'page-likes'),
@@ -110,6 +111,16 @@ Future<_Page> _pump(
     ],
   );
   return _Page(kit, home, router, calls);
+}
+
+/// The Random Call page opened, once: a single Back returns to Home.
+Future<void> _expectOneRandomPage(WidgetTester tester, _Page page) async {
+  await tester.pumpAndSettle();
+  expect(find.text('page-random-call'), findsOneWidget);
+  page.router.pop();
+  await tester.pumpAndSettle();
+  expect(find.text('page-random-call'), findsNothing);
+  expect(find.byType(HomePage), findsOneWidget);
 }
 
 /// The call requests `startCall` and the random action hand to the call bloc.
@@ -516,13 +527,11 @@ void main() {
     ]) {
       testWidgets('tapping "$text" starts one random call', (tester) async {
         final page = await _pump(tester);
-        final requests = _recordCallRequests(page);
         await _show(tester, find.text(text));
         await tester.tap(find.text(text));
         await tester.pump(tick);
         await tester.pump(tick);
-        expect(requests, hasLength(1));
-        expect(requests.single.target.random, isTrue);
+        await _expectOneRandomPage(tester, page);
       });
     }
 
@@ -530,7 +539,6 @@ void main() {
       tester,
     ) async {
       final page = await _pump(tester);
-      final requests = _recordCallRequests(page);
       final icon = find.descendant(
         of: find.byKey(const ValueKey('home-random-banner')),
         matching: find.byIcon(Icons.videocam_rounded),
@@ -539,41 +547,37 @@ void main() {
       await tester.tap(icon.first);
       await tester.pump(tick);
       await tester.pump(tick);
-      expect(requests, hasLength(1));
+      await _expectOneRandomPage(tester, page);
     });
 
     testWidgets('the button inside does not start a second call', (
       tester,
     ) async {
       final page = await _pump(tester);
-      final requests = _recordCallRequests(page);
       await _show(tester, find.text('Find Random Call'));
       await tester.tap(find.text('Find Random Call'));
       await tester.pump(tick);
       await tester.pump(tick);
-      expect(requests, hasLength(1));
+      await _expectOneRandomPage(tester, page);
     });
 
     testWidgets('a double tap starts one call', (tester) async {
       final page = await _pump(tester);
-      final requests = _recordCallRequests(page);
       await _show(tester, find.text('Random Video Calls'));
       await tester.tap(find.text('Random Video Calls'));
       await tester.tap(find.text('Random Video Calls'));
       await tester.pump(tick);
       await tester.pump(tick);
-      expect(requests, hasLength(1));
+      await _expectOneRandomPage(tester, page);
     });
 
     testWidgets('the hero Start Random Call starts it too', (tester) async {
       final page = await _pump(tester);
-      final requests = _recordCallRequests(page);
       await _show(tester, find.text('Start Random Call'));
       await tester.tap(find.text('Start Random Call'));
       await tester.pump(tick);
       await tester.pump(tick);
-      expect(requests, hasLength(1));
-      expect(requests.single.target.random, isTrue);
+      await _expectOneRandomPage(tester, page);
     });
   });
 

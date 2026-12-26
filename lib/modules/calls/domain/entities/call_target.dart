@@ -17,6 +17,12 @@ class CallTarget extends Equatable {
   /// Any available host, chosen by the server.
   const CallTarget.random() : profileKey = null, calleeId = null, random = true;
 
+  /// A host the server already matched (Random Call): a random call to this
+  /// profile key, placed without a second confirmation.
+  const CallTarget.randomMatch(String this.profileKey)
+    : calleeId = null,
+      random = true;
+
   final String? profileKey;
   final int? calleeId;
   final bool random;
@@ -43,6 +49,7 @@ class StartCallRequest extends Equatable {
     this.rate,
     this.free = false,
     this.balance,
+    this.preconfirmed = false,
   });
 
   /// A call to the member with user id [calleeId].
@@ -81,6 +88,11 @@ class StartCallRequest extends Equatable {
   final bool free;
   final int? balance;
 
+  /// The member already confirmed (a Random Call countdown): the call is
+  /// placed at once, with no confirmation sheet. The balance check against
+  /// [rate] still applies.
+  final bool preconfirmed;
+
   bool get isVideo => type == CallType.video;
 
   @override
@@ -93,5 +105,6 @@ class StartCallRequest extends Equatable {
     rate,
     free,
     balance,
+    preconfirmed,
   ];
 }

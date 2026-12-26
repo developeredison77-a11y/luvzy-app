@@ -498,6 +498,17 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       return;
     }
     _configAppId = config.appId;
+    if (request.preconfirmed) {
+      // The member already confirmed (Random Call countdown): place the call
+      // now. The balance check above still ran.
+      _pending = null;
+      try {
+        await _placeOutgoing(request, emit);
+      } finally {
+        _busy = false;
+      }
+      return;
+    }
     emit(ActiveCallAwaitingConfirmation(request));
   }
 

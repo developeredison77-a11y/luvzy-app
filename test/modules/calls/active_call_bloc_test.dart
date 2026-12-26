@@ -3323,4 +3323,79 @@ void main() {
       await h.close(tester);
     });
   });
+
+  group('preconfirmed random match', () {
+    const request = StartCallRequest(
+      type: CallType.video,
+      target: CallTarget.randomMatch('key-abc'),
+      peerName: 'Ananya',
+      rate: 40,
+      balance: 100,
+      preconfirmed: true,
+    );
+
+    testWidgets('places exactly one call with no confirmation step', (
+      tester,
+    ) async {
+      final h = CallHarness();
+      h.api.reply('POST', '/calls', 201, sessionBody(callJson()));
+      h.bloc.add(const OutgoingCallRequested(request));
+      await tester.pump(tick);
+      await tester.pump(tick);
+      expect(h.state, isNot(isA<ActiveCallAwaitingConfirmation>()));
+      expect(h.state.isActive, isTrue);
+      final sent = h.api.sent('POST', '/calls').toList();
+      expect(sent, hasLength(1));
+      expect(sent.single.json['random'], isTrue);
+      expect(sent.single.json['profile_key'], 'key-abc');
+      expect(sent.single.json.containsKey('callee_id'), isFalse);
+      await h.close(tester);
+    });
+
+    testWidgets('refuses a balance below the rate without calling the server', (
+      tester,
+    ) async {
+      final h = CallHarness();
+      h.bloc.add(
+        const OutgoingCallRequested(
+          StartCallRequest(
+            type: CallType.video,
+            target: CallTarget.randomMatch('key-abc'),
+            rate: 40,
+            balance: 10,
+            preconfirmed: true,
+          ),
+        ),
+      );
+      await tester.pump(tick);
+      await tester.pump(tick);
+      final failed = h.state as ActiveCallStartFailed;
+      expect(failed.reason, CallStartFailureReason.insufficientCoins);
+      expect(failed.requiredCoins, 40);
+      expect(failed.balance, 10);
+      expect(h.api.sent('POST', '/calls'), isEmpty);
+      await h.close(tester);
+    });
+
+    testWidgets('a request that is not preconfirmed still asks to confirm', (
+      tester,
+    ) async {
+      final h = CallHarness();
+      h.bloc.add(
+        const OutgoingCallRequested(
+          StartCallRequest(
+            type: CallType.video,
+            target: CallTarget.randomMatch('key-abc'),
+            rate: 40,
+            balance: 100,
+          ),
+        ),
+      );
+      await tester.pump(tick);
+      await tester.pump(tick);
+      expect(h.state, isA<ActiveCallAwaitingConfirmation>());
+      expect(h.api.sent('POST', '/calls'), isEmpty);
+      await h.close(tester);
+    });
+  });
 }

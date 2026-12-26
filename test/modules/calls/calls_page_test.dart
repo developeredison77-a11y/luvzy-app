@@ -5,8 +5,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
+import 'package:luvzy_app/core/navigation/app_routes.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:luvzy_app/core/text/text.dart';
+import 'package:luvzy_app/core/api/media_auth.dart';
+import 'package:luvzy_app/shared/style/app_theme.dart';
 import 'package:luvzy_app/modules/calls/call_alerts/presentation/bloc/call_alerts_bloc.dart';
 import 'package:luvzy_app/modules/calls/calls/presentation/bloc/calls_bloc.dart';
 import 'package:luvzy_app/modules/calls/calls/presentation/bloc/calls_event.dart';
@@ -82,6 +87,57 @@ Future<(CallHarness, CallsBloc)> _pumpCalls(
   );
   await tester.pumpAndSettle();
   return (h, bloc);
+}
+
+/// [_pumpCalls] inside a router, for the random card: it opens the Random Call
+/// page, so the route's visits are recorded in [visits].
+Future<CallHarness> _pumpCallsRouted(
+  WidgetTester tester,
+  GatedHttpAdapter api,
+  List<String?> visits,
+) async {
+  final h = CallHarness(adapter: api);
+  final bloc = callsBlocFor(h.repository)..add(const CallsStarted());
+  final alerts = CallAlertsRig(h.repository);
+  final router = GoRouter(
+    routes: [
+      GoRoute(path: '/', builder: (context, state) => const CallsPage()),
+      GoRoute(
+        path: AppRoutes.randomCall,
+        builder: (context, state) {
+          visits.add(state.uri.queryParameters['type']);
+          return const Scaffold(body: Text('random page'));
+        },
+      ),
+    ],
+  );
+  addTearDown(() {
+    AppToast.dismiss();
+    router.dispose();
+    bloc.close();
+    h.dispose();
+  });
+  await tester.pumpWidget(
+    RepositoryProvider<MediaAuth>.value(
+      value: testMediaAuth(),
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<CallsBloc>.value(value: bloc),
+          BlocProvider<ActiveCallBloc>.value(value: h.bloc),
+          BlocProvider<CallAlertsBloc>.value(value: alerts.bloc),
+        ],
+        child: MaterialApp.router(
+          theme: AppTheme.dark,
+          locale: const Locale('en'),
+          supportedLocales: const [Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          routerConfig: router,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return h;
 }
 
 /// An ended call that was answered (callJson leaves answered_at empty for
@@ -478,35 +534,34 @@ void main() {
       expect(state.callsUnavailable, isTrue);
     });
 
-    testWidgets('tapping anywhere on the random card starts one call', (
+    testWidgets('tapping anywhere on the random card opens Random Call once', (
       tester,
     ) async {
       _ignoreTestFontOverflow();
-      final api = _api(() => []);
-      final (h, _) = await _pumpCalls(tester, api);
-      final states = <ActiveCallState>[];
-      final sub = h.bloc.stream.listen(states.add);
-      addTearDown(sub.cancel);
+      final visits = <String?>[];
+      final h = await _pumpCallsRouted(tester, _api(() => []), visits);
       // The title is not part of the Find button: the card itself handles it.
       await tester.tap(find.text(_en.callsListRandomTitle));
       await tester.tap(find.text(_en.callsListRandomTitle));
       await tester.pump();
-      await tester.pump();
-      expect(states.whereType<ActiveCallPreparing>(), hasLength(1));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('random page'), findsOneWidget);
+      expect(visits, ['video']);
+      // The page places the call, not the card.
+      expect(h.api.sent('POST', '/calls'), isEmpty);
     });
 
-    testWidgets('the Find button inside the card starts one call', (
+    testWidgets('the Find button inside the card opens Random Call', (
       tester,
     ) async {
       _ignoreTestFontOverflow();
-      final (h, _) = await _pumpCalls(tester, _api(() => []));
-      final states = <ActiveCallState>[];
-      final sub = h.bloc.stream.listen(states.add);
-      addTearDown(sub.cancel);
+      final visits = <String?>[];
+      await _pumpCallsRouted(tester, _api(() => []), visits);
       await tester.tap(find.text(_en.callsListFind));
       await tester.pump();
-      await tester.pump();
-      expect(states.whereType<ActiveCallPreparing>(), hasLength(1));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('random page'), findsOneWidget);
+      expect(visits, ['video']);
     });
 
     testWidgets('the random card does nothing while calling is off', (

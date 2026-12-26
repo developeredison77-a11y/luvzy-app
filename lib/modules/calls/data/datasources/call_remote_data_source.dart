@@ -13,6 +13,9 @@ class CallRemoteDataSource {
   Future<Map<String, Object?>> create(Map<String, Object?> body) =>
       _api.post(ApiSupport.calls, body: body);
 
+  Future<Map<String, Object?>> randomMatch(Map<String, Object?> body) =>
+      _api.post(ApiSupport.callRandomMatch, body: body);
+
   Future<Map<String, Object?>> incoming() => _api.get(ApiSupport.incomingCalls);
 
   Future<Map<String, Object?>> get(int id) => _api.get(ApiSupport.call(id));

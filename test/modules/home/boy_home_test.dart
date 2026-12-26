@@ -15,6 +15,7 @@ import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_event.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_state.dart';
 import 'package:luvzy_app/modules/calls/random/presentation/sticky_random_call_button.dart';
 import 'package:luvzy_app/modules/home/home/presentation/bloc/home_bloc.dart';
@@ -199,6 +200,7 @@ Future<_Shell> _pump(
         ],
       ),
       stubRoute(AppRoutes.wallet, 'page-wallet'),
+      stubRoute(AppRoutes.randomCall, 'page-random-call'),
       stubRoute(AppRoutes.notifications, 'page-notifications'),
       stubRoute(AppRoutes.online, 'page-online'),
       stubRoute(AppRoutes.memberProfile, 'page-member'),
@@ -273,6 +275,16 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await _show(tester, finder);
   await tester.tap(finder.first);
   await tester.pumpAndSettle();
+}
+
+/// The Random Call page opened, once: a single Back returns to Home.
+Future<void> _expectOneRandomPage(WidgetTester tester, _Shell page) async {
+  await tester.pumpAndSettle();
+  expect(find.text('page-random-call'), findsOneWidget);
+  page.router.pop();
+  await tester.pumpAndSettle();
+  expect(find.text('page-random-call'), findsNothing);
+  expect(find.byType(HomePage), findsOneWidget);
 }
 
 List<StartCallRequest> _recordCallRequests(_Shell page) {
@@ -562,13 +574,30 @@ void main() {
       tester,
     ) async {
       final page = await _pump(tester, setup: _populate);
-      final requests = _recordCallRequests(page);
       await _pastHero(tester);
       await tester.tap(find.byKey(_sticky));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(requests, hasLength(1));
-      expect(requests.single.target.random, isTrue);
+      await _expectOneRandomPage(tester, page);
+    });
+
+    testWidgets('the sticky shows a spinner while a call is being prepared', (
+      tester,
+    ) async {
+      final page = await _pump(tester, setup: _populate);
+      await _pastHero(tester);
+      final spinner = find.descendant(
+        of: find.byKey(_sticky),
+        matching: find.byType(BusySpinner),
+      );
+      expect(spinner, findsNothing);
+      page.calls.bloc.add(
+        const OutgoingCallRequested(StartCallRequest.random()),
+      );
+      await tester.pump();
+      expect(page.calls.bloc.state, isA<ActiveCallPreparing>());
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(spinner, findsOneWidget);
     });
 
     // The sphere's centre, and the glowing ring just inside its edge.
@@ -577,7 +606,6 @@ void main() {
         tester,
       ) async {
         final page = await _pump(tester, setup: _populate);
-        final requests = _recordCallRequests(page);
         await _pastHero(tester);
         final centre = tester.getCenter(find.byKey(_sticky));
         final point = part == 'sphere'
@@ -587,16 +615,7 @@ void main() {
         await tester.tapAt(point);
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pump(const Duration(milliseconds: 50));
-        expect(requests, hasLength(1));
-        expect(requests.single.target.random, isTrue);
-        // While the call is placed the button spins and ignores taps.
-        expect(
-          find.descendant(
-            of: find.byKey(_sticky),
-            matching: find.byType(BusySpinner),
-          ),
-          findsOneWidget,
-        );
+        await _expectOneRandomPage(tester, page);
       });
     }
 
@@ -605,7 +624,6 @@ void main() {
     ) async {
       final handle = tester.ensureSemantics();
       final page = await _pump(tester, setup: _populate);
-      final requests = _recordCallRequests(page);
       await _pastHero(tester);
       final node = tester.getSemantics(find.byKey(_sticky));
       expect(node.label, _en.randomCallStickyLabel);
@@ -613,7 +631,7 @@ void main() {
       tester.semantics.tap(find.semantics.byPredicate((n) => n.id == node.id));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(requests, hasLength(1));
+      await _expectOneRandomPage(tester, page);
       handle.dispose();
     });
 
@@ -658,7 +676,6 @@ void main() {
       tester,
     ) async {
       final page = await _pump(tester, setup: _populate);
-      final requests = _recordCallRequests(page);
       final welcome = find.descendant(
         of: find.byType(BoyHomeWelcome),
         matching: find.text(_en.homeHeroStartRandomCall),
@@ -667,19 +684,16 @@ void main() {
       await tester.tap(welcome);
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(requests, hasLength(1));
-      expect(requests.single.target.random, isTrue);
+      await _expectOneRandomPage(tester, page);
     });
 
     testWidgets('Find Random Call starts one random call', (tester) async {
       final page = await _pump(tester, setup: _populate);
-      final requests = _recordCallRequests(page);
       await _show(tester, find.text('Find Random Call'));
       await tester.tap(find.text('Find Random Call'));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(requests, hasLength(1));
-      expect(requests.single.target.random, isTrue);
+      await _expectOneRandomPage(tester, page);
     });
 
     testWidgets('Explore People opens Explore', (tester) async {

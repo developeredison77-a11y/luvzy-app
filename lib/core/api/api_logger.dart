@@ -22,6 +22,10 @@ class ApiLogger extends Interceptor {
   static const _startedAt = 'luvzy_log_started_at';
   static const _redacted = '***';
 
+  /// The profile key in a random-call photo URL path: it names a host, so it
+  /// is hidden like `profile_key`.
+  static final _hostPhotoKey = RegExp(r'(random-call-profiles/)[^/?#\s"]+');
+
   /// Header names never printed.
   static const _secretHeaders = {'authorization', 'cookie', 'set-cookie'};
 
@@ -41,6 +45,11 @@ class ApiLogger extends Interceptor {
     'ifsc_code',
     'razorpay_signature',
     'razorpay_payment_id',
+    // Random Call: a profile key names a host; the match token proves a match;
+    // `exclude` lists the profile keys of the hosts already shown.
+    'profile_key',
+    'match_token',
+    'exclude',
   };
 
   bool get _active => enabled && mode != ApiLogMode.off;
@@ -135,6 +144,9 @@ class ApiLogger extends Interceptor {
       };
     }
     if (value is List) return [for (final item in value) _redactValue(item)];
+    if (value is String) {
+      return value.replaceAllMapped(_hostPhotoKey, (m) => '${m[1]}$_redacted');
+    }
     return value;
   }
 }
