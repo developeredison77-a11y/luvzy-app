@@ -9,6 +9,9 @@ class PaymentsInfo extends Equatable {
     this.mode,
     this.platform,
     this.unavailableReason,
+    this.playBillingEnabled = false,
+    this.alternativeBilling = false,
+    this.playAccountId,
   });
 
   final bool enabled;
@@ -22,7 +25,36 @@ class PaymentsInfo extends Equatable {
   /// `billing_not_enrolled` or null.
   final String? unavailableReason;
 
+  /// `payments.play_billing.enabled`: the server sells coins through Google
+  /// Play Billing. False when the server did not say.
+  final bool playBillingEnabled;
+
+  /// `payments.play_billing.alternative_billing`: Razorpay may be offered
+  /// next to Play (user choice billing). False when absent.
+  final bool alternativeBilling;
+
+  /// `payments.play_billing.obfuscated_account_id`: this member's Play
+  /// account id. Only Play purchases that carry it belong to this member.
+  /// Null while Play billing is off or the server did not send it.
+  final String? playAccountId;
+
   bool get isTestMode => mode == 'test';
+
+  /// Whether this app may buy coins: through Google Play on Android when the
+  /// server sells through Play (the build's Razorpay lock does not apply to
+  /// it), or through Razorpay when the build allows it and the server too.
+  /// [clientPlatform] stands in when the server did not say its platform.
+  /// A build that never buys through Play (a sideloaded Razorpay test build)
+  /// passes `playSupported: false`.
+  bool canPurchase({
+    required bool checkoutEnabled,
+    required String clientPlatform,
+    bool playSupported = true,
+  }) =>
+      (playSupported &&
+          playBillingEnabled &&
+          (platform ?? clientPlatform) == 'android') ||
+      (checkoutEnabled && enabled);
 
   /// True when the server withholds purchases for this app platform.
   bool get isPlatformBlocked => isPlatformBlockedReason(unavailableReason);
@@ -34,6 +66,9 @@ class PaymentsInfo extends Equatable {
     mode,
     platform,
     unavailableReason,
+    playBillingEnabled,
+    alternativeBilling,
+    playAccountId,
   ];
 }
 

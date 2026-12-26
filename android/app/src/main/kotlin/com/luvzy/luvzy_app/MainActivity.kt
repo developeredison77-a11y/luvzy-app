@@ -17,6 +17,7 @@ class MainActivity : FlutterActivity() {
     private var ringback: CallRingback? = null
     private var phoneAuth: PhoneAuthChannel? = null
     private var developerOptions: DeveloperOptionsChannel? = null
+    private var playBilling: PlayBillingChannel? = null
     private var started = false
 
     /** Left PiP while still started: expanded (onResume) or dismissed (onStop) is not known yet. */
@@ -299,6 +300,8 @@ class MainActivity : FlutterActivity() {
         developerOptions = DeveloperOptionsChannel(this, messenger)
         phoneAuth?.dispose()
         phoneAuth = PhoneAuthChannel(this, messenger)
+        playBilling?.dispose()
+        playBilling = PlayBillingChannel(this, messenger)
         ringback = CallRingback(messenger, applicationContext)
         CallUiChannel(applicationContext, messenger, ::minimizeCall, ::pipStatus)
         MethodChannel(messenger, CALL_SERVICE_CHANNEL)
@@ -323,6 +326,8 @@ class MainActivity : FlutterActivity() {
         phoneAuth = null
         developerOptions?.dispose()
         developerOptions = null
+        playBilling?.dispose()
+        playBilling = null
         ringback?.stop()
         ringback = null
         IncomingCallEvents.attach(null)

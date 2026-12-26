@@ -3,18 +3,25 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/api/dio_api_client.dart' show clientPlatformName;
 import '../../../../../core/pagination/paginator.dart';
 import '../../../../calls/domain/entities/call_activity.dart';
 import '../../../../calls/domain/usecases/watch_call_activity.dart';
 import '../../../domain/entities/coin_order.dart';
 import '../../../domain/entities/coin_package.dart';
 import '../../../domain/entities/paged_result.dart';
+import '../../../domain/entities/payments_info.dart';
 import '../../../domain/entities/wallet_summary.dart';
 import '../../../domain/entities/wallet_transaction.dart';
+import '../../../domain/services/play_billing.dart';
+import '../../../domain/services/play_recovery_coordinator.dart';
 import '../../../domain/usecases/get_coin_packages.dart';
 import '../../../domain/usecases/get_wallet_orders.dart';
 import '../../../domain/usecases/get_wallet_summary.dart';
 import '../../../domain/usecases/get_wallet_transactions.dart';
+import '../../../domain/usecases/query_play_products.dart';
+import '../../../domain/usecases/recover_play_purchases.dart'
+    show PlayRecoverySummary;
 import '../../../domain/usecases/watch_wallet_changes.dart';
 import 'wallet_event.dart';
 import 'wallet_state.dart';
@@ -30,7 +37,13 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     required GetWalletOrders getOrders,
     required WatchWalletChanges watchChanges,
     required WatchCallActivity watchCallActivity,
-  }) : _getSummary = getSummary,
+    PlayRecoveryCoordinator? recovery,
+    QueryPlayProducts? queryPlayProducts,
+    String Function() platformName = clientPlatformName,
+  }) : _recovery = recovery,
+       _queryProducts = queryPlayProducts,
+       _platformName = platformName,
+       _getSummary = getSummary,
        _getPackages = getPackages,
        _getTransactions = getTransactions,
        _getOrders = getOrders,
@@ -45,6 +58,10 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     on<WalletOrdersOpened>(_onOrdersOpened);
     on<WalletRefreshRequested>(_onRefresh);
     on<WalletBalanceApplied>(_onBalanceApplied);
+    on<WalletPlayRecoveryRequested>(
+      (event, emit) => _recovery?.request(force: event.force),
+    );
+    on<WalletPlayRecoveryFinished>(_onRecoveryFinished);
     on<WalletMoreTransactionsRequested>((event, emit) => _loadMore(_tx, emit));
     on<WalletMoreOrdersRequested>((event, emit) => _loadMore(_orders, emit));
     on<WalletMoreTransactionsRetried>(
@@ -61,8 +78,30 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
   final GetWalletOrders _getOrders;
   final WatchWalletChanges _watchChanges;
   final WatchCallActivity _watchCallActivity;
+  final PlayRecoveryCoordinator? _recovery;
+  final QueryPlayProducts? _queryProducts;
+  final String Function() _platformName;
+
   StreamSubscription<void>? _changes;
   StreamSubscription<CallActivity>? _calls;
+  StreamSubscription<PlayRecoverySummary>? _recoveryResults;
+
+  /// The pending-purchase notice was shown and no run has since found the
+  /// purchase settled, so later runs stay quiet.
+  bool _pendingNoticed = false;
+  Set<String> _queriedProductIds = const {};
+  final _pendingNotices = StreamController<void>.broadcast();
+
+  /// Fires (at most once per recovery run) when Play holds a purchase of
+  /// this member that is still pending. A passive notice, never an error.
+  Stream<void> get pendingNotices => _pendingNotices.stream;
+
+  final _closedNotices = StreamController<void>.broadcast();
+
+  /// Fires when a recovery run met a purchase the server refused because its
+  /// order is closed. Recovery sends such a purchase once per app run, so the
+  /// notice shows once for it.
+  Stream<void> get closedNotices => _closedNotices.stream;
   int _summaryGeneration = 0;
 
   /// Rows per page the server sends by default for both lists.
@@ -89,6 +128,9 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
   ) async {
     await _changes?.cancel();
     await _calls?.cancel();
+    _recoveryResults ??= _recovery?.results.listen(
+      (summary) => add(WalletPlayRecoveryFinished(summary)),
+    );
     _changes = _watchChanges().listen(
       // A purchase credited elsewhere (another device, the website, a
       // late gateway confirmation) can remove the Welcome plan.
@@ -115,6 +157,80 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
       _loadFirst(_tx, emit),
       if (reloadOrders) _loadFirst(_orders, emit),
     ]);
+    if (isClosed || !_playActive) return;
+    _recovery
+      ?..start()
+      ..request();
+    await _loadPlayProducts(emit);
+  }
+
+  /// Play recovery and prices run only on Android, when the server sells
+  /// through Play.
+  bool get _playActive =>
+      _platformName() == 'android' && (_payments?.playBillingEnabled ?? false);
+
+  PaymentsInfo? get _payments {
+    final summary = _ready.summary;
+    return summary is SectionLoaded<WalletSummary>
+        ? summary.data.payments
+        : null;
+  }
+
+  void _onRecoveryFinished(
+    WalletPlayRecoveryFinished event,
+    Emitter<WalletState> emit,
+  ) {
+    final summary = event.summary;
+    if (summary.closed > 0) _closedNotices.add(null);
+    if (summary.credited > 0) {
+      add(const WalletRefreshRequested(includePackages: true));
+    }
+    if (summary.pending > 0) {
+      if (!_pendingNoticed) {
+        _pendingNoticed = true;
+        _pendingNotices.add(null);
+      }
+    } else {
+      _pendingNoticed = false;
+    }
+  }
+
+  /// Asks Play for the prices of the packs' products. [onlyNew] asks only
+  /// when a pack has a product that was not asked before.
+  Future<void> _loadPlayProducts(
+    Emitter<WalletState> emit, {
+    bool onlyNew = false,
+  }) async {
+    final query = _queryProducts;
+    final packages = _ready.packages;
+    if (query == null ||
+        !_playActive ||
+        packages is! SectionLoaded<List<CoinPackage>>) {
+      return;
+    }
+    final ids = {
+      for (final pack in packages.data)
+        if (pack.playProductId case final id? when id.isNotEmpty) id,
+    };
+    if (onlyNew && _queriedProductIds.containsAll(ids)) return;
+    Map<String, PlayProduct> products;
+    try {
+      products = await query(ids.toList());
+    } on Exception {
+      return;
+    }
+    if (isClosed) return;
+    _queriedProductIds = ids;
+    final current = _ready;
+    emit(
+      WalletReady(
+        summary: current.summary,
+        packages: current.packages,
+        transactions: current.transactions,
+        orders: current.orders,
+        playProducts: products,
+      ),
+    );
   }
 
   Future<void> _onOrdersOpened(
@@ -137,6 +253,9 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
         _loadFirst(_tx, emit, background: true),
         if (_orders.started) _loadFirst(_orders, emit, background: true),
       ]);
+      if (event.includePackages && !isClosed) {
+        await _loadPlayProducts(emit, onlyNew: true);
+      }
     } finally {
       event.done?.complete();
     }
@@ -162,6 +281,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
         packages: current.packages,
         transactions: current.transactions,
         orders: current.orders,
+        playProducts: current.playProducts,
       ),
     );
   }
@@ -179,6 +299,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
           packages: before.packages,
           transactions: before.transactions,
           orders: before.orders,
+          playProducts: before.playProducts,
         ),
       );
     }
@@ -193,6 +314,12 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
           : SectionFailed(failure);
     }
     if (isClosed || generation != _summaryGeneration) return;
+    if (next case SectionLoaded<WalletSummary>(:final data)) {
+      _recovery?.configure(
+        playBillingEnabled: data.payments.playBillingEnabled,
+        playAccountId: data.payments.playAccountId,
+      );
+    }
     final current = _ready;
     emit(
       WalletReady(
@@ -200,6 +327,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
         packages: current.packages,
         transactions: current.transactions,
         orders: current.orders,
+        playProducts: current.playProducts,
       ),
     );
   }
@@ -217,6 +345,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
           packages: const SectionLoading(),
           transactions: before.transactions,
           orders: before.orders,
+          playProducts: before.playProducts,
         ),
       );
     }
@@ -239,6 +368,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
         packages: next,
         transactions: current.transactions,
         orders: current.orders,
+        playProducts: current.playProducts,
       ),
     );
   }
@@ -311,6 +441,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
         packages: current.packages,
         transactions: _tx.view(),
         orders: _orders.view(),
+        playProducts: current.playProducts,
       ),
     );
   }
@@ -319,6 +450,9 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
   Future<void> close() async {
     await _changes?.cancel();
     await _calls?.cancel();
+    await _recoveryResults?.cancel();
+    await _pendingNotices.close();
+    await _closedNotices.close();
     return super.close();
   }
 }

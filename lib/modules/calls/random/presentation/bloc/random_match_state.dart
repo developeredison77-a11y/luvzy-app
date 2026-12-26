@@ -101,6 +101,8 @@ sealed class RandomMatchCoinsState extends RandomMatchState {
     required this.checkoutOffered,
     this.platform,
     this.testMode = false,
+    this.playBilling = false,
+    this.alternativeBilling = false,
     super.balance,
     super.orbitPhotos,
   });
@@ -110,6 +112,8 @@ sealed class RandomMatchCoinsState extends RandomMatchState {
   final bool checkoutOffered;
   final String? platform;
   final bool testMode;
+  final bool playBilling;
+  final bool alternativeBilling;
 
   @override
   List<Object?> get props => [
@@ -119,6 +123,8 @@ sealed class RandomMatchCoinsState extends RandomMatchState {
     checkoutOffered,
     platform,
     testMode,
+    playBilling,
+    alternativeBilling,
   ];
 }
 
@@ -130,6 +136,8 @@ final class RandomMatchInsufficientCoins extends RandomMatchCoinsState {
     required super.checkoutOffered,
     super.platform,
     super.testMode,
+    super.playBilling,
+    super.alternativeBilling,
     super.balance,
     super.orbitPhotos,
   });
@@ -145,6 +153,8 @@ final class RandomMatchPurchasing extends RandomMatchCoinsState {
     this.buyingId,
     super.platform,
     super.testMode,
+    super.playBilling,
+    super.alternativeBilling,
     super.balance,
     super.orbitPhotos,
   });

@@ -5,6 +5,7 @@ import '../../../domain/entities/coin_order.dart';
 import '../../../domain/entities/coin_package.dart';
 import '../../../domain/entities/wallet_summary.dart';
 import '../../../domain/entities/wallet_transaction.dart';
+import '../../../domain/services/play_billing.dart';
 
 /// A part of the page that loads on its own: loading, loaded or failed.
 sealed class WalletSection<T> extends Equatable {
@@ -97,19 +98,33 @@ final class WalletReady extends WalletState {
     required this.packages,
     required this.transactions,
     required this.orders,
+    this.playProducts,
   });
 
   const WalletReady.loading()
     : summary = const SectionLoading(),
       packages = const SectionLoading(),
       transactions = const HistoryView(loading: true),
-      orders = const HistoryView(loading: true);
+      orders = const HistoryView(loading: true),
+      playProducts = null;
 
   final WalletSection<WalletSummary> summary;
   final WalletSection<List<CoinPackage>> packages;
   final HistoryView<WalletTransaction> transactions;
   final HistoryView<CoinOrder> orders;
 
+  /// The Play products (localized prices) of the packs, by product id, once
+  /// asked from Play. Null: not known (not asked, not on Android, Play did
+  /// not answer), so the packs show their server price. A pack whose product
+  /// is missing from a known map cannot be bought through Play.
+  final Map<String, PlayProduct>? playProducts;
+
   @override
-  List<Object?> get props => [summary, packages, transactions, orders];
+  List<Object?> get props => [
+    summary,
+    packages,
+    transactions,
+    orders,
+    playProducts,
+  ];
 }

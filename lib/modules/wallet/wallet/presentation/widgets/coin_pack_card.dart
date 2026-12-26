@@ -56,6 +56,7 @@ class CoinPackCard extends StatelessWidget {
     required this.onBuy,
     this.tier = 1,
     this.busy = false,
+    this.playPrice,
     super.key,
   });
 
@@ -68,17 +69,20 @@ class CoinPackCard extends StatelessWidget {
   final VoidCallback? onBuy;
   final bool busy;
 
+  /// The localized price Google Play shows for this pack; it replaces the
+  /// server price when set.
+  final String? playPrice;
+
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
     final colors = AppColors.of(context);
     final locale = l10n.localeName;
     final bonus = coinPackBonusText(package, locale);
-    final price = formatMoneyMinor(
-      locale,
-      package.priceMinor,
-      package.currency,
-    );
+    final playPrice = this.playPrice;
+    final price = playPrice != null && playPrice.isNotEmpty
+        ? playPrice
+        : formatMoneyMinor(locale, package.priceMinor, package.currency);
     final total = formatCoins(locale, package.totalCoins);
     final label = [
       l10n.walletPackTotalCoins(total),

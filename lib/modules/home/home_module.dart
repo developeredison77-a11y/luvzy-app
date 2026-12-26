@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/api/dio_api_client.dart' show clientPlatformName;
 import '../../core/composition/app_module.dart';
 import '../../core/config/app_env.dart';
 import '../../core/lifecycle/app_lifecycle.dart';
@@ -12,6 +13,7 @@ import '../auth/gate/presentation/bloc/auth_gate_bloc.dart';
 import '../auth/gate/presentation/bloc/auth_gate_state.dart';
 import '../stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import '../stories/rail/presentation/bloc/stories_rail_event.dart';
+import '../wallet/domain/services/play_billing_flags.dart';
 import '../wallet/purchase/presentation/bloc/purchase_bloc.dart';
 import 'domain/usecases/get_home_likes.dart';
 import 'domain/usecases/get_home_promo.dart';
@@ -49,6 +51,8 @@ class HomeModule extends AppModule {
           packages: sl(),
           currentPlan: sl(),
           checkoutEnabled: sl<AppEnv>().razorpayCheckoutEnabled,
+          platformName: clientPlatformName,
+          playFlags: sl(),
         ),
       )
       ..registerFactory(
@@ -95,7 +99,14 @@ class HomeModule extends AppModule {
           ],
           child: HomePage(
             skeletonHint: hint,
-            coinPacksOffered: sl<AppEnv>().razorpayCheckoutEnabled,
+            // Razorpay when the build allows it; Android sells through Play
+            // only when the server last said so (otherwise Home stays as it
+            // was: no skeleton, no extra requests).
+            coinPacksOffered:
+                sl<AppEnv>().razorpayCheckoutEnabled ||
+                (clientPlatformName() == 'android' &&
+                    sl<PlayBillingServerFlags>().playSupported &&
+                    sl<PlayBillingServerFlags>().playBillingEnabled),
           ),
         );
       },

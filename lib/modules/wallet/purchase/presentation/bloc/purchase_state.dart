@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../domain/services/alternative_billing.dart';
 
 enum PurchasePhase { creatingOrder, awaitingCheckout, verifying, processing }
 
@@ -22,6 +23,10 @@ enum PurchaseFailureReason {
 
   /// Checkout could not be opened.
   checkoutUnavailable,
+
+  /// The server refused the Google Play purchase (the [Failure] is a
+  /// `PlayPurchaseRejectedFailure` carrying the reason).
+  playRejected,
 }
 
 enum PurchaseUnavailableReason {
@@ -95,4 +100,18 @@ final class PurchaseUnavailable extends PurchaseState {
 
   @override
   List<Object?> get props => [reason, failure];
+}
+
+/// Play may already hold a purchase of this user that the app has not sent to
+/// the server (an earlier unconsumed purchase, or no outcome in time). The
+/// page tells the user it is being restored and asks the wallet to recover it
+/// (`WalletPlayRecoveryRequested`, which lists `PlayBilling.queryPurchases()`
+/// and sends this member's purchases to the server).
+final class PurchaseRecovering extends PurchaseState {
+  const PurchaseRecovering(this.reason);
+
+  final PlayRecoveryReason reason;
+
+  @override
+  List<Object?> get props => [reason];
 }

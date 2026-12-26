@@ -622,6 +622,23 @@ void main() {
         'otp': '***',
         'nested': {'token': '***', 'city': 'Pune'},
       });
+      final play = jsonDecode(
+        ApiLogger.redactBody(
+              jsonEncode({
+                'purchase_token': 'pt',
+                'external_transaction_token': 'et',
+                'obfuscated_account_id': 'acc',
+                'product_id': 'coins_starter',
+              }),
+            )!
+            as String,
+      );
+      expect(play, {
+        'purchase_token': '***',
+        'external_transaction_token': '***',
+        'obfuscated_account_id': '***',
+        'product_id': 'coins_starter',
+      });
       final lines = <String?>[];
       final logger = ApiLogger(
         ApiLogMode.full,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/modules/wallet/domain/entities/coin_package.dart';
+import 'package:luvzy_app/modules/wallet/domain/services/play_billing.dart';
 import 'package:luvzy_app/modules/wallet/wallet/presentation/widgets/balance_pill.dart';
 import 'package:luvzy_app/modules/wallet/wallet/presentation/widgets/coin_pack_card.dart';
 import 'package:luvzy_app/modules/wallet/wallet/presentation/widgets/coin_pack_grid.dart';
@@ -263,6 +264,98 @@ void main() {
       expect(find.text('1,234'), findsOneWidget);
       await pumpApp(tester, const BalancePill(balance: null));
       expect(find.text('—'), findsOneWidget);
+    });
+  });
+
+  group('Play prices', () {
+    CoinPackage playPack(int id, String? product) => CoinPackage(
+      id: id,
+      code: 'P$id',
+      name: 'Pack $id',
+      coins: 100,
+      bonusCoins: 0,
+      totalCoins: 100,
+      priceMinor: 4700 + id,
+      currency: 'INR',
+      playProductId: product,
+    );
+
+    testWidgets('the card shows the Play price instead of the server one', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        Center(
+          child: SizedBox(
+            width: 112,
+            height: 170,
+            child: CoinPackCard(
+              package: playPack(1, 'coins_a'),
+              onBuy: () {},
+              playPrice: '₹45.00',
+            ),
+          ),
+        ),
+      );
+      expect(find.text('₹45.00'), findsOneWidget);
+      expect(find.text('₹47.01'), findsNothing);
+    });
+
+    testWidgets('the grid prices and gates packs by the Play products', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final bought = <int>[];
+      await pumpApp(
+        tester,
+        SingleChildScrollView(
+          child: CoinPackGrid(
+            packages: [
+              playPack(1, 'coins_a'),
+              playPack(2, 'coins_missing'),
+              playPack(3, null),
+            ],
+            onBuy: (pack) => bought.add(pack.id),
+            playProducts: const {
+              'coins_a': PlayProduct(
+                productId: 'coins_a',
+                formattedPrice: '₹45.00',
+                priceMicros: 45000000,
+                currencyCode: 'INR',
+              ),
+            },
+          ),
+        ),
+      );
+      expect(find.text('₹45.00'), findsOneWidget);
+      // The packs Play does not sell keep their price and cannot be bought.
+      expect(find.text('₹47.02'), findsOneWidget);
+      expect(find.text('₹47.03'), findsOneWidget);
+
+      await tester.tap(find.text('₹47.02'));
+      await tester.tap(find.text('₹47.03'));
+      expect(bought, isEmpty);
+      await tester.tap(find.text('₹45.00'));
+      expect(bought, [1]);
+    });
+
+    testWidgets('without Play products the server prices stay buyable', (
+      tester,
+    ) async {
+      final bought = <int>[];
+      await pumpApp(
+        tester,
+        SingleChildScrollView(
+          child: CoinPackGrid(
+            packages: [playPack(1, 'coins_a')],
+            onBuy: (pack) => bought.add(pack.id),
+          ),
+        ),
+      );
+      await tester.tap(find.text('₹47.01'));
+      expect(bought, [1]);
     });
   });
 }

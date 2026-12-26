@@ -7,13 +7,21 @@ import '../../../../../core/errors/failure.dart';
 import '../../../../../core/utils/uuid.dart';
 import '../../../domain/entities/checkout.dart';
 import '../../../domain/entities/coin_order.dart';
+import '../../../domain/entities/coin_package.dart';
 import '../../../domain/entities/payments_info.dart';
+import '../../../domain/entities/play_order.dart';
+import '../../../domain/repositories/wallet_repository.dart';
 import '../../../domain/services/alternative_billing.dart';
+import '../../../domain/services/play_billing.dart';
+import '../../../domain/services/play_billing_flags.dart';
+import '../../../domain/services/play_recovery_coordinator.dart';
 import '../../../domain/services/razorpay_gateway.dart';
 import '../../../domain/usecases/create_coin_order.dart';
+import '../../../domain/usecases/create_play_order.dart';
 import '../../../domain/usecases/get_coin_order.dart';
 import '../../../domain/usecases/report_coin_order_failure.dart';
 import '../../../domain/usecases/verify_coin_order.dart';
+import '../../../domain/usecases/verify_play_purchase.dart';
 import 'purchase_event.dart';
 import 'purchase_state.dart';
 
@@ -22,13 +30,23 @@ class PurchaseTimings {
   const PurchaseTimings({
     this.pollInterval = const Duration(seconds: 2),
     this.maxPolls = 10,
+    this.verifyRetryDelay = const Duration(seconds: 2),
+    this.maxVerifyRetries = 2,
   });
 
   final Duration pollInterval;
   final int maxPolls;
+
+  /// Wait before re-sending a Play purchase the server could not verify yet
+  /// (offline, Google unreachable), and how many re-sends happen before the
+  /// purchase is left to the app's Play recovery.
+  final Duration verifyRetryDelay;
+  final int maxVerifyRetries;
 }
 
-/// Buys a coin pack through Razorpay Checkout.
+/// Buys a coin pack through Razorpay Checkout, or through Google Play Billing
+/// on Android when the server sells through Play (`playBilling` on the
+/// request).
 ///
 /// Double lock: with `checkoutEnabled` false (the `.env` default) a purchase
 /// never reaches the server or Checkout; the server also withholds it per
@@ -43,6 +61,12 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
     required VerifyCoinOrder verifyOrder,
     required ReportCoinOrderFailure reportFailure,
     required GetCoinOrder getOrder,
+    CreatePlayOrder? createPlayOrder,
+    VerifyPlayPurchase? verifyPlayPurchase,
+    PlayBillingServerFlags? serverFlags,
+    bool userChoiceBilling = false,
+    PlayRecoveryCoordinator? recovery,
+    bool playSupported = true,
     this.timings = const PurchaseTimings(),
     String Function() platformName = clientPlatformName,
     String Function() newKey = uuidV4,
@@ -53,6 +77,12 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
        _verifyOrder = verifyOrder,
        _reportFailure = reportFailure,
        _getOrder = getOrder,
+       _createPlayOrder = createPlayOrder,
+       _verifyPlayPurchase = verifyPlayPurchase,
+       _serverFlags = serverFlags,
+       _userChoiceBilling = userChoiceBilling,
+       _recovery = recovery,
+       _playSupported = playSupported,
        _platformName = platformName,
        _newKey = newKey,
        super(const PurchaseIdle()) {
@@ -72,6 +102,20 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
   final VerifyCoinOrder _verifyOrder;
   final ReportCoinOrderFailure _reportFailure;
   final GetCoinOrder _getOrder;
+  final CreatePlayOrder? _createPlayOrder;
+  final VerifyPlayPurchase? _verifyPlayPurchase;
+  final PlayBillingServerFlags? _serverFlags;
+
+  /// `AppEnv.userChoiceBilling`: the build's own switch for Razorpay next to
+  /// Play; the server's `alternative_billing` must be on as well.
+  final bool _userChoiceBilling;
+
+  /// The app's Play recovery: asked to restore a purchase this bloc could not
+  /// finish (so Home and the wallet recover alike).
+  final PlayRecoveryCoordinator? _recovery;
+
+  /// False for a sideloaded Razorpay test build: it never starts a Play order.
+  final bool _playSupported;
   final String Function() _platformName;
   final String Function() _newKey;
 
@@ -99,6 +143,15 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
     final package = event.package;
     emit(const PurchaseInProgress(PurchasePhase.creatingOrder));
     _packageId = package.id;
+    final platform = event.platform ?? _platformName();
+    if (platform == 'android' &&
+        _playSupported &&
+        event.playBilling &&
+        _createPlayOrder != null &&
+        _verifyPlayPurchase != null) {
+      await _buyWithPlay(event, emit);
+      return;
+    }
     if (!_checkoutEnabled) {
       // The lock: never reach the server or Checkout.
       _clearOrder();
@@ -108,7 +161,6 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
     final key = _keys.putIfAbsent(package.id, _newKey);
     try {
       String? externalToken;
-      final platform = event.platform ?? _platformName();
       if (platform == 'android') {
         // Play Billing products are not set up yet, so only the alternative
         // (external transaction token) branch can proceed.
@@ -125,53 +177,214 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
             return;
         }
       }
-      final created = await _createOrder(
-        packageId: package.id,
-        idempotencyKey: key,
-        externalTransactionToken: externalToken,
-      );
-      if (isClosed) return;
-      final settled =
-          created.order.status == CoinOrderStatus.paid ||
-          created.order.status == CoinOrderStatus.processing;
-      if (settled || created.checkout.isEmpty) {
-        // The server replayed an order that is already settled or being
-        // settled (no checkout then). Opening Checkout would fail.
-        _keys.remove(package.id);
-        _clearOrder();
-        emit(const PurchasePending());
-        return;
-      }
-      _order = created.order;
-      _checkout = created.checkout;
-      emit(const PurchaseInProgress(PurchasePhase.awaitingCheckout));
-      _gateway.open(created.checkout.toCheckoutOptions());
+      await _openRazorpay(package, key, externalToken, emit);
     } on Failure catch (failure) {
       if (isClosed) return;
-      // 409: the order behind this key was closed on the server (expired, or
-      // replaced by a newer welcome order). A fresh key lets the next tap
-      // create a new order instead of replaying the dead one.
-      if (failure.kind == FailureKind.conflict) _keys.remove(package.id);
-      _clearOrder();
-      final withheld =
-          failure.kind == FailureKind.unavailable ||
-          failure.kind == FailureKind.forbidden;
-      emit(
-        withheld
-            ? PurchaseUnavailable(
-                failure.kind == FailureKind.forbidden &&
-                        isPlatformBlockedReason(failure.reason)
-                    ? PurchaseUnavailableReason.notInApp
-                    : PurchaseUnavailableReason.server,
-                failure: failure,
-              )
-            : PurchaseFailed(
-                PurchaseFailureReason.requestFailed,
-                failure: failure,
-              ),
-      );
+      _emitRequestFailure(failure, package.id, emit);
     }
   }
+
+  /// Creates the Razorpay order and opens Checkout. Throws [Failure].
+  Future<void> _openRazorpay(
+    CoinPackage package,
+    String key,
+    String? externalToken,
+    Emitter<PurchaseState> emit,
+  ) async {
+    final created = await _createOrder(
+      packageId: package.id,
+      idempotencyKey: key,
+      externalTransactionToken: externalToken,
+    );
+    if (isClosed) return;
+    final settled =
+        created.order.status == CoinOrderStatus.paid ||
+        created.order.status == CoinOrderStatus.processing;
+    if (settled || created.checkout.isEmpty) {
+      // The server replayed an order that is already settled or being
+      // settled (no checkout then). Opening Checkout would fail.
+      _keys.remove(package.id);
+      _clearOrder();
+      emit(const PurchasePending());
+      return;
+    }
+    _order = created.order;
+    _checkout = created.checkout;
+    emit(const PurchaseInProgress(PurchasePhase.awaitingCheckout));
+    _gateway.open(created.checkout.toCheckoutOptions());
+  }
+
+  void _emitRequestFailure(
+    Failure failure,
+    int packageId,
+    Emitter<PurchaseState> emit,
+  ) {
+    // 409: the order behind this key was closed on the server (expired, or
+    // replaced by a newer welcome order). A fresh key lets the next tap
+    // create a new order instead of replaying the dead one.
+    if (failure.kind == FailureKind.conflict) _keys.remove(packageId);
+    _clearOrder();
+    final withheld =
+        failure.kind == FailureKind.unavailable ||
+        failure.kind == FailureKind.forbidden;
+    emit(
+      withheld
+          ? PurchaseUnavailable(
+              failure.kind == FailureKind.forbidden &&
+                      isPlatformBlockedReason(failure.reason)
+                  ? PurchaseUnavailableReason.notInApp
+                  : PurchaseUnavailableReason.server,
+              failure: failure,
+            )
+          : PurchaseFailed(
+              PurchaseFailureReason.requestFailed,
+              failure: failure,
+            ),
+    );
+  }
+
+  /// Google Play Billing: the server creates the Play order, the Play sheet
+  /// runs, the server verifies the purchase. Never launches billing twice for
+  /// one tap, and a purchase Play took money for is never reported as failed
+  /// just because the answer was lost (it ends pending and Play recovery sends
+  /// it again).
+  Future<void> _buyWithPlay(
+    PurchaseRequested event,
+    Emitter<PurchaseState> emit,
+  ) async {
+    final package = event.package;
+    final key = _keys.putIfAbsent(package.id, _newKey);
+    try {
+      final playOrder = await _createPlayOrder!(
+        packageId: package.id,
+        idempotencyKey: key,
+      );
+      if (isClosed) return;
+      // The user choice dialog is shown only with the build switch and the
+      // server's `alternative_billing` both on.
+      _serverFlags?.alternativeBilling = event.alternativeBilling;
+      _recovery?.learnAccount(playOrder.obfuscatedAccountId);
+      final choice = await _billing.chooseBilling(
+        package,
+        playOrder: playOrder,
+      );
+      if (isClosed) return;
+      // Cancelled and NeedsRecovery extend Unavailable: match them first.
+      switch (choice) {
+        case PlayBillingChosen(:final purchase):
+          await _verifyPlay(purchase, playOrder, emit);
+        case AlternativeBillingChosen(:final externalTransactionToken):
+          if (!_userChoiceBilling || !event.alternativeBilling) {
+            _clearOrder();
+            emit(const PurchaseUnavailable(PurchaseUnavailableReason.notInApp));
+            return;
+          }
+          if (!_checkoutEnabled) {
+            _clearOrder();
+            emit(const PurchaseUnavailable(PurchaseUnavailableReason.notInApp));
+            return;
+          }
+          // The user chose Razorpay: a new order with its own key and the
+          // external transaction token. The Play order has no token and is
+          // not cancelled from here (no endpoint); the server's reconcile
+          // job expires it.
+          final razorpayKey = _keys[package.id] = _newKey();
+          emit(const PurchaseInProgress(PurchasePhase.creatingOrder));
+          await _openRazorpay(
+            package,
+            razorpayKey,
+            externalTransactionToken,
+            emit,
+          );
+        case AlternativeBillingCancelled():
+          _clearOrder();
+          emit(const PurchaseIdle());
+        case AlternativeBillingNeedsRecovery(:final reason):
+          _clearOrder();
+          // Play holds a purchase the app has not sent yet: restore it now.
+          _recovery?.request(force: true);
+          emit(PurchaseRecovering(reason));
+        case AlternativeBillingNotRequired() || AlternativeBillingUnavailable():
+          _clearOrder();
+          emit(const PurchaseUnavailable(PurchaseUnavailableReason.notInApp));
+      }
+    } on Failure catch (failure) {
+      if (isClosed) return;
+      _emitRequestFailure(failure, package.id, emit);
+    }
+  }
+
+  /// Sends the Play purchase to the server (a pending purchase too: it
+  /// answers 202). Retries only the verify call, never the billing.
+  Future<void> _verifyPlay(
+    PlayPurchase purchase,
+    PlayOrder playOrder,
+    Emitter<PurchaseState> emit,
+  ) async {
+    emit(const PurchaseInProgress(PurchasePhase.verifying));
+    final productId = purchase.productId.isEmpty
+        ? playOrder.productId
+        : purchase.productId;
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final result = await _verifyPlayPurchase!(
+          purchaseToken: purchase.purchaseToken,
+          productId: productId,
+        );
+        if (isClosed) return;
+        _keys.remove(_packageId);
+        _clearOrder();
+        if (result.pending ||
+            result.order.status == CoinOrderStatus.processing) {
+          emit(const PurchasePending());
+        } else {
+          emit(
+            PurchaseSucceeded(
+              coinsAdded: result.order.coins,
+              balance: result.balance,
+            ),
+          );
+        }
+        return;
+      } on PlayPurchaseRejectedFailure catch (failure) {
+        if (isClosed) return;
+        _fail(
+          PurchaseFailed(PurchaseFailureReason.playRejected, failure: failure),
+          emit,
+        );
+        return;
+      } on Failure catch (failure) {
+        if (isClosed) return;
+        if (!_isTransient(failure)) {
+          _fail(
+            PurchaseFailed(
+              PurchaseFailureReason.requestFailed,
+              failure: failure,
+            ),
+            emit,
+          );
+          return;
+        }
+        if (attempt >= timings.maxVerifyRetries) {
+          // The purchase is at Google, not yet at the server: the app's Play
+          // recovery sends it again (now, and on every later foreground).
+          _keys.remove(_packageId);
+          _clearOrder();
+          _recovery?.request(force: true);
+          emit(const PurchasePending());
+          return;
+        }
+        await Future<void>.delayed(timings.verifyRetryDelay);
+        if (isClosed) return;
+      }
+    }
+  }
+
+  bool _isTransient(Failure failure) =>
+      failure.isConnectionFailure ||
+      failure.kind == FailureKind.unavailable ||
+      failure.kind == FailureKind.server ||
+      failure.kind == FailureKind.rateLimited;
 
   Future<void> _onGatewayEvent(
     PurchaseGatewayEventReceived event,

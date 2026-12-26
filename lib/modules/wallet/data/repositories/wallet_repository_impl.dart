@@ -1,4 +1,5 @@
 import '../../../../core/api/api_exception.dart';
+import '../../../../core/errors/failure.dart';
 import '../../../../core/realtime/realtime_hub.dart';
 import '../../../../core/realtime/realtime_resource.dart';
 import '../../../../core/utils/json_read.dart';
@@ -6,6 +7,7 @@ import '../../domain/entities/checkout.dart';
 import '../../domain/entities/coin_order.dart';
 import '../../domain/entities/coin_package.dart';
 import '../../domain/entities/paged_result.dart';
+import '../../domain/entities/play_order.dart';
 import '../../domain/entities/wallet_summary.dart';
 import '../../domain/entities/wallet_transaction.dart';
 import '../../domain/repositories/wallet_repository.dart';
@@ -84,6 +86,39 @@ class WalletRepositoryImpl implements WalletRepository {
       balance: asIntOrNull(asMap(data['wallet'])['balance']),
     );
   });
+
+  @override
+  Future<PlayOrder> createPlayOrder({
+    required int packageId,
+    required String idempotencyKey,
+  }) => guardApi(() async {
+    return PlayOrderModel.fromJson(
+      await _remote.createPlayOrder(
+        packageId: packageId,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  });
+
+  @override
+  Future<PlayVerifyResult> verifyPlayPurchase({
+    required String purchaseToken,
+    required String productId,
+  }) async {
+    try {
+      return PlayVerifyResultModel.fromJson(
+        await _remote.verifyPlayPurchase(
+          purchaseToken: purchaseToken,
+          productId: productId,
+        ),
+      );
+    } on ApiException catch (error) {
+      final failure = error.toFailure();
+      throw failure.kind == FailureKind.validation && failure.reason != null
+          ? PlayPurchaseRejectedFailure(failure)
+          : failure;
+    }
+  }
 
   @override
   Future<void> reportFailure({

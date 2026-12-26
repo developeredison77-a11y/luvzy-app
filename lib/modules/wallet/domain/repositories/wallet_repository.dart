@@ -1,7 +1,9 @@
+import '../../../../core/errors/failure.dart';
 import '../entities/checkout.dart';
 import '../entities/coin_order.dart';
 import '../entities/coin_package.dart';
 import '../entities/paged_result.dart';
+import '../entities/play_order.dart';
 import '../entities/wallet_summary.dart';
 import '../entities/wallet_transaction.dart';
 
@@ -33,6 +35,24 @@ abstract interface class WalletRepository {
     required String razorpaySignature,
   });
 
+  /// Creates (or replays, by [idempotencyKey]) a Google Play coin order.
+  /// Throws `Failure`: 403 `play_billing_disabled` (forbidden), 409
+  /// `order_expired` (conflict), 429 `payments_paused` (rateLimited), 503
+  /// (unavailable).
+  Future<PlayOrder> createPlayOrder({
+    required int packageId,
+    required String idempotencyKey,
+  });
+
+  /// Has the server verify a Play purchase: credited, or pending (202).
+  /// Throws [PlayPurchaseRejectedFailure] for a typed 422, and `Failure`
+  /// `unavailable` (502/503, Google unreachable) when a retry may succeed.
+  /// Never log [purchaseToken].
+  Future<PlayVerifyResult> verifyPlayPurchase({
+    required String purchaseToken,
+    required String productId,
+  });
+
   Future<void> reportFailure({
     required int orderId,
     required String reason,
@@ -45,4 +65,24 @@ abstract interface class WalletRepository {
 
   /// Fires when the wallet may have changed (realtime `wallet`, `calls`).
   Stream<void> watchChanges();
+}
+
+/// A 422 from `POST /wallet/play/purchases`: the server refused the Play
+/// purchase for a known [rejection]. Thrown by
+/// [WalletRepository.verifyPlayPurchase] in place of a plain [Failure].
+class PlayPurchaseRejectedFailure extends Failure {
+  PlayPurchaseRejectedFailure(Failure source)
+    : rejection = PlayPurchaseRejection.fromReason(source.reason),
+      super(
+        source.kind,
+        statusCode: source.statusCode,
+        code: source.code,
+        reason: source.reason,
+        serverMessage: source.serverMessage,
+        fieldErrors: source.fieldErrors,
+        requiredCoins: source.requiredCoins,
+        balance: source.balance,
+      );
+
+  final PlayPurchaseRejection rejection;
 }

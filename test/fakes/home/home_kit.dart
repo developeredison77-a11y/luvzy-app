@@ -1,3 +1,4 @@
+import 'package:luvzy_app/core/api/dio_api_client.dart' show clientPlatformName;
 import 'package:luvzy_app/core/api/media_auth.dart';
 import 'package:luvzy_app/core/lifecycle/app_lifecycle.dart';
 import 'package:luvzy_app/modules/discovery/data/datasources/discovery_remote_data_source.dart';
@@ -171,7 +172,16 @@ class HomeKit {
         return FakeResponse.json(200, {
           'data': {
             'balance': shell.balance,
-            'payments': {'enabled': paymentsEnabled},
+            'payments': {
+              'enabled': paymentsEnabled,
+              if (playBillingEnabled) ...{
+                'platform': 'android',
+                'play_billing': {
+                  'enabled': true,
+                  'obfuscated_account_id': 'acc',
+                },
+              },
+            },
           },
         });
       })
@@ -276,6 +286,9 @@ class HomeKit {
   /// What the promo reads: the payments state, the coin packs, and the
   /// girl's current plan (null: none) or the status refusing it.
   bool paymentsEnabled = true;
+
+  /// The server sells through Google Play (Android).
+  bool playBillingEnabled = false;
   List<Map<String, Object?>> packs = [];
   Map<String, Object?>? hostPlan;
   int hostPlanStatus = 200;
@@ -316,6 +329,7 @@ class HomeKit {
     packages: GetCoinPackages(shell.wallet),
     currentPlan: GetCurrentHostPlan(hostPlans),
     checkoutEnabled: checkoutEnabled,
+    platformName: clientPlatformName,
   );
 
   HomeBloc homeBloc({

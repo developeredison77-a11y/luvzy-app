@@ -731,4 +731,46 @@ void main() {
     expect(rig.bloc.state, isA<RandomMatchCountdown>());
     await rig.tearDown(tester);
   });
+
+  testWidgets('Play billing on in the Home promo reaches the purchase', (
+    tester,
+  ) async {
+    final rig = _Rig(scriptedPurchase: true);
+    rig.promo.result = const HomeCoinPacksPromo(
+      [_pack],
+      platform: 'android',
+      playBilling: true,
+    );
+    rig.find.handler = (n, e) => Future.error(
+      const Failure(
+        FailureKind.validation,
+        statusCode: 422,
+        requiredCoins: 40,
+        balance: 10,
+      ),
+    );
+    rig.wallet.balance = 10;
+    await rig.open(tester);
+    await _pumpFor(tester, const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(CoinPackGrid), findsOneWidget);
+
+    final offered = rig.bloc.state as RandomMatchInsufficientCoins;
+    expect(offered.playBilling, isTrue);
+    expect(offered.alternativeBilling, isFalse);
+
+    await tester.tap(find.byType(CoinPackCard));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text(_en.walletConfirmPackConfirm));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final request = rig.scripted!.requests.single;
+    expect(request.package, _pack);
+    expect(request.platform, 'android');
+    expect(request.playBilling, isTrue);
+    expect(request.alternativeBilling, isFalse);
+    await rig.tearDown(tester);
+  });
 }

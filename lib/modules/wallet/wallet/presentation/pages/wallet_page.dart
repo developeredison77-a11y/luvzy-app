@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../../core/api/dio_api_client.dart' show clientPlatformName;
 import '../../../../../core/text/text.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
@@ -43,9 +44,17 @@ import '../widgets/wallet_placeholders.dart';
 /// (`LUVZY_RAZORPAY_CHECKOUT`, default off) and the server may withhold
 /// purchases for this platform too.
 class WalletPage extends StatefulWidget {
-  const WalletPage({required this.checkoutEnabled, super.key});
+  const WalletPage({
+    required this.checkoutEnabled,
+    this.playSupported = true,
+    super.key,
+  });
 
   final bool checkoutEnabled;
+
+  /// False for a sideloaded Razorpay test build, which never buys through
+  /// Play.
+  final bool playSupported;
 
   @override
   State<WalletPage> createState() => _WalletPageState();
@@ -64,11 +73,40 @@ class _WalletPageState extends State<WalletPage> {
   /// The pack whose purchase was last started, for its button's spinner.
   int? _buyingId;
 
+  /// Background Play recovery found a purchase Google still holds as pending.
+  StreamSubscription<void>? _pendingNotices;
+
+  /// Background Play recovery met a purchase whose order is closed.
+  StreamSubscription<void>? _closedNotices;
+
   ScrollController get _scroll =>
       _tab == _Tab.history ? _historyScroll : _ordersScroll!;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _pendingNotices ??= context.read<WalletBloc>().pendingNotices.listen((_) {
+      if (!mounted) return;
+      AppToast.show(
+        context,
+        appText.walletPurchasePending,
+        type: AppToastType.info,
+      );
+    });
+    _closedNotices ??= context.read<WalletBloc>().closedNotices.listen((_) {
+      if (!mounted) return;
+      AppToast.show(
+        context,
+        appText.walletPurchasePlayOrderClosed,
+        type: AppToastType.error,
+      );
+    });
+  }
+
+  @override
   void dispose() {
+    _pendingNotices?.cancel();
+    _closedNotices?.cancel();
     _historyScroll.dispose();
     _ordersScroll?.dispose();
     super.dispose();
@@ -104,7 +142,12 @@ class _WalletPageState extends State<WalletPage> {
     if (yes) {
       _buyingId = package.id;
       purchase.add(
-        PurchaseRequested(package, platform: summary?.payments.platform),
+        PurchaseRequested(
+          package,
+          platform: summary?.payments.platform,
+          playBilling: summary?.payments.playBillingEnabled ?? false,
+          alternativeBilling: summary?.payments.alternativeBilling ?? false,
+        ),
       );
     }
   }
@@ -126,6 +169,8 @@ class _WalletPageState extends State<WalletPage> {
         );
       case PurchasePending():
         wallet.add(const WalletRefreshRequested());
+      // PurchaseRecovering: the purchase bloc already asked the app's Play
+      // recovery to restore the purchase Play holds.
       default:
         break;
     }
@@ -284,6 +329,16 @@ class _WalletPageState extends State<WalletPage> {
     );
   }
 
+  /// Purchases are open: Play on Android when the server sells through it,
+  /// or the Razorpay lock and the server both allow it.
+  bool _canBuy(WalletSummary? summary) =>
+      summary != null &&
+      summary.payments.canPurchase(
+        checkoutEnabled: checkoutEnabled,
+        clientPlatform: clientPlatformName(),
+        playSupported: widget.playSupported,
+      );
+
   /// The balance failed, or purchases are unavailable.
   List<Widget> _availability(
     BuildContext context,
@@ -304,7 +359,7 @@ class _WalletPageState extends State<WalletPage> {
       ];
     }
     if (summary == null) return const [];
-    if (!checkoutEnabled || !summary.payments.enabled) {
+    if (!_canBuy(summary)) {
       return [
         const SizedBox(height: 12),
         StateNote(
@@ -328,8 +383,7 @@ class _WalletPageState extends State<WalletPage> {
     final wallet = context.read<WalletBloc>();
     final purchase = context.watch<PurchaseBloc>().state;
     final busy = purchase is PurchaseInProgress;
-    final unavailable =
-        !checkoutEnabled || summary == null || !summary.payments.enabled;
+    final unavailable = !_canBuy(summary);
     switch (state.packages) {
       case SectionLoading():
         return const [CoinPackGridSkeleton()];
@@ -355,6 +409,9 @@ class _WalletPageState extends State<WalletPage> {
           CoinPackGrid(
             packages: data,
             busyId: busy ? _buyingId : null,
+            playProducts: summary?.payments.playBillingEnabled ?? false
+                ? state.playProducts
+                : null,
             onBuy: busy || unavailable
                 ? null
                 : (package) => _buy(context, package, summary),

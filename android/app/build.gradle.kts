@@ -101,6 +101,8 @@ dependencies {
     // Phone number hint (SIM picker) and SMS User Consent: neither needs an SMS permission.
     implementation("com.google.android.gms:play-services-auth:21.4.0")
     implementation("com.google.android.gms:play-services-auth-api-phone:18.2.0")
+    // Google Play Billing (one-time coin packs, user choice billing in India); no Flutter plugin.
+    implementation("com.android.billingclient:billing:8.3.0")
     testImplementation("junit:junit:4.13.2")
 }
 

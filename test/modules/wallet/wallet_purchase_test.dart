@@ -12,6 +12,7 @@ import 'package:luvzy_app/modules/wallet/data/services/unavailable_alternative_b
 import 'package:luvzy_app/modules/wallet/domain/entities/checkout.dart';
 import 'package:luvzy_app/modules/wallet/domain/entities/coin_order.dart';
 import 'package:luvzy_app/modules/wallet/domain/services/alternative_billing.dart';
+import 'package:luvzy_app/modules/wallet/domain/services/play_billing.dart';
 import 'package:luvzy_app/modules/wallet/domain/services/razorpay_gateway.dart';
 import 'package:luvzy_app/modules/wallet/domain/usecases/create_coin_order.dart';
 import 'package:luvzy_app/modules/wallet/domain/usecases/get_coin_order.dart';
@@ -552,7 +553,13 @@ void main() {
   });
 
   for (final result in <AlternativeBillingResult>[
-    const PlayBillingChosen(),
+    const PlayBillingChosen(
+      PlayPurchase(
+        purchaseToken: 'tok',
+        productIds: ['coins_starter'],
+        purchaseState: PlayPurchaseState.purchased,
+      ),
+    ),
     const AlternativeBillingUnavailable(),
   ]) {
     test(

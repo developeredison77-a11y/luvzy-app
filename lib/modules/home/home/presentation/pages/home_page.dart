@@ -495,7 +495,14 @@ class _CoinPacksBuyState extends State<_CoinPacksBuy> {
     );
     if (!yes || !mounted) return;
     setState(() => _buyingId = package.id);
-    purchase.add(PurchaseRequested(package, platform: widget.promo.platform));
+    purchase.add(
+      PurchaseRequested(
+        package,
+        platform: widget.promo.platform,
+        playBilling: widget.promo.playBilling,
+        alternativeBilling: widget.promo.alternativeBilling,
+      ),
+    );
   }
 
   void _onPurchaseState(BuildContext context, PurchaseState state) {

@@ -7,6 +7,8 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -114,14 +116,66 @@ void _plan(HomeKit home) => home.hostPlan = hostPlanJson();
 
 void main() {
   group('boy coin packs', () {
-    testWidgets('checkout disabled in the build: no card, no requests', (
+    testWidgets('checkout disabled, not Android: no card, no requests', (
       tester,
     ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       final page = await _pump(tester, setup: _packs);
       expect(find.byType(BoyHomeCoinPacksCard), findsNothing);
       expect(_requests(page, '/wallet'), 0);
       expect(_requests(page, '/wallet/packages'), 0);
       expect(_requests(page, '/host/plans/current'), 0);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('release lock on Android, server not on Play: no card', (
+      tester,
+    ) async {
+      final page = await _pump(
+        tester,
+        setup: (home) {
+          _packs(home);
+          home.paymentsEnabled = false;
+        },
+      );
+      expect(find.byType(BoyHomeCoinPacksCard), findsNothing);
+      expect(_requests(page, '/wallet'), 1);
+      // Only the summary is read: the packs are not fetched for nothing.
+      expect(_requests(page, '/wallet/packages'), 0);
+    });
+
+    testWidgets(
+      'checkout locked and payments.enabled false, Play billing on: the card '
+      'shows',
+      (tester) async {
+        final page = await _pump(
+          tester,
+          setup: (home) {
+            _packs(home);
+            home.paymentsEnabled = false;
+            home.playBillingEnabled = true;
+          },
+        );
+        expect(find.byType(BoyHomeCoinPacksCard), findsOneWidget);
+        expect(_requests(page, '/wallet'), 1);
+      },
+    );
+
+    testWidgets('Play billing on but the build is not Android: no card', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final page = await _pump(
+        tester,
+        setup: (home) {
+          _packs(home);
+          home.paymentsEnabled = false;
+          home.playBillingEnabled = true;
+        },
+      );
+      expect(find.byType(BoyHomeCoinPacksCard), findsNothing);
+      expect(_requests(page, '/wallet'), 0);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('payments disabled on the server: no card, packs ignored', (

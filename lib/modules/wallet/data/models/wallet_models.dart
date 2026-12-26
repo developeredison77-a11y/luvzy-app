@@ -4,6 +4,7 @@ import '../../domain/entities/coin_order.dart';
 import '../../domain/entities/coin_package.dart';
 import '../../domain/entities/paged_result.dart';
 import '../../domain/entities/payments_info.dart';
+import '../../domain/entities/play_order.dart';
 import '../../domain/entities/wallet_summary.dart';
 import '../../domain/entities/wallet_transaction.dart';
 
@@ -14,16 +15,23 @@ class PaymentsInfoModel extends PaymentsInfo {
     super.mode,
     super.platform,
     super.unavailableReason,
+    super.playBillingEnabled,
+    super.alternativeBilling,
+    super.playAccountId,
   });
 
   factory PaymentsInfoModel.fromJson(Object? json) {
     final map = asMap(json);
+    final play = asMap(map['play_billing']);
     return PaymentsInfoModel(
       enabled: asBool(map['enabled']),
       provider: asStringOrNull(map['provider']),
       mode: asStringOrNull(map['mode']),
       platform: asStringOrNull(map['platform']),
       unavailableReason: asStringOrNull(map['unavailable_reason']),
+      playBillingEnabled: asBool(play['enabled']),
+      alternativeBilling: asBool(play['alternative_billing']),
+      playAccountId: asStringOrNull(play['obfuscated_account_id']),
     );
   }
 }
@@ -52,6 +60,7 @@ class CoinPackageModel extends CoinPackage {
     required super.currency,
     super.label,
     super.imageUrl,
+    super.playProductId,
   });
 
   factory CoinPackageModel.fromJson(Object? json) {
@@ -69,6 +78,7 @@ class CoinPackageModel extends CoinPackage {
       currency: asString(map['currency'], 'INR'),
       label: asStringOrNull(map['label']),
       imageUrl: _httpUrlOrNull(map['image_url']),
+      playProductId: asStringOrNull(map['play_product_id']),
     );
   }
 }
@@ -190,4 +200,48 @@ String? _httpUrlOrNull(Object? value) {
   if (uri == null || !uri.hasAuthority || uri.host.isEmpty) return null;
   final scheme = uri.scheme.toLowerCase();
   return scheme == 'http' || scheme == 'https' ? text : null;
+}
+
+/// Answer of `POST /wallet/play/orders` (`data.order` and `data.play`).
+class PlayOrderModel extends PlayOrder {
+  const PlayOrderModel({
+    required super.order,
+    required super.productId,
+    required super.obfuscatedAccountId,
+    required super.obfuscatedProfileId,
+  });
+
+  factory PlayOrderModel.fromJson(Object? json) {
+    final data = asMap(asMap(json)['data']);
+    final play = asMap(data['play']);
+    return PlayOrderModel(
+      order: CoinOrderModel.fromJson(data['order']),
+      productId: asString(play['product_id']),
+      obfuscatedAccountId: asString(play['obfuscated_account_id']),
+      obfuscatedProfileId: asString(play['obfuscated_profile_id']),
+    );
+  }
+}
+
+/// Answer of `POST /wallet/play/purchases`. The status code is not exposed by
+/// the API client, so a 202 is told by its order still being `processing`
+/// (same rule as the Razorpay verify answer).
+class PlayVerifyResultModel extends PlayVerifyResult {
+  const PlayVerifyResultModel({
+    required super.order,
+    required super.pending,
+    super.balance,
+    super.consumed,
+  });
+
+  factory PlayVerifyResultModel.fromJson(Object? json) {
+    final data = asMap(asMap(json)['data']);
+    final order = CoinOrderModel.fromJson(data['order']);
+    return PlayVerifyResultModel(
+      order: order,
+      pending: order.status == CoinOrderStatus.processing,
+      balance: asIntOrNull(asMap(data['wallet'])['balance']),
+      consumed: asBool(data['consumed']),
+    );
+  }
 }

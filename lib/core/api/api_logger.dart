@@ -50,6 +50,9 @@ class ApiLogger extends Interceptor {
     'profile_key',
     'match_token',
     'exclude',
+    'purchase_token',
+    'external_transaction_token',
+    'obfuscated_account_id',
   };
 
   bool get _active => enabled && mode != ApiLogMode.off;

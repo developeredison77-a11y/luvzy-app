@@ -141,7 +141,14 @@ class _RandomMatchPageState extends State<RandomMatchPage> {
     final yes = await confirmCoinPack(context, pack, testMode: state.testMode);
     if (!yes || !mounted) return;
     match.add(RandomMatchPurchaseStarted(pack.id));
-    purchase.add(PurchaseRequested(pack, platform: state.platform));
+    purchase.add(
+      PurchaseRequested(
+        pack,
+        platform: state.platform,
+        playBilling: state.playBilling,
+        alternativeBilling: state.alternativeBilling,
+      ),
+    );
   }
 
   void _onPurchase(BuildContext context, PurchaseState state) {

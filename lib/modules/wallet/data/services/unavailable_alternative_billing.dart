@@ -1,4 +1,5 @@
 import '../../domain/entities/coin_package.dart';
+import '../../domain/entities/play_order.dart';
 import '../../domain/services/alternative_billing.dart';
 
 /// Default: the choice flow is not available, so no purchase can start on
@@ -7,6 +8,8 @@ class UnavailableAlternativeBilling implements AlternativeBillingChoice {
   const UnavailableAlternativeBilling();
 
   @override
-  Future<AlternativeBillingResult> chooseBilling(CoinPackage pack) async =>
-      const AlternativeBillingUnavailable();
+  Future<AlternativeBillingResult> chooseBilling(
+    CoinPackage pack, {
+    PlayOrder? playOrder,
+  }) async => const AlternativeBillingUnavailable();
 }

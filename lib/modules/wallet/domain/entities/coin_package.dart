@@ -14,6 +14,7 @@ class CoinPackage extends Equatable {
     required this.currency,
     this.label,
     this.imageUrl,
+    this.playProductId,
   });
 
   final int id;
@@ -30,6 +31,10 @@ class CoinPackage extends Equatable {
   /// show the built-in tier art.
   final String? imageUrl;
 
+  /// Google Play in-app product id of the pack, or null when it is not sold
+  /// through Play.
+  final String? playProductId;
+
   @override
   List<Object?> get props => [
     id,
@@ -42,5 +47,6 @@ class CoinPackage extends Equatable {
     currency,
     label,
     imageUrl,
+    playProductId,
   ];
 }

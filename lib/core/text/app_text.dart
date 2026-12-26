@@ -2957,6 +2957,21 @@ class AppText {
   String get walletPurchasePending =>
       'Your payment is still being confirmed. Coins are added automatically once it completes.';
 
+  String get walletPurchasePlayCancelled =>
+      'Google cancelled this purchase. You have not been charged.';
+
+  String get walletPurchasePlayOrderClosed =>
+      'This purchase can no longer be applied because its order is closed. If Google charged you, it is refunded automatically; contact support if it is not.';
+
+  String get walletPurchasePlayRejected =>
+      'The Google Play purchase could not be verified. If you were charged, the coins are added once it is confirmed; contact support if they are not.';
+
+  String get walletPurchasePlayTestRefused =>
+      'Test purchases are not accepted. Please buy with a real payment.';
+
+  String get walletPurchaseRecovering =>
+      'A previous purchase is being restored. Your coins are added once Google confirms it.';
+
   String get walletPurchaseWalletUnsupported =>
       'That wallet is not supported inside LUVZY. Choose card, UPI or net banking instead.';
 

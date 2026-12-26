@@ -15,7 +15,13 @@ sealed class HomePromo extends Equatable {
 /// The promoted coin packs: those with a promotional label, else the first
 /// three, in the server's order; for a boy who may buy coins in this app.
 final class HomeCoinPacksPromo extends HomePromo {
-  const HomeCoinPacksPromo(this.packs, {this.platform, this.testMode = false});
+  const HomeCoinPacksPromo(
+    this.packs, {
+    this.platform,
+    this.testMode = false,
+    this.playBilling = false,
+    this.alternativeBilling = false,
+  });
 
   final List<CoinPackage> packs;
 
@@ -26,8 +32,19 @@ final class HomeCoinPacksPromo extends HomePromo {
   /// Razorpay runs in test mode: the confirm dialog says no real money moves.
   final bool testMode;
 
+  /// `payments.play_billing.enabled` and `.alternative_billing`, passed to
+  /// the purchase request.
+  final bool playBilling;
+  final bool alternativeBilling;
+
   @override
-  List<Object?> get props => [packs, platform, testMode];
+  List<Object?> get props => [
+    packs,
+    platform,
+    testMode,
+    playBilling,
+    alternativeBilling,
+  ];
 }
 
 /// What the girl's current plan pays per unit ([earnings], paise).

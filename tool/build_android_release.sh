@@ -18,7 +18,7 @@ esac
 
 # Keys lib/core/config/app_env.dart reads. .env is bundled into the app as an asset,
 # so any other key would ship inside the release build.
-allowed_env_keys=" LUVZY_API_BASE_URL REVERB_APP_KEY REVERB_HOST REVERB_PORT REVERB_SCHEME REVERB_ORIGIN LUVZY_RAZORPAY_CHECKOUT LUVZY_SIDELOAD_TEST_BILLING API_LOG "
+allowed_env_keys=" LUVZY_API_BASE_URL REVERB_APP_KEY REVERB_HOST REVERB_PORT REVERB_SCHEME REVERB_ORIGIN LUVZY_RAZORPAY_CHECKOUT LUVZY_SIDELOAD_TEST_BILLING LUVZY_USER_CHOICE_BILLING API_LOG "
 
 # Fail fast on a release build that would ship insecure or missing config.
 # Values are read without sourcing the file and are never printed.
@@ -28,7 +28,7 @@ check_release_env() {
     echo "ERROR: .env is missing. Create it with the production values before a release build." >&2
     return 1
   fi
-  local api_base="" reverb_host="" reverb_scheme="" sideload="" razorpay="" raw_value="" seen="" line key value
+  local api_base="" reverb_host="" reverb_scheme="" sideload="" razorpay="" user_choice="" raw_value="" seen="" line key value
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     line="${line#"${line%%[![:space:]]*}"}"
@@ -57,7 +57,7 @@ check_release_env() {
       return 1
     fi
     case "$key" in
-      LUVZY_API_BASE_URL | REVERB_HOST | REVERB_SCHEME | LUVZY_SIDELOAD_TEST_BILLING | LUVZY_RAZORPAY_CHECKOUT)
+      LUVZY_API_BASE_URL | REVERB_HOST | REVERB_SCHEME | LUVZY_SIDELOAD_TEST_BILLING | LUVZY_RAZORPAY_CHECKOUT | LUVZY_USER_CHOICE_BILLING)
         # flutter_dotenv keeps the first value of a duplicated key, so a
         # later override would pass this check but not reach the app.
         if [[ " $seen " == *" $key "* ]]; then
@@ -73,6 +73,7 @@ check_release_env() {
       REVERB_SCHEME) reverb_scheme="$value" ;;
       LUVZY_SIDELOAD_TEST_BILLING) sideload="$raw_value" ;;
       LUVZY_RAZORPAY_CHECKOUT) razorpay="$raw_value" ;;
+      LUVZY_USER_CHOICE_BILLING) user_choice="$raw_value" ;;
     esac
   done < "$env_file"
   if [[ "$api_base" != https://* ]]; then
@@ -101,6 +102,10 @@ check_release_env() {
   fi
   if [[ -n "$razorpay" && "$razorpay" != "false" ]]; then
     echo "ERROR: LUVZY_RAZORPAY_CHECKOUT in .env must be empty or exactly false for a release build (Razorpay Test Mode is sideloaded-debug only)." >&2
+    return 1
+  fi
+  if [[ -n "$user_choice" && "$user_choice" != "true" && "$user_choice" != "false" ]]; then
+    echo "ERROR: LUVZY_USER_CHOICE_BILLING in .env must be empty, true or false for a release build." >&2
     return 1
   fi
   if [[ -n "$reverb_host" && "$reverb_scheme" != "https" ]]; then

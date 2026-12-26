@@ -30,6 +30,7 @@ class AppEnv extends Equatable {
     this.reverbOrigin = '',
     this.razorpayCheckoutEnabled = false,
     this.sideloadTestBilling = false,
+    this.userChoiceBilling = false,
     this.apiLogMode = ApiLogMode.off,
   });
 
@@ -62,6 +63,9 @@ class AppEnv extends Equatable {
       // builds, and the release script rejects it.
       sideloadTestBilling:
           !releaseMode && read('LUVZY_SIDELOAD_TEST_BILLING') == 'true',
+      // Only the literal `true`. Unlike the Razorpay flags it is read in release
+      // builds too: the production switch for Play user choice billing.
+      userChoiceBilling: read('LUVZY_USER_CHOICE_BILLING') == 'true',
       apiLogMode: switch (read('API_LOG').toLowerCase()) {
         'basic' => ApiLogMode.basic,
         'full' => ApiLogMode.full,
@@ -110,6 +114,11 @@ class AppEnv extends Equatable {
   /// the server only accepts it with APP_ENV local/testing, a dev-host APP_URL,
   /// test mode and an `rzp_test_` key. Off unless `.env` says exactly `true`.
   final bool sideloadTestBilling;
+
+  /// Google Play user choice billing (Razorpay next to Play, India). Read in
+  /// release builds too; the server still needs `alternative_billing`. Off
+  /// unless `.env` says exactly `true`.
+  final bool userChoiceBilling;
   final ApiLogMode apiLogMode;
 
   /// Whether the realtime socket can be used. Without it the app relies on
@@ -147,6 +156,7 @@ class AppEnv extends Equatable {
     reverbOrigin,
     razorpayCheckoutEnabled,
     sideloadTestBilling,
+    userChoiceBilling,
     apiLogMode,
   ];
 }

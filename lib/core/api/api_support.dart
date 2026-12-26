@@ -162,6 +162,8 @@ abstract final class ApiSupport {
   static String walletOrder(Object id) => '/wallet/orders/$id';
   static String walletOrderVerify(Object id) => '/wallet/orders/$id/verify';
   static String walletOrderFailure(Object id) => '/wallet/orders/$id/failure';
+  static const walletPlayOrders = '/wallet/play/orders';
+  static const walletPlayPurchases = '/wallet/play/purchases';
 
   // ---- Host plans, earnings, withdrawals ----
   static const hostPlans = '/host/plans';

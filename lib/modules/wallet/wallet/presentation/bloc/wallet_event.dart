@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 
+import '../../../domain/usecases/recover_play_purchases.dart';
+
 sealed class WalletEvent extends Equatable {
   const WalletEvent();
 
@@ -81,4 +83,27 @@ final class WalletMoreTransactionsRetried extends WalletEvent {
 /// Try again after the next purchases page failed.
 final class WalletMoreOrdersRetried extends WalletEvent {
   const WalletMoreOrdersRetried();
+}
+
+/// Look for Play purchases of this member that the server has not credited
+/// yet (wallet load, app resume, a purchase that needs recovery, a Play
+/// purchase update while no purchase is running). [force] skips the
+/// minimum time between automatic runs; one run at a time still holds.
+final class WalletPlayRecoveryRequested extends WalletEvent {
+  const WalletPlayRecoveryRequested({this.force = false});
+
+  final bool force;
+
+  @override
+  List<Object?> get props => [force];
+}
+
+/// A recovery run finished (the bloc's own follow-up).
+final class WalletPlayRecoveryFinished extends WalletEvent {
+  const WalletPlayRecoveryFinished(this.summary);
+
+  final PlayRecoverySummary summary;
+
+  @override
+  List<Object?> get props => [summary];
 }

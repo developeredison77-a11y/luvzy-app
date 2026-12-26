@@ -12,14 +12,30 @@ sealed class PurchaseEvent extends Equatable {
 
 /// The member confirmed a coin pack. [platform] is what the server said it
 /// saw (`payments.platform`); the app's own platform is used when null.
+///
+/// [playBilling] and [alternativeBilling] are the server's
+/// `payments.play_billing.enabled` and `.alternative_billing`: with
+/// [playBilling] false the purchase goes through Razorpay as before.
 final class PurchaseRequested extends PurchaseEvent {
-  const PurchaseRequested(this.package, {this.platform});
+  const PurchaseRequested(
+    this.package, {
+    this.platform,
+    this.playBilling = false,
+    this.alternativeBilling = false,
+  });
 
   final CoinPackage package;
   final String? platform;
+  final bool playBilling;
+  final bool alternativeBilling;
 
   @override
-  List<Object?> get props => [package, platform];
+  List<Object?> get props => [
+    package,
+    platform,
+    playBilling,
+    alternativeBilling,
+  ];
 }
 
 /// Razorpay Checkout reported a result.

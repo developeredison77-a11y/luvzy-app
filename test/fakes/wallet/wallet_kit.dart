@@ -6,12 +6,19 @@ import 'package:luvzy_app/modules/wallet/domain/entities/checkout.dart';
 import 'package:luvzy_app/modules/wallet/domain/entities/coin_order.dart';
 import 'package:luvzy_app/modules/wallet/domain/entities/coin_package.dart';
 import 'package:luvzy_app/modules/wallet/domain/repositories/wallet_repository.dart';
+import 'package:luvzy_app/modules/wallet/domain/entities/play_order.dart';
 import 'package:luvzy_app/modules/wallet/domain/services/alternative_billing.dart';
+import 'package:luvzy_app/core/errors/failure.dart';
+import 'package:luvzy_app/modules/wallet/domain/services/play_billing.dart';
 import 'package:luvzy_app/modules/wallet/domain/services/razorpay_gateway.dart';
+import 'package:luvzy_app/modules/wallet/domain/services/play_billing_flags.dart';
+import 'package:luvzy_app/modules/wallet/domain/services/play_recovery_coordinator.dart';
 import 'package:luvzy_app/modules/wallet/domain/usecases/create_coin_order.dart';
+import 'package:luvzy_app/modules/wallet/domain/usecases/create_play_order.dart';
 import 'package:luvzy_app/modules/wallet/domain/usecases/get_coin_order.dart';
 import 'package:luvzy_app/modules/wallet/domain/usecases/report_coin_order_failure.dart';
 import 'package:luvzy_app/modules/wallet/domain/usecases/verify_coin_order.dart';
+import 'package:luvzy_app/modules/wallet/domain/usecases/verify_play_purchase.dart';
 import 'package:luvzy_app/modules/wallet/purchase/presentation/bloc/purchase_bloc.dart';
 
 import '../support/module_test_kit.dart';
@@ -76,10 +83,15 @@ class FakeAlternativeBilling implements AlternativeBillingChoice {
     'ext-token-1',
   );
   final asked = <CoinPackage>[];
+  final playOrders = <PlayOrder?>[];
 
   @override
-  Future<AlternativeBillingResult> chooseBilling(CoinPackage pack) async {
+  Future<AlternativeBillingResult> chooseBilling(
+    CoinPackage pack, {
+    PlayOrder? playOrder,
+  }) async {
     asked.add(pack);
+    playOrders.add(playOrder);
     return result;
   }
 }
@@ -94,6 +106,9 @@ class PurchaseRig {
       maxPolls: 3,
     ),
     String platform = 'ios',
+    bool userChoiceBilling = false,
+    PlayRecoveryCoordinator? recovery,
+    bool playSupported = true,
   }) {
     final repository = WalletRepositoryImpl(
       WalletRemoteDataSource(kit.api),
@@ -107,6 +122,12 @@ class PurchaseRig {
       verifyOrder: VerifyCoinOrder(repository),
       reportFailure: ReportCoinOrderFailure(repository),
       getOrder: GetCoinOrder(repository),
+      createPlayOrder: CreatePlayOrder(repository),
+      verifyPlayPurchase: VerifyPlayPurchase(repository),
+      serverFlags: flags,
+      userChoiceBilling: userChoiceBilling,
+      recovery: recovery,
+      playSupported: playSupported,
       timings: timings,
       platformName: () => platform,
     );
@@ -116,6 +137,7 @@ class PurchaseRig {
   final bool checkoutEnabled;
   final gateway = FakeRazorpayGateway();
   final billing = FakeAlternativeBilling();
+  final flags = PlayBillingServerFlags();
   late final PurchaseBloc bloc;
 
   Future<void> dispose() async {
@@ -199,3 +221,124 @@ CreatedOrder createdOrder() => const CreatedOrder(
 /// A [CoinOrder] with [status] for the scripted repository.
 CoinOrder coinOrder(CoinOrderStatus status) =>
     CoinOrder(id: 12, status: status, packageName: 'Starter', coins: 110);
+
+/// A server `play` order answer (`POST /wallet/play/orders`, 201).
+const playOrderJson = <String, Object?>{
+  'data': {
+    'order': {
+      'id': 12,
+      'status': 'created',
+      'package_name': 'Starter',
+      'coins': 110,
+      'amount_minor': 2000,
+      'price': '20.00',
+      'currency': 'INR',
+    },
+    'play': {
+      'product_id': 'coins_starter',
+      'obfuscated_account_id': 'acc',
+      'obfuscated_profile_id': 'lvz_cp_12',
+    },
+  },
+};
+
+/// A [PlayPurchase] of the pack `coins_starter`, by default one of this
+/// member's own (`acc` account, `lvz_cp_12` profile).
+PlayPurchase playPurchase({
+  String token = 'tok-1',
+  String product = 'coins_starter',
+  String? account = 'acc',
+  String? profile = 'lvz_cp_12',
+  PlayPurchaseState state = PlayPurchaseState.purchased,
+}) => PlayPurchase(
+  purchaseToken: token,
+  productIds: [product],
+  purchaseState: state,
+  obfuscatedAccountId: account,
+  obfuscatedProfileId: profile,
+);
+
+/// A [PlayBilling] answering from fields and recording calls.
+class FakePlayBilling implements PlayBilling {
+  final controller = StreamController<PlayBillingEvent>.broadcast(sync: true);
+  final connects = <bool>[];
+  int purchaseQueries = 0;
+  int productQueries = 0;
+  List<PlayPurchase> purchases = [];
+  List<PlayProduct> products = [];
+  Object? purchasesError;
+  Object? productsError;
+  Object? connectError;
+
+  @override
+  Future<void> connect({bool userChoice = false}) async {
+    connects.add(userChoice);
+    if (connectError != null) throw connectError!;
+  }
+
+  @override
+  Future<List<PlayProduct>> queryProducts(List<String> productIds) async {
+    productQueries++;
+    if (productsError != null) throw productsError!;
+    return products;
+  }
+
+  @override
+  Future<List<PlayPurchase>> queryPurchases() async {
+    purchaseQueries++;
+    if (purchasesError != null) throw purchasesError!;
+    return purchases;
+  }
+
+  @override
+  Stream<PlayBillingEvent> get events => controller.stream;
+
+  @override
+  Future<PlayLaunchResult> launch({
+    required String productId,
+    required String obfuscatedAccountId,
+    required String obfuscatedProfileId,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> endConnection() async {}
+}
+
+/// A [WalletRepository] that only answers `verifyPlayPurchase`: per token a
+/// result, or a thrown error. Records every token it was asked about.
+class FakePlayVerifyRepository implements WalletRepository {
+  final results = <String, Object>{};
+  final verified = <String>[];
+
+  /// Called with each token as it arrives, when set.
+  void Function(String token)? onVerify;
+
+  /// Holds every answer until completed, when set.
+  Completer<void>? gate;
+
+  @override
+  Future<PlayVerifyResult> verifyPlayPurchase({
+    required String purchaseToken,
+    required String productId,
+  }) async {
+    verified.add(purchaseToken);
+    onVerify?.call(purchaseToken);
+    await gate?.future;
+    final result = results[purchaseToken];
+    if (result is Failure) throw result;
+    if (result is PlayVerifyResult) return result;
+    return const PlayVerifyResult(
+      order: CoinOrder(
+        id: 12,
+        status: CoinOrderStatus.paid,
+        packageName: 'Starter',
+        coins: 110,
+      ),
+      pending: false,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('Unexpected wallet request: ${invocation.memberName}');
+}

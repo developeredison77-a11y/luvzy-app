@@ -78,6 +78,29 @@ class WalletRemoteDataSource {
     },
   );
 
+  /// `POST /wallet/play/orders`: 201 with `data.order` and `data.play`.
+  /// Errors reach the caller as `ApiException`: 403 `play_billing_disabled`,
+  /// 409 order expired, 422, 429 payments paused, 503.
+  Future<Map<String, Object?>> createPlayOrder({
+    required int packageId,
+    required String idempotencyKey,
+  }) => _api.post(
+    ApiSupport.walletPlayOrders,
+    body: {'package_id': packageId, 'idempotency_key': idempotencyKey},
+  );
+
+  /// `POST /wallet/play/purchases`: 200 credited, 202 still pending. 422
+  /// carries a `reason` (`purchase_mismatch`, `purchase_cancelled`,
+  /// `test_purchase_refused`, `quantity_unsupported`); 502/503 are
+  /// `ApiErrorKind.unavailable` (retry later). Never log [purchaseToken].
+  Future<Map<String, Object?>> verifyPlayPurchase({
+    required String purchaseToken,
+    required String productId,
+  }) => _api.post(
+    ApiSupport.walletPlayPurchases,
+    body: {'purchase_token': purchaseToken, 'product_id': productId},
+  );
+
   /// `GET /wallet/orders/{id}`.
   Future<Map<String, Object?>> order(int orderId) =>
       _api.get(ApiSupport.walletOrder(orderId));

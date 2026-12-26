@@ -85,6 +85,7 @@ import 'package:luvzy_app/modules/support/thread/presentation/bloc/support_threa
 import 'package:luvzy_app/modules/support/thread/presentation/pages/support_thread_page.dart';
 import 'package:luvzy_app/modules/wallet/data/datasources/wallet_remote_data_source.dart';
 import 'package:luvzy_app/modules/wallet/data/repositories/wallet_repository_impl.dart';
+import 'package:luvzy_app/modules/wallet/domain/entities/play_order.dart';
 import 'package:luvzy_app/modules/wallet/domain/services/alternative_billing.dart';
 import 'package:luvzy_app/modules/wallet/domain/services/razorpay_gateway.dart';
 import 'package:luvzy_app/modules/wallet/domain/usecases/create_coin_order.dart';
@@ -216,8 +217,10 @@ class _Gateway implements RazorpayGateway {
 
 class _Billing implements AlternativeBillingChoice {
   @override
-  Future<AlternativeBillingResult> chooseBilling(pack) async =>
-      const AlternativeBillingUnavailable();
+  Future<AlternativeBillingResult> chooseBilling(
+    pack, {
+    PlayOrder? playOrder,
+  }) async => const AlternativeBillingUnavailable();
 }
 
 // ---------------------------------------------------------------------------

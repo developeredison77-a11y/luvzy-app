@@ -1,4 +1,6 @@
 import '../entities/coin_package.dart';
+import '../entities/play_order.dart';
+import 'play_billing.dart';
 
 /// Outcome of asking the user which billing system to use for a coin pack
 /// (Google Play user choice billing).
@@ -6,9 +8,12 @@ sealed class AlternativeBillingResult {
   const AlternativeBillingResult();
 }
 
-/// The user picked Google Play Billing.
+/// The user picked Google Play Billing and Play returned [purchase]
+/// (purchased or pending). The server verifies it.
 class PlayBillingChosen extends AlternativeBillingResult {
-  const PlayBillingChosen();
+  const PlayBillingChosen(this.purchase);
+
+  final PlayPurchase purchase;
 }
 
 /// The user picked the developer's own billing. [externalTransactionToken]
@@ -30,6 +35,33 @@ class AlternativeBillingUnavailable extends AlternativeBillingResult {
   const AlternativeBillingUnavailable();
 }
 
+/// The user closed the Play purchase sheet without buying. Still an
+/// [AlternativeBillingUnavailable] for callers that do not tell the two apart
+/// (no purchase starts); the purchase flow may use it to stay silent.
+class AlternativeBillingCancelled extends AlternativeBillingUnavailable {
+  const AlternativeBillingCancelled();
+}
+
+/// Why Play may already hold a purchase the app has not seen.
+enum PlayRecoveryReason {
+  /// Play answered `ITEM_ALREADY_OWNED`: an earlier, unconsumed purchase.
+  alreadyOwned,
+
+  /// No outcome arrived in time; the user may still complete the payment.
+  timedOut,
+}
+
+/// The Play sheet gave no usable outcome, but Play may hold a purchase for
+/// this user: the caller should list `PlayBilling.queryPurchases()` and send
+/// any matching purchase to the server (recovery) instead of starting a new
+/// one. Extends [AlternativeBillingUnavailable] so a caller that does not
+/// know it treats it as "cannot start".
+class AlternativeBillingNeedsRecovery extends AlternativeBillingUnavailable {
+  const AlternativeBillingNeedsRecovery(this.reason);
+
+  final PlayRecoveryReason reason;
+}
+
 /// Seam for Google Play user choice billing (India). No plugin is wired
 /// yet; the default implementation is unavailable, so no purchase starts.
 ///
@@ -38,5 +70,11 @@ class AlternativeBillingUnavailable extends AlternativeBillingResult {
 /// must be approved, Play Billing products for the coin packs must exist,
 /// and the server must report external transactions to Google.
 abstract interface class AlternativeBillingChoice {
-  Future<AlternativeBillingResult> chooseBilling(CoinPackage pack);
+  /// [playOrder] is the server's Play order for [pack] (its obfuscated ids
+  /// go into the Play purchase); implementations that do not sell through
+  /// Play ignore it.
+  Future<AlternativeBillingResult> chooseBilling(
+    CoinPackage pack, {
+    PlayOrder? playOrder,
+  });
 }

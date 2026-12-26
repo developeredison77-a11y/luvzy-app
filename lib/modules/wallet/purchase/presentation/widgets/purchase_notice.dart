@@ -1,6 +1,8 @@
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../wallet/presentation/format/coin_formats.dart';
+import '../../../domain/entities/play_order.dart';
+import '../../../domain/repositories/wallet_repository.dart';
 import '../bloc/purchase_state.dart';
 
 /// A toast for a finished purchase, or null while it is idle or running.
@@ -22,6 +24,10 @@ PurchaseNotice? purchaseNotice(
   ),
   PurchasePending() => PurchaseNotice(
     l10n.walletPurchasePending,
+    AppToastType.info,
+  ),
+  PurchaseRecovering() => PurchaseNotice(
+    l10n.walletPurchaseRecovering,
     AppToastType.info,
   ),
   PurchaseCancelled() => PurchaseNotice(
@@ -50,5 +56,17 @@ PurchaseNotice? purchaseNotice(
         l10n.walletPurchaseWalletUnsupported,
       PurchaseFailureReason.checkoutUnavailable =>
         l10n.walletPurchaseCheckoutFailed,
+      PurchaseFailureReason.playRejected => switch (failure) {
+        PlayPurchaseRejectedFailure(:final rejection) => switch (rejection) {
+          PlayPurchaseRejection.purchaseCancelled =>
+            l10n.walletPurchasePlayCancelled,
+          PlayPurchaseRejection.testPurchaseRefused =>
+            l10n.walletPurchasePlayTestRefused,
+          PlayPurchaseRejection.orderClosed =>
+            l10n.walletPurchasePlayOrderClosed,
+          _ => l10n.walletPurchasePlayRejected,
+        },
+        _ => l10n.walletPurchasePlayRejected,
+      },
     }, AppToastType.error),
 };

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../shared/widgets/entrance_animation.dart';
 import '../../../../../shared/widgets/page_skeleton.dart';
+import '../../../domain/services/play_billing.dart';
 import '../../../domain/entities/coin_package.dart';
 import 'coin_pack_card.dart';
 import 'wallet_placeholders.dart';
@@ -22,6 +23,7 @@ class CoinPackGrid extends StatelessWidget {
     required this.packages,
     required this.onBuy,
     this.busyId,
+    this.playProducts,
     super.key,
   });
 
@@ -33,6 +35,11 @@ class CoinPackGrid extends StatelessWidget {
   /// The pack whose purchase is running, if any.
   final int? busyId;
 
+  /// The Play products by id when Play sells the packs and answered: a pack
+  /// shows its Play price, and one Play does not know cannot be bought.
+  /// Null: show the server price and leave buying to [onBuy].
+  final Map<String, PlayProduct>? playProducts;
+
   @override
   Widget build(BuildContext context) {
     WalletPlaceholders.remember(packages);
@@ -42,6 +49,9 @@ class CoinPackGrid extends StatelessWidget {
       itemBuilder: (context, i) {
         final package = packages[i];
         final buy = onBuy;
+        final products = playProducts;
+        final product = products?[package.playProductId];
+        final unsold = products != null && product == null;
         return EntranceAnimation(
           id: 'pack-${package.id}',
           index: i,
@@ -49,7 +59,8 @@ class CoinPackGrid extends StatelessWidget {
             package: package,
             tier: tiers[i],
             busy: busyId == package.id,
-            onBuy: buy == null ? null : () => buy(package),
+            playPrice: product?.formattedPrice,
+            onBuy: buy == null || unsold ? null : () => buy(package),
           ),
         );
       },
