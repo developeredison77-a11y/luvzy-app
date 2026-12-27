@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/communication_settings.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/session_change.dart';
 import 'package:luvzy_app/modules/profile/domain/entities/stale_communication_settings.dart';
+import 'package:luvzy_app/modules/profile/domain/usecases/set_presence.dart';
 import 'package:luvzy_app/modules/settings/settings/presentation/bloc/settings_bloc.dart';
 import 'package:luvzy_app/modules/settings/settings/presentation/bloc/settings_event.dart';
 import 'package:luvzy_app/modules/settings/settings/presentation/bloc/settings_state.dart';
@@ -630,5 +631,69 @@ void main() {
         await refreshed;
       },
     );
+  });
+
+  group('call lock', () {
+    late StreamController<bool> changes;
+    late bool inCall;
+
+    setUp(() {
+      inCall = false;
+      changes = StreamController<bool>.broadcast();
+      bloc = settings.bloc(
+        callInProgress: () => inCall,
+        callInProgressChanges: changes.stream,
+      );
+    });
+
+    tearDown(() => changes.close());
+
+    test('locks and unlocks the presence switch with the call', () async {
+      settingsRoutes(kit);
+      expect((await loaded()).presenceLocked, isFalse);
+
+      inCall = true;
+      changes.add(true);
+      await bloc.stream.firstWhere(
+        (s) => s is SettingsLoaded && s.presenceLocked,
+      );
+
+      inCall = false;
+      changes.add(false);
+      await bloc.stream.firstWhere(
+        (s) => s is SettingsLoaded && !s.presenceLocked,
+      );
+    });
+
+    test(
+      'a presence toggle while locked is refused without a request',
+      () async {
+        settingsRoutes(kit);
+        inCall = true;
+        expect((await loaded()).presenceLocked, isTrue);
+        bloc.add(const SettingsPresenceToggled(false));
+        final failed =
+            await bloc.stream.firstWhere((s) => s is SettingsActionFailed)
+                as SettingsActionFailed;
+        expect(failed.action, SettingsItem.presence);
+        expect(failed.failure.code, SetPresence.lockedInCall);
+        expect(failed.online, isTrue);
+        expect(kit.adapter.sent('PATCH', '/home/presence'), isEmpty);
+      },
+    );
+
+    test('sign out during a call is refused and the session stays', () async {
+      settingsRoutes(kit);
+      inCall = true;
+      await loaded();
+      bloc.add(const SettingsSignOutRequested());
+      final failed =
+          await bloc.stream.firstWhere((s) => s is SettingsActionFailed)
+              as SettingsActionFailed;
+      expect(failed.action, SettingsItem.signOut);
+      expect(failed.signingOut, isFalse);
+      expect(kit.adapter.sent('POST', '/auth/logout'), isEmpty);
+      expect(await kit.tokens.read(), isNotNull);
+    });
   });
 }

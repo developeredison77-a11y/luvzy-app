@@ -200,6 +200,63 @@ void main() {
     );
   });
 
+  group('upload limits from the server', () {
+    StoryMediaFile file(String name, StoryMedia kind) => StoryMediaFile(
+      path: '/tmp/file',
+      filename: name,
+      kind: kind,
+      sizeBytes: 10,
+    );
+
+    test('settings read the published formats and keep flat fields', () {
+      final settings = StoriesModels.settings({
+        'max_image_bytes': 10485760,
+        'max_video_bytes': 41943040,
+        'max_video_seconds': 60,
+        'upload_limits': {
+          'max_image_bytes': 10485760,
+          'image_types': ['image/jpeg', 'image/gif', 'image/heic'],
+          'image_extensions': ['jpg', 'jpeg', 'gif', 'heic'],
+          'video_types': ['video/mp4'],
+          'video_extensions': ['mp4'],
+        },
+      });
+      expect(settings.maxImageBytes, 10485760);
+      expect(settings.maxVideoBytes, 41943040);
+      expect(settings.uploadLimits.imageFormatLabel, 'JPG, GIF or HEIC');
+      expect(settings.uploadLimits.videoFormatLabel, 'MP4');
+      expect(
+        StoryMediaCheck.validate(file('a.gif', StoryMedia.image), settings),
+        isNull,
+      );
+      expect(
+        StoryMediaCheck.validate(file('a.heic', StoryMedia.image), settings),
+        isNull,
+      );
+      expect(
+        StoryMediaCheck.validate(file('a.webm', StoryMedia.video), settings),
+        isA<StoryMediaIssue>(),
+      );
+    });
+
+    test('an old server keeps today\'s formats and hint text', () {
+      final settings = StoriesModels.settings({'enabled': true});
+      expect(settings.uploadLimits.imageFormatLabel, 'JPG, PNG or WebP');
+      expect(settings.uploadLimits.videoFormatLabel, 'MP4 or WebM');
+      expect(
+        StoryMediaCheck.validate(file('a.png', StoryMedia.image), settings),
+        isNull,
+      );
+      expect(
+        StoryMediaCheck.validate(
+          file('a.gif', StoryMedia.image),
+          settings,
+        )?.problem,
+        StoryMediaProblem.unsupportedType,
+      );
+    });
+  });
+
   group('upload and verbs', () {
     File pickedFile(String name, List<int> bytes) {
       final dir = Directory.systemTemp.createTempSync('luvzy_story');

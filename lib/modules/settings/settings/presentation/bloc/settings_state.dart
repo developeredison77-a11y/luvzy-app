@@ -45,6 +45,7 @@ class SettingsLoaded extends SettingsState {
     this.presenceBusy = false,
     this.communicationBusy = false,
     this.signingOut = false,
+    this.presenceLocked = false,
   });
 
   final bool isGirl;
@@ -72,6 +73,9 @@ class SettingsLoaded extends SettingsState {
   final bool communicationBusy;
   final bool signingOut;
 
+  /// A host in a call cannot change her status; the switch is disabled.
+  final bool presenceLocked;
+
   @override
   List<Object?> get props => [
     isGirl,
@@ -86,6 +90,7 @@ class SettingsLoaded extends SettingsState {
     presenceBusy,
     communicationBusy,
     signingOut,
+    presenceLocked,
   ];
 }
 
@@ -115,6 +120,7 @@ final class SettingsSaved extends SettingsLoaded {
         presenceBusy: from.presenceBusy,
         communicationBusy: from.communicationBusy,
         signingOut: from.signingOut,
+        presenceLocked: from.presenceLocked,
       );
 
   final SettingsItem item;
@@ -145,6 +151,7 @@ final class SettingsActionFailed extends SettingsLoaded {
          presenceBusy: from.presenceBusy,
          communicationBusy: from.communicationBusy,
          signingOut: from.signingOut,
+         presenceLocked: from.presenceLocked,
        );
 
   final SettingsItem action;

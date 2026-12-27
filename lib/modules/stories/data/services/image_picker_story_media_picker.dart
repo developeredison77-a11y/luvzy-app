@@ -4,6 +4,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../../core/errors/failure.dart';
+import '../../../../core/media/image_head_reader.dart';
+import '../../../../core/media/image_header.dart';
 import '../../domain/entities/story.dart';
 import '../../domain/entities/story_media_file.dart';
 import '../../domain/services/story_media_picker.dart';
@@ -53,7 +55,9 @@ class ImagePickerStoryMediaPicker implements StoryMediaPicker {
     };
     return StoryMediaFile(
       path: file.path,
-      filename: file.name,
+      filename: isVideo
+          ? file.name
+          : withSniffedExtension(file.name, await readImageHead(file)),
       kind: isVideo ? StoryMedia.video : StoryMedia.image,
       sizeBytes: await file.length(),
       durationSeconds: isVideo ? await _duration(file.path) : null,

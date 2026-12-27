@@ -9,7 +9,9 @@ import 'package:luvzy_app/core/api/media_auth.dart';
 import 'package:luvzy_app/core/lifecycle/call_block.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
+import 'package:luvzy_app/modules/app_status/gate/presentation/bloc/app_status_bloc.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/incoming_call_system_action.dart';
+import 'package:luvzy_app/modules/calls/call_dock/presentation/bloc/call_dock_bloc.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_event.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/widgets/incoming_call_host.dart';
@@ -45,6 +47,8 @@ Future<CallHarness> _pumpHost(
         providers: [
           BlocProvider<ActiveCallBloc>.value(value: h.bloc),
           BlocProvider<IncomingCallBloc>.value(value: h.incoming),
+          BlocProvider<CallDockBloc>.value(value: h.dockBloc),
+          BlocProvider<AppStatusBloc>.value(value: h.statusBloc),
         ],
         child: MaterialApp.router(
           theme: AppTheme.dark,

@@ -10,6 +10,8 @@ import 'package:luvzy_app/core/lifecycle/app_lifecycle.dart';
 import 'package:luvzy_app/core/realtime/realtime_hub.dart';
 import 'package:luvzy_app/core/realtime/reverb_client.dart';
 import 'package:luvzy_app/core/text/text.dart';
+import 'package:luvzy_app/modules/app_status/gate/presentation/bloc/app_status_bloc.dart';
+import 'package:luvzy_app/modules/app_status/gate/presentation/bloc/app_status_state.dart';
 import 'package:luvzy_app/modules/calls/data/datasources/call_remote_data_source.dart';
 import 'package:luvzy_app/modules/calls/data/models/call_models.dart';
 import 'package:luvzy_app/modules/calls/data/repositories/call_repository_impl.dart';
@@ -43,6 +45,7 @@ import 'package:luvzy_app/modules/calls/domain/usecases/skip_call_rating.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/start_call.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_activity.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/watch_call_changes.dart';
+import 'package:luvzy_app/modules/calls/call_dock/presentation/bloc/call_dock_bloc.dart';
 import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'package:luvzy_app/modules/calls/calls/presentation/bloc/calls_bloc.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
@@ -215,6 +218,29 @@ CallPhase phaseOf(ActiveCallState state) => switch (state) {
 
 /// The real calls stack (repository, use cases, blocs) over a fake API, a
 /// fake media engine and fake device services.
+/// Stands in for the app-scoped `AppStatusBloc`: tests set its state.
+class FakeAppStatusBloc extends Fake implements AppStatusBloc {
+  final _controller = StreamController<AppStatusState>.broadcast(sync: true);
+  AppStatusState _state = const AppStatusClear();
+
+  @override
+  AppStatusState get state => _state;
+
+  @override
+  Stream<AppStatusState> get stream => _controller.stream;
+
+  void set(AppStatusState state) {
+    _state = state;
+    _controller.add(state);
+  }
+
+  @override
+  bool get isClosed => _controller.isClosed;
+
+  @override
+  Future<void> close() => _controller.close();
+}
+
 class CallHarness {
   CallHarness({
     String role = 'boy',
@@ -315,6 +341,15 @@ class CallHarness {
   final FakeOngoingCallControls systemControls;
   final pip = FakeCallPictureInPicture();
   late final pipBloc = CallPipBloc(pictureInPicture: pip);
+  final keyguard = FakeCallKeyguard();
+  final statusBloc = FakeAppStatusBloc();
+
+  /// Flip to true: a maintenance or update block waits for the call to end.
+  bool appBlockDeferred = false;
+  late final dockBloc = CallDockBloc(
+    keyguard: keyguard,
+    appBlockDeferred: () => appBlockDeferred,
+  );
   final ringback = FakeRingback();
   final FakePermissions permissions;
   final systemUi = FakeIncomingCallSystemUi();
@@ -397,6 +432,7 @@ class CallHarness {
     unawaited(_coordination?.cancel());
     unawaited(bloc.close());
     unawaited(incoming.close());
+    unawaited(statusBloc.close());
     unawaited(_activity.cancel());
     unawaited(hub.dispose());
     unawaited(repository.dispose());
@@ -409,6 +445,8 @@ class CallHarness {
     await bloc.close();
     await incoming.close();
     await pipBloc.close();
+    await dockBloc.close();
+    await statusBloc.close();
     await pip.dispose();
     await _activity.cancel();
     await hub.dispose();

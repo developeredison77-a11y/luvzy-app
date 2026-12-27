@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/media/upload_limits.dart';
+
 /// What the server allows for stories (`GET /home/stories/settings`).
 class StorySettings extends Equatable {
   const StorySettings({
@@ -11,6 +13,7 @@ class StorySettings extends Equatable {
     this.maxVideoBytes,
     this.maxVideoSeconds,
     this.remainingToday,
+    this.uploadLimits = UploadLimits.fallback,
   });
 
   /// Stories are switched on.
@@ -31,6 +34,10 @@ class StorySettings extends Equatable {
   /// say).
   final int? remainingToday;
 
+  /// Accepted photo and video formats (and sizes) as the server publishes
+  /// them; today's formats when it does not.
+  final UploadLimits uploadLimits;
+
   bool get usable => enabled && eligible;
 
   /// The member may add another story today: hide "Add story" once the
@@ -47,5 +54,6 @@ class StorySettings extends Equatable {
     maxVideoBytes,
     maxVideoSeconds,
     remainingToday,
+    uploadLimits,
   ];
 }

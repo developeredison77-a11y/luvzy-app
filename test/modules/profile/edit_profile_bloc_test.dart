@@ -47,6 +47,12 @@ void main() {
     return ProfilePhotoFile(path: file.path, filename: name, length: 3);
   }
 
+  /// A small file on disk that claims to be [length] bytes.
+  ProfilePhotoFile sizedPhoto(String name, int length) {
+    final file = File('${temp.path}/$name')..writeAsBytesSync([1, 2, 3]);
+    return ProfilePhotoFile(path: file.path, filename: name, length: length);
+  }
+
   EditProfileSubmitted submit({
     DateTime? dob,
     String city = 'Pune',
@@ -200,7 +206,7 @@ void main() {
         },
       });
       await ready();
-      bloc.add(EditProfilePhotoPicked(photo('a.txt')));
+      bloc.add(EditProfilePhotoPicked(photo('a.jpg')));
       final failed =
           await bloc.stream.firstWhere((s) => s is EditProfilePhotoFailed)
               as EditProfilePhotoFailed;
@@ -211,19 +217,82 @@ void main() {
     },
   );
 
-  test('a photo over 5 MB is refused without a request', () async {
-    profileRoutes(kit);
+  Future<EditProfilePhotoFailed> pickRefused(ProfilePhotoFile file) async {
     await ready();
-    bloc.add(
-      const EditProfilePhotoPicked(
-        ProfilePhotoFile(path: 'x', filename: 'x.jpg', length: 6 * 1024 * 1024),
-      ),
-    );
+    bloc.add(EditProfilePhotoPicked(file));
     final failed =
         await bloc.stream.firstWhere((s) => s is EditProfilePhotoFailed)
             as EditProfilePhotoFailed;
-    expect(failed.tooLarge, isTrue);
     await _pause();
     expect(kit.adapter.sent('POST', '/home/profile/photo'), isEmpty);
+    return failed;
+  }
+
+  test('a photo over the server limit is refused without a request', () async {
+    profileRoutes(
+      kit,
+      uploadLimits: uploadLimitsJson(maxImageBytes: 6 * 1024 * 1024),
+    );
+    final failed = await pickRefused(
+      const ProfilePhotoFile(
+        path: 'x',
+        filename: 'x.jpg',
+        length: 6 * 1024 * 1024 + 1,
+      ),
+    );
+    expect(failed.tooLarge, isTrue);
+    expect(failed.limit, 6 * 1024 * 1024);
+  });
+
+  test('a 9 MB photo is uploaded when the server allows 10 MB', () async {
+    profileRoutes(kit, uploadLimits: uploadLimitsJson());
+    kit.adapter.reply('POST', '/home/profile/photo', 202, {
+      'status': 'pending',
+      'message': 'Waiting.',
+    });
+    await ready();
+    bloc.add(EditProfilePhotoPicked(sizedPhoto('x.jpg', 9 * 1024 * 1024)));
+    final done =
+        await bloc.stream.firstWhere((s) => s is EditProfilePhotoUploaded)
+            as EditProfilePhotoUploaded;
+    // The published limits survive the status refresh after the upload.
+    expect(done.photo.uploadLimits.maxImageBytes, 10 * 1024 * 1024);
+  });
+
+  test(
+    'a type the server does not list is refused without a request',
+    () async {
+      profileRoutes(kit, uploadLimits: uploadLimitsJson(heic: false));
+      final failed = await pickRefused(
+        const ProfilePhotoFile(path: 'x', filename: 'x.heic', length: 10),
+      );
+      expect(failed.unsupportedType, isTrue);
+      expect(failed.tooLarge, isFalse);
+    },
+  );
+
+  test(
+    'without upload_limits there is no size check, only today\'s types',
+    () async {
+      profileRoutes(kit);
+      kit.adapter.reply('POST', '/home/profile/photo', 202, {
+        'status': 'pending',
+        'message': 'Waiting.',
+      });
+      await ready();
+      bloc.add(EditProfilePhotoPicked(sizedPhoto('x.jpg', 50 * 1024 * 1024)));
+      await bloc.stream.firstWhere((s) => s is EditProfilePhotoUploaded);
+    },
+  );
+
+  test('a failed photo status load falls back to today\'s limits', () async {
+    profileRoutes(kit);
+    kit.adapter.reply('GET', '/home/profile/photo/status', 500, {
+      'message': 'down',
+    });
+    final failed = await pickRefused(
+      const ProfilePhotoFile(path: 'x', filename: 'x.gif', length: 10),
+    );
+    expect(failed.unsupportedType, isTrue);
   });
 }

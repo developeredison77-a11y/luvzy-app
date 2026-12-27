@@ -64,7 +64,10 @@ class ProfileKit {
 
   MediaAuth get mediaAuth => MediaAuth(kit.api);
 
-  MyProfileBloc myProfileBloc() => MyProfileBloc(
+  MyProfileBloc myProfileBloc({
+    bool Function()? callInProgress,
+    Stream<bool>? callInProgressChanges,
+  }) => MyProfileBloc(
     getMyProfile: getMyProfile,
     getPhotoStatus: GetProfilePhotoStatus(repository),
     getRatings: GetHostRatings(
@@ -75,6 +78,8 @@ class ProfileKit {
     watchChanges: WatchProfileChanges(repository),
     watchPresence: WatchPresence(repository),
     watchCallActivity: callActivity,
+    callInProgress: callInProgress,
+    callInProgressChanges: callInProgressChanges,
   );
 
   EditProfileBloc editProfileBloc() => EditProfileBloc(
@@ -118,12 +123,43 @@ Map<String, Object?> homeJson({bool online = true}) => {
   },
 };
 
-Map<String, Object?> photoStatusJson({String status = 'pending'}) => {
+Map<String, Object?> photoStatusJson({
+  String status = 'pending',
+  Map<String, Object?>? uploadLimits,
+}) => {
   'status': status,
   'reason': null,
   'submitted_at': '2026-11-19T10:00:00+00:00',
   'reviewed_at': null,
   'photo': 'http://localhost/api/v1/home/profiles/1/photo',
+  if (uploadLimits != null) 'upload_limits': uploadLimits,
+};
+
+/// The `upload_limits` object a current server publishes.
+Map<String, Object?> uploadLimitsJson({
+  int maxImageBytes = 10 * 1024 * 1024,
+  bool heic = true,
+}) => {
+  'max_image_bytes': maxImageBytes,
+  'max_video_bytes': 40 * 1024 * 1024,
+  'max_video_seconds': 60,
+  'image_types': [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    if (heic) ...['image/heic', 'image/heif'],
+  ],
+  'image_extensions': [
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'gif',
+    if (heic) ...['heic', 'heif'],
+  ],
+  'video_types': ['video/mp4', 'video/webm'],
+  'video_extensions': ['mp4', 'webm'],
 };
 
 /// Routes of a signed-in girl with a profile whose photo is under review.
@@ -131,9 +167,15 @@ void profileRoutes(
   ModuleTestKit kit, {
   String? dob = '1998-04-02',
   String role = 'girl',
+  Map<String, Object?>? uploadLimits,
 }) {
   kit.adapter
     ..reply('GET', '/auth/me', 200, accountJson(dob: dob, role: role))
     ..reply('GET', '/home', 200, homeJson())
-    ..reply('GET', '/home/profile/photo/status', 200, photoStatusJson());
+    ..reply(
+      'GET',
+      '/home/profile/photo/status',
+      200,
+      photoStatusJson(uploadLimits: uploadLimits),
+    );
 }

@@ -74,11 +74,16 @@ Future<_Shell> _pump(
   String role = 'boy',
   String initial = AppRoutes.home,
   void Function(ShellKit shell)? setup,
+  bool Function()? callInProgress,
+  Stream<bool>? callInProgressChanges,
 }) async {
   final kit = ModuleTestKit();
   final shell = ShellKit(kit, role: role);
   setup?.call(shell);
-  final bloc = shell.bloc()..add(const ShellStarted());
+  final bloc = shell.bloc(
+    callInProgress: callInProgress,
+    callInProgressChanges: callInProgressChanges,
+  )..add(const ShellStarted());
   final calls = CallHarness(role: role);
   addTearDown(() async {
     AppToast.dismiss();
@@ -446,6 +451,68 @@ void main() {
       expect(find.byTooltip(_en.commonPresenceOffline), findsOneWidget);
       expect(find.byTooltip(_en.commonPresenceOnline), findsNothing);
       expect(find.text('You are offline now.'), findsOneWidget);
+      await settleToasts(tester);
+    });
+
+    testWidgets('a call locks the switch: dimmed, tap toasts, no request', (
+      tester,
+    ) async {
+      var inCall = false;
+      final changes = StreamController<bool>.broadcast();
+      addTearDown(changes.close);
+      final s = await _pump(
+        tester,
+        role: 'girl',
+        callInProgress: () => inCall,
+        callInProgressChanges: changes.stream,
+      );
+      expect((s.bloc.state as ShellReady).presenceLocked, isFalse);
+
+      inCall = true;
+      changes.add(true);
+      await tester.pump();
+      await tester.pump();
+      expect((s.bloc.state as ShellReady).presenceLocked, isTrue);
+
+      await tester.tap(find.byTooltip(_en.presenceLockedInCallHint));
+      await tester.pump();
+      expect(find.text(_en.presenceLockedInCallToast), findsOneWidget);
+      expect(find.text(_en.presenceConfirmOfflineTitle), findsNothing);
+      expect(s.kit.adapter.sent('PATCH', '/home/presence'), isEmpty);
+      await settleToasts(tester);
+
+      // A toggle that still gets through the bloc is refused there too.
+      s.bloc.add(const ShellPresenceToggled(false));
+      await tester.pump();
+      await tester.pump();
+      expect(s.kit.adapter.sent('PATCH', '/home/presence'), isEmpty);
+      expect((s.bloc.state as ShellReady).online, isTrue);
+      await settleToasts(tester);
+
+      inCall = false;
+      changes.add(false);
+      await tester.pump();
+      await tester.pump();
+      expect((s.bloc.state as ShellReady).presenceLocked, isFalse);
+      expect(find.byTooltip(_en.commonPresenceOnline), findsOneWidget);
+    });
+
+    testWidgets('a server 409 presence_locked_in_call reverts and toasts', (
+      tester,
+    ) async {
+      final s = await _pump(tester, role: 'girl');
+      s.kit.adapter.reply('PATCH', '/home/presence', 409, {
+        'message': 'Server text.',
+        'code': 'presence_locked_in_call',
+        'online': true,
+      });
+      await tester.tap(find.byTooltip(_en.commonPresenceOnline));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_en.presenceConfirmOfflineAction));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(_en.commonPresenceOnline), findsOneWidget);
+      expect(find.text(_en.presenceLockedInCallToast), findsOneWidget);
+      expect(find.text(_en.errorsConflict), findsNothing);
       await settleToasts(tester);
     });
 

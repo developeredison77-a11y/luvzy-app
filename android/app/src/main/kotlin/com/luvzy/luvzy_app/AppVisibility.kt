@@ -7,15 +7,19 @@ data class ActiveRing(val payload: IncomingCallPayload, val deadlineMs: Long)
 object LockScreenPolicy {
     private const val SLACK_MS = 100L
 
-    /** Show over the keyguard only for a call launch, while it rings, runs or is being handed over. */
+    /**
+     * Show over the keyguard only for a call launch, while it rings or is handed over, or while a
+     * live call has its full call screen up. A minimized call (in-app window) never shows over the lock screen.
+     */
     fun shouldShow(
         launchedForCall: Boolean,
         callInProgress: Boolean,
+        callScreenVisible: Boolean,
         ringDeadlineMs: Long?,
         graceUntilMs: Long,
         now: Long,
     ): Boolean = launchedForCall &&
-        (callInProgress || (ringDeadlineMs != null && ringDeadlineMs > now) || graceUntilMs > now)
+        ((callInProgress && callScreenVisible) || (ringDeadlineMs != null && ringDeadlineMs > now) || graceUntilMs > now)
 
     /** Delay until the next moment the answer can change on its own (ring end or grace end), or null. */
     fun nextRecheckDelayMs(ringDeadlineMs: Long?, graceUntilMs: Long, now: Long): Long? =
@@ -45,11 +49,31 @@ object AppVisibility {
     /** Reported by Dart: a live call is running. */
     @Volatile var callInProgress: Boolean = false
 
+    /** Reported by Dart: the full-screen call page is mounted (false while the call is minimized to the window). */
+    @Volatile var callScreenVisible: Boolean = false
+
     /** MainActivity was launched from a call notification (answer or tap). */
     @Volatile var launchedForCall: Boolean = false
 
     /** Device-clock moment until which a call launch (Answer or tap) is still being handed to Dart. */
     @Volatile var launchGraceUntilMs: Long = 0L
+
+    /**
+     * Ends the launch hand-over window: the call screen is up, the ring was dismissed or the call
+     * is over, so nothing may keep the activity over the lock screen any more.
+     */
+    fun endLaunchGrace() {
+        launchGraceUntilMs = 0L
+    }
+
+    /**
+     * The ring was dismissed (answered, declined, cancelled, expired). An answer is followed within
+     * a moment by the live call screen, so the window is cut short instead of ended: a declined or
+     * missed launch no longer keeps the app over the lock screen for the rest of the grace.
+     */
+    fun shortenLaunchGrace(now: Long, maxMs: Long) {
+        if (launchGraceUntilMs > now + maxMs) launchGraceUntilMs = now + maxMs
+    }
 
     /**
      * Set by the live MainActivity (onStart..onStop); invoked on the main thread when the

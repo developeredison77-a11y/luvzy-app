@@ -13,6 +13,7 @@ import '../../../../notifications/domain/usecases/get_unread_notification_count.
 import '../../../../notifications/domain/usecases/watch_notification_changes.dart';
 import '../../../../profile/domain/entities/my_profile.dart';
 import '../../../../profile/domain/usecases/get_my_profile.dart';
+import '../../../../../core/errors/call_lock_codes.dart';
 import '../../../../profile/domain/usecases/set_presence.dart';
 import '../../../../profile/domain/usecases/watch_auto_offline.dart';
 import '../../../../profile/domain/usecases/watch_presence.dart';
@@ -41,6 +42,8 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
     required GetWalletSummary getWalletSummary,
     required WatchWalletChanges watchWalletChanges,
     required WatchCallActivity watchCallActivity,
+    bool Function()? callInProgress,
+    Stream<bool>? callInProgressChanges,
   }) : _getMyProfile = getMyProfile,
        _watchProfileChanges = watchProfileChanges,
        _setPresence = setPresence,
@@ -54,6 +57,8 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
        _getWalletSummary = getWalletSummary,
        _watchWalletChanges = watchWalletChanges,
        _watchCallActivity = watchCallActivity,
+       _callInProgress = callInProgress ?? _never,
+       _callInProgressChanges = callInProgressChanges,
        super(const ShellInitial()) {
     on<ShellStarted>(_onStarted);
     on<ShellProfileRefreshRequested>(_onProfile);
@@ -71,6 +76,7 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
     on<ShellPresenceToggled>(_onPresenceToggled);
     on<ShellPresenceApplied>(_onPresenceApplied);
     on<ShellAutoOfflineReported>(_onAutoOffline);
+    on<ShellCallInProgressChanged>(_onCallInProgress);
   }
 
   final GetMyProfile _getMyProfile;
@@ -86,6 +92,8 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
   final GetWalletSummary _getWalletSummary;
   final WatchWalletChanges _watchWalletChanges;
   final WatchCallActivity _watchCallActivity;
+  final bool Function() _callInProgress;
+  final Stream<bool>? _callInProgressChanges;
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
   bool _started = false;
@@ -94,6 +102,9 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
   MyProfile? _profile;
   bool _online = true;
   bool _presenceBusy = false;
+  bool _locked = false;
+
+  static bool _never() => false;
   int? _balance;
   int _notifications = 0;
   int _chats = 0;
@@ -130,6 +141,7 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
           balance: _balance,
           unreadNotifications: _notifications,
           unreadChats: _chats,
+          presenceLocked: _locked,
         ),
       );
     } else if (autoOffline) {
@@ -142,6 +154,7 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
           balance: _isBoy ? _balance : null,
           unreadNotifications: _notifications,
           unreadChats: _chats,
+          presenceLocked: _locked,
         ),
       );
     } else if (presenceChanged) {
@@ -154,6 +167,7 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
           balance: _isBoy ? _balance : null,
           unreadNotifications: _notifications,
           unreadChats: _chats,
+          presenceLocked: _locked,
         ),
       );
     } else {
@@ -167,6 +181,7 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
           balance: _isBoy ? _balance : null,
           unreadNotifications: _notifications,
           unreadChats: _chats,
+          presenceLocked: _locked,
         ),
       );
     }
@@ -206,6 +221,15 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
         ),
       )
       ..add(_watchCallActivity().listen(_onCallActivity));
+    final changes = _callInProgressChanges;
+    if (changes != null) {
+      _subscriptions.add(
+        changes.listen(
+          (inProgress) => add(ShellCallInProgressChanged(inProgress)),
+        ),
+      );
+    }
+    _locked = _callInProgress();
     _roleHint = event.roleHint;
     // Nothing waits on the profile: the badges and the balance (the role
     // comes from the gate) load beside it.
@@ -353,6 +377,16 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
   ) async {
     final profile = _profile;
     if (profile == null || !profile.isGirl || _presenceBusy) return;
+    if (_locked) {
+      _emitModel(
+        emit,
+        presenceFailure: const Failure(
+          FailureKind.conflict,
+          code: CallLockCodes.presenceLockedInCall,
+        ),
+      );
+      return;
+    }
     final before = _online;
     _online = event.online;
     _presenceBusy = true;
@@ -379,6 +413,14 @@ class ShellBloc extends Bloc<ShellEvent, ShellState> {
     if (profile == null || !profile.isGirl) return;
     _online = false;
     _emitModel(emit, autoOffline: true);
+  }
+
+  void _onCallInProgress(
+    ShellCallInProgressChanged event,
+    Emitter<ShellState> emit,
+  ) {
+    _locked = event.inProgress;
+    _emitModel(emit);
   }
 
   void _onPresenceApplied(

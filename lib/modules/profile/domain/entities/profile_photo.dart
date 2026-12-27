@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/media/upload_limits.dart';
+
 /// Moderation state of the profile photo.
 enum PhotoReview { none, approved, pending, rejected }
 
@@ -9,6 +11,7 @@ class ProfilePhotoStatus extends Equatable {
     this.review = PhotoReview.none,
     this.reason,
     this.photoUrl,
+    this.uploadLimits = UploadLimits.fallback,
   });
 
   final PhotoReview review;
@@ -17,8 +20,12 @@ class ProfilePhotoStatus extends Equatable {
   final String? reason;
   final String? photoUrl;
 
+  /// The photo size and formats the server accepts (today's formats and no
+  /// size check when the server does not publish them).
+  final UploadLimits uploadLimits;
+
   @override
-  List<Object?> get props => [review, reason, photoUrl];
+  List<Object?> get props => [review, reason, photoUrl, uploadLimits];
 }
 
 /// A photo picked on the device, ready to upload.
@@ -29,14 +36,19 @@ class ProfilePhotoFile extends Equatable {
     required this.length,
   });
 
-  /// The server refuses larger photos.
-  static const maxBytes = 5 * 1024 * 1024;
-
   final String path;
   final String filename;
   final int length;
 
-  bool get tooLarge => length > maxBytes;
+  /// Whether the photo is over the server's size limit ([maxBytes] null =
+  /// no limit known: the server judges).
+  bool exceeds(int? maxBytes) => maxBytes != null && length > maxBytes;
+
+  /// The photo's file extension in lower case ('' when it has none).
+  String get extension {
+    final dot = filename.lastIndexOf('.');
+    return dot < 0 ? '' : filename.substring(dot + 1).toLowerCase();
+  }
 
   @override
   List<Object?> get props => [path, filename, length];

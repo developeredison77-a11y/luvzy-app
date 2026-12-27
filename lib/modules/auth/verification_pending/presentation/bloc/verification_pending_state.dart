@@ -33,3 +33,8 @@ final class VerificationPendingCheckFailure extends VerificationPendingState {
 final class VerificationPendingSigningOut extends VerificationPendingState {
   const VerificationPendingSigningOut({super.lastChecked});
 }
+
+/// Sign out was refused because a call is running (the page shows a toast).
+final class VerificationPendingSignOutRefused extends VerificationPendingState {
+  const VerificationPendingSignOutRefused({super.lastChecked});
+}

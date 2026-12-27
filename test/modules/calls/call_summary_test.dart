@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/api/media_auth.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/core/text/text.dart';
+import 'package:luvzy_app/modules/calls/call_dock/presentation/bloc/call_dock_bloc.dart';
 import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_event.dart';
 import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_state.dart';
@@ -348,6 +349,7 @@ void main() {
               BlocProvider<ActiveCallBloc>.value(value: active),
               BlocProvider<CallSummaryBloc>.value(value: summary),
               BlocProvider<CallPipBloc>.value(value: h.pipBloc),
+              BlocProvider<CallDockBloc>.value(value: h.dockBloc),
             ],
             child: MaterialApp(
               navigatorKey: navigator,

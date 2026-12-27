@@ -1,5 +1,8 @@
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../../core/media/image_head_reader.dart';
+import '../../../../../core/media/image_header.dart';
+
 import '../../../domain/entities/profile_photo.dart';
 
 /// Lets the member choose a photo; null when they backed out.
@@ -16,7 +19,7 @@ Future<ProfilePhotoFile?> pickPhotoFromGallery() async {
   if (file == null) return null;
   return ProfilePhotoFile(
     path: file.path,
-    filename: file.name,
+    filename: withSniffedExtension(file.name, await readImageHead(file)),
     length: await file.length(),
   );
 }

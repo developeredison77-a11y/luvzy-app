@@ -211,6 +211,23 @@ void main() {
       expect(repository.opened, [_store]);
     });
 
+    testWidgets('mandatory update page has no Skip or Later', (tester) async {
+      repository.version = '1.0.0';
+      repository.status = const AppStatus(
+        update: UpdateStatus(
+          latestVersion: '2.0.0',
+          mode: UpdateMode.mandatory,
+          storeUrl: _store,
+        ),
+      );
+      await startBloc(tester);
+      await pumpPage(tester, const ForceUpdatePage(signedIn: false));
+      expect(find.text('Update now'), findsOneWidget);
+      expect(find.text('Skip'), findsNothing);
+      expect(find.text('Later'), findsNothing);
+      expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isFalse);
+    });
+
     testWidgets('Log out only when signed in', (tester) async {
       repository.version = '1.0.0';
       repository.status = const AppStatus(
@@ -279,6 +296,8 @@ void main() {
         find.text(appText.appStatusOptionalUpdateMessage('1.5.0')),
         findsOneWidget,
       );
+      expect(find.text('Update now'), findsOneWidget);
+      expect(find.text('Skip'), findsOneWidget);
 
       await tester.tap(find.text('Update now'));
       await afterWork(tester);
@@ -286,16 +305,30 @@ void main() {
       expect(find.text(appText.appStatusOptionalUpdateTitle), findsOneWidget);
     });
 
-    testWidgets('Later closes it and is remembered', (tester) async {
+    testWidgets('Skip closes it and is remembered', (tester) async {
       await pumpApp(tester);
       bloc.add(const AppStatusStarted());
       await afterWork(tester);
-      await tester.tap(find.text('Later'));
+      await tester.tap(find.text('Skip'));
       await afterWork(tester);
       expect(find.text(appText.appStatusOptionalUpdateTitle), findsNothing);
       expect(bloc.state, const AppStatusClear());
 
       repository.realtime.add(null);
+      await afterWork(tester);
+      expect(find.text(appText.appStatusOptionalUpdateTitle), findsNothing);
+    });
+
+    testWidgets('a disabled update shows no dialog', (tester) async {
+      repository.status = const AppStatus(
+        update: UpdateStatus(
+          enabled: false,
+          latestVersion: '1.5.0',
+          storeUrl: _store,
+        ),
+      );
+      await pumpApp(tester);
+      bloc.add(const AppStatusStarted());
       await afterWork(tester);
       expect(find.text(appText.appStatusOptionalUpdateTitle), findsNothing);
     });

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/errors/call_lock_codes.dart';
 import '../../../../auth/domain/entities/communication_settings.dart';
 import '../../../../auth/domain/usecases/get_current_account.dart';
 import '../../../../auth/domain/usecases/sign_out.dart';
@@ -39,6 +40,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     required WatchAccountChanges watchAccountChanges,
     required WatchProfileChanges watchProfileChanges,
     required WatchPresence watchPresence,
+    bool Function()? callInProgress,
+    Stream<bool>? callInProgressChanges,
   }) : _getCurrentAccount = getCurrentAccount,
        _getMyProfile = getMyProfile,
        _setNotificationsEnabled = setNotificationsEnabled,
@@ -51,6 +54,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
        _watchAccountChanges = watchAccountChanges,
        _watchProfileChanges = watchProfileChanges,
        _watchPresence = watchPresence,
+       _callInProgress = callInProgress ?? _never,
+       _callInProgressChanges = callInProgressChanges,
        super(const SettingsInitial()) {
     on<SettingsStarted>(_onStarted);
     on<SettingsRetried>((event, emit) => _load(emit, showLoading: true));
@@ -61,6 +66,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     on<SettingsPresenceToggled>(_onPresence);
     on<SettingsPresenceApplied>(_onPresenceApplied);
     on<SettingsCommunicationToggled>(_onCommunication);
+    on<SettingsCallInProgressChanged>(_onCallInProgress);
     on<SettingsSignOutRequested>(_onSignOut);
   }
 
@@ -76,9 +82,14 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   final WatchAccountChanges _watchAccountChanges;
   final WatchProfileChanges _watchProfileChanges;
   final WatchPresence _watchPresence;
+  final bool Function() _callInProgress;
+  final Stream<bool>? _callInProgressChanges;
 
   final _subscriptions = <StreamSubscription<Object?>>[];
   int _generation = 0;
+  bool _locked = false;
+
+  static bool _never() => false;
 
   /// The communication settings the server last reported (loaded, saved or
   /// returned by a stale refusal); sent as `expected` so a stale save never
@@ -98,7 +109,12 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         (_) => add(const SettingsRefreshRequested()),
       ),
       _watchPresence().listen((online) => add(SettingsPresenceApplied(online))),
+      if (_callInProgressChanges != null)
+        _callInProgressChanges.listen(
+          (inProgress) => add(SettingsCallInProgressChanged(inProgress)),
+        ),
     ]);
+    _locked = _callInProgress();
     await _load(emit, showLoading: true);
   }
 
@@ -159,6 +175,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       emit(
         SettingsLoaded(
           isGirl: account.isGirl,
+          presenceLocked: _locked,
           notificationsEnabled: keep != null && keep.notificationsBusy
               ? keep.notificationsEnabled
               : account.notificationsEnabled,
@@ -204,6 +221,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     emit(
       SettingsLoaded(
         isGirl: start.isGirl,
+        presenceLocked: _locked,
         offlineAlertsEnabled: start.offlineAlertsEnabled,
         offlineAlertsBusy: start.offlineAlertsBusy,
         notificationsEnabled: event.enabled,
@@ -224,6 +242,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsSaved(
           from: SettingsLoaded(
             isGirl: current.isGirl,
+            presenceLocked: _locked,
             offlineAlertsEnabled: current.offlineAlertsEnabled,
             offlineAlertsBusy: current.offlineAlertsBusy,
             notificationsEnabled: saved,
@@ -245,6 +264,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsActionFailed(
           from: SettingsLoaded(
             isGirl: current.isGirl,
+            presenceLocked: _locked,
             offlineAlertsEnabled: current.offlineAlertsEnabled,
             offlineAlertsBusy: current.offlineAlertsBusy,
             notificationsEnabled: start.notificationsEnabled,
@@ -274,6 +294,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     emit(
       SettingsLoaded(
         isGirl: start.isGirl,
+        presenceLocked: _locked,
         offlineAlertsEnabled: start.offlineAlertsEnabled,
         offlineAlertsBusy: start.offlineAlertsBusy,
         notificationsEnabled: start.notificationsEnabled,
@@ -294,6 +315,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsSaved(
           from: SettingsLoaded(
             isGirl: current.isGirl,
+            presenceLocked: _locked,
             offlineAlertsEnabled: current.offlineAlertsEnabled,
             offlineAlertsBusy: current.offlineAlertsBusy,
             notificationsEnabled: current.notificationsEnabled,
@@ -315,6 +337,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsActionFailed(
           from: SettingsLoaded(
             isGirl: current.isGirl,
+            presenceLocked: _locked,
             offlineAlertsEnabled: current.offlineAlertsEnabled,
             offlineAlertsBusy: current.offlineAlertsBusy,
             notificationsEnabled: current.notificationsEnabled,
@@ -348,6 +371,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     emit(
       SettingsLoaded(
         isGirl: start.isGirl,
+        presenceLocked: _locked,
         notificationsEnabled: start.notificationsEnabled,
         promotionalEnabled: start.promotionalEnabled,
         promotionalBusy: start.promotionalBusy,
@@ -368,6 +392,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsSaved(
           from: SettingsLoaded(
             isGirl: current.isGirl,
+            presenceLocked: _locked,
             notificationsEnabled: current.notificationsEnabled,
             promotionalEnabled: current.promotionalEnabled,
             promotionalBusy: current.promotionalBusy,
@@ -389,6 +414,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsActionFailed(
           from: SettingsLoaded(
             isGirl: current.isGirl,
+            presenceLocked: _locked,
             notificationsEnabled: current.notificationsEnabled,
             promotionalEnabled: current.promotionalEnabled,
             promotionalBusy: current.promotionalBusy,
@@ -418,9 +444,23 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         start.signingOut) {
       return;
     }
+    if (_locked) {
+      emit(
+        SettingsActionFailed(
+          from: start,
+          action: SettingsItem.presence,
+          failure: const Failure(
+            FailureKind.conflict,
+            code: CallLockCodes.presenceLockedInCall,
+          ),
+        ),
+      );
+      return;
+    }
     emit(
       SettingsLoaded(
         isGirl: start.isGirl,
+        presenceLocked: _locked,
         offlineAlertsEnabled: start.offlineAlertsEnabled,
         offlineAlertsBusy: start.offlineAlertsBusy,
         notificationsEnabled: start.notificationsEnabled,
@@ -441,6 +481,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsSaved(
           from: SettingsLoaded(
             isGirl: current.isGirl,
+            presenceLocked: _locked,
             offlineAlertsEnabled: current.offlineAlertsEnabled,
             offlineAlertsBusy: current.offlineAlertsBusy,
             notificationsEnabled: current.notificationsEnabled,
@@ -462,6 +503,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsActionFailed(
           from: SettingsLoaded(
             isGirl: current.isGirl,
+            presenceLocked: _locked,
             offlineAlertsEnabled: current.offlineAlertsEnabled,
             offlineAlertsBusy: current.offlineAlertsBusy,
             notificationsEnabled: current.notificationsEnabled,
@@ -497,6 +539,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     emit(
       SettingsLoaded(
         isGirl: start.isGirl,
+        presenceLocked: _locked,
         offlineAlertsEnabled: start.offlineAlertsEnabled,
         offlineAlertsBusy: start.offlineAlertsBusy,
         notificationsEnabled: start.notificationsEnabled,
@@ -519,6 +562,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsSaved(
           from: SettingsLoaded(
             isGirl: current.isGirl,
+            presenceLocked: _locked,
             offlineAlertsEnabled: current.offlineAlertsEnabled,
             offlineAlertsBusy: current.offlineAlertsBusy,
             notificationsEnabled: current.notificationsEnabled,
@@ -544,6 +588,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsActionFailed(
           from: SettingsLoaded(
             isGirl: current.isGirl,
+            presenceLocked: _locked,
             offlineAlertsEnabled: current.offlineAlertsEnabled,
             offlineAlertsBusy: current.offlineAlertsBusy,
             notificationsEnabled: current.notificationsEnabled,
@@ -587,6 +632,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     emit(
       SettingsLoaded(
         isGirl: current.isGirl,
+        presenceLocked: _locked,
         offlineAlertsEnabled: current.offlineAlertsEnabled,
         offlineAlertsBusy: current.offlineAlertsBusy,
         notificationsEnabled: current.notificationsEnabled,
@@ -601,15 +647,72 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     );
   }
 
+  void _onCallInProgress(
+    SettingsCallInProgressChanged event,
+    Emitter<SettingsState> emit,
+  ) {
+    _locked = event.inProgress;
+    final current = state;
+    if (current is! SettingsLoaded) return;
+    emit(
+      SettingsLoaded(
+        isGirl: current.isGirl,
+        presenceLocked: _locked,
+        offlineAlertsEnabled: current.offlineAlertsEnabled,
+        offlineAlertsBusy: current.offlineAlertsBusy,
+        notificationsEnabled: current.notificationsEnabled,
+        promotionalEnabled: current.promotionalEnabled,
+        promotionalBusy: current.promotionalBusy,
+        online: current.online,
+        communication: current.communication,
+        notificationsBusy: current.notificationsBusy,
+        presenceBusy: current.presenceBusy,
+        communicationBusy: current.communicationBusy,
+        signingOut: current.signingOut,
+      ),
+    );
+  }
+
   Future<void> _onSignOut(
     SettingsSignOutRequested event,
     Emitter<SettingsState> emit,
   ) async {
     final start = state;
     if (start is! SettingsLoaded || start.signingOut) return;
+    if (_callInProgress()) {
+      // A repeated refusal must be a new state or the page shows no second
+      // toast: the plain screen is emitted first.
+      final plain = SettingsLoaded(
+        isGirl: start.isGirl,
+        presenceLocked: _locked,
+        offlineAlertsEnabled: start.offlineAlertsEnabled,
+        offlineAlertsBusy: start.offlineAlertsBusy,
+        notificationsEnabled: start.notificationsEnabled,
+        promotionalEnabled: start.promotionalEnabled,
+        promotionalBusy: start.promotionalBusy,
+        online: start.online,
+        communication: start.communication,
+        notificationsBusy: start.notificationsBusy,
+        presenceBusy: start.presenceBusy,
+        communicationBusy: start.communicationBusy,
+      );
+      emit(plain);
+      emit(
+        SettingsActionFailed(
+          from: plain,
+          action: SettingsItem.signOut,
+          failure: const Failure(
+            FailureKind.conflict,
+            code: CallLockCodes.signOutInCall,
+          ),
+        ),
+      );
+      return;
+    }
     emit(
       SettingsLoaded(
         isGirl: start.isGirl,
+        presenceLocked: _locked,
         offlineAlertsEnabled: start.offlineAlertsEnabled,
         offlineAlertsBusy: start.offlineAlertsBusy,
         notificationsEnabled: start.notificationsEnabled,
@@ -631,6 +734,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         SettingsActionFailed(
           from: SettingsLoaded(
             isGirl: start.isGirl,
+            presenceLocked: _locked,
             offlineAlertsEnabled: start.offlineAlertsEnabled,
             offlineAlertsBusy: start.offlineAlertsBusy,
             notificationsEnabled: start.notificationsEnabled,

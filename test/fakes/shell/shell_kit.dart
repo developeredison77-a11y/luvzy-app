@@ -113,7 +113,10 @@ class ShellKit {
   /// Reports chat activity the way the chat module does.
   void reportChat(ChatActivity activity) => chat.reportActivity(activity);
 
-  ShellBloc bloc() => ShellBloc(
+  ShellBloc bloc({
+    bool Function()? callInProgress,
+    Stream<bool>? callInProgressChanges,
+  }) => ShellBloc(
     getMyProfile: profile.getMyProfile,
     watchProfileChanges: WatchProfileChanges(profile.repository),
     setPresence: SetPresence(profile.repository),
@@ -127,6 +130,8 @@ class ShellKit {
     getWalletSummary: GetWalletSummary(wallet),
     watchWalletChanges: WatchWalletChanges(wallet),
     watchCallActivity: profile.callActivity,
+    callInProgress: callInProgress,
+    callInProgressChanges: callInProgressChanges,
   );
 
   Future<void> dispose() async {

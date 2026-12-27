@@ -51,3 +51,14 @@ final class MyProfilePresenceApplied extends MyProfileEvent {
 final class MyProfileSignOutRequested extends MyProfileEvent {
   const MyProfileSignOutRequested();
 }
+
+/// A call started or ended: a host's presence switch locks while it runs.
+/// Internal: the bloc raises it from its own subscription.
+final class MyProfileCallInProgressChanged extends MyProfileEvent {
+  const MyProfileCallInProgressChanged(this.inProgress);
+
+  final bool inProgress;
+
+  @override
+  List<Object?> get props => [inProgress];
+}

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/errors/call_lock_codes.dart';
 import '../../../../../core/errors/failure.dart';
 import '../../../../../core/lifecycle/app_lifecycle.dart';
 import '../../../domain/usecases/refresh_session.dart';
@@ -101,8 +102,32 @@ class AccountLockedBloc extends Bloc<AccountLockedEvent, AccountLockedState> {
   ) async {
     if (state is AccountLockedSigningOut) return;
     _timer?.cancel();
+    final previous = state;
     emit(AccountLockedSigningOut(lastChecked: state.lastChecked));
-    await _signOut();
+    try {
+      await _signOut();
+    } on Failure catch (failure) {
+      if (isClosed) return;
+      if (failure.code == CallLockCodes.signOutInCall) {
+        // A call is running: the call keeps the session. The page shows a
+        // toast, goes back to how it was and polls again.
+        emit(AccountLockedSignOutRefused(lastChecked: previous.lastChecked));
+        // The old check error is not shown again after the refusal toast.
+        emit(
+          previous is AccountLockedCheckFailure
+              ? AccountLockedIdle(lastChecked: previous.lastChecked)
+              : previous,
+        );
+      } else {
+        emit(previous);
+      }
+      _resumeTimer();
+    }
+  }
+
+  void _resumeTimer() {
+    final lifecycle = _lifecycle;
+    if (lifecycle == null || lifecycle.isForeground) _startTimer();
   }
 
   @override

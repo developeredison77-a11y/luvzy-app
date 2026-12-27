@@ -6,6 +6,7 @@ import 'entities/app_status.dart';
 /// Pure.
 ///
 /// Precedence: maintenance, migration, forced update, optional update.
+/// A disabled update switch skips both update checks.
 /// The effective minimum version is `latest_version` when the mode is
 /// mandatory and a latest version is set, otherwise `minimum_version`.
 /// Versions that are missing or cannot be read never block.
@@ -29,6 +30,7 @@ AppBlock decideAppBlock(AppStatus? status, String? installed) {
     );
   }
   final update = status.update;
+  if (!update.enabled) return const AppBlockNone();
   final latest = update.latestVersion;
   final minimum = update.mode == UpdateMode.mandatory && latest != null
       ? latest

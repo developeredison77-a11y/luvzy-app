@@ -80,3 +80,14 @@ final class ShellPresenceApplied extends ShellEvent {
   @override
   List<Object?> get props => [online];
 }
+
+/// A call started or ended: a host's presence switch locks while it runs.
+/// Internal: the bloc raises it from its own subscription.
+final class ShellCallInProgressChanged extends ShellEvent {
+  const ShellCallInProgressChanged(this.inProgress);
+
+  final bool inProgress;
+
+  @override
+  List<Object?> get props => [inProgress];
+}

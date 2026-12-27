@@ -206,6 +206,51 @@ void main() {
         expect(reported, [4, 5, 6]);
       });
 
+      group('with the phone locked', () {
+        late NotificationTaps locked;
+        var unlockAnswer = false;
+        var unlockAsked = 0;
+
+        setUp(() {
+          unlockAnswer = false;
+          unlockAsked = 0;
+          locked = NotificationTaps(
+            source: source,
+            go: (path) => opened.add('go $path'),
+            push: (path) => opened.add('push $path'),
+            isSignedIn: () => true,
+            isCallActive: () => callActive,
+            requestUnlock: () async {
+              unlockAsked++;
+              return unlockAnswer;
+            },
+          );
+          addTearDown(locked.dispose);
+        });
+
+        test('a cancelled unlock opens nothing', () async {
+          locked.open(_tap('/chats/12'));
+          await pumpEventQueue();
+          expect(unlockAsked, 1);
+          expect(opened, isEmpty);
+        });
+
+        test('an unlocked phone opens the page over the call', () async {
+          unlockAnswer = true;
+          locked.open(_tap('/wallet'));
+          await pumpEventQueue();
+          expect(opened, ['push ${AppRoutes.wallet}']);
+        });
+
+        test('no call: no unlock is asked', () async {
+          callActive = false;
+          locked.open(_tap('/wallet'));
+          await pumpEventQueue();
+          expect(unlockAsked, 0);
+          expect(opened, ['go ${AppRoutes.wallet}']);
+        });
+      });
+
       test('once the call ends the tap replaces the stack again', () {
         callActive = false;
         inCall.open(_tap('/chats/12'));

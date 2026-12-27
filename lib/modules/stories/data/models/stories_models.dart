@@ -1,4 +1,5 @@
 import '../../../../core/api/api_support.dart';
+import '../../../../core/media/upload_limits_json.dart';
 import '../../../../core/utils/json_read.dart';
 import '../../domain/entities/stories_page.dart';
 import '../../domain/entities/story.dart';
@@ -20,6 +21,7 @@ abstract final class StoriesModels {
     maxVideoBytes: asIntOrNull(json['max_video_bytes']),
     maxVideoSeconds: asIntOrNull(json['max_video_seconds']),
     remainingToday: asIntOrNull(json['submissions_remaining_today']),
+    uploadLimits: UploadLimitsJson.fromJson(json['upload_limits']),
   );
 
   static StoryAuthor author(Object? json) {

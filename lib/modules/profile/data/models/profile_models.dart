@@ -1,4 +1,5 @@
 import '../../../../core/api/api_support.dart';
+import '../../../../core/media/upload_limits_json.dart';
 import '../../../../core/utils/json_read.dart';
 import '../../domain/entities/my_profile.dart';
 import '../../domain/entities/profile_photo.dart';
@@ -30,6 +31,7 @@ abstract final class ProfilePhotoStatusModel {
       },
       reason: asStringOrNull(json['reason']),
       photoUrl: photo == null ? null : ApiSupport.resolveMediaUrl(photo),
+      uploadLimits: UploadLimitsJson.fromJson(json['upload_limits']),
     );
   }
 

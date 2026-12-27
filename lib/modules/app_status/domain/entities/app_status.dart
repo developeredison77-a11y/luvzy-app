@@ -58,6 +58,7 @@ enum UpdateMode { optional, mandatory }
 /// Version rules for this platform.
 class UpdateStatus extends Equatable {
   const UpdateStatus({
+    this.enabled = true,
     this.latestVersion,
     this.minimumVersion,
     this.mode = UpdateMode.optional,
@@ -65,6 +66,8 @@ class UpdateStatus extends Equatable {
     this.message,
   });
 
+  /// Update checks on or off. Off: no forced and no optional update.
+  final bool enabled;
   final String? latestVersion;
   final String? minimumVersion;
   final UpdateMode mode;
@@ -73,6 +76,7 @@ class UpdateStatus extends Equatable {
 
   @override
   List<Object?> get props => [
+    enabled,
     latestVersion,
     minimumVersion,
     mode,

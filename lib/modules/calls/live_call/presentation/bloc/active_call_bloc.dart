@@ -122,6 +122,7 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     on<ActiveCallCameraToggled>(_onCameraToggled);
     on<ActiveCallCameraSwitched>(_onCameraSwitched);
     on<ActiveCallReset>(_onReset);
+    on<ActiveCallSessionEnded>(_onSessionEnded);
     on<ActiveCallPermissionSettingsRequested>(_onOpenSettings);
     on<ActiveCallRingPollDue>(_onRingPollDue);
     on<ActiveCallTicked>(_onTicked);
@@ -308,6 +309,10 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
   bool _ringbackOn = false;
   bool _busy = false;
   bool _ending = false;
+
+  // The session ended while a call ran: whichever end is under way finishes
+  // as idle, never as an ended call with a summary.
+  bool _sessionEnded = false;
   bool _concluding = false;
   bool _renewActive = false;
 
@@ -2335,6 +2340,26 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
     }
   }
 
+  /// Sign-out / forced session end: end the call (the server settles it by
+  /// itself when the request cannot be sent), then go back to idle without a
+  /// summary.
+  Future<void> _onSessionEnded(
+    ActiveCallSessionEnded event,
+    Emitter<ActiveCallState> emit,
+  ) async {
+    if (_active) {
+      _sessionEnded = true;
+      // An end already under way honors the flag when it finishes.
+      if (!_ending) await _finish(emit, notifyServer: true);
+      return;
+    }
+    if (isClosed) return;
+    if (_phase == _Phase.ended || state is ActiveCallStartFailed) {
+      _phase = _Phase.idle;
+      emit(const ActiveCallIdle());
+    }
+  }
+
   // ---- End ----
 
   /// Cancels or ends the call on the server (when [notifyServer]), then tears
@@ -2395,8 +2420,15 @@ class ActiveCallBloc extends Bloc<ActiveCallEvent, ActiveCallState> {
       if (!isClosed) {
         _reportActivity(const CallFinished());
         _ending = false;
-        _phase = _Phase.ended;
-        emit(ActiveCallEnded(call: _call, reason: reason));
+        if (_sessionEnded) {
+          // The session is gone: nothing is left to show a summary to.
+          _sessionEnded = false;
+          _phase = _Phase.idle;
+          emit(const ActiveCallIdle());
+        } else {
+          _phase = _Phase.ended;
+          emit(ActiveCallEnded(call: _call, reason: reason));
+        }
       }
     }
   }

@@ -3,6 +3,7 @@ import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/composition/app_module.dart';
+import '../../core/lifecycle/call_activity.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
 import 'settings/presentation/bloc/settings_bloc.dart';
@@ -31,6 +32,8 @@ class SettingsModule extends AppModule {
         watchAccountChanges: sl(),
         watchProfileChanges: sl(),
         watchPresence: sl(),
+        callInProgress: () => sl<CallActivity>().isInProgress,
+        callInProgressChanges: sl<CallActivity>().changes,
       ),
     );
   }

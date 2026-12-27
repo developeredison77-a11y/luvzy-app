@@ -30,7 +30,10 @@ class SettingsKit {
   final ProfileKit profile;
   late final NotificationsRepositoryImpl notifications;
 
-  SettingsBloc bloc() => SettingsBloc(
+  SettingsBloc bloc({
+    bool Function()? callInProgress,
+    Stream<bool>? callInProgressChanges,
+  }) => SettingsBloc(
     getCurrentAccount: GetCurrentAccount(profile.auth),
     getMyProfile: profile.getMyProfile,
     setNotificationsEnabled: SetNotificationsEnabled(notifications),
@@ -45,6 +48,8 @@ class SettingsKit {
     watchAccountChanges: WatchAccountChanges(profile.auth),
     watchProfileChanges: WatchProfileChanges(profile.repository),
     watchPresence: WatchPresence(profile.repository),
+    callInProgress: callInProgress,
+    callInProgressChanges: callInProgressChanges,
   );
 
   Future<void> dispose() => profile.dispose();

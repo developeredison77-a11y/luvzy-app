@@ -129,21 +129,32 @@ final class EditProfilePhotoUploaded extends EditProfileReady {
 }
 
 /// The photo could not be uploaded: [failure] from the server, or null when
-/// it was over the size limit.
+/// the local check refused it: a type the server does not list
+/// ([unsupportedType]) or a size over [limit] bytes.
 final class EditProfilePhotoFailed extends EditProfileReady {
-  EditProfilePhotoFailed.of(EditProfileReady ready, {this.failure})
-    : super(
-        profile: ready.profile,
-        photo: ready.photo,
-        photoUploading: ready.photoUploading,
-        saving: ready.saving,
-        fieldErrors: ready.fieldErrors,
-      );
+  EditProfilePhotoFailed.of(
+    EditProfileReady ready, {
+    this.failure,
+    this.limit,
+    this.unsupportedType = false,
+  }) : super(
+         profile: ready.profile,
+         photo: ready.photo,
+         photoUploading: ready.photoUploading,
+         saving: ready.saving,
+         fieldErrors: ready.fieldErrors,
+       );
 
   final Failure? failure;
 
-  bool get tooLarge => failure == null;
+  /// The server's photo size limit in bytes, for the too-large message.
+  final int? limit;
+
+  /// The photo's type is not one the server accepts.
+  final bool unsupportedType;
+
+  bool get tooLarge => failure == null && !unsupportedType;
 
   @override
-  List<Object?> get props => [...super.props, failure];
+  List<Object?> get props => [...super.props, failure, limit, unsupportedType];
 }

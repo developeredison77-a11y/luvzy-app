@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/api/media_auth.dart';
 import 'package:luvzy_app/core/navigation/app_back_handler.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
+import 'package:luvzy_app/modules/app_status/gate/presentation/bloc/app_status_bloc.dart';
+import 'package:luvzy_app/modules/calls/call_dock/presentation/bloc/call_dock_bloc.dart';
 import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/ongoing_call_ui.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
@@ -91,6 +93,8 @@ Future<_Rig> _pump(
           BlocProvider<ActiveCallBloc>.value(value: active),
           BlocProvider<IncomingCallBloc>.value(value: incoming),
           BlocProvider<CallPipBloc>.value(value: h.pipBloc),
+          BlocProvider<CallDockBloc>.value(value: h.dockBloc),
+          BlocProvider<AppStatusBloc>.value(value: h.statusBloc),
         ],
         child: MaterialApp.router(
           theme: AppTheme.dark,
@@ -129,31 +133,24 @@ Future<void> _back(WidgetTester tester, {bool settle = true}) async {
 }
 
 void main() {
-  testWidgets('Back on Home during a call reopens the live call, no exit', (
+  testWidgets('Back on Home during a call keeps the call: no reopen, no exit', (
     tester,
   ) async {
     final rig = await _pump(tester, call: scriptedState());
     expect(find.text('home'), findsOneWidget);
+    expect(find.byKey(const ValueKey('call-dock-window')), findsOneWidget);
 
     await _back(tester);
-    expect(find.byType(LiveCallPage), findsOneWidget);
+    expect(
+      find.text('Your call is still on. Tap the call window to return.'),
+      findsOneWidget,
+    );
+    expect(find.byType(LiveCallPage), findsNothing);
+    expect(find.text('home'), findsOneWidget);
     expect(find.text('Press back again to exit'), findsNothing);
     expect(rig.exits, isEmpty);
     expect(rig.active.hangUps, 0);
-  });
-
-  testWidgets('a second Back on the reopened call screen minimises it', (
-    tester,
-  ) async {
-    final rig = await _pump(tester, call: scriptedState());
-    await _back(tester, settle: false);
-    expect(find.byType(LiveCallPage), findsOneWidget);
-    await _back(tester, settle: false);
-    expect(rig.h.pip.minimizes, 1);
-    expect(find.byType(LiveCallPage), findsOneWidget);
-    expect(find.text('Press back again to exit'), findsNothing);
-    expect(rig.exits, isEmpty);
-    expect(rig.active.hangUps, 0);
+    expect(find.byKey(const ValueKey('call-dock-window')), findsOneWidget);
   });
 
   testWidgets('Back on Home without a call still arms and exits', (
@@ -186,31 +183,31 @@ void main() {
     expect(rig.h.api.sent('POST', '/calls/5/reject'), isEmpty);
   });
 
-  testWidgets('Back on the live call page minimises, never hangs up', (
-    tester,
-  ) async {
-    final rig = await _pump(tester, call: scriptedState());
-    rig.router.push(AppRoutes.liveCall).ignore();
-    await tester.pumpAndSettle();
-    expect(find.byType(LiveCallPage), findsOneWidget);
+  for (final canMinimize in [true, false]) {
+    testWidgets(
+      'Back on the live call page minimizes into the app, never hangs up '
+      '(device PiP: $canMinimize)',
+      (tester) async {
+        final rig = await _pump(
+          tester,
+          call: scriptedState(),
+          canMinimize: canMinimize,
+        );
+        // The window waits while the full screen shows.
+        rig.router.push(AppRoutes.liveCall).ignore();
+        await tester.pumpAndSettle();
+        expect(find.byType(LiveCallPage), findsOneWidget);
+        expect(find.byKey(const ValueKey('call-dock-window')), findsNothing);
 
-    await _back(tester, settle: false);
-    expect(rig.active.hangUps, 0);
-    expect(rig.h.pip.minimizes, 1);
-    expect(find.byType(LiveCallPage), findsOneWidget);
-    expect(rig.exits, isEmpty);
-  });
-
-  testWidgets('Back on the live call page asks before ending if no PiP', (
-    tester,
-  ) async {
-    final rig = await _pump(tester, call: scriptedState(), canMinimize: false);
-    rig.router.push(AppRoutes.liveCall).ignore();
-    await tester.pumpAndSettle();
-
-    await _back(tester);
-    expect(find.text('End this call?'), findsOneWidget);
-    expect(rig.active.hangUps, 0);
-    expect(rig.exits, isEmpty);
-  });
+        await _back(tester);
+        expect(find.text('End this call?'), findsNothing);
+        expect(find.byType(LiveCallPage), findsNothing);
+        expect(rig.location, AppRoutes.home);
+        expect(find.byKey(const ValueKey('call-dock-window')), findsOneWidget);
+        expect(rig.active.hangUps, 0);
+        expect(rig.h.pip.minimizes, 0);
+        expect(rig.exits, isEmpty);
+      },
+    );
+  }
 }

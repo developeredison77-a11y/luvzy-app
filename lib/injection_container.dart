@@ -23,6 +23,7 @@ import 'core/storage/secure_storage_service.dart';
 import 'core/storage/token_store.dart';
 import 'modules/auth/gate/presentation/bloc/auth_gate_bloc.dart';
 import 'modules/auth/gate/presentation/bloc/auth_gate_state.dart';
+import 'modules/calls/domain/services/call_device_services.dart';
 import 'modules/calls/domain/usecases/get_call_alerts_readiness.dart';
 import 'modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
 import 'modules/calls/incoming/presentation/bloc/incoming_call_event.dart';
@@ -143,6 +144,12 @@ Future<void> initDependencyInjection({
         // Navigation must never end a call: while one is active a tap pushes
         // on top of it instead of replacing the stack.
         isCallActive: () => sl<ActiveCallBloc>().state.isActive,
+        // The call may show over the lock screen: a tap that opens the rest of
+        // the app unlocks the phone first.
+        requestUnlock: () async {
+          final keyguard = sl<CallKeyguard>();
+          return !await keyguard.isLocked() || await keyguard.requestDismiss();
+        },
         reportOpened: (id) => sl<ReportNotificationEngagement>()(
           id,
           NotificationEngagement.opened,

@@ -45,6 +45,12 @@ class MyProfilePage extends StatelessWidget {
   Future<void> _signOut(BuildContext context) async {
     final l10n = appText;
     final bloc = context.read<MyProfileBloc>();
+    // The bloc refuses with a toast; no point asking first during a call.
+    final now = bloc.state;
+    if (now is MyProfileLoaded && now.presenceLocked) {
+      bloc.add(const MyProfileSignOutRequested());
+      return;
+    }
     final yes = await showConfirmDialog(
       context,
       title: l10n.profileMyProfileSignOutTitle,
@@ -60,7 +66,8 @@ class MyProfilePage extends StatelessWidget {
     return BlocConsumer<MyProfileBloc, MyProfileState>(
       listenWhen: (previous, current) =>
           current is MyProfilePresenceFailed ||
-          current is MyProfilePresenceSaved,
+          current is MyProfilePresenceSaved ||
+          current is MyProfileSignOutRefused,
       listener: (context, state) {
         if (state is MyProfilePresenceFailed) {
           final bloc = context.read<MyProfileBloc>();
@@ -78,6 +85,8 @@ class MyProfilePage extends StatelessWidget {
           } else {
             toast();
           }
+        } else if (state is MyProfileSignOutRefused) {
+          AppToast.error(context, l10n.signOutInCallToast);
         } else if (state is MyProfilePresenceSaved) {
           ringDeviceRetryDone(context.read<MyProfileBloc>());
           AppToast.success(
@@ -233,7 +242,7 @@ class MyProfilePage extends StatelessWidget {
           child: _PresenceSwitch(
             skeleton: inPageSkeleton(context),
             value: state.online,
-            onChanged: state.presenceBusy
+            onChanged: state.presenceBusy || state.presenceLocked
                 ? null
                 : (value) => context.read<MyProfileBloc>().add(
                     MyProfilePresenceChanged(value),
@@ -245,7 +254,9 @@ class MyProfilePage extends StatelessWidget {
               style: Styles.quicksand14Bold,
             ),
             subtitle: Text(
-              l10n.profileMyProfilePresenceHelp,
+              state.presenceLocked
+                  ? l10n.presenceLockedInCallHint
+                  : l10n.profileMyProfilePresenceHelp,
               style: Styles.quicksand11.copyWith(color: colors.textMuted),
             ),
           ),

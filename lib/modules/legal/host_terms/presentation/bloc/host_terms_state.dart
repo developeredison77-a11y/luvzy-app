@@ -60,3 +60,14 @@ final class HostTermsAcceptFailure extends HostTermsState {
 final class HostTermsSigningOut extends HostTermsState {
   const HostTermsSigningOut([super.document]);
 }
+
+/// Sign out was refused ([failure]: a call is in progress); the page shows it
+/// once as a toast and stays as it was.
+final class HostTermsSignOutRefused extends HostTermsState {
+  const HostTermsSignOutRefused(super.document, this.failure);
+
+  final Failure failure;
+
+  @override
+  List<Object?> get props => [document, failure];
+}

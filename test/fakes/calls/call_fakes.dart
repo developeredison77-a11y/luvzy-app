@@ -333,13 +333,76 @@ class FakeRtc implements RtcEngineGateway, RtcVideoViews {
     if (!_events.isClosed) unawaited(_events.close());
   }
 
-  @override
-  Widget localView() =>
-      const ColoredBox(key: ValueKey('local-view'), color: Colors.indigo);
+  /// Counting views: each view is a stateful widget that records how many are
+  /// mounted (`remoteLive`, peak `remoteMaxLive`) and how often one was
+  /// created (`remoteInits`, `localInits`), to prove a view is never rebuilt
+  /// or mounted twice.
+  bool countViews = false;
+  int remoteInits = 0;
+  int remoteLive = 0;
+  int remoteMaxLive = 0;
+  int localInits = 0;
+  int localLive = 0;
 
   @override
-  Widget remoteView({required int uid, required String channel}) =>
-      const ColoredBox(key: ValueKey('remote-view'), color: Colors.teal);
+  Widget localView() => countViews
+      ? _CountingView(
+          key: const ValueKey('local-view'),
+          color: Colors.indigo,
+          onInit: () {
+            localInits++;
+            localLive++;
+          },
+          onDispose: () => localLive--,
+        )
+      : const ColoredBox(key: ValueKey('local-view'), color: Colors.indigo);
+
+  @override
+  Widget remoteView({required int uid, required String channel}) => countViews
+      ? _CountingView(
+          key: const ValueKey('remote-view'),
+          color: Colors.teal,
+          onInit: () {
+            remoteInits++;
+            remoteLive++;
+            if (remoteLive > remoteMaxLive) remoteMaxLive = remoteLive;
+          },
+          onDispose: () => remoteLive--,
+        )
+      : const ColoredBox(key: ValueKey('remote-view'), color: Colors.teal);
+}
+
+class _CountingView extends StatefulWidget {
+  const _CountingView({
+    required this.color,
+    required this.onInit,
+    required this.onDispose,
+    super.key,
+  });
+
+  final Color color;
+  final VoidCallback onInit;
+  final VoidCallback onDispose;
+
+  @override
+  State<_CountingView> createState() => _CountingViewState();
+}
+
+class _CountingViewState extends State<_CountingView> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(color: widget.color);
 }
 
 /// An engine whose join fails.
@@ -452,4 +515,28 @@ class FakeCallAlertsPreferences implements CallAlertsPreferences {
 
   @override
   Future<void> dismissBatteryAdvice() async => batteryDismissed = true;
+}
+
+/// The device lock screen: [locked] says whether it is up, [dismissResult]
+/// what the member answers when asked to unlock. Every visibility report of
+/// the call page is logged.
+class FakeCallKeyguard implements CallKeyguard {
+  bool locked = false;
+  bool dismissResult = true;
+  int dismissRequests = 0;
+  final visibility = <bool>[];
+
+  @override
+  Future<bool> isLocked() async => locked;
+
+  @override
+  Future<bool> requestDismiss() async {
+    dismissRequests++;
+    if (dismissResult) locked = false;
+    return dismissResult;
+  }
+
+  @override
+  Future<void> setCallScreenVisible(bool visible) async =>
+      visibility.add(visible);
 }

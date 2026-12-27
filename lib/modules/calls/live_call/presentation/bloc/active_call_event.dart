@@ -75,6 +75,12 @@ final class ActiveCallReset extends ActiveCallEvent {
   const ActiveCallReset();
 }
 
+/// The member signed out or the session ended: hang up a running call, then
+/// reset without a summary (there is nobody left to show it to).
+final class ActiveCallSessionEnded extends ActiveCallEvent {
+  const ActiveCallSessionEnded();
+}
+
 /// Open the system settings after microphone/camera access was turned off.
 final class ActiveCallPermissionSettingsRequested extends ActiveCallEvent {
   const ActiveCallPermissionSettingsRequested();

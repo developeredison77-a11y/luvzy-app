@@ -35,6 +35,9 @@ class FakeAuthRepository implements AuthRepository {
       testBoy;
   Future<void> Function(ProfileSetup setup) onCompleteSetup = (_) async {};
 
+  /// Runs before [signOut] ends the session (throw to fail it).
+  Future<void> Function()? onSignOut;
+
   int refreshCalls = 0;
   int signOutCalls = 0;
   final requestedPhones = <String>[];
@@ -130,6 +133,7 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Future<void> signOut() async {
     signOutCalls++;
+    await onSignOut?.call();
     emit(const SessionEnded());
   }
 

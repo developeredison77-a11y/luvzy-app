@@ -7,10 +7,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../../core/errors/failure.dart';
 import '../../../../../core/text/text.dart';
+import '../../../../../core/navigation/app_route_observer.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/widgets/app_toast.dart';
-import '../../../../../shared/widgets/confirm_dialog.dart';
+import '../../../call_dock/presentation/bloc/call_dock_bloc.dart';
+import '../../../call_dock/presentation/bloc/call_dock_event.dart';
 import '../../../call_summary/presentation/bloc/call_summary_bloc.dart';
 import '../../../call_summary/presentation/bloc/call_summary_event.dart';
 import '../../../call_summary/presentation/bloc/call_summary_state.dart';
@@ -42,10 +44,19 @@ class LiveCallPage extends StatefulWidget {
   State<LiveCallPage> createState() => _LiveCallPageState();
 }
 
-class _LiveCallPageState extends State<LiveCallPage> {
+class _LiveCallPageState extends State<LiveCallPage> with RouteAware {
   late final ActiveCallBloc _bloc;
   late final CallPipBloc _pipBloc;
+  late final CallDockBloc _dockBloc;
   bool _left = false;
+
+  // Tap on the small video swaps the big and the small one on this device only.
+  bool _swapped = false;
+
+  // Keep each video view's element alive while it moves between the big and
+  // the small slot: a rebuilt AgoraVideoView would flash black.
+  final _remoteSlot = GlobalKey();
+  final _localSlot = GlobalKey();
 
   // A call that never connected ended while the window was a Picture-in-
   // Picture window: the toast and the close wait until it is expanded.
@@ -77,6 +88,8 @@ class _LiveCallPageState extends State<LiveCallPage> {
     super.initState();
     _bloc = context.read<ActiveCallBloc>();
     _pipBloc = context.read<CallPipBloc>();
+    _dockBloc = context.read<CallDockBloc>()
+      ..add(const CallDockScreenAttached());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _syncPipEligibility();
@@ -89,20 +102,42 @@ class _LiveCallPageState extends State<LiveCallPage> {
     });
   }
 
+  PageRoute<dynamic>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic> && route != _route) {
+      appRouteObserver.unsubscribe(this);
+      _route = route;
+      appRouteObserver.subscribe(this, route);
+    }
+  }
+
+  /// A page over the call page (a notification tap, the wallet) means the
+  /// call screen is no longer what is on screen: the native side must not keep
+  /// the app over the lock screen for it. Dialogs and sheets are not pages.
+  @override
+  void didPushNext() {
+    if (!_dockBloc.isClosed) _dockBloc.add(const CallDockScreenCovered(true));
+  }
+
+  @override
+  void didPopNext() {
+    if (!_dockBloc.isClosed) _dockBloc.add(const CallDockScreenCovered(false));
+  }
+
   @override
   void dispose() {
+    appRouteObserver.unsubscribe(this);
     AppToast.dismiss(tag: _alertTag);
     if (!_pipBloc.isClosed) {
       _pipBloc.add(const CallPipEligibilityChanged(false));
     }
-    // Never leave a call running without its screen. Deferred because state
-    // must not change while the widget tree is being torn down.
-    if (_bloc.state.isActive) {
-      final bloc = _bloc;
-      scheduleMicrotask(() {
-        if (!bloc.isClosed) bloc.add(const ActiveCallHangUpRequested());
-      });
-    }
+    // Leaving this screen never ends the call: the floating call window takes
+    // over (the dock learns that no call page is on screen any more).
+    if (!_dockBloc.isClosed) _dockBloc.add(const CallDockScreenDetached());
     super.dispose();
   }
 
@@ -195,6 +230,9 @@ class _LiveCallPageState extends State<LiveCallPage> {
   }
 
   void _close() {
+    // Tell the dock the page is going (a call that starts meanwhile may still
+    // need a full screen once this one is gone).
+    if (!_dockBloc.isClosed) _dockBloc.add(const CallDockScreenLeaving());
     final navigator = Navigator.of(context);
     if (navigator.canPop()) {
       navigator.pop();
@@ -210,6 +248,16 @@ class _LiveCallPageState extends State<LiveCallPage> {
     if (!mounted || _walletOpen || _left) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
     _walletOpen = true;
+    // The wallet reaches the rest of the app: with the lock screen up the phone
+    // is unlocked first, and a cancelled unlock keeps the call screen as it is.
+    final allowed = await _unlock();
+    if (!allowed ||
+        !mounted ||
+        _left ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      _walletOpen = false;
+      return;
+    }
     _syncPipEligibility();
     AppToast.dismiss(tag: _alertTag);
     try {
@@ -545,43 +593,53 @@ class _LiveCallPageState extends State<LiveCallPage> {
     );
   }
 
-  bool _endAsked = false;
-
-  /// System Back never ends the call by itself. A device that can float the
-  /// call minimizes it; otherwise Back asks first and only the explicit
-  /// confirmation hangs up.
+  /// System Back never ends the call: it minimizes it into the floating call
+  /// window over the app. Only End (here or in the window) hangs up.
   Future<void> _onBack() async {
     final state = _bloc.state;
-    if (_endAsked) return;
     if (!state.isActive) {
       // Nothing is running on this screen any more: Back is never a dead end.
       if (!_left) _close();
       return;
     }
     if (state is! ActiveCallRinging && state is! ActiveCallOngoing) return;
-    final pip = _pipBloc.state;
-    if (pip is CallPipFullScreen && pip.canMinimize) {
-      _pipBloc.add(const CallPipMinimizeRequested());
+    _minimize();
+  }
+
+  bool _minimizing = false;
+
+  /// Asks the dock whether the rest of the app may be reached. With the lock
+  /// screen up the phone is unlocked first; false means the member cancelled
+  /// (or the unlock failed) and this screen must stay as it is.
+  Future<bool> _unlock() {
+    final answer = Completer<bool>();
+    _dockBloc.add(CallDockMinimizeRequested(answer.complete));
+    return answer.future;
+  }
+
+  /// Leaves this screen with the call still running. The dock shows the
+  /// floating window once the page is gone. A cancelled unlock keeps this
+  /// screen as it is (the rest of the app is never reachable behind a lock
+  /// screen).
+  void _minimize() {
+    if (!mounted || _left || _minimizing) return;
+    // Something (the wallet) covers this screen: Back belongs to it.
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    // A maintenance or update block waits for this call to end: the rest of
+    // the app would only show errors, so the call screen stays.
+    if (_dockBloc.minimizeBlockedByAppStatus) {
+      AppToast.error(context, appText.callsDockMinimizeBlockedByAppStatus);
       return;
     }
-    _endAsked = true;
-    final l10n = appText;
-    final end = await showConfirmDialog(
-      context,
-      title: l10n.callsBackEndTitle,
-      message: l10n.callsBackEndMessage,
-      confirm: l10n.callsScreenEndCall,
+    _minimizing = true;
+    _dockBloc.add(
+      CallDockMinimizeRequested((allowed) {
+        _minimizing = false;
+        if (!allowed || !mounted || _left) return;
+        if (ModalRoute.of(context)?.isCurrent != true) return;
+        _close();
+      }),
     );
-    _endAsked = false;
-    // The call ended while the dialog covered this screen: close it now.
-    if (mounted && _closePending) {
-      _closePending = false;
-      _close();
-      return;
-    }
-    if (end == true && mounted && !_bloc.isClosed && _bloc.state.isActive) {
-      _bloc.add(const ActiveCallHangUpRequested());
-    }
   }
 
   /// "Call ended", with the talk time when there was one.
@@ -797,8 +855,9 @@ class _LiveCallPageState extends State<LiveCallPage> {
           return Stack(
             fit: StackFit.expand,
             children: [
+              // PiP always shows the peer, whatever the swap says.
               if (pipVideo)
-                remote
+                KeyedSubtree(key: _remoteSlot, child: remote)
               else
                 CallPipCard(
                   name: peerName,
@@ -856,11 +915,21 @@ class _LiveCallPageState extends State<LiveCallPage> {
             : (gap / basePreview.height).clamp(0.6, 1.0);
         final previewSize = basePreview * fit;
         WidgetsBinding.instance.addPostFrameCallback((_) => _measureSections());
+        // Both videos exist: a tap on the small one swaps them (this device
+        // only; nothing is sent to the engine or the other side).
+        final canSwap = showRemote && local != null && !view.ending;
+        final swapped = _swapped && canSwap;
+        final Widget? remoteSlot = showRemote
+            ? KeyedSubtree(key: _remoteSlot, child: remote)
+            : null;
+        final Widget? localSlot = local == null
+            ? null
+            : KeyedSubtree(key: _localSlot, child: local);
         return Stack(
           fit: StackFit.expand,
           children: [
             if (showRemote) ...[
-              remote,
+              swapped ? localSlot! : remoteSlot!,
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -895,14 +964,8 @@ class _LiveCallPageState extends State<LiveCallPage> {
                             subtitle: subtitle,
                             chip: chip,
                             chipColor: chipColor,
-                            onMinimize:
-                                pip is CallPipFullScreen &&
-                                    pip.canMinimize &&
-                                    payload != null &&
-                                    !view.ending
-                                ? () => context.read<CallPipBloc>().add(
-                                    const CallPipMinimizeRequested(),
-                                  )
+                            onMinimize: payload != null && !view.ending
+                                ? _minimize
                                 : null,
                           ),
                           CoinPill(
@@ -1022,7 +1085,14 @@ class _LiveCallPageState extends State<LiveCallPage> {
                     (bottomHeight ??
                         (compact ? 96 : 224) * (0.7 + 0.3 * scale)) +
                     8,
-                child: local ?? PreviewPlaceholder(cameraOff: view.cameraOff),
+                onTap: canSwap
+                    ? () => setState(() => _swapped = !_swapped)
+                    : null,
+                tapSemantic: canSwap ? l10n.callsVideoSwapSemantic : null,
+                child: swapped
+                    ? remoteSlot!
+                    : (localSlot ??
+                          PreviewPlaceholder(cameraOff: view.cameraOff)),
               ),
           ],
         );

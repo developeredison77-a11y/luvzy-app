@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../shared/widgets/boot_view.dart';
 import '../composition/app_module.dart';
 import 'app_back_handler.dart';
+import 'app_route_observer.dart';
 import 'app_routes.dart';
 
 /// The app's [GoRouter], built from every module's routes. Core never
@@ -23,6 +24,7 @@ class AppNavigator {
       initialLocation: initialLocation,
       routes: _routes(),
       redirect: _redirect,
+      observers: [appRouteObserver],
     );
   }
 

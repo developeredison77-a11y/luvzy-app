@@ -12,6 +12,8 @@ import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../core/push/push_registrar.dart';
 import '../../injection_container.dart';
+import '../app_status/gate/presentation/bloc/app_status_bloc.dart';
+import '../app_status/gate/presentation/bloc/app_status_state.dart';
 import '../wallet/purchase/presentation/bloc/purchase_bloc.dart';
 import 'call_alerts/presentation/bloc/call_alerts_bloc.dart';
 import 'call_alerts/presentation/bloc/call_alerts_event.dart';
@@ -23,6 +25,7 @@ import 'data/datasources/call_remote_data_source.dart';
 import 'data/repositories/call_repository_impl.dart';
 import 'data/services/agora_rtc_engine_gateway.dart';
 import 'data/services/method_channel_call_background_service.dart';
+import 'data/services/method_channel_call_keyguard.dart';
 import 'data/services/method_channel_call_picture_in_picture.dart';
 import 'data/services/method_channel_call_ringback.dart';
 import 'data/services/method_channel_incoming_call_system_ui.dart';
@@ -70,6 +73,7 @@ import 'domain/usecases/skip_call_rating.dart';
 import 'domain/usecases/start_call.dart';
 import 'domain/usecases/watch_call_activity.dart';
 import 'domain/usecases/watch_call_changes.dart';
+import 'call_dock/presentation/bloc/call_dock_bloc.dart';
 import 'incoming/presentation/bloc/incoming_call_bloc.dart';
 import 'random/presentation/bloc/random_match_bloc.dart';
 import 'random/presentation/bloc/random_match_event.dart';
@@ -119,6 +123,7 @@ class CallsModule extends AppModule {
         MethodChannelCallPictureInPicture.new,
       )
       ..registerLazySingleton<CallRingback>(MethodChannelCallRingback.new)
+      ..registerLazySingleton<CallKeyguard>(MethodChannelCallKeyguard.new)
       ..registerLazySingleton<IncomingCallSystemUi>(
         MethodChannelIncomingCallSystemUi.new,
       )
@@ -203,6 +208,16 @@ class CallsModule extends AppModule {
       )
       ..registerLazySingleton(
         () => CallPipBloc(pictureInPicture: sl()),
+        dispose: (bloc) => bloc.close(),
+      )
+      ..registerLazySingleton(
+        () => CallDockBloc(
+          keyguard: sl(),
+          appBlockDeferred: () {
+            final status = sl<AppStatusBloc>().state;
+            return status is AppStatusBlocked && status.deferred;
+          },
+        ),
         dispose: (bloc) => bloc.close(),
       )
       ..registerLazySingleton(
@@ -315,6 +330,7 @@ class CallsModule extends AppModule {
     BlocProvider<CallPipBloc>.value(
       value: sl<CallPipBloc>()..add(const CallPipStarted()),
     ),
+    BlocProvider<CallDockBloc>.value(value: sl<CallDockBloc>()),
     BlocProvider<IncomingCallBloc>.value(
       value: sl<IncomingCallBloc>()..add(const IncomingCallStarted()),
     ),
@@ -345,5 +361,7 @@ class CallsModule extends AppModule {
   Future<void> onSessionEnded() async {
     sl<CallRepository>().updateSession(null);
     sl<IncomingCallBloc>().add(const IncomingCallSessionEnded());
+    // A call never outlives the session: hang up and clear the floating window.
+    sl<ActiveCallBloc>().add(const ActiveCallSessionEnded());
   }
 }

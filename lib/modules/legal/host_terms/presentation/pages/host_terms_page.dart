@@ -41,6 +41,8 @@ class _HostTermsPageState extends State<HostTermsPage> {
         AppToast.success(context, l10n.legalHostTermsAccepted);
         // From the waiting page: back to it. Otherwise the gate moves on.
         if (context.canPop()) context.pop();
+      case HostTermsSignOutRefused(:final failure):
+        AppToast.error(context, l10n.failureMessage(failure));
       case HostTermsAcceptFailure(:final failure, :final outdated):
         if (outdated) {
           setState(() => _agreed = false);
@@ -83,9 +85,10 @@ class _HostTermsPageState extends State<HostTermsPage> {
         top: false,
         child: BlocConsumer<HostTermsBloc, HostTermsState>(
           listenWhen: (previous, current) =>
-              previous is HostTermsAccepting &&
-              (current is HostTermsAccepted ||
-                  current is HostTermsAcceptFailure),
+              current is HostTermsSignOutRefused ||
+              (previous is HostTermsAccepting &&
+                  (current is HostTermsAccepted ||
+                      current is HostTermsAcceptFailure)),
           listener: _onState,
           builder: (context, state) {
             final bloc = context.read<HostTermsBloc>();

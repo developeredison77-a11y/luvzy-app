@@ -39,6 +39,7 @@ final class MyProfileLoaded extends MyProfileState {
     this.ratings,
     this.presenceBusy = false,
     this.signingOut = false,
+    this.presenceLocked = false,
   });
 
   final MyProfile profile;
@@ -51,6 +52,9 @@ final class MyProfileLoaded extends MyProfileState {
   final bool presenceBusy;
   final bool signingOut;
 
+  /// A host in a call cannot change her status; the switch is disabled.
+  final bool presenceLocked;
+
   @override
   List<Object?> get props => [
     profile,
@@ -59,6 +63,7 @@ final class MyProfileLoaded extends MyProfileState {
     ratings,
     presenceBusy,
     signingOut,
+    presenceLocked,
   ];
 }
 
@@ -69,6 +74,7 @@ final class MyProfilePresenceSaved extends MyProfileLoaded {
     required super.photoReview,
     required super.online,
     super.ratings,
+    super.presenceLocked,
   });
 }
 
@@ -80,10 +86,23 @@ final class MyProfilePresenceFailed extends MyProfileLoaded {
     required super.photoReview,
     required super.online,
     super.ratings,
+    super.presenceLocked,
   });
 
   final Failure failure;
 
   @override
   List<Object?> get props => [...super.props, failure];
+}
+
+/// Sign out was refused because a call is in progress (shown once as a
+/// toast); the call keeps running.
+final class MyProfileSignOutRefused extends MyProfileLoaded {
+  const MyProfileSignOutRefused({
+    required super.profile,
+    required super.photoReview,
+    required super.online,
+    super.ratings,
+    super.presenceLocked,
+  });
 }

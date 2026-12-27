@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
+import '../../../../../core/media/megabytes.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/style/app_colors.dart';
 import '../../../../../shared/style/palette.dart';
@@ -58,13 +59,24 @@ class EditProfilePage extends StatelessWidget {
               ? l10n.profilePhotoSubmitted
               : l10n.profilePhotoUpdated,
         );
-      case EditProfilePhotoFailed(:final failure):
+      case EditProfilePhotoFailed(
+        :final failure,
+        :final limit,
+        :final unsupportedType,
+        :final photo,
+      ):
         AppToast.error(
           context,
-          failure == null
-              ? l10n.profilePhotoTooLarge
-              : failure.fieldErrors['profile_image']?.first ??
-                    l10n.failureMessage(failure),
+          failure != null
+              ? failure.fieldErrors['profile_image']?.first ??
+                    l10n.failureMessage(failure)
+              : unsupportedType
+              ? l10n.profilePhotoUnsupportedType(
+                  photo.uploadLimits.imageFormatLabel,
+                )
+              : limit != null
+              ? l10n.profilePhotoTooLarge(megabytes(limit))
+              : l10n.errorsValidation,
         );
       default:
         break;

@@ -9,6 +9,7 @@ import '../../../../../shared/style/glass.dart';
 import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_header_base.dart';
+import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/confirm_dialog.dart';
 import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/skeletons.dart';
@@ -61,6 +62,7 @@ class ShellHeader extends StatelessWidget {
           _PresenceDot(
             online: ready.online,
             busy: ready.presenceBusy,
+            locked: ready.presenceLocked,
             onToggle: () => context.read<ShellBloc>().add(
               ShellPresenceToggled(!ready.online),
             ),
@@ -124,11 +126,13 @@ class _PresenceDot extends StatelessWidget {
   const _PresenceDot({
     required this.online,
     required this.busy,
+    required this.locked,
     required this.onToggle,
   });
 
   final bool online;
   final bool busy;
+  final bool locked;
   final VoidCallback onToggle;
 
   Future<void> _confirm(BuildContext context) async {
@@ -156,7 +160,7 @@ class _PresenceDot extends StatelessWidget {
         ? text.commonPresenceOnline
         : text.commonPresenceOffline;
     return Tooltip(
-      message: label,
+      message: locked ? text.presenceLockedInCallHint : label,
       child: Semantics(
         button: true,
         toggled: online,
@@ -164,13 +168,17 @@ class _PresenceDot extends StatelessWidget {
         label: text.commonPresenceOnline,
         excludeSemantics: true,
         child: InkWell(
-          onTap: busy ? null : () => _confirm(context),
+          onTap: busy
+              ? null
+              : locked
+              ? () => AppToast.info(context, text.presenceLockedInCallToast)
+              : () => _confirm(context),
           customBorder: const StadiumBorder(),
           child: SizedBox(
             width: AppDimens.minTapTarget,
             height: AppDimens.minTapTarget,
             child: Center(
-              child: _MiniSwitch(on: online, dim: busy),
+              child: _MiniSwitch(on: online, dim: busy || locked),
             ),
           ),
         ),

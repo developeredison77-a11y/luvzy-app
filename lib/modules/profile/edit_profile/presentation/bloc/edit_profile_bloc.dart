@@ -154,8 +154,14 @@ class EditProfileBloc extends Bloc<EditProfileEvent, EditProfileState> {
   ) async {
     final ready = _ready();
     if (ready == null || _uploading) return;
-    if (event.file.tooLarge) {
-      emit(EditProfilePhotoFailed.of(ready));
+    final limits = _photo.uploadLimits;
+    final extension = event.file.extension;
+    if (extension.isNotEmpty && !limits.allowsImageExtension(extension)) {
+      emit(EditProfilePhotoFailed.of(ready, unsupportedType: true));
+      return;
+    }
+    if (event.file.exceeds(limits.maxImageBytes)) {
+      emit(EditProfilePhotoFailed.of(ready, limit: limits.maxImageBytes));
       return;
     }
     _uploading = true;
@@ -165,6 +171,7 @@ class EditProfileBloc extends Bloc<EditProfileEvent, EditProfileState> {
       var status = ProfilePhotoStatus(
         review: review,
         photoUrl: _photo.photoUrl,
+        uploadLimits: _photo.uploadLimits,
       );
       try {
         final fresh = await _getPhotoStatus();
@@ -172,6 +179,7 @@ class EditProfileBloc extends Bloc<EditProfileEvent, EditProfileState> {
           review: review,
           reason: fresh.reason,
           photoUrl: fresh.photoUrl,
+          uploadLimits: fresh.uploadLimits,
         );
       } on Failure {
         // The upload itself succeeded; show the outcome without the refresh.

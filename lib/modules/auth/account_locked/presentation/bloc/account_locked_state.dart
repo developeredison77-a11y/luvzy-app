@@ -33,3 +33,8 @@ final class AccountLockedCheckFailure extends AccountLockedState {
 final class AccountLockedSigningOut extends AccountLockedState {
   const AccountLockedSigningOut({super.lastChecked});
 }
+
+/// Sign out was refused because a call is running (the page shows a toast).
+final class AccountLockedSignOutRefused extends AccountLockedState {
+  const AccountLockedSignOutRefused({super.lastChecked});
+}

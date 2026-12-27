@@ -107,4 +107,33 @@ void main() {
 
     expect(await presence(true), isTrue);
   });
+
+  test(
+    'a call in progress refuses both directions without any request',
+    () async {
+      var inCall = true;
+      final presence = SetPresence(
+        profile.repository,
+        beforeOnline: () async => log.add('before'),
+        callInProgress: () => inCall,
+      );
+
+      for (final online in [true, false]) {
+        await expectLater(
+          presence(online),
+          throwsA(
+            isA<Failure>()
+                .having((f) => f.kind, 'kind', FailureKind.conflict)
+                .having((f) => f.code, 'code', SetPresence.lockedInCall),
+          ),
+        );
+      }
+      expect(log, isEmpty);
+      expect(kit.adapter.sent('PATCH', '/home/presence'), isEmpty);
+
+      inCall = false;
+      kit.adapter.reply('PATCH', '/home/presence', 200, {'online': false});
+      expect(await presence(false), isFalse);
+    },
+  );
 }

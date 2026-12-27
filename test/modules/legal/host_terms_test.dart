@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:luvzy_app/core/errors/call_lock_codes.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/account.dart';
@@ -199,6 +200,37 @@ void main() {
       legal.onAccept = (_) async {};
       bloc.add(const HostTermsAcceptRequested('2026-11-24'));
       await bloc.stream.firstWhere((s) => s is HostTermsAccepted);
+    });
+
+    test('sign out is refused during a call, every time', () async {
+      var inCall = true;
+      final bloc = HostTermsBloc(
+        getLegalDocument: GetLegalDocument(legal),
+        acceptHostTerms: AcceptHostTerms(legal),
+        refreshSession: RefreshSession(auth),
+        signOut: SignOut(auth, callInProgress: () => inCall),
+      );
+      addTearDown(bloc.close);
+      bloc.add(const HostTermsStarted());
+      await bloc.stream.firstWhere((s) => s is HostTermsReady);
+      const refusal = Failure(
+        FailureKind.conflict,
+        code: CallLockCodes.signOutInCall,
+      );
+      final seen = <HostTermsState>[];
+      final sub = bloc.stream.listen(seen.add);
+      for (var i = 0; i < 2; i++) {
+        bloc.add(const HostTermsSignOutRequested());
+        await settle();
+      }
+      unawaited(sub.cancel());
+      expect(auth.signOutCalls, 0);
+      expect(seen.whereType<HostTermsSignOutRefused>().length, 2);
+      expect(bloc.state, const HostTermsSignOutRefused(testTerms, refusal));
+      inCall = false;
+      bloc.add(const HostTermsSignOutRequested());
+      await settle();
+      expect(auth.signOutCalls, 1);
     });
 
     test('sign out', () async {

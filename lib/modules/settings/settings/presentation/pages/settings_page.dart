@@ -173,9 +173,14 @@ class SettingsPage extends StatelessWidget {
             if (state.isGirl)
               SettingsToggleTile(
                 title: l10n.settingsScreenOnlineTitle,
-                description: l10n.settingsScreenOnlineDescription,
+                description: state.presenceLocked
+                    ? l10n.presenceLockedInCallHint
+                    : l10n.settingsScreenOnlineDescription,
                 value: state.online,
-                onChanged: state.presenceBusy || state.signingOut
+                onChanged:
+                    state.presenceBusy ||
+                        state.signingOut ||
+                        state.presenceLocked
                     ? null
                     : (value) => bloc.add(SettingsPresenceToggled(value)),
               ),

@@ -1,12 +1,13 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/media/upload_limits.dart';
 import 'story.dart';
 import 'story_media_file.dart';
 import 'story_settings.dart';
 
 /// Why a chosen file cannot be shared as a story.
 enum StoryMediaProblem {
-  /// Not a JPG, PNG or WebP image, or an MP4 or WebM video.
+  /// Not an image or video type the server lists in its upload limits.
   unsupportedType,
   empty,
   imageTooLarge,
@@ -30,23 +31,21 @@ class StoryMediaIssue extends Equatable {
 /// effective limits. The server stays the judge: a limit it did not state
 /// is not checked here.
 abstract final class StoryMediaCheck {
-  static const imageTypes = {'jpg', 'jpeg', 'png', 'webp'};
-  static const videoTypes = {'mp4', 'webm'};
-
   /// Whether [filename] has an extension the server does not accept (a file
   /// without any extension is judged by the server).
-  static bool unsupportedExtension(String filename) {
+  static bool unsupportedExtension(String filename, UploadLimits limits) {
     final dot = filename.lastIndexOf('.');
     if (dot < 0 || dot == filename.length - 1) return false;
     final extension = filename.substring(dot + 1).toLowerCase();
-    return !imageTypes.contains(extension) && !videoTypes.contains(extension);
+    return !limits.allowsImageExtension(extension) &&
+        !limits.allowsVideoExtension(extension);
   }
 
   static StoryMediaIssue? validate(
     StoryMediaFile file,
     StorySettings settings,
   ) {
-    if (unsupportedExtension(file.filename)) {
+    if (unsupportedExtension(file.filename, settings.uploadLimits)) {
       return const StoryMediaIssue(StoryMediaProblem.unsupportedType);
     }
     if (file.sizeBytes <= 0) {

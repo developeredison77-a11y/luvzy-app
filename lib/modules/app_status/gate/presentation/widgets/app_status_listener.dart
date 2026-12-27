@@ -93,7 +93,7 @@ class _AppStatusListenerState extends State<AppStatusListener> {
               ),
               const SizedBox(height: 24),
               ConfirmDialogActions(
-                cancel: appText.appStatusLater,
+                cancel: appText.appStatusSkip,
                 confirm: appText.appStatusUpdateNow,
                 onCancel: () => Navigator.pop(dialogContext),
                 onConfirm: () => bloc.add(const AppStatusStoreOpenRequested()),
@@ -105,7 +105,7 @@ class _AppStatusListenerState extends State<AppStatusListener> {
     ).whenComplete(() {
       _dialogOpen = false;
       _dialogRoute = null;
-      // Closed by Later or Back: postpone this version (no-op when the
+      // Closed by Skip or Back: postpone this version (no-op when the
       // update is gone already).
       if (bloc.state is AppStatusOptionalUpdate) {
         bloc.add(const AppStatusLaterTapped());

@@ -31,6 +31,7 @@ class NotificationTaps {
     NotificationOpenedReporter? reportOpened,
     NotificationForegroundPresenter? presentForeground,
     bool Function()? isCallActive,
+    Future<bool> Function()? requestUnlock,
     this.retryDelay = const Duration(milliseconds: 250),
     this.maxWait = const Duration(seconds: 10),
   }) : _source = source,
@@ -39,7 +40,8 @@ class NotificationTaps {
        _isSignedIn = isSignedIn,
        _reportOpened = reportOpened,
        _presentForeground = presentForeground,
-       _isCallActive = isCallActive;
+       _isCallActive = isCallActive,
+       _requestUnlock = requestUnlock;
 
   final NotificationTapSource _source;
   final NotificationRouteOpener _go;
@@ -48,6 +50,7 @@ class NotificationTaps {
   final NotificationOpenedReporter? _reportOpened;
   final NotificationForegroundPresenter? _presentForeground;
   final bool Function()? _isCallActive;
+  final Future<bool> Function()? _requestUnlock;
   final Duration retryDelay;
   final Duration maxWait;
 
@@ -92,7 +95,7 @@ class NotificationTaps {
       // hangs up. Push full-screen pages on top so Back returns to the call.
       // A shell page pushed over a top-level route duplicates the shell
       // page key, so it is skipped: the call screen stays.
-      if (!destination.shell) _push(destination.path);
+      if (!destination.shell) unawaited(_pushOverCall(destination.path));
     } else if (parent != null) {
       _go(parent);
       _push(destination.path);
@@ -104,6 +107,22 @@ class NotificationTaps {
     if (id != null && reporter != null) {
       unawaited(reporter(id).catchError((Object _) {}));
     }
+  }
+
+  /// With the lock screen up the page behind the call must not open before
+  /// the phone is unlocked: a cancelled unlock opens nothing.
+  Future<void> _pushOverCall(String path) async {
+    final unlock = _requestUnlock;
+    if (unlock != null) {
+      var allowed = false;
+      try {
+        allowed = await unlock();
+      } on Object {
+        allowed = false;
+      }
+      if (!allowed) return;
+    }
+    _push(path);
   }
 
   void _onEvent(NotificationTapEvent event) {

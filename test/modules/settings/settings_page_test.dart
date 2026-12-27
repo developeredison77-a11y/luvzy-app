@@ -10,10 +10,12 @@ import 'package:luvzy_app/app.dart';
 import 'package:luvzy_app/core/api/dio_api_client.dart';
 import 'package:luvzy_app/core/composition/app_module.dart';
 import 'package:luvzy_app/core/config/app_env.dart';
+import 'package:luvzy_app/core/lifecycle/call_activity.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/realtime/reverb_client.dart';
 import 'package:luvzy_app/core/storage/secure_storage_service.dart';
 import 'package:luvzy_app/core/storage/token_store.dart';
+import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/injection_container.dart';
 import 'package:luvzy_app/modules/auth/auth_module.dart';
 import 'package:luvzy_app/modules/legal/legal_module.dart';
@@ -78,7 +80,7 @@ void main() {
       await kit.dispose();
     });
 
-    Future<void> open(WidgetTester tester) async {
+    Future<void> open(WidgetTester tester, {bool inCall = false}) async {
       useTallScreen(tester);
       router = await pumpRouted(
         tester,
@@ -88,7 +90,9 @@ void main() {
           GoRoute(
             path: AppRoutes.settings,
             builder: (context, state) => BlocProvider(
-              create: (_) => settings.bloc()..add(const SettingsStarted()),
+              create: (_) =>
+                  settings.bloc(callInProgress: () => inCall)
+                    ..add(const SettingsStarted()),
               child: const SettingsPage(),
             ),
           ),
@@ -514,6 +518,34 @@ void main() {
       expect(kit.adapter.sent('POST', '/auth/logout'), hasLength(1));
       expect(await kit.tokens.read(), isNull);
     });
+
+    testWidgets('during a call the Online switch is off-limits and sign out '
+        'is refused with a toast', (tester) async {
+      settingsRoutes(kit);
+      await open(tester, inCall: true);
+      expect(find.text(appText.presenceLockedInCallHint), findsOneWidget);
+      final tile = find.widgetWithText(
+        SwitchListTile,
+        appText.settingsScreenOnlineTitle,
+      );
+      expect(tester.widget<SwitchListTile>(tile).onChanged, isNull);
+
+      await tester.ensureVisible(find.text('Sign out'));
+      await tester.tap(find.text('Sign out'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(appText.signOutInCallToast), findsOneWidget);
+      // The same refusal again shows its toast again.
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.text(appText.signOutInCallToast), findsNothing);
+      await tester.tap(find.text('Sign out'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(appText.signOutInCallToast), findsOneWidget);
+      expect(kit.adapter.sent('POST', '/auth/logout'), isEmpty);
+      expect(await kit.tokens.read(), isNotNull);
+      await tester.pump(const Duration(seconds: 4));
+    });
   });
 
   group('in the app', () {
@@ -571,6 +603,14 @@ void main() {
           dispose: (client) => client.dispose(),
         )
         ..registerLazySingleton<ReverbClient>(FakeReverbClient.new)
+        // This app has no calls module: no call is ever in progress.
+        ..registerLazySingleton<CallActivity>(
+          () => CallActivity(
+            inProgress: () => false,
+            triggers: const [],
+            end: () {},
+          ),
+        )
         ..allowReassignment = false;
       await tester.runAsync(() async {
         await tester.pumpWidget(const LuvzyApp(modules: modules));

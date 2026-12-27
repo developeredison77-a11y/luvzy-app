@@ -8,6 +8,9 @@ import '../../../../../core/navigation/app_back_handler.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/confirm_dialog.dart';
+import '../../../call_dock/presentation/bloc/call_dock_bloc.dart';
+import '../../../call_dock/presentation/bloc/call_dock_state.dart';
+import '../../../call_dock/presentation/widgets/call_dock_host.dart';
 import '../../../domain/entities/call_outcomes.dart';
 import '../../../domain/entities/call_record.dart';
 import '../../../live_call/presentation/bloc/active_call_bloc.dart';
@@ -59,6 +62,10 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
   VoidCallback? _removeExitHook;
   bool _liveOpen = false;
 
+  /// A call is starting or ringing and no call page has opened for it yet: the
+  /// next time no page is on screen, opening one is retried.
+  bool _needsPage = false;
+
   /// Completes when the live call screen is closed again.
   Future<void>? _livePush;
 
@@ -68,11 +75,14 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
     _removeBackBlocker = widget.backBlockers?.add(
       () => context.read<IncomingCallBloc>().state is IncomingCallRinging,
     );
-    // Back on Home never exits while a call is active: it brings the live
-    // call screen back instead (a notification tap can leave it closed).
+    // Back on Home never exits while a call is active. It does not reopen the
+    // call screen either: the floating call window is the way back to it.
     _removeExitHook = widget.backBlockers?.addExitHook(() {
       if (!context.read<ActiveCallBloc>().state.isActive) return false;
-      _openLiveCall();
+      final toastContext = _navigatorContext;
+      if (toastContext != null) {
+        AppToast.info(toastContext, appText.callsBackOnHomeInCallToast);
+      }
       return true;
     });
     _lifecycle = AppLifecycleListener(
@@ -108,6 +118,8 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
 
   void _openLiveCall() {
     if (_liveOpen) return;
+    // The call page is already on screen (opened by another route).
+    if (context.read<CallDockBloc>().state is CallDockScreenShown) return;
     _liveOpen = true;
     _livePush = widget.router
         .push<void>(AppRoutes.liveCall)
@@ -219,16 +231,42 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
   @override
   Widget build(BuildContext context) => MultiBlocListener(
     listeners: [
+      // A page left by `go` never completes its push future: the dock says
+      // when no call page is open any more.
+      BlocListener<CallDockBloc, CallDockState>(
+        listenWhen: (previous, next) => previous != next,
+        listener: (context, state) {
+          if (state is CallDockScreenShown) {
+            _needsPage = false;
+            return;
+          }
+          _liveOpen = false;
+          final call = context.read<ActiveCallBloc>().state;
+          if (_needsPage &&
+              (call is ActiveCallStarting || call is ActiveCallRinging)) {
+            _openLiveCall();
+          }
+        },
+      ),
       BlocListener<ActiveCallBloc, ActiveCallState>(
         listenWhen: (previous, next) => previous.isActive != next.isActive,
-        listener: (context, state) => context.read<IncomingCallBloc>().add(
-          IncomingCallActiveCallChanged(state.isActive),
-        ),
+        listener: (context, state) {
+          if (!state.isActive) _needsPage = false;
+          context.read<IncomingCallBloc>().add(
+            IncomingCallActiveCallChanged(state.isActive),
+          );
+        },
       ),
       BlocListener<ActiveCallBloc, ActiveCallState>(
         listenWhen: (previous, next) =>
             next is ActiveCallStarting && previous is! ActiveCallStarting,
-        listener: (context, state) => _openLiveCall(),
+        listener: (context, state) {
+          final dock = context.read<CallDockBloc>();
+          // A page that is closing cannot show this call; a page that stays
+          // (a finished call's summary) takes over by itself.
+          _needsPage = dock.state is CallDockScreenHidden || dock.leaving;
+          _openLiveCall();
+        },
       ),
       BlocListener<ActiveCallBloc, ActiveCallState>(
         listenWhen: (previous, next) =>
@@ -279,7 +317,11 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
       builder: (context, state) => Stack(
         fit: StackFit.expand,
         children: [
-          widget.child,
+          CallDockHost(
+            onExpand: _openLiveCall,
+            navigatorContext: () => _navigatorContext,
+            child: widget.child,
+          ),
           if (state case IncomingCallRinging(:final call))
             Positioned.fill(
               child: IncomingCallView(

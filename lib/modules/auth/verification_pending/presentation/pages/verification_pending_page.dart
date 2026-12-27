@@ -38,10 +38,13 @@ class VerificationPendingPage extends StatelessWidget {
       body: SafeArea(
         child: BlocConsumer<VerificationPendingBloc, VerificationPendingState>(
           listenWhen: (previous, current) =>
-              current is VerificationPendingCheckFailure,
+              current is VerificationPendingCheckFailure ||
+              current is VerificationPendingSignOutRefused,
           listener: (context, state) {
             if (state is VerificationPendingCheckFailure) {
               AppToast.error(context, l10n.failureMessage(state.failure));
+            } else if (state is VerificationPendingSignOutRefused) {
+              AppToast.error(context, l10n.signOutInCallToast);
             }
           },
           builder: (context, state) {

@@ -94,8 +94,13 @@ class HostTermsBloc extends Bloc<HostTermsEvent, HostTermsState> {
     Emitter<HostTermsState> emit,
   ) async {
     if (state is HostTermsSigningOut) return;
-    emit(HostTermsSigningOut(state.document));
-    await _signOut();
+    final document = state.document;
+    emit(HostTermsSigningOut(document));
+    try {
+      await _signOut();
+    } on Failure catch (failure) {
+      if (!isClosed) emit(HostTermsSignOutRefused(document, failure));
+    }
   }
 
   static Future<void> _quietly(Future<Object?> Function() call) async {

@@ -259,6 +259,7 @@ class MainActivity : FlutterActivity() {
         val enable = LockScreenPolicy.shouldShow(
             AppVisibility.launchedForCall,
             AppVisibility.callInProgress,
+            AppVisibility.callScreenVisible,
             deadline,
             AppVisibility.launchGraceUntilMs,
             now,

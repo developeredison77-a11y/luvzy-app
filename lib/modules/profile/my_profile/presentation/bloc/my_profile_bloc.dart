@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/errors/failure.dart';
+import '../../../../../core/errors/call_lock_codes.dart';
 import '../../../../auth/domain/usecases/sign_out.dart';
 import '../../../../ratings/domain/entities/host_rating.dart';
 import '../../../../ratings/domain/usecases/get_host_ratings.dart';
@@ -31,6 +32,8 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
     required WatchProfileChanges watchChanges,
     required WatchPresence watchPresence,
     required WatchCallActivity watchCallActivity,
+    bool Function()? callInProgress,
+    Stream<bool>? callInProgressChanges,
   }) : _getMyProfile = getMyProfile,
        _getPhotoStatus = getPhotoStatus,
        _getRatings = getRatings,
@@ -39,12 +42,15 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
        _watchChanges = watchChanges,
        _watchPresence = watchPresence,
        _watchCallActivity = watchCallActivity,
+       _callInProgress = callInProgress ?? _never,
+       _callInProgressChanges = callInProgressChanges,
        super(const MyProfileInitial()) {
     on<MyProfileStarted>(_onStarted);
     on<MyProfileRetried>((event, emit) => _load(emit, showLoading: true));
     on<MyProfileRefreshRequested>(_onRefresh);
     on<MyProfilePresenceChanged>(_onPresence);
     on<MyProfilePresenceApplied>(_onPresenceApplied);
+    on<MyProfileCallInProgressChanged>(_onCallInProgress);
     on<MyProfileSignOutRequested>(_onSignOut);
   }
 
@@ -56,10 +62,16 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
   final WatchProfileChanges _watchChanges;
   final WatchPresence _watchPresence;
   final WatchCallActivity _watchCallActivity;
+  final bool Function() _callInProgress;
+  final Stream<bool>? _callInProgressChanges;
 
   StreamSubscription<void>? _changes;
   StreamSubscription<bool>? _presence;
   StreamSubscription<CallActivity>? _callActivity;
+  StreamSubscription<bool>? _callLock;
+  bool _locked = false;
+
+  static bool _never() => false;
   int _generation = 0;
 
   Future<void> _onStarted(
@@ -81,6 +93,11 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
         add(const MyProfileRefreshRequested());
       }
     });
+    await _callLock?.cancel();
+    _locked = _callInProgress();
+    _callLock = _callInProgressChanges?.listen(
+      (inProgress) => add(MyProfileCallInProgressChanged(inProgress)),
+    );
     await _load(emit, showLoading: true);
   }
 
@@ -130,6 +147,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
           photoReview: review,
           online: profile.online,
           ratings: ratings,
+          presenceLocked: _locked,
         ),
       );
     } on Failure catch (failure) {
@@ -145,12 +163,29 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
   ) async {
     final start = state;
     if (start is! MyProfileLoaded || start.presenceBusy) return;
+    if (_locked) {
+      emit(
+        MyProfilePresenceFailed(
+          failure: const Failure(
+            FailureKind.conflict,
+            code: CallLockCodes.presenceLockedInCall,
+          ),
+          profile: start.profile,
+          photoReview: start.photoReview,
+          online: start.online,
+          ratings: start.ratings,
+          presenceLocked: true,
+        ),
+      );
+      return;
+    }
     emit(
       MyProfileLoaded(
         profile: start.profile,
         photoReview: start.photoReview,
         online: event.online,
         ratings: start.ratings,
+        presenceLocked: _locked,
         presenceBusy: true,
       ),
     );
@@ -164,6 +199,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
           photoReview: current.photoReview,
           online: applied,
           ratings: current.ratings,
+          presenceLocked: _locked,
         ),
       );
     } on Failure catch (failure) {
@@ -176,6 +212,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
           photoReview: current.photoReview,
           online: start.online,
           ratings: current.ratings,
+          presenceLocked: _locked,
         ),
       );
     }
@@ -195,7 +232,28 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
         photoReview: current.photoReview,
         online: event.online,
         ratings: current.ratings,
+        presenceLocked: _locked,
         signingOut: current.signingOut,
+      ),
+    );
+  }
+
+  void _onCallInProgress(
+    MyProfileCallInProgressChanged event,
+    Emitter<MyProfileState> emit,
+  ) {
+    _locked = event.inProgress;
+    final current = state;
+    if (current is! MyProfileLoaded) return;
+    emit(
+      MyProfileLoaded(
+        profile: current.profile,
+        photoReview: current.photoReview,
+        online: current.online,
+        ratings: current.ratings,
+        presenceBusy: current.presenceBusy,
+        signingOut: current.signingOut,
+        presenceLocked: _locked,
       ),
     );
   }
@@ -206,12 +264,36 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
   ) async {
     final start = state;
     if (start is! MyProfileLoaded || start.signingOut) return;
+    if (_callInProgress()) {
+      // A repeated refusal must be a new state or the page shows no second
+      // toast: the plain screen is emitted first.
+      emit(
+        MyProfileLoaded(
+          profile: start.profile,
+          photoReview: start.photoReview,
+          online: start.online,
+          ratings: start.ratings,
+          presenceLocked: _locked,
+        ),
+      );
+      emit(
+        MyProfileSignOutRefused(
+          profile: start.profile,
+          photoReview: start.photoReview,
+          online: start.online,
+          ratings: start.ratings,
+          presenceLocked: _locked,
+        ),
+      );
+      return;
+    }
     emit(
       MyProfileLoaded(
         profile: start.profile,
         photoReview: start.photoReview,
         online: start.online,
         ratings: start.ratings,
+        presenceLocked: _locked,
         signingOut: true,
       ),
     );
@@ -227,6 +309,7 @@ class MyProfileBloc extends Bloc<MyProfileEvent, MyProfileState> {
     await _changes?.cancel();
     await _presence?.cancel();
     await _callActivity?.cancel();
+    await _callLock?.cancel();
     return super.close();
   }
 }

@@ -11,6 +11,8 @@ import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/api/media_auth.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
+import 'package:luvzy_app/modules/calls/call_dock/presentation/bloc/call_dock_bloc.dart';
+import 'package:luvzy_app/modules/calls/call_dock/presentation/bloc/call_dock_state.dart';
 import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_outcomes.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
@@ -147,6 +149,7 @@ Future<_Page> _pump(
         providers: [
           BlocProvider<ActiveCallBloc>.value(value: bloc),
           BlocProvider<CallPipBloc>.value(value: h.pipBloc),
+          BlocProvider<CallDockBloc>.value(value: h.dockBloc),
         ],
         child: MaterialApp.router(
           theme: AppTheme.dark,
@@ -252,23 +255,26 @@ void main() {
       final page = await _pump(tester, _ongoing());
       expect(_ProbeView.inits, 1);
       expect(_ProbeView.disposes, 0);
+      // The slot keeps the view's element alive when it moves; the view is its child.
+      Widget slotChild(Stack stack) =>
+          (stack.children.first as KeyedSubtree).child;
 
       Stack stackOf() => tester.widget<Stack>(
         find.ancestor(of: _remote, matching: find.byType(Stack)).first,
       );
-      expect(identical(stackOf().children.first, page.rtc.probe), isTrue);
+      expect(identical(slotChild(stackOf()), page.rtc.probe), isTrue);
       final element = tester.element(_remote);
 
       await _enterPip(tester, page);
       expect(_remote, findsOneWidget);
-      expect(identical(stackOf().children.first, page.rtc.probe), isTrue);
+      expect(identical(slotChild(stackOf()), page.rtc.probe), isTrue);
       expect(tester.element(_remote), same(element));
       expect(_ProbeView.inits, 1, reason: 'no second remote view mounted');
       expect(_ProbeView.disposes, 0, reason: 'the remote view was not rebuilt');
 
       await _leavePip(tester, page);
       expect(_remote, findsOneWidget);
-      expect(identical(stackOf().children.first, page.rtc.probe), isTrue);
+      expect(identical(slotChild(stackOf()), page.rtc.probe), isTrue);
       expect(tester.element(_remote), same(element));
       expect(_ProbeView.inits, 1);
       expect(_ProbeView.disposes, 0);
@@ -571,9 +577,7 @@ void main() {
   });
 
   group('minimize button', () {
-    testWidgets('shows on a running call when the device can minimize', (
-      tester,
-    ) async {
+    testWidgets('shows on a running call', (tester) async {
       await _pump(tester, _ongoing());
       expect(find.byTooltip('Minimize call'), findsOneWidget);
       await _end(tester);
@@ -587,9 +591,9 @@ void main() {
       await _end(tester);
     });
 
-    testWidgets('is absent when the device cannot minimize', (tester) async {
+    testWidgets('shows even when the device cannot minimize', (tester) async {
       await _pump(tester, _ongoing(), canMinimize: false);
-      expect(find.byTooltip('Minimize call'), findsNothing);
+      expect(find.byTooltip('Minimize call'), findsOneWidget);
       await _end(tester);
     });
 
@@ -613,129 +617,56 @@ void main() {
       await _end(tester);
     });
 
-    testWidgets('a tap asks the platform and leaves the screen as it is', (
-      tester,
-    ) async {
+    testWidgets('a tap leaves the screen, keeps the call and asks no platform '
+        'minimize', (tester) async {
       final page = await _pump(tester, _ongoing());
-      for (final result in CallMinimizeResult.values) {
-        page.pip.minimizeResult = result;
-        await tester.tap(find.byTooltip('Minimize call'));
-        await tester.pump(tick);
-        await tester.pump(tick);
-      }
-      expect(page.pip.minimizes, CallMinimizeResult.values.length);
-      expect(find.byType(LiveCallPage), findsOneWidget);
-      expect(find.byTooltip('Minimize call'), findsOneWidget);
-      expect(find.byTooltip('End call'), findsOneWidget);
+      await tester.tap(find.byTooltip('Minimize call'));
+      await _flush(tester);
+      expect(find.byType(LiveCallPage), findsNothing);
+      expect(find.text('home'), findsOneWidget);
+      expect(page.pip.minimizes, 0);
       expect(page.bloc.hangUps, 0);
+      expect(page.bloc.state.isActive, isTrue);
+      expect(page.h.dockBloc.state, isA<CallDockScreenHidden>());
       await _end(tester);
     });
   });
 
   group('system back', () {
-    testWidgets('minimizes the call instead of hanging up', (tester) async {
-      final page = await _pump(tester, _ongoing());
-      await tester.binding.handlePopRoute();
-      await tester.pump(tick);
-      await tester.pump(tick);
-      expect(page.pip.minimizes, 1);
-      expect(page.bloc.hangUps, 0);
-      expect(find.byType(LiveCallPage), findsOneWidget);
-      await _end(tester);
-    });
-
-    testWidgets('asks before ending when the device cannot minimize', (
-      tester,
-    ) async {
-      final page = await _pump(tester, _ongoing(), canMinimize: false);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.text('End this call?'), findsOneWidget);
-      expect(page.bloc.hangUps, 0);
-      expect(page.pip.minimizes, 0);
-
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(find.text('End this call?'), findsNothing);
-      expect(page.bloc.hangUps, 0);
-      expect(find.byType(LiveCallPage), findsOneWidget);
-
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('End call'),
-        ),
-      );
-      await tester.pump(tick);
-      expect(page.bloc.hangUps, 1);
-      await _end(tester);
-    });
-
-    testWidgets('Back on the dialog closes only the dialog', (tester) async {
-      final page = await _pump(tester, _ongoing(), canMinimize: false);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.text('End this call?'), findsNothing);
-      expect(page.bloc.hangUps, 0);
-      expect(find.byType(LiveCallPage), findsOneWidget);
-      await _end(tester);
-    });
-
-    Future<_Page> openDialogThenEnd(WidgetTester tester) async {
-      final page = await _pump(tester, _ongoing(), canMinimize: false);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.text('End this call?'), findsOneWidget);
-      // The call ends unanswered while the dialog covers the screen.
-      page.bloc.show(const ActiveCallEnded(reason: CallEndReason.noAnswer));
-      await tester.pump(tick);
-      await tester.pump(tick);
-      expect(find.text('End this call?'), findsOneWidget);
-      return page;
-    }
-
-    testWidgets('a call ending under the dialog closes on Cancel', (
-      tester,
-    ) async {
-      final page = await openDialogThenEnd(tester);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(find.byType(LiveCallPage), findsNothing);
-      expect(find.text('home'), findsOneWidget);
-      expect(page.bloc.hangUps, 0);
-      await _end(tester);
-    });
-
-    testWidgets('a call ending under the dialog closes on End', (tester) async {
-      final page = await openDialogThenEnd(tester);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('End call'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byType(LiveCallPage), findsNothing);
-      expect(find.text('home'), findsOneWidget);
-      expect(page.bloc.hangUps, 0);
-      await _end(tester);
-    });
-
-    testWidgets(
-      'a call ending under the dialog closes when Back dismisses it',
-      (tester) async {
-        await openDialogThenEnd(tester);
+    for (final canMinimize in [true, false]) {
+      testWidgets('minimizes into the app instead of hanging up '
+          '(device PiP: $canMinimize)', (tester) async {
+        final page = await _pump(tester, _ongoing(), canMinimize: canMinimize);
+        expect(page.h.dockBloc.state, isA<CallDockScreenShown>());
         await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
+        await _flush(tester);
+        expect(find.text('End this call?'), findsNothing);
         expect(find.byType(LiveCallPage), findsNothing);
         expect(find.text('home'), findsOneWidget);
+        expect(page.pip.minimizes, 0);
+        expect(page.bloc.hangUps, 0);
+        expect(page.bloc.state.isActive, isTrue);
+        expect(page.h.dockBloc.state, isA<CallDockScreenHidden>());
         await _end(tester);
-      },
-    );
+      });
+    }
+
+    testWidgets('a ringing outgoing call minimizes too', (tester) async {
+      final page = await _pump(tester, scriptedState(ringing: true));
+      await tester.binding.handlePopRoute();
+      await _flush(tester);
+      expect(find.text('home'), findsOneWidget);
+      expect(page.bloc.hangUps, 0);
+      await _end(tester);
+    });
+
+    testWidgets('the page never hangs up when it is torn down', (tester) async {
+      final page = await _pump(tester, _ongoing());
+      await _end(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(page.bloc.hangUps, 0);
+      expect(page.bloc.state.isActive, isTrue);
+    });
   });
 
   group('auto-enter eligibility', () {

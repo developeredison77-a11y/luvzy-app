@@ -41,7 +41,8 @@ class CallTopBar extends StatelessWidget {
   final String chip;
   final Color chipColor;
 
-  /// Shown as a minimize button when the call can go to Picture-in-Picture.
+  /// Shown as a minimize button: leaves the screen, the call keeps running in
+  /// the floating call window.
   final VoidCallback? onMinimize;
 
   @override
@@ -726,12 +727,20 @@ class DraggablePreview extends StatefulWidget {
     required this.topReserve,
     required this.bottomReserve,
     required this.child,
+    this.onTap,
+    this.tapSemantic,
     super.key,
   });
 
   final Size area;
   final EdgeInsets insets;
   final Size size;
+
+  /// A tap (never a drag) on the preview; null when there is nothing to do.
+  final VoidCallback? onTap;
+
+  /// What the tap does, for screen readers.
+  final String? tapSemantic;
 
   /// Space kept free at the top and bottom of the corner slots (top bar and
   /// controls); a drag may still cross it.
@@ -830,8 +839,12 @@ class _DraggablePreviewState extends State<DraggablePreview> {
       height: widget.size.height,
       child: Semantics(
         label: appText.callsLivePreviewSemantic,
+        hint: widget.tapSemantic,
+        button: widget.onTap != null,
+        onTap: widget.onTap,
         child: GestureDetector(
           key: const ValueKey('local-preview'),
+          onTap: widget.onTap,
           onPanStart: (_) =>
               setState(() => _drag = _drag ?? _cornerOffset(_corner)),
           onPanUpdate: (details) => setState(

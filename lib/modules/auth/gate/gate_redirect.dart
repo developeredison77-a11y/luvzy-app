@@ -67,7 +67,8 @@ const hostTermsRoutes = {
   AppRoutes.payoutAccount,
   AppRoutes.notifications,
   AppRoutes.blocked,
-  // An ongoing call is never cut by the lock; leaving this page would hang it up.
+  // An ongoing call is never cut by the lock; the call page and its floating
+  // window stay reachable.
   AppRoutes.liveCall,
 };
 

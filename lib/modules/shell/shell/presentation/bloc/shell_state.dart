@@ -29,6 +29,7 @@ final class ShellReady extends ShellState {
     required this.online,
     this.photoUrl,
     this.presenceBusy = false,
+    this.presenceLocked = false,
     this.balance,
     this.unreadNotifications = 0,
     this.unreadChats = 0,
@@ -40,6 +41,9 @@ final class ShellReady extends ShellState {
   final String? photoUrl;
   final bool online;
   final bool presenceBusy;
+
+  /// A host in a call cannot change her status; the switch is dimmed.
+  final bool presenceLocked;
   final int? balance;
   final int unreadNotifications;
   final int unreadChats;
@@ -53,6 +57,7 @@ final class ShellReady extends ShellState {
     photoUrl,
     online,
     presenceBusy,
+    presenceLocked,
     balance,
     unreadNotifications,
     unreadChats,
@@ -69,6 +74,7 @@ final class ShellPresenceChanged extends ShellReady {
     super.balance,
     super.unreadNotifications,
     super.unreadChats,
+    super.presenceLocked,
   });
 }
 
@@ -83,6 +89,7 @@ final class ShellAutoOffline extends ShellReady {
     super.balance,
     super.unreadNotifications,
     super.unreadChats,
+    super.presenceLocked,
   });
 }
 
@@ -97,6 +104,7 @@ final class ShellPresenceFailed extends ShellReady {
     super.balance,
     super.unreadNotifications,
     super.unreadChats,
+    super.presenceLocked,
   });
 
   final Failure failure;

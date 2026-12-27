@@ -14,6 +14,7 @@ abstract final class AppStatusModel {
       maintenance: maintenance(_map(android['maintenance'])),
       migration: migration(_map(android['migration'])),
       update: UpdateStatus(
+        enabled: update?['enabled'] != false,
         latestVersion: _text(update?['latest_version']),
         minimumVersion: _text(update?['minimum_version']),
         mode: update?['mode'] == 'mandatory'

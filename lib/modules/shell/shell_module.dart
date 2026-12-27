@@ -3,6 +3,7 @@ import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/composition/app_module.dart';
+import '../../core/lifecycle/call_activity.dart';
 import '../../injection_container.dart';
 import '../auth/domain/entities/account.dart';
 import '../auth/gate/presentation/bloc/auth_gate_bloc.dart';
@@ -40,6 +41,8 @@ class ShellModule extends AppModule {
         getWalletSummary: sl(),
         watchWalletChanges: sl(),
         watchCallActivity: sl(),
+        callInProgress: () => sl<CallActivity>().isInProgress,
+        callInProgressChanges: sl<CallActivity>().changes,
       ),
     );
   }

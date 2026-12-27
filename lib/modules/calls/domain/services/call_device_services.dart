@@ -121,3 +121,23 @@ abstract class CallPictureInPicture {
   /// Minimizes the call: Picture-in-Picture, else the background.
   Future<CallMinimizeResult> minimize();
 }
+
+/// The device lock screen, as far as an in-app call minimize needs it. The
+/// call may show over the lock screen only with its full screen up; leaving
+/// that screen for the rest of the app needs the phone unlocked first.
+///
+/// Implementations never throw; where the platform has no lock screen they
+/// answer "not locked".
+abstract class CallKeyguard {
+  /// Whether the device lock screen is up.
+  Future<bool> isLocked();
+
+  /// Asks the member to unlock. True when the phone is (now) unlocked; false
+  /// when the member cancelled or the platform cannot ask.
+  Future<bool> requestDismiss();
+
+  /// The full-screen call page is on screen ([visible]) or gone (minimized to
+  /// the in-app window). Only a visible call page may show over the lock
+  /// screen.
+  Future<void> setCallScreenVisible(bool visible);
+}

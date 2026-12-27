@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/composition/app_module.dart';
 import '../../core/lifecycle/app_lifecycle.dart';
+import '../../core/lifecycle/call_activity.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
@@ -68,7 +69,12 @@ class AuthModule extends AppModule {
       ..registerLazySingleton(() => GetCurrentAccount(sl()))
       ..registerLazySingleton(() => GetSessionId(sl()))
       ..registerLazySingleton(() => RefreshSession(sl()))
-      ..registerLazySingleton(() => SignOut(sl()))
+      ..registerLazySingleton(
+        () => SignOut(
+          sl(),
+          callInProgress: () => sl<CallActivity>().isInProgress,
+        ),
+      )
       ..registerLazySingleton(() => EndSession(sl()))
       // Safety calls it after the account was deleted (its token is
       // already cleared): signed out with the server's message.

@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/core/media/upload_limits.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/modules/auth/domain/entities/communication_settings.dart';
 import 'package:luvzy_app/modules/profile/domain/entities/profile_photo.dart';
@@ -185,23 +186,37 @@ void main() {
       },
     );
 
-    test('photos over 5 MB are too large', () {
-      expect(
-        const ProfilePhotoFile(
-          path: 'a',
-          filename: 'a',
-          length: 5 * 1024 * 1024,
-        ).tooLarge,
-        isFalse,
+    test('photo status reads the published upload limits', () async {
+      kit.adapter.reply(
+        'GET',
+        '/home/profile/photo/status',
+        200,
+        photoStatusJson(uploadLimits: uploadLimitsJson()),
       );
-      expect(
-        const ProfilePhotoFile(
-          path: 'a',
-          filename: 'a',
-          length: 5 * 1024 * 1024 + 1,
-        ).tooLarge,
-        isTrue,
+      final limits = (await profile.repository.photoStatus()).uploadLimits;
+      expect(limits.maxImageBytes, 10 * 1024 * 1024);
+      expect(limits.allowsImageExtension('heic'), isTrue);
+      expect(limits.allowsImageExtension('gif'), isTrue);
+      expect(limits.imageFormatLabel, 'JPG, PNG, WebP, GIF or HEIC');
+    });
+
+    test('photo status without upload_limits uses today\'s formats', () async {
+      profileRoutes(kit);
+      final limits = (await profile.repository.photoStatus()).uploadLimits;
+      expect(limits, UploadLimits.fallback);
+      expect(limits.maxImageBytes, isNull);
+      expect(limits.imageFormatLabel, 'JPG, PNG or WebP');
+    });
+
+    test('a photo exceeds only a limit the server stated', () {
+      const photo = ProfilePhotoFile(
+        path: 'a',
+        filename: 'a.jpg',
+        length: 6 * 1024 * 1024,
       );
+      expect(photo.exceeds(null), isFalse);
+      expect(photo.exceeds(6 * 1024 * 1024), isFalse);
+      expect(photo.exceeds(6 * 1024 * 1024 - 1), isTrue);
     });
   });
 

@@ -5,8 +5,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/api/media_auth.dart';
+import 'package:luvzy_app/core/navigation/app_route_observer.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:luvzy_app/modules/app_status/gate/presentation/bloc/app_status_bloc.dart';
+import 'package:luvzy_app/modules/calls/call_dock/presentation/bloc/call_dock_bloc.dart';
 import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
@@ -55,6 +58,7 @@ class ScriptedActiveCallBloc extends ActiveCallBloc {
     ActiveCallState initial, {
     DateTime Function()? now,
   }) : rtc = h.rtc,
+       harness = h,
        super(
          getConfig: GetCallConfig(h.repository),
          startCall: StartCall(h.repository),
@@ -84,6 +88,9 @@ class ScriptedActiveCallBloc extends ActiveCallBloc {
   }
 
   final FakeRtc rtc;
+
+  /// The stack behind this bloc (device fakes such as Picture-in-Picture).
+  final CallHarness harness;
   final events = <ActiveCallEvent>[];
 
   /// Shows [state] as if the bloc had emitted it.
@@ -200,11 +207,12 @@ Future<ScriptedActiveCallBloc> pumpLive(
   Size size = const Size(390, 844),
   double textScale = 1,
   DateTime Function()? now,
+  FakeRtc? rtc,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final h = CallHarness();
+  final h = CallHarness(rtcEngine: rtc);
   final bloc = ScriptedActiveCallBloc(h, state, now: now);
   final summary = callSummaryBlocFor(h.repository);
   addTearDown(() {
@@ -220,6 +228,7 @@ Future<ScriptedActiveCallBloc> pumpLive(
           BlocProvider<ActiveCallBloc>.value(value: bloc),
           BlocProvider<CallSummaryBloc>.value(value: summary),
           BlocProvider<CallPipBloc>.value(value: h.pipBloc),
+          BlocProvider<CallDockBloc>.value(value: h.dockBloc),
         ],
         child: MaterialApp(
           theme: AppTheme.dark,
@@ -256,6 +265,7 @@ class CallRig {
     router = GoRouter(
       navigatorKey: navigatorKey,
       initialLocation: '/home',
+      observers: [appRouteObserver],
       routes: [
         GoRoute(
           path: '/home',
@@ -308,6 +318,8 @@ class CallRig {
             BlocProvider<ActiveCallBloc>.value(value: bloc),
             BlocProvider<IncomingCallBloc>.value(value: h.incoming),
             BlocProvider<CallPipBloc>.value(value: h.pipBloc),
+            BlocProvider<CallDockBloc>.value(value: h.dockBloc),
+            BlocProvider<AppStatusBloc>.value(value: h.statusBloc),
           ],
           child: MaterialApp.router(
             theme: AppTheme.dark,

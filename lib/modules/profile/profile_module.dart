@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/composition/app_module.dart';
 import '../../core/composition/session_hooks.dart';
+import '../../core/lifecycle/call_activity.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../core/push/push_registrar.dart';
 import '../../injection_container.dart';
@@ -53,6 +54,7 @@ class ProfileModule extends AppModule {
           // this phone's latest state first.
           beforeOnline: sl<PushRegistrar>().refreshPermission,
           refreshDevice: sl<PushRegistrar>().forcePost,
+          callInProgress: () => sl<CallActivity>().isInProgress,
         ),
       )
       ..registerLazySingleton(() => SetCommunicationSettings(sl()))
@@ -71,6 +73,8 @@ class ProfileModule extends AppModule {
           watchChanges: sl(),
           watchPresence: sl(),
           watchCallActivity: sl(),
+          callInProgress: () => sl<CallActivity>().isInProgress,
+          callInProgressChanges: sl<CallActivity>().changes,
         ),
       )
       ..registerFactory(

@@ -85,4 +85,22 @@ void main() {
       isNull,
     );
   });
+
+  test('update.enabled: missing is true, false is parsed', () {
+    AppStatus? parse(Map<String, Object?> update) =>
+        AppStatusModel.fromResponse({
+          'data': {
+            'android': {'update': update},
+          },
+        });
+    expect(parse({'latest_version': '1.2.0'})!.update.enabled, isTrue);
+    expect(parse({'enabled': true})!.update.enabled, isTrue);
+    final off = parse({
+      'enabled': false,
+      'latest_version': null,
+      'minimum_version': null,
+    })!;
+    expect(off.update.enabled, isFalse);
+    expect(off.update.latestVersion, isNull);
+  });
 }

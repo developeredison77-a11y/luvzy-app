@@ -1202,6 +1202,40 @@ class AppText {
   String get callsBackEndMessage =>
       'Going back would leave the call. End it only if you are done.';
 
+  String callsDockWindowSemantic(Object name) =>
+      'Ongoing call with $name. Tap to return to the call.';
+
+  String get callsDockTapToReturn => 'Tap to return';
+
+  String get callsDockMute => 'Mute microphone';
+
+  String get callsDockUnmute => 'Unmute microphone';
+
+  String get callsDockGiftRequest => 'Gift request waiting';
+
+  String get callsVideoSwapSemantic => 'Switch videos';
+
+  String get callsDockMinimizeBlockedByAppStatus =>
+      'You can go back to the app after this call ends.';
+
+  String get callsDockEndConfirmMessage =>
+      'This ends the call for both of you.';
+
+  String get callsDockCameraOn => 'Camera on';
+
+  String get callsDockCameraOnSemantic => 'Your camera is on';
+
+  String get presenceLockedInCallHint =>
+      "You're on a call. You can change your status after the call ends.";
+
+  String get presenceLockedInCallToast =>
+      "You're on a call. You can change your status after the call ends.";
+
+  String get signOutInCallToast => 'End your call first.';
+
+  String get callsBackOnHomeInCallToast =>
+      'Your call is still on. Tap the call window to return.';
+
   String get commonActionCancel => 'Cancel';
 
   String get commonDiscardTitle => 'Discard changes?';
@@ -2216,7 +2250,10 @@ class AppText {
   String get profilePhotoSubmitted =>
       'Photo submitted. It will appear once it has been reviewed.';
 
-  String get profilePhotoTooLarge => 'Choose a photo under 5 MB.';
+  String profilePhotoTooLarge(Object size) => 'Choose a photo under $size.';
+
+  String profilePhotoUnsupportedType(Object formats) =>
+      'Choose a $formats photo.';
 
   String get profilePhotoUpdated => 'Profile photo updated.';
 
@@ -2516,8 +2553,8 @@ class AppText {
 
   String get storiesAddChooseGallery => 'Choose from gallery';
 
-  String get storiesAddTypesHint =>
-      'Photos: JPG, PNG or WebP. Videos: MP4 or WebM.';
+  String storiesAddTypesHint(Object photos, Object videos) =>
+      'Photos: $photos. Videos: $videos.';
 
   String storiesAddLimitPhoto(Object size) => 'Photos up to $size';
 
@@ -3395,7 +3432,7 @@ class AppText {
   String get appStatusOptionalUpdateMessageGeneric =>
       'A new version of LUVZY is available with the latest improvements.';
   String get appStatusUpdateNow => 'Update now';
-  String get appStatusLater => 'Later';
+  String get appStatusSkip => 'Skip';
   String get appStatusStoreUnavailable =>
       'The store could not be opened. Please try again.';
 }

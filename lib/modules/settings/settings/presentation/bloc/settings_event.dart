@@ -95,3 +95,14 @@ final class SettingsPromotionalToggled extends SettingsEvent {
   @override
   List<Object?> get props => [enabled];
 }
+
+/// A call started or ended: a host's presence switch locks while it runs.
+/// Internal: the bloc raises it from its own subscription.
+final class SettingsCallInProgressChanged extends SettingsEvent {
+  const SettingsCallInProgressChanged(this.inProgress);
+
+  final bool inProgress;
+
+  @override
+  List<Object?> get props => [inProgress];
+}

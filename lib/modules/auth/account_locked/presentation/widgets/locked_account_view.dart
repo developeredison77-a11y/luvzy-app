@@ -111,10 +111,13 @@ class LockedAccountView extends StatelessWidget {
       body: SafeArea(
         child: BlocConsumer<AccountLockedBloc, AccountLockedState>(
           listenWhen: (previous, current) =>
-              current is AccountLockedCheckFailure,
+              current is AccountLockedCheckFailure ||
+              current is AccountLockedSignOutRefused,
           listener: (context, state) {
             if (state is AccountLockedCheckFailure) {
               AppToast.error(context, l10n.failureMessage(state.failure));
+            } else if (state is AccountLockedSignOutRefused) {
+              AppToast.error(context, l10n.signOutInCallToast);
             }
           },
           builder: (context, state) {

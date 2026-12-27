@@ -30,8 +30,7 @@ void main() {
       h.repository,
       lifecycle: lifecycle,
       reopenPending: () => pending,
-    )
-      ..add(const CallsStarted());
+    )..add(const CallsStarted());
     await bloc.stream.firstWhere(
       (s) => s is CallsLoaded && s.history is CallsSectionReady,
     );

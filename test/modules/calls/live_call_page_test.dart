@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/api/media_auth.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
+import 'package:luvzy_app/modules/app_status/gate/presentation/bloc/app_status_bloc.dart';
+import 'package:luvzy_app/modules/calls/call_dock/presentation/bloc/call_dock_bloc.dart';
 import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_outcomes.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_event.dart';
@@ -135,21 +137,27 @@ void _liveScreenTests() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(call.hangUps, 0);
-      expect(find.text('End this call?'), findsOneWidget);
+      // Back minimizes; it never asks to end the call.
+      expect(find.text('End this call?'), findsNothing);
+      expect(call.state.isActive, isTrue);
     });
 
     testWidgets('repeated system back presses never hang up', (tester) async {
       final call = await pumpLive(tester, scriptedState());
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      // Back closes the confirm dialog only; a third asks again.
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.text('End this call?'), findsNothing);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
       expect(call.hangUps, 0);
-      expect(find.text('End this call?'), findsOneWidget);
+      expect(find.text('End this call?'), findsNothing);
+    });
+
+    testWidgets('closing the screen never hangs the call up', (tester) async {
+      final call = await pumpLive(tester, scriptedState());
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+      expect(call.hangUps, 0);
+      expect(call.state.isActive, isTrue);
     });
 
     testWidgets('low balance shows the floating banner', (tester) async {
@@ -192,7 +200,9 @@ void _liveScreenTests() {
 
         // Far beyond the screen edge: it is clamped while the finger is down.
         final gesture = await tester.startGesture(start.center);
-        await gesture.moveBy(const Offset(-900, 1600));
+        // In steps: the drag starts once the finger passed the touch slop.
+        await gesture.moveBy(const Offset(-30, 40));
+        await gesture.moveBy(const Offset(-870, 1560));
         await tester.pump();
         final held = tester.getRect(preview);
         expect(screen.contains(held.topLeft), isTrue);
@@ -406,6 +416,8 @@ Future<ScriptedIncomingCallBloc> _pumpScriptedRing(
           BlocProvider<ActiveCallBloc>.value(value: h.bloc),
           BlocProvider<IncomingCallBloc>.value(value: incoming),
           BlocProvider<CallPipBloc>.value(value: h.pipBloc),
+          BlocProvider<CallDockBloc>.value(value: h.dockBloc),
+          BlocProvider<AppStatusBloc>.value(value: h.statusBloc),
         ],
         child: MaterialApp.router(
           theme: AppTheme.dark,
@@ -623,6 +635,8 @@ Future<(ScriptedActiveCallBloc, GoRouter)> _pumpRouted(
         providers: [
           BlocProvider<ActiveCallBloc>.value(value: bloc),
           BlocProvider<CallPipBloc>.value(value: h.pipBloc),
+          BlocProvider<CallDockBloc>.value(value: h.dockBloc),
+          BlocProvider<AppStatusBloc>.value(value: h.statusBloc),
         ],
         child: MaterialApp.router(
           theme: AppTheme.dark,

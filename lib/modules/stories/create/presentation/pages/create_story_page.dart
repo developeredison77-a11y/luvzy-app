@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../../core/media/megabytes.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../core/text/text.dart';
 import '../../../../../shared/style/app_colors.dart';
@@ -215,7 +216,10 @@ class _ChooseCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            appText.storiesAddTypesHint,
+            appText.storiesAddTypesHint(
+              settings.uploadLimits.imageFormatLabel,
+              settings.uploadLimits.videoFormatLabel,
+            ),
             textAlign: TextAlign.center,
             style: Styles.quicksand13.copyWith(color: colors.textMuted),
           ),
@@ -249,20 +253,11 @@ class _ChooseCard extends StatelessWidget {
     final video = settings.maxVideoBytes;
     final seconds = settings.maxVideoSeconds;
     return [
-      if (photo != null) appText.storiesAddLimitPhoto(_megabytes(photo)),
-      if (video != null) appText.storiesAddLimitVideo(_megabytes(video)),
+      if (photo != null) appText.storiesAddLimitPhoto(megabytes(photo)),
+      if (video != null) appText.storiesAddLimitVideo(megabytes(video)),
       if (seconds != null) appText.storiesAddLimitSeconds(seconds),
     ];
   }
-}
-
-/// A byte count as the server's limits read: "2 MB", "1.5 MB".
-String _megabytes(int bytes) {
-  final value = bytes / (1024 * 1024);
-  final text = value >= 10 || value == value.roundToDouble()
-      ? value.round().toString()
-      : value.toStringAsFixed(1);
-  return '$text MB';
 }
 
 /// Why a file was refused, with the server's own limit.
@@ -270,9 +265,9 @@ String _issueText(StoryMediaIssue issue) {
   final limit = issue.limit;
   return switch (issue.problem) {
     StoryMediaProblem.imageTooLarge when limit != null =>
-      appText.storiesAddPhotoTooLarge(_megabytes(limit)),
+      appText.storiesAddPhotoTooLarge(megabytes(limit)),
     StoryMediaProblem.videoTooLarge when limit != null =>
-      appText.storiesAddVideoTooLarge(_megabytes(limit)),
+      appText.storiesAddVideoTooLarge(megabytes(limit)),
     _ => appText.errorsValidation,
   };
 }

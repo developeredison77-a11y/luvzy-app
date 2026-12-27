@@ -12,6 +12,7 @@ import 'package:luvzy_app/modules/calls/domain/entities/call_target.dart';
 import 'package:luvzy_app/modules/calls/domain/repositories/call_repository.dart';
 import 'package:luvzy_app/modules/calls/domain/usecases/start_call.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
+import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_bloc.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_event.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_state.dart';
 import 'package:luvzy_app/modules/calls/live_call/presentation/bloc/active_call_event.dart';
@@ -387,7 +388,8 @@ void main() {
       final h = CallHarness(adapter: api, role: role);
       sl
         ..registerSingleton<CallRepository>(h.repository)
-        ..registerSingleton<IncomingCallBloc>(h.incoming);
+        ..registerSingleton<IncomingCallBloc>(h.incoming)
+        ..registerSingleton<ActiveCallBloc>(h.bloc);
       return (api, h.incoming, h);
     }
 

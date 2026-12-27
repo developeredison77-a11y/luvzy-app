@@ -157,4 +157,55 @@ void main() {
     );
     expect(decideAppBlock(status, '1.0.0'), const AppBlockNone());
   });
+
+  group('update switch', () {
+    test('disabled: no forced and no optional update in either mode', () {
+      for (final mode in UpdateMode.values) {
+        final status = _status(
+          update: UpdateStatus(
+            enabled: false,
+            latestVersion: '3.0.0',
+            minimumVersion: '2.0.0',
+            mode: mode,
+          ),
+        );
+        expect(decideAppBlock(status, '1.0.0'), const AppBlockNone());
+      }
+    });
+
+    test('disabled does not hide maintenance or migration', () {
+      final status = _status(
+        maintenance: _maintenanceOn,
+        update: const UpdateStatus(enabled: false, latestVersion: '3.0.0'),
+      );
+      expect(decideAppBlock(status, '1.0.0'), isA<AppBlockMaintenance>());
+    });
+
+    test('enabled mandatory below latest is forced', () {
+      final status = _status(
+        update: const UpdateStatus(
+          latestVersion: '2.0.0',
+          mode: UpdateMode.mandatory,
+        ),
+      );
+      expect(decideAppBlock(status, '1.0.0'), isA<AppBlockForcedUpdate>());
+    });
+
+    test('enabled optional below latest is optional', () {
+      final status = _status(
+        update: const UpdateStatus(latestVersion: '2.0.0'),
+      );
+      expect(decideAppBlock(status, '1.0.0'), isA<AppBlockOptionalUpdate>());
+    });
+
+    test('enabled optional below the minimum is forced', () {
+      final status = _status(
+        update: const UpdateStatus(
+          latestVersion: '3.0.0',
+          minimumVersion: '2.0.0',
+        ),
+      );
+      expect(decideAppBlock(status, '1.0.0'), isA<AppBlockForcedUpdate>());
+    });
+  });
 }

@@ -1,6 +1,7 @@
 package com.luvzy.luvzy_app
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -46,9 +47,18 @@ class IncomingCallChannel(
                 }
                 "setCallInProgress" -> {
                     AppVisibility.callInProgress = call.argument<Boolean>("active") ?: false
+                    if (!AppVisibility.callInProgress) AppVisibility.endLaunchGrace()
                     onFlagsChanged()
                     result.success(null)
                 }
+                "setCallScreenVisible" -> {
+                    AppVisibility.callScreenVisible = call.argument<Boolean>("visible") ?: false
+                    if (AppVisibility.callScreenVisible) AppVisibility.endLaunchGrace()
+                    onFlagsChanged()
+                    result.success(null)
+                }
+                "isKeyguardLocked" -> result.success(isKeyguardLocked())
+                "requestDismissKeyguard" -> requestDismissKeyguard(result)
                 "readiness" -> result.success(readiness())
                 "openNotificationSettings" -> guarded(result) { openNotificationSettings() }
                 "openFullScreenSettings" -> guarded(result) { openFullScreenSettings() }
@@ -74,6 +84,7 @@ class IncomingCallChannel(
         HandledCallStore.markHandled(activity, callId)
         IncomingCallRinger.cancel(activity, callId)
         AppVisibility.clearPending(callId)
+        AppVisibility.shortenLaunchGrace(System.currentTimeMillis(), DISMISS_GRACE_MS)
         onFlagsChanged()
     }
 
@@ -88,6 +99,45 @@ class IncomingCallChannel(
             now + IncomingCallPayload.DEFAULT_RING_SECONDS * 1000L
         }
         IncomingRingAudio.start(activity, callId, deadline, now)
+    }
+
+    private fun isKeyguardLocked(): Boolean =
+        activity.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+
+    /**
+     * Asks the system to dismiss the lock screen (PIN, pattern or biometric). True when the phone
+     * is already unlocked or the member unlocked it; false when cancelled, failed or below API 26.
+     */
+    private fun requestDismissKeyguard(result: MethodChannel.Result) {
+        val keyguard = activity.getSystemService(KeyguardManager::class.java)
+        if (keyguard == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            result.success(false)
+            return
+        }
+        if (!keyguard.isKeyguardLocked) {
+            result.success(true)
+            return
+        }
+        var answered = false
+        fun answer(value: Boolean) {
+            if (answered) return
+            answered = true
+            result.success(value)
+        }
+        try {
+            keyguard.requestDismissKeyguard(
+                activity,
+                object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() = answer(true)
+
+                    override fun onDismissCancelled() = answer(false)
+
+                    override fun onDismissError() = answer(false)
+                },
+            )
+        } catch (error: Exception) {
+            answer(false)
+        }
     }
 
     private fun readiness(): Map<String, Any?> = CallReadinessProbe.read(activity)
@@ -150,5 +200,8 @@ class IncomingCallChannel(
     companion object {
         const val METHOD_CHANNEL = "luvzy/incoming_call"
         const val EVENT_CHANNEL = "luvzy/incoming_call/actions"
+
+        /** Grace left after a ring is dismissed: enough to hand an answered call to the call screen. */
+        const val DISMISS_GRACE_MS = 3_000L
     }
 }

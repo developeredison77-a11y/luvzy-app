@@ -255,4 +255,108 @@ void main() {
             as MyProfileLoaded;
     expect(done.online, isFalse);
   });
+
+  group('call lock', () {
+    late StreamController<bool> changes;
+    late bool inCall;
+
+    setUp(() {
+      inCall = false;
+      changes = StreamController<bool>.broadcast();
+      bloc = profile.myProfileBloc(
+        callInProgress: () => inCall,
+        callInProgressChanges: changes.stream,
+      );
+    });
+
+    tearDown(() => changes.close());
+
+    test(
+      'locks the presence switch while a call runs and unlocks after',
+      () async {
+        profileRoutes(kit);
+        expect((await loaded()).presenceLocked, isFalse);
+
+        inCall = true;
+        changes.add(true);
+        final locked =
+            await bloc.stream.firstWhere(
+                  (s) => s is MyProfileLoaded && s.presenceLocked,
+                )
+                as MyProfileLoaded;
+        expect(locked.profile.name, 'Asha Rao');
+
+        inCall = false;
+        changes.add(false);
+        await bloc.stream.firstWhere(
+          (s) => s is MyProfileLoaded && !s.presenceLocked,
+        );
+      },
+    );
+
+    test('opening the page during a call starts locked', () async {
+      profileRoutes(kit);
+      inCall = true;
+      expect((await loaded()).presenceLocked, isTrue);
+    });
+
+    test(
+      'a presence change while locked is refused without a request',
+      () async {
+        profileRoutes(kit);
+        inCall = true;
+        await loaded();
+        bloc.add(const MyProfilePresenceChanged(false));
+        final failed =
+            await bloc.stream.firstWhere((s) => s is MyProfilePresenceFailed)
+                as MyProfilePresenceFailed;
+        expect(failed.failure.code, SetPresence.lockedInCall);
+        expect(failed.online, isTrue);
+        expect(kit.adapter.sent('PATCH', '/home/presence'), isEmpty);
+      },
+    );
+
+    test('sign out during a call is refused and the session stays', () async {
+      profileRoutes(kit);
+      inCall = true;
+      await loaded();
+      bloc.add(const MyProfileSignOutRequested());
+      final refused =
+          await bloc.stream.firstWhere((s) => s is MyProfileSignOutRefused)
+              as MyProfileSignOutRefused;
+      expect(refused.signingOut, isFalse);
+      expect(kit.adapter.sent('POST', '/auth/logout'), isEmpty);
+      expect(await kit.tokens.read(), isNotNull);
+    });
+
+    test('a repeated sign out refusal is a new state each time', () async {
+      profileRoutes(kit);
+      inCall = true;
+      await loaded();
+      final seen = <MyProfileState>[];
+      final sub = bloc.stream.listen(seen.add);
+      bloc.add(const MyProfileSignOutRequested());
+      await pumpEventQueue();
+      bloc.add(const MyProfileSignOutRequested());
+      await pumpEventQueue();
+      unawaited(sub.cancel());
+      expect(seen.whereType<MyProfileSignOutRefused>(), hasLength(2));
+    });
+
+    test('a server presence_locked_in_call reverts the switch', () async {
+      profileRoutes(kit);
+      kit.adapter.reply('PATCH', '/home/presence', 409, {
+        'message': 'On a call.',
+        'code': 'presence_locked_in_call',
+        'online': true,
+      });
+      await loaded();
+      bloc.add(const MyProfilePresenceChanged(false));
+      final failed =
+          await bloc.stream.firstWhere((s) => s is MyProfilePresenceFailed)
+              as MyProfilePresenceFailed;
+      expect(failed.failure.code, SetPresence.lockedInCall);
+      expect(failed.online, isTrue);
+    });
+  });
 }

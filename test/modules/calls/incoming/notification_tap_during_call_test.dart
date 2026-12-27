@@ -13,6 +13,8 @@ import 'package:luvzy_app/core/navigation/app_back_handler.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/push/notification_tap_source.dart';
 import 'package:luvzy_app/core/push/notification_taps.dart';
+import 'package:luvzy_app/modules/app_status/gate/presentation/bloc/app_status_bloc.dart';
+import 'package:luvzy_app/modules/calls/call_dock/presentation/bloc/call_dock_bloc.dart';
 import 'package:luvzy_app/modules/calls/call_summary/presentation/bloc/call_summary_bloc.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/ongoing_call_ui.dart';
 import 'package:luvzy_app/modules/calls/incoming/presentation/bloc/incoming_call_bloc.dart';
@@ -127,6 +129,8 @@ Future<_Rig> _pump(WidgetTester tester) async {
           BlocProvider<ActiveCallBloc>.value(value: active),
           BlocProvider<IncomingCallBloc>.value(value: incoming),
           BlocProvider<CallPipBloc>.value(value: h.pipBloc),
+          BlocProvider<CallDockBloc>.value(value: h.dockBloc),
+          BlocProvider<AppStatusBloc>.value(value: h.statusBloc),
         ],
         child: MaterialApp.router(
           theme: AppTheme.dark,

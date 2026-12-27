@@ -168,28 +168,25 @@ void main() {
   });
 
   // A follow-up poll queued when the bloc closes sends no further request.
-  test(
-    'closing with a follow-up poll queued sends no further request',
-    () {
-      fakeAsync((async) {
-        final rig = _Rig();
-        rig.calls.autoAnswer = false;
-        async.flushMicrotasks();
-        rig.signIn();
-        async.flushMicrotasks();
-        rig.bloc
-          ..add(const IncomingCallServerChanged())
-          ..add(const IncomingCallPollDue());
-        async.flushMicrotasks();
-        unawaited(rig.bloc.close());
-        async.flushMicrotasks();
-        rig.calls.requests[0].complete(null);
-        async.flushMicrotasks();
-        async.elapse(const Duration(minutes: 2));
-        expect(rig.calls.polls, 1);
-      });
-    },
-  );
+  test('closing with a follow-up poll queued sends no further request', () {
+    fakeAsync((async) {
+      final rig = _Rig();
+      rig.calls.autoAnswer = false;
+      async.flushMicrotasks();
+      rig.signIn();
+      async.flushMicrotasks();
+      rig.bloc
+        ..add(const IncomingCallServerChanged())
+        ..add(const IncomingCallPollDue());
+      async.flushMicrotasks();
+      unawaited(rig.bloc.close());
+      async.flushMicrotasks();
+      rig.calls.requests[0].complete(null);
+      async.flushMicrotasks();
+      async.elapse(const Duration(minutes: 2));
+      expect(rig.calls.polls, 1);
+    });
+  });
 
   test('closing with a follow-up poll queued publishes nothing and leaves '
       'no timer', () {
