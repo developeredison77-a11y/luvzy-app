@@ -5,6 +5,7 @@ import '../../../../auth/domain/usecases/refresh_session.dart';
 import '../../../../auth/domain/usecases/sign_out.dart';
 import '../../../domain/entities/legal_document.dart';
 import '../../../domain/usecases/accept_host_terms.dart';
+import '../../../domain/usecases/accept_member_terms.dart';
 import '../../../domain/usecases/get_legal_document.dart';
 import 'host_terms_event.dart';
 import 'host_terms_state.dart';
@@ -18,8 +19,10 @@ class HostTermsBloc extends Bloc<HostTermsEvent, HostTermsState> {
     required AcceptHostTerms acceptHostTerms,
     required RefreshSession refreshSession,
     required SignOut signOut,
+    AcceptMemberTerms? acceptMemberTerms,
   }) : _getLegalDocument = getLegalDocument,
        _acceptHostTerms = acceptHostTerms,
+       _acceptMemberTerms = acceptMemberTerms,
        _refreshSession = refreshSession,
        _signOut = signOut,
        super(const HostTermsLoading()) {
@@ -33,6 +36,7 @@ class HostTermsBloc extends Bloc<HostTermsEvent, HostTermsState> {
 
   final GetLegalDocument _getLegalDocument;
   final AcceptHostTerms _acceptHostTerms;
+  final AcceptMemberTerms? _acceptMemberTerms;
   final RefreshSession _refreshSession;
   final SignOut _signOut;
 
@@ -83,6 +87,17 @@ class HostTermsBloc extends Bloc<HostTermsEvent, HostTermsState> {
       }
       emit(HostTermsAcceptFailure(latest, failure, outdated: true));
       return;
+    }
+    final memberTerms = event.memberTerms;
+    final acceptMemberTerms = _acceptMemberTerms;
+    if (memberTerms != null && acceptMemberTerms != null) {
+      // A failure leaves them required: the app asks again.
+      await _quietly(
+        () async => acceptMemberTerms(
+          termsVersion: memberTerms.termsVersion,
+          guidelinesVersion: memberTerms.guidelinesVersion,
+        ),
+      );
     }
     emit(HostTermsAccepted(document));
     // The gate re-reads the account and the router releases her.

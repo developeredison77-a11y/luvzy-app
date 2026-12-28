@@ -32,11 +32,15 @@ class ConversationTile extends StatelessWidget {
     final participant = conversation.participant;
     final latest = conversation.latestMessage;
     final unread = conversation.unreadCount;
-    final name = participant.name.isEmpty
+    final name = participant.deleted
+        ? l10n.chatDeletedMember
+        : participant.name.isEmpty
         ? l10n.chatThreadConversation
         : participant.name;
     final preview = latest == null
         ? l10n.chatEmptySayHello
+        : latest.removed
+        ? l10n.chatMessageRemoved
         : latest.mine
         ? l10n.chatListLatestMine(latest.body)
         : latest.body;
@@ -47,7 +51,11 @@ class ConversationTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            MemberAvatar(name: name, photoUrl: participant.photoUrl, size: 50),
+            MemberAvatar(
+              name: name,
+              photoUrl: participant.deleted ? null : participant.photoUrl,
+              size: 50,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

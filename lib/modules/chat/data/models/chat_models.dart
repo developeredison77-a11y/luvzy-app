@@ -23,6 +23,7 @@ abstract final class ChatModels {
       videoEnabled: asBool(map['video_call_enabled']),
       audioRate: asInt(map['audio_coins_per_minute']),
       videoRate: asInt(map['video_coins_per_minute']),
+      deleted: asBool(map['deleted']),
     );
   }
 
@@ -85,6 +86,7 @@ abstract final class ChatModels {
       createdAt: asDate(map['created_at'])?.toLocal() ?? DateTime.now(),
       readAt: asDate(map['read_at'])?.toLocal(),
       deliveredAt: asDate(map['delivered_at'])?.toLocal(),
+      removed: asBool(map['removed']),
     );
   }
 

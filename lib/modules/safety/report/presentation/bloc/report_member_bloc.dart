@@ -54,6 +54,9 @@ class ReportMemberBloc extends Bloc<ReportMemberEvent, ReportMemberState> {
           blockScope: alsoBlock ? event.blockScope : null,
           conversationId: event.conversationId,
           messageIds: event.messageIds,
+          source: event.source,
+          callId: event.callId,
+          storyCommentId: event.storyCommentId,
         ),
       );
       emit(ReportSent(result, category: category, alsoBlock: alsoBlock));

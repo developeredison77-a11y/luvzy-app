@@ -55,6 +55,9 @@ abstract interface class AuthRepository {
   /// Saves the first-profile details (`PATCH /home/profile`).
   Future<void> completeSetup(ProfileSetup setup);
 
+  /// `POST /profile/date-of-birth`: confirms the member's date of birth once.
+  Future<void> confirmDateOfBirth(DateTime dateOfBirth);
+
   /// `POST /auth/logout`; the token is forgotten even when that fails.
   Future<void> signOut();
 

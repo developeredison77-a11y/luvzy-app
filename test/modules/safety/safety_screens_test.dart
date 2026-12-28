@@ -13,6 +13,7 @@ import 'package:luvzy_app/modules/safety/blocked/presentation/pages/blocked_page
 import 'package:luvzy_app/modules/safety/delete_account/presentation/bloc/delete_account_bloc.dart';
 import 'package:luvzy_app/modules/safety/delete_account/presentation/pages/delete_account_page.dart';
 import 'package:luvzy_app/modules/safety/domain/entities/blocked_member.dart';
+import 'package:luvzy_app/modules/safety/domain/entities/member_report.dart';
 import 'package:luvzy_app/modules/safety/report/presentation/widgets/report_member_sheet.dart';
 import 'package:luvzy_app/modules/safety/safety_center/presentation/pages/safety_center_page.dart';
 
@@ -231,6 +232,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    /// The sheet scrolls: brings [finder] into view, then taps it.
+    Future<void> tapShown(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+    }
+
     testWidgets('reports a member with category, details and block', (
       tester,
     ) async {
@@ -243,19 +251,19 @@ void main() {
       expect(find.text('Report this profile'), findsOneWidget);
       expect(find.textContaining('demo'), findsNothing);
       // Nothing can be sent before a category is chosen.
-      await tester.tap(find.text('Send report'));
+      await tapShown(tester, find.text('Send report'));
       await tester.pumpAndSettle();
       expect(kit.adapter.sent('POST', '/safety/reports'), isEmpty);
 
-      await tester.tap(find.text('Harassment'));
+      await tapShown(tester, find.text('Harassment'));
       await tester.pump();
       await tester.enterText(
         find.widgetWithText(TextField, 'Details (optional)'),
         'Rude messages',
       );
-      await tester.tap(find.text('Also block Mira'));
+      await tapShown(tester, find.text('Also block Mira'));
       await tester.pump();
-      await tester.tap(find.text('Send report'));
+      await tapShown(tester, find.text('Send report'));
       await tester.pumpAndSettle();
 
       expect(kit.adapter.sent('POST', '/safety/reports').single.json, {
@@ -285,9 +293,9 @@ void main() {
         'blocked': false,
       });
       await openSheet(tester);
-      await tester.tap(find.text('Spam'));
+      await tapShown(tester, find.text('Spam'));
       await tester.pump();
-      await tester.tap(find.text('Send report'));
+      await tapShown(tester, find.text('Send report'));
       await tester.pumpAndSettle();
       expect(
         find.text(
@@ -307,9 +315,9 @@ void main() {
         'message': 'Too Many Attempts.',
       });
       await openSheet(tester);
-      await tester.tap(find.text('Something else'));
+      await tapShown(tester, find.text('Something else'));
       await tester.pump();
-      await tester.tap(find.text('Send report'));
+      await tapShown(tester, find.text('Send report'));
       await tester.pumpAndSettle();
       expect(
         find.text('Too many attempts. Please wait a moment and try again.'),
@@ -330,9 +338,9 @@ void main() {
         },
       });
       await openSheet(tester);
-      await tester.tap(find.text('Spam'));
+      await tapShown(tester, find.text('Spam'));
       await tester.pump();
-      await tester.tap(find.text('Send report'));
+      await tapShown(tester, find.text('Send report'));
       await tester.pumpAndSettle();
 
       final details = find.widgetWithText(TextField, 'Details (optional)');
@@ -359,13 +367,13 @@ void main() {
         },
       });
       await openSheet(tester);
-      await tester.tap(find.text('Spam'));
+      await tapShown(tester, find.text('Spam'));
       await tester.pump();
-      await tester.tap(find.text('Send report'));
+      await tapShown(tester, find.text('Send report'));
       await tester.pumpAndSettle();
       expect(find.text('Choose a reason for your report.'), findsOneWidget);
 
-      await tester.tap(find.text('Harassment'));
+      await tapShown(tester, find.text('Harassment'));
       await tester.pump();
       expect(find.text('Choose a reason for your report.'), findsNothing);
       await settleToasts(tester);
@@ -389,10 +397,10 @@ void main() {
           messageIds: [101],
         ),
       );
-      await tester.tap(find.text('Impersonation'));
-      await tester.tap(find.text('Also block Kiran'));
+      await tapShown(tester, find.text('Impersonation'));
+      await tapShown(tester, find.text('Also block Kiran'));
       await tester.pump();
-      await tester.tap(find.text('Send report'));
+      await tapShown(tester, find.text('Send report'));
       await tester.pumpAndSettle();
       expect(kit.adapter.sent('POST', '/safety/reports').single.json, {
         'user_id': 9,
@@ -401,6 +409,48 @@ void main() {
         'block_scope': 'chat',
         'conversation_id': 55,
         'message_ids': [101],
+      });
+      await settleToasts(tester);
+    });
+
+    testWidgets('groups child safety reasons and sends the source', (
+      tester,
+    ) async {
+      kit.adapter.reply('POST', '/safety/reports', 201, {
+        'data': {'id': 5},
+        'duplicate': false,
+        'blocked': false,
+      });
+      await openSheet(
+        tester,
+        target: const ReportTarget(
+          userId: 7,
+          name: 'Mira',
+          source: ReportSource.call,
+          callId: 31,
+        ),
+      );
+      for (final label in [
+        'Offline meeting or payment request',
+        'Other serious safety concern',
+        'Child safety',
+        'If someone is in immediate danger, contact local emergency services.',
+        'Minor involved',
+        'Suspected child exploitation',
+        'Child sexual abuse material',
+        'Grooming or solicitation',
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      await tapShown(tester, find.text('Minor involved'));
+      await tester.pump();
+      await tapShown(tester, find.text('Send report'));
+      await tester.pumpAndSettle();
+      expect(kit.adapter.sent('POST', '/safety/reports').single.json, {
+        'user_id': 7,
+        'category': 'minor_involved',
+        'source': 'call',
+        'call_id': 31,
       });
       await settleToasts(tester);
     });

@@ -71,6 +71,12 @@ enum AccessLock {
 
   /// An admin removed the verification.
   unverified,
+
+  /// No confirmed date of birth yet.
+  dateOfBirthRequired,
+
+  /// The confirmed date of birth is under 18.
+  ageRestricted,
 }
 
 /// A request was refused because the account is behind a gate.
@@ -81,6 +87,12 @@ final class SessionLocked extends SessionChange {
 
   @override
   List<Object?> get props => [lock];
+}
+
+/// A request was refused until the current Terms and Community Guidelines
+/// are accepted. No gate: the member keeps the app and is asked to accept.
+final class SessionTermsRequired extends SessionChange {
+  const SessionTermsRequired();
 }
 
 /// The outcome of checking the stored session at start.

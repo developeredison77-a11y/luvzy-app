@@ -17,7 +17,11 @@ import 'account_locked/presentation/bloc/account_locked_bloc.dart';
 import 'account_locked/presentation/bloc/account_locked_event.dart';
 import 'account_locked/presentation/pages/deactivated_account_page.dart';
 import 'account_locked/presentation/pages/unverified_account_page.dart';
+import 'age_gate/presentation/bloc/age_gate_bloc.dart';
+import 'age_gate/presentation/pages/age_restricted_page.dart';
+import 'age_gate/presentation/pages/confirm_date_of_birth_page.dart';
 import 'domain/repositories/auth_repository.dart';
+import 'domain/usecases/confirm_date_of_birth.dart';
 import 'domain/usecases/end_session.dart';
 import 'domain/usecases/get_current_account.dart';
 import 'domain/usecases/get_session_id.dart';
@@ -95,8 +99,17 @@ class AuthModule extends AppModule {
           watchSessionChanges: sl(),
           watchAccountChanges: sl(),
           hooks: sl(),
+          callActivity: () => sl<CallActivity>(),
         ),
         dispose: (bloc) => bloc.close(),
+      )
+      ..registerLazySingleton(() => ConfirmDateOfBirth(sl()))
+      ..registerFactory(
+        () => AgeGateBloc(
+          confirmDateOfBirth: sl(),
+          refreshSession: sl(),
+          signOut: sl(),
+        ),
       )
       ..registerFactory(
         () => LoginBloc(
@@ -221,6 +234,20 @@ class AuthModule extends AppModule {
         create: (_) =>
             sl<AccountLockedBloc>()..add(const AccountLockedStarted()),
         child: const UnverifiedAccountPage(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.confirmDateOfBirth,
+      builder: (context, state) => BlocProvider(
+        create: (_) => sl<AgeGateBloc>(),
+        child: const ConfirmDateOfBirthPage(),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.ageRestricted,
+      builder: (context, state) => BlocProvider(
+        create: (_) => sl<AgeGateBloc>(),
+        child: const AgeRestrictedPage(),
       ),
     ),
   ];

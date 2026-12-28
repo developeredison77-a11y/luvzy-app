@@ -8,4 +8,10 @@ abstract interface class LegalRepository {
 
   /// `POST /host-terms/acceptance` for [version] (the current one).
   Future<void> acceptHostTerms(String version);
+
+  /// `POST /legal/acceptance` for the current versions.
+  Future<void> acceptMemberTerms({
+    required String termsVersion,
+    required String guidelinesVersion,
+  });
 }

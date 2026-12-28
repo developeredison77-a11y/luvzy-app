@@ -7,6 +7,10 @@ enum StoryReportCategory {
   harassment('harassment'),
   spam('spam'),
   fakeOrMisleading('fake_or_misleading'),
+  minorInvolved('minor_involved'),
+  childExploitation('child_exploitation'),
+  csam('csam'),
+  seriousSafety('serious_safety'),
   other('other');
 
   const StoryReportCategory(this.wireName);

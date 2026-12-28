@@ -33,6 +33,7 @@ class HostTermsPage extends StatefulWidget {
 
 class _HostTermsPageState extends State<HostTermsPage> {
   bool _agreed = false;
+  bool _agreedMember = false;
 
   void _onState(BuildContext context, HostTermsState state) {
     final l10n = appText;
@@ -45,7 +46,10 @@ class _HostTermsPageState extends State<HostTermsPage> {
         AppToast.error(context, l10n.failureMessage(failure));
       case HostTermsAcceptFailure(:final failure, :final outdated):
         if (outdated) {
-          setState(() => _agreed = false);
+          setState(() {
+            _agreed = false;
+            _agreedMember = false;
+          });
           AppToast.info(context, l10n.legalHostTermsOutdated);
         } else {
           AppToast.error(context, l10n.failureMessage(failure));
@@ -74,6 +78,10 @@ class _HostTermsPageState extends State<HostTermsPage> {
         ? gate.currentVersion
         : gate.account?.hostTerms?.currentVersion ?? '';
     final reAccepting = gate is AuthGateHostTermsRequired;
+    final account = gate.account;
+    final memberTerms = (account?.memberTermsRequired ?? false)
+        ? account?.memberTerms
+        : null;
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -186,6 +194,39 @@ class _HostTermsPageState extends State<HostTermsPage> {
                     style: Styles.quicksand14,
                   ),
                 ),
+                if (memberTerms != null) ...[
+                  CheckboxListTile(
+                    value: _agreedMember,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    onChanged: document == null || accepting || signingOut
+                        ? null
+                        : (value) =>
+                              setState(() => _agreedMember = value ?? false),
+                    title: Text(
+                      l10n.legalMemberTermsConsent,
+                      style: Styles.quicksand14,
+                    ),
+                  ),
+                  Wrap(
+                    children: [
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () => context.push(AppRoutes.terms),
+                        child: Text(l10n.legalMemberTermsReadTerms),
+                      ),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () => context.push(AppRoutes.guidelines),
+                        child: Text(l10n.legalMemberTermsReadGuidelines),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 10),
                 GradientButton(
                   label: accepting
@@ -193,7 +234,12 @@ class _HostTermsPageState extends State<HostTermsPage> {
                       : l10n.legalHostTermsAccept,
                   busy: accepting,
                   onPressed: canAccept
-                      ? () => bloc.add(HostTermsAcceptRequested(gateVersion))
+                      ? () => bloc.add(
+                          HostTermsAcceptRequested(
+                            gateVersion,
+                            memberTerms: _agreedMember ? memberTerms : null,
+                          ),
+                        )
                       : null,
                 ),
                 if (reAccepting)

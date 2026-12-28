@@ -87,12 +87,20 @@ class MessageBubble extends StatelessWidget {
               children: [
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    message.body,
-                    style: Styles.quicksand14.copyWith(
-                      color: mine ? Palette.white : colors.textPrimary,
-                    ),
-                  ),
+                  child: message.removed
+                      ? Text(
+                          l10n.chatMessageRemoved,
+                          style: Styles.quicksand14.copyWith(
+                            color: mine ? Colors.white70 : colors.textMuted,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        )
+                      : Text(
+                          message.body,
+                          style: Styles.quicksand14.copyWith(
+                            color: mine ? Palette.white : colors.textPrimary,
+                          ),
+                        ),
                 ),
                 const SizedBox(height: 4),
                 Row(

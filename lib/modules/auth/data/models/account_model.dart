@@ -25,7 +25,13 @@ abstract final class AccountModel {
         'unverified' => AccountLock.unverified,
         _ => AccountLock.none,
       },
+      ageCheck: switch (json['age_check']) {
+        'required' => AgeCheck.required,
+        'restricted' => AgeCheck.restricted,
+        _ => AgeCheck.none,
+      },
       hostTerms: _hostTerms(json['host_terms']),
+      memberTerms: memberTerms(json['member_terms']),
       // Older backends send nothing: a girl is then reachable every way.
       communication: role == Account.roleGirl
           ? communicationFromJson(json['communication'])
@@ -76,6 +82,21 @@ abstract final class AccountModel {
     );
   }
 
+  /// Reads `member_terms`; a missing object means nothing to accept.
+  static MemberTermsStatus? memberTerms(Object? raw) {
+    if (raw is! Map) return null;
+    final json = asMap(raw);
+    return MemberTermsStatus(
+      accepted: json['status'] != 'required',
+      termsVersion: asString(
+        asMap(json['terms_of_service'])['current_version'],
+      ),
+      guidelinesVersion: asString(
+        asMap(json['community_guidelines'])['current_version'],
+      ),
+    );
+  }
+
   /// `POST /auth/register` body.
   static Map<String, Object?> registrationBody(Registration registration) => {
     'phone': registration.phone,
@@ -87,6 +108,7 @@ abstract final class AccountModel {
     'date_of_birth': _date(registration.dateOfBirth),
     'notifications_enabled': registration.notificationsEnabled,
     'adult_consent': registration.adultConsent,
+    if (registration.termsAccepted) 'terms_accepted': true,
     if (registration.accountType == Account.roleBoy &&
         (registration.referralCode?.trim().isNotEmpty ?? false))
       'referral_code': registration.referralCode!.trim().toUpperCase(),
@@ -103,6 +125,11 @@ abstract final class AccountModel {
       'interests': setup.interests,
     };
   }
+
+  /// `POST /profile/date-of-birth` body.
+  static Map<String, Object?> dateOfBirthBody(DateTime value) => {
+    'date_of_birth': _date(value),
+  };
 
   static String _date(DateTime value) =>
       '${value.year.toString().padLeft(4, '0')}-'

@@ -40,6 +40,7 @@ abstract final class CallModels {
         paidHost: asBool(match['is_paid_host']),
         billable: asBool(match['billable']),
         coinsPerMinute: asInt(match['coins_per_minute']),
+        userId: asIntOrNull(match['user_id']),
       ),
       orbitPhotos: orbit,
       balance: asIntOrNull(data['balance']),

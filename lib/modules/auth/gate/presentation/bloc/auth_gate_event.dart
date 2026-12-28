@@ -29,6 +29,11 @@ final class AuthGateRefreshRequested extends AuthGateEvent {
   const AuthGateRefreshRequested();
 }
 
+/// The call an age screen was waiting for has ended.
+final class AuthGateCallEnded extends AuthGateEvent {
+  const AuthGateCallEnded();
+}
+
 /// The signed-out notice was shown.
 final class AuthGateNoticeShown extends AuthGateEvent {
   const AuthGateNoticeShown();

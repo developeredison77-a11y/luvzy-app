@@ -9,7 +9,7 @@ class AppText {
 
   String get localeName => 'en';
 
-  String get authEyebrowConnectionStartsHere => 'Your connection starts here';
+  String get authEyebrowConnectionStartsHere => 'Your conversations start here';
 
   String get authFieldEmail => 'Email address';
 
@@ -196,11 +196,11 @@ class AppText {
   String get authWelcomeGetStarted => 'Get started';
 
   String get authWelcomeSubtitle =>
-      'Meet people who share your vibe. Make the first hello feel effortless.';
+      'Talk with people who share your interests. Starting a chat is easy.';
 
-  String get authWelcomeTagline => 'Meet · Match · Connect';
+  String get authWelcomeTagline => 'Chat · Call · Connect';
 
-  String get authWelcomeTitle => 'Find your kind of spark.';
+  String get authWelcomeTitle => 'Find your kind of conversation.';
 
   String callsCoinsCharged(Object coins) {
     return '-$coins coins';
@@ -396,9 +396,9 @@ class AppText {
 
   String get callsListLiveTitle => 'Live calls';
 
-  String get callsListRandomEyebrow => 'MEET SOMEONE NEW';
+  String get callsListRandomEyebrow => 'TALK TO SOMEONE NEW';
 
-  String get callsListRandomSubtitle => 'Surprise connection · live video call';
+  String get callsListRandomSubtitle => 'Random host · video call';
 
   String get callsListRandomTitle => 'Random video calls';
 
@@ -1140,6 +1140,10 @@ class AppText {
   String get chatThreadAudioCall => 'Audio call';
 
   String get chatThreadConversation => 'Conversation';
+  String get chatDeletedMember => 'Deleted member';
+  String get chatMessageRemoved => 'Message removed';
+  String get chatThreadDeletedMemberNote =>
+      'This member deleted their account. You can no longer send messages.';
 
   String get chatThreadEmptyMessage =>
       'Send a message to start the conversation.';
@@ -1274,7 +1278,7 @@ class AppText {
 
   String get commonNavHome => 'Home';
 
-  String get commonNavMatches => 'Matches';
+  String get commonNavMatches => 'Connections';
 
   String get commonNavMyProfile => 'My profile';
 
@@ -1300,11 +1304,11 @@ class AppText {
   String get commonPresenceOnline => 'Online';
   String get presenceConfirmOnlineTitle => 'Go online?';
   String get presenceConfirmOnlineMessage =>
-      'Boys will see you in Active Girls and can call you. They will also be told that you are online now.';
+      'Boys will see you in Online Hosts and can call you. They will also be told that you are online now.';
   String get presenceConfirmOnlineAction => 'Go online';
   String get presenceConfirmOfflineTitle => 'Go offline?';
   String get presenceConfirmOfflineMessage =>
-      'You will be hidden from Active Girls and boys cannot call you until you go online again.';
+      'You will be hidden from Online Hosts and boys cannot call you until you go online again.';
   String get presenceConfirmOfflineAction => 'Go offline';
 
   String get commonSaving => 'Saving…';
@@ -1338,7 +1342,7 @@ class AppText {
 
   String get discoveryExploreEmptyTitle => 'No profiles found';
 
-  String get discoveryExploreEyebrow => 'MEET YOUR VIBE';
+  String get discoveryExploreEyebrow => 'EXPLORE PROFILES';
 
   String get discoveryExploreFilterAll => 'All';
 
@@ -1473,9 +1477,9 @@ class AppText {
   String get discoveryListTryAgain => 'Try again';
 
   String get discoveryMatchesEmptyMessage =>
-      'When someone you like likes you back, they appear here. Like someone who already liked you to match straight away.';
+      'When someone you like likes you back, they appear here. Like someone who already liked you to connect straight away.';
 
-  String get discoveryMatchesEmptyTitle => 'No matches yet';
+  String get discoveryMatchesEmptyTitle => 'No connections yet';
 
   String get discoveryMatchesEyebrow => 'YOUR CONNECTIONS';
 
@@ -1491,9 +1495,9 @@ class AppText {
     return 'Nothing matches “$query”. Try another name, city or interest.';
   }
 
-  String get discoveryMatchesSearchEmptyTitle => 'No matches found';
+  String get discoveryMatchesSearchEmptyTitle => 'No connections found';
 
-  String get discoveryMatchesSearchHint => 'Search your matches…';
+  String get discoveryMatchesSearchHint => 'Search your connections…';
 
   String get discoveryMatchesSeeLikedYou => 'See who liked you';
 
@@ -1502,7 +1506,7 @@ class AppText {
 
   String get discoveryMatchesTabLiked => 'You liked';
 
-  String get discoveryMatchesTagMatch => 'Match';
+  String get discoveryMatchesTagMatch => 'Mutual';
 
   String get discoveryMatchesUnavailable => 'Profiles could not be loaded';
 
@@ -1669,7 +1673,7 @@ class AppText {
 
   String get earningsPayoutVerified => 'Verified';
 
-  String get earningsScreenEyebrow => 'YOUR REWARDS';
+  String get earningsScreenEyebrow => 'YOUR EARNINGS';
 
   String get earningsScreenSubtitle => 'Your earnings from calls and chats.';
 
@@ -1915,8 +1919,7 @@ class AppText {
   // W3 home
   String get homeHeroEyebrow => 'A PRIVATE SPACE TO CONNECT';
 
-  String get homeHeroText =>
-      'Meet new people, start a video call, chat, and make real connections.';
+  String get homeHeroText => 'Chat and call with members.';
 
   String get homeHeroStartRandomCall => 'Start Random Call';
 
@@ -1950,7 +1953,7 @@ class AppText {
 
   String get homePromoRatesFailed => 'Your plan rates could not be loaded.';
 
-  String get homeActiveGirlsTitle => 'Active Girls';
+  String get homeActiveGirlsTitle => 'Online Hosts';
 
   String get homeActiveBoysTitle => 'Active Boys';
 
@@ -1974,12 +1977,12 @@ class AppText {
 
   String get homeActiveLoading => 'Loading active profiles';
 
-  String get homeRandomEyebrow => '✦ EXPLORE A SURPRISE CONNECTION';
+  String get homeRandomEyebrow => '✦ TRY A RANDOM VIDEO CALL';
 
   String get homeRandomTitle => 'Random Video Calls';
 
   String get homeRandomText =>
-      'Get a surprise suggestion from active profiles and start a spontaneous video call.';
+      'Get a surprise suggestion from active profiles and start a video call with an available host.';
 
   String get homeRandomNote => 'Verified profiles matched to your balance';
 
@@ -2066,6 +2069,26 @@ class AppText {
   String get legalGuidelinesSubtitle => 'How we keep LUVZY respectful.';
 
   String get legalGuidelinesTitle => 'Community Guidelines';
+  String get legalChildSafetyTitle => 'Child Safety Standards';
+  String get legalChildSafetySubtitle =>
+      'How we protect children and handle reports.';
+  String get legalMemberTermsEyebrow => 'Before you continue';
+  String get legalMemberTermsTitle => 'Accept our terms';
+  String get legalMemberTermsSubtitle =>
+      'Read and accept the Terms of Service and Community Guidelines to keep '
+      'posting, chatting and calling.';
+  String get legalMemberTermsAccept => 'Accept';
+  String get legalMemberTermsLater => 'Later';
+  String get legalMemberTermsReadTerms => 'Read the Terms of Service';
+  String get legalMemberTermsReadGuidelines => 'Read the Community Guidelines';
+  String get legalMemberTermsConsent =>
+      'I also accept the Terms of Service and Community Guidelines';
+  String get legalMemberTermsOutdated =>
+      'These documents were just updated. Please read them again.';
+  String get legalMemberTermsAccepted => 'Thank you. Terms accepted.';
+  String get registrationFormTermsConsent =>
+      'I agree to the Terms of Service and Community Guidelines';
+  String get registrationFormReadGuidelines => 'Read the Community Guidelines';
 
   String get legalHostTermsAccept => 'Accept and continue';
 
@@ -2121,7 +2144,7 @@ class AppText {
 
   String get notificationsCategoryChats => 'Chats';
 
-  String get notificationsCategoryMatches => 'Matches';
+  String get notificationsCategoryMatches => 'Connections';
 
   String get notificationsCategorySystem => 'System';
 
@@ -2379,7 +2402,7 @@ class AppText {
   String get safetyDeleteAccountAction => 'Delete account';
 
   String get safetyDeleteAccountBody =>
-      'Your account will be closed and you will be signed out. Some records, such as your wallet history, are kept. You cannot close it while a call is in progress or a withdrawal is pending.';
+      'Deleting your account is immediate and permanent. You will be signed out and it cannot be undone.';
 
   String get safetyDeleteAccountClosed => 'Your account has been closed.';
 
@@ -2393,7 +2416,10 @@ class AppText {
   String get safetyDeleteAccountDeleting => 'Deleting…';
 
   String get safetyDeleteAccountNote =>
-      'You can\'t close your account during a call or while a withdrawal is pending. Unspent coins are not refunded.';
+      'Erased: your profile, photos, stories, comments, likes, chat message text and registered devices.\n\n'
+      'Kept: financial and accounting records with personal details minimised, consent records, and, for members suspended for violations, safety records for a limited period (see our Privacy Policy).\n\n'
+      'Unspent coins and unpaid earnings are forfeited.\n\n'
+      'End any active call first. A pending withdrawal must be completed before you can delete your account.';
 
   String get safetyDeleteAccountReasonHint => 'Why are you leaving?';
 
@@ -2413,6 +2439,18 @@ class AppText {
       'Inappropriate content';
 
   String get safetyReportCategoryOther => 'Something else';
+  String get safetyReportCategoryMinorInvolved => 'Minor involved';
+  String get safetyReportCategoryChildExploitation =>
+      'Suspected child exploitation';
+  String get safetyReportCategoryCsam => 'Child sexual abuse material';
+  String get safetyReportCategoryGrooming => 'Grooming or solicitation';
+  String get safetyReportCategorySeriousSafety =>
+      'Other serious safety concern';
+  String get safetyReportCategoryOfflineMeeting =>
+      'Offline meeting or payment request';
+  String get safetyReportChildSafetyGroup => 'Child safety';
+  String get safetyReportEmergencyHelper =>
+      'If someone is in immediate danger, contact local emergency services.';
 
   String get safetyReportCategorySpam => 'Spam';
 
@@ -2439,6 +2477,9 @@ class AppText {
   String get safetyReportSubtitle => 'What is the problem?';
 
   String get safetyReportTitle => 'Report this profile';
+  String get safetyMenuTooltip => 'Safety';
+  String get safetyMenuReport => 'Report';
+  String get safetyMenuBlock => 'Block';
 
   String get settingsLinkContactSubtitle => 'Send a message to the LUVZY team.';
 
@@ -2916,7 +2957,7 @@ class AppText {
   String get walletCheckoutTestTitle => 'Razorpay test mode';
 
   String get walletCoinsInfoMessage =>
-      'Coins are added after Razorpay confirms your payment. Every purchase and call charge is listed in your transaction history.';
+      'Coins are added once your payment is confirmed. Every purchase and call charge is listed in your transaction history.';
 
   String get walletCoinsInfoTitle => 'Your coins';
 
@@ -3224,14 +3265,14 @@ class AppText {
   String get randomCallStarting => 'Starting call…';
   String get randomCallStickyLabel => 'Start Random Call';
   // Random Call matchmaking page.
-  String get randomMatchTitleLead => 'Finding someone';
-  String get randomMatchTitleAccent => 'special...';
+  String get randomMatchTitleLead => 'Finding an';
+  String get randomMatchTitleAccent => 'available host...';
   String get randomMatchTitleNew => 'Finding someone new...';
   String get randomMatchLabel => 'Random Call';
   String get randomMatchSearching => 'Searching for online users...';
-  String get randomMatchFewSeconds => 'This will just take a few seconds ❤️';
+  String get randomMatchFewSeconds => 'This will just take a few seconds';
   String get randomMatchShuffling => 'Shuffling...';
-  String get randomMatchWaiting => 'Someone special is waiting for you!';
+  String get randomMatchWaiting => 'A host is available for a call.';
   String get randomMatchOnline => 'Online';
   String get randomMatchPaused => 'Paused';
   String get randomMatchPausedHint =>
@@ -3402,15 +3443,6 @@ class AppText {
       'Only member accounts can invite friends.';
   String get registrationFormReferralCode => 'Referral code (optional)';
 
-  // ---- Developer options gate ----
-  String get developerOptionsTitle => 'Turn off Developer Options';
-  String get developerOptionsMessage =>
-      'For the safety of your account and payments, LUVZY cannot be used '
-      'while Developer Options are on. Turn them off in Settings, then come '
-      'back to the app.';
-  String get developerOptionsOpenSettings => 'Open Settings';
-  String get developerOptionsCloseApp => 'Close App';
-
   // ---- App status (maintenance, migration, version gate) ----
   String get appStatusMaintenanceTitle => 'We will be right back';
   String get appStatusMaintenanceMessage =>
@@ -3435,4 +3467,15 @@ class AppText {
   String get appStatusSkip => 'Skip';
   String get appStatusStoreUnavailable =>
       'The store could not be opened. Please try again.';
+
+  String get ageGateConfirmEyebrow => 'Age check';
+  String get ageGateConfirmTitle => 'Confirm your date of birth';
+  String get ageGateConfirmSubtitle =>
+      'LUVZY is only for adults. Enter your real date of birth to continue.';
+  String get ageGateConfirmAction => 'Confirm and continue';
+  String get ageGateRestrictedTitle => 'LUVZY is for adults 18+ only';
+  String get ageGateRestrictedMessage =>
+      'The date of birth on this account is under 18, so LUVZY is locked. If this is a mistake, contact our team.';
+  String get ageGateRestrictedHostNote =>
+      'Your recorded earnings are kept. Withdrawals are on hold while our team reviews your account. Contact support to start the review.';
 }

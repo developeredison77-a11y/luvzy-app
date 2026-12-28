@@ -21,4 +21,12 @@ class LegalRepositoryImpl implements LegalRepository {
   @override
   Future<void> acceptHostTerms(String version) =>
       guardApi(() => _remote.acceptHostTerms(version));
+
+  @override
+  Future<void> acceptMemberTerms({
+    required String termsVersion,
+    required String guidelinesVersion,
+  }) => guardApi(
+    () => _remote.acceptMemberTerms(termsVersion, guidelinesVersion),
+  );
 }

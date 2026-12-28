@@ -487,6 +487,8 @@ void main() {
         ('Terms of Service', 'terms-stub'),
         ('Privacy Policy', 'privacy-stub'),
       ]) {
+        await tester.ensureVisible(find.text(title));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(title));
         await tester.pumpAndSettle();
         expect(find.text(stub), findsOneWidget, reason: title);
@@ -634,7 +636,7 @@ void main() {
       await idle(tester);
       await tester.pumpAndSettle();
       expect(adapter.sent('POST', '/auth/logout'), hasLength(1));
-      expect(find.text('Find your kind of spark.'), findsOneWidget);
+      expect(find.text('Find your kind of conversation.'), findsOneWidget);
       expect(await tester.runAsync(() => sl<TokenStore>().read()), isNull);
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();

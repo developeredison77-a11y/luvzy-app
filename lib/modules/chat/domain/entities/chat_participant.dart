@@ -12,7 +12,11 @@ class ChatParticipant extends Equatable {
     this.videoEnabled = false,
     this.audioRate = 0,
     this.videoRate = 0,
+    this.deleted = false,
   });
+
+  /// The member deleted their account: no name, photo or profile.
+  final bool deleted;
 
   final int id;
   final String name;
@@ -41,5 +45,6 @@ class ChatParticipant extends Equatable {
     videoEnabled,
     audioRate,
     videoRate,
+    deleted,
   ];
 }

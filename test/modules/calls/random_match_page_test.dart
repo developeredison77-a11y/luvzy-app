@@ -6,6 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
+import 'package:luvzy_app/modules/safety/block/presentation/widgets/block_member_sheet.dart';
+import 'package:luvzy_app/modules/safety/domain/entities/member_report.dart';
+import 'package:luvzy_app/modules/safety/report/presentation/widgets/report_member_sheet.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
@@ -148,7 +152,16 @@ class _Rig {
                 value: scripted ?? purchase.bloc,
               ),
             ],
-            child: const RandomMatchPage(),
+            child: RandomMatchPage(
+              reportSheet: (context, target) async {
+                reports.add(target);
+                return const ReportOutcome(duplicate: false, blocked: true);
+              },
+              blockSheet: (context, target) async {
+                blocks.add(target);
+                return null;
+              },
+            ),
           ),
         ),
       ],
@@ -157,6 +170,8 @@ class _Rig {
 
   final bool deaf;
   final bool scriptedPurchase;
+  final reports = <ReportTarget>[];
+  final blocks = <BlockTarget>[];
   _ScriptedPurchaseBloc? scripted;
   _DeafActiveCallBloc? deaf_;
   _DeafActiveCallBloc get active => deaf_!;
@@ -203,6 +218,55 @@ Future<void> _pumpFor(WidgetTester tester, Duration total) async {
 }
 
 void main() {
+  testWidgets('no report or block without the host id', (tester) async {
+    final rig = _Rig();
+    await rig.open(tester);
+    await _pumpFor(tester, const Duration(seconds: 2));
+    expect(find.byKey(const ValueKey('random-report')), findsNothing);
+    expect(find.byKey(const ValueKey('random-block')), findsNothing);
+    await rig.tearDown(tester);
+  });
+
+  testWidgets('report and block use the matched user id', (tester) async {
+    final rig = _Rig();
+    rig.find.handler = (n, _) async {
+      final host = fakeHost(n);
+      return RandomMatch(
+        type: CallType.video,
+        balance: 100,
+        host: RandomMatchHost(
+          profileKey: host.profileKey,
+          matchToken: host.matchToken,
+          name: host.name,
+          age: host.age,
+          photoUrl: null,
+          online: true,
+          paidHost: true,
+          billable: true,
+          coinsPerMinute: 40,
+          userId: 70 + n,
+        ),
+      );
+    };
+    await rig.open(tester);
+    await _pumpFor(tester, const Duration(seconds: 2));
+    final block = find.byKey(const ValueKey('random-block'));
+    await tester.ensureVisible(block);
+    await tester.tap(block);
+    await tester.pump();
+    expect(rig.blocks.single.userId, 71);
+    final report = find.byKey(const ValueKey('random-report'));
+    await tester.ensureVisible(report);
+    await tester.tap(report);
+    await tester.pump();
+    expect(rig.reports.single.userId, 71);
+    expect(rig.reports.single.source, ReportSource.randomMatch);
+    // Reported and blocked: the search goes on for someone else.
+    await _pumpFor(tester, const Duration(seconds: 2));
+    expect(rig.find.calls.last, ['key-1']);
+    await rig.tearDown(tester);
+  });
+
   testWidgets('searching shows the copy and a running orbit', (tester) async {
     final rig = _Rig();
     await rig.open(tester);

@@ -13,6 +13,11 @@ import '../../../../../shared/widgets/member_avatar.dart';
 import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/pagination/pagination_footer.dart';
+import '../../../../calls/calls/presentation/widgets/call_peer_safety.dart'
+    show CallReportSheet;
+import '../../../../safety/domain/entities/member_report.dart';
+import '../../../../safety/report/presentation/widgets/report_member_sheet.dart';
+import '../../../../safety/safety_module.dart';
 import '../../../domain/entities/story_comment.dart';
 import '../../../presentation/story_labels.dart';
 import '../../../presentation/story_profile_tap.dart';
@@ -22,7 +27,11 @@ import '../bloc/comments_state.dart';
 import '../widgets/comments_placeholders.dart';
 
 class StoryCommentsPage extends StatefulWidget {
-  const StoryCommentsPage({super.key});
+  const StoryCommentsPage({this.reportSheet = SafetySheets.report, super.key});
+
+  /// The safety module's report sheet (tests pass a fake).
+  final CallReportSheet reportSheet;
+
   @override
   State<StoryCommentsPage> createState() => _StoryCommentsPageState();
 }
@@ -293,6 +302,24 @@ class _StoryCommentsPageState extends State<StoryCommentsPage> {
       ? null
       : () => context.push(AppRoutes.memberProfileFullFor(comment.authorId));
 
+  /// Reports the author of someone else's [comment]; after a block the
+  /// comments are read again.
+  Future<void> _report(StoryComment comment) async {
+    final bloc = context.read<CommentsBloc>();
+    final outcome = await widget.reportSheet(
+      context,
+      ReportTarget(
+        userId: comment.authorId,
+        name: comment.authorName,
+        source: ReportSource.storyComment,
+        storyCommentId: comment.id,
+      ),
+    );
+    if (mounted && (outcome?.blocked ?? false)) {
+      bloc.add(const CommentsRetried());
+    }
+  }
+
   Widget _tile(
     BuildContext context,
     StoryComment comment, {
@@ -340,6 +367,12 @@ class _StoryCommentsPageState extends State<StoryCommentsPage> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+            ),
+          if (!comment.canDelete && comment.authorId > 0)
+            IconButton(
+              tooltip: appText.safetyMenuReport,
+              onPressed: () => _report(comment),
+              icon: const Icon(Icons.flag_outlined, size: 18),
             ),
           if (comment.canDelete)
             IconButton(

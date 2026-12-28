@@ -31,7 +31,7 @@ Future<void> _pump(
   await tester.pump();
 }
 
-const _categories = ['All', 'Matches', 'Chats', 'Calls', 'System'];
+const _categories = ['All', 'Connections', 'Chats', 'Calls', 'System'];
 
 Widget _tabs({
   required bool expand,

@@ -113,6 +113,12 @@ void main() {
           '/documents/community-guidelines',
           200,
           LegalFixtures.guidelines(),
+        )
+        ..reply(
+          'GET',
+          '/documents/child-safety-standards',
+          200,
+          LegalFixtures.guidelines(),
         );
       for (final kind in LegalDocumentKind.values) {
         await repository.document(kind);
@@ -121,6 +127,7 @@ void main() {
         '/documents/terms-of-service',
         '/documents/privacy-policy',
         '/documents/community-guidelines',
+        '/documents/child-safety-standards',
       ]);
       expect(
         adapter.requests.every((r) => !r.headers.containsKey('authorization')),

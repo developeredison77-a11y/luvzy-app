@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:luvzy_app/modules/auth/data/models/account_model.dart';
+import 'package:luvzy_app/shared/widgets/gradient_button.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/modules/auth/domain/usecases/register_account.dart';
@@ -14,6 +16,7 @@ import '../../helpers/field_error_finders.dart';
 
 const _adultText =
     'I confirm I am 18 or older and accept the Terms and Privacy Policy.';
+const _termsText = 'I agree to the Terms of Service and Community Guidelines';
 const _label = 'Referral code (optional)';
 
 void main() {
@@ -56,6 +59,9 @@ void main() {
     await tester.ensureVisible(find.text(_adultText));
     await tester.tap(find.text(_adultText));
     await tester.pump();
+    await tester.ensureVisible(find.text(_termsText));
+    await tester.tap(find.text(_termsText));
+    await tester.pump();
     await tester.ensureVisible(find.text('Create account').last);
     await tester.tap(find.text('Create account').last);
     await tester.pump();
@@ -84,6 +90,25 @@ void main() {
     expect(
       tester.widget<TextField>(find.byType(TextField).at(2)).controller!.text,
       isEmpty,
+    );
+  });
+
+  testWidgets('Create account waits for the terms box, which is sent', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpRegister(tester);
+    final button = find.widgetWithText(GradientButton, 'Create account');
+    expect(tester.widget<GradientButton>(button).onPressed, isNull);
+    await fillAndCreate(tester);
+    expect(repository.registrations.single.termsAccepted, isTrue);
+    expect(
+      AccountModel.registrationBody(
+        repository.registrations.single,
+      )['terms_accepted'],
+      isTrue,
     );
   });
 

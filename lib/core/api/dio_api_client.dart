@@ -31,6 +31,8 @@ String clientPlatformName() =>
 /// - A 403 with `verification_pending` / `host_terms_required` /
 ///   `account_deactivated` / `account_unverified` reports [AccessGated] and
 ///   keeps the token.
+/// - A 403 with `terms_acceptance_required` reports
+///   [TermsAcceptanceRequired].
 /// - Nothing is retried automatically.
 /// - Release builds refuse non-HTTPS addresses before any network access.
 class DioApiClient {
@@ -453,6 +455,8 @@ class DioApiClient {
         code != null &&
         AccessGated.codes.contains(code)) {
       _emit(AccessGated(code: code, serverMessage: serverMessage));
+    } else if (status == 403 && code == TermsAcceptanceRequired.codeName) {
+      _emit(TermsAcceptanceRequired(serverMessage: serverMessage));
     } else if (status == 426 || (status == 503 && code == _maintenanceCode)) {
       // The status read itself never hints (it would refetch forever).
       final own = response.requestOptions.path == ApiSupport.appStatus;

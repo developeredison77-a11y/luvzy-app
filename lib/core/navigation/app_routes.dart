@@ -26,12 +26,18 @@ abstract final class AppRoutes {
   static const verificationPending = '/verification-pending';
   static const accountDeactivated = '/account-deactivated';
   static const accountUnverified = '/account-unverified';
+  static const confirmDateOfBirth = '/confirm-date-of-birth';
+  static const ageRestricted = '/age-restricted';
 
   // ---- Legal (public; the website's paths) ----
   static const terms = '/terms';
   static const privacy = '/privacy-policy';
   static const guidelines = '/community-guidelines';
+  static const childSafety = '/child-safety-standards';
   static const hostTerms = '/host-terms';
+
+  /// The signed-in member's Terms and Guidelines prompt.
+  static const memberTerms = '/member-terms';
 
   // ---- Home and discovery ----
   static const home = '/home';

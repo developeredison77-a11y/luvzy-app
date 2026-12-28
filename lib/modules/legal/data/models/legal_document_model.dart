@@ -9,6 +9,7 @@ abstract final class LegalDocumentModel {
     LegalDocumentKind.terms => ApiSupport.documentTerms,
     LegalDocumentKind.privacy => ApiSupport.documentPrivacy,
     LegalDocumentKind.guidelines => ApiSupport.documentGuidelines,
+    LegalDocumentKind.childSafety => ApiSupport.documentChildSafety,
   };
 
   /// The document, or null when the answer has no readable sections.

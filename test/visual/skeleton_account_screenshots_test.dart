@@ -265,7 +265,7 @@ void _serveWallet(_Env env) {
     ..reply('GET', '/wallet/packages', 200, {
       'data': [
         pack(1, 100, 0, 9900),
-        pack(2, 500, 50, 49900, 'Hot'),
+        pack(2, 500, 50, 49900, 'Trending'),
         pack(3, 1000, 200, 99900, 'Popular'),
         pack(4, 2000, 500, 199900),
         pack(5, 5000, 1500, 499900),

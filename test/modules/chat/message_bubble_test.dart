@@ -32,6 +32,27 @@ Icon _tick(WidgetTester tester, MessageStatus status) =>
     tester.widget<Icon>(find.byKey(ValueKey('chat-tick-${status.name}')));
 
 void main() {
+  testWidgets('a removed message shows a note instead of its text', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      MessageBubble(
+        message: ChatMessage(
+          id: 1,
+          senderId: 7,
+          body: 'Hello',
+          mine: false,
+          removed: true,
+          createdAt: DateTime(2026, 12, 9, 10, 30),
+        ),
+        status: MessageStatus.sent,
+      ),
+    );
+    expect(find.text(_en.chatMessageRemoved), findsOneWidget);
+    expect(find.text('Hello'), findsNothing);
+  });
+
   testWidgets('a sent message shows one grey tick', (tester) async {
     await _pump(tester, mine: true, status: MessageStatus.sent);
     final tick = _tick(tester, MessageStatus.sent);

@@ -9,6 +9,18 @@ class FakeLegalRepository implements LegalRepository {
 
   final requested = <LegalDocumentKind>[];
   final accepted = <String>[];
+  Future<void> Function(String terms, String guidelines) onAcceptMember =
+      (_, _) async {};
+  final memberAccepted = <List<String>>[];
+
+  @override
+  Future<void> acceptMemberTerms({
+    required String termsVersion,
+    required String guidelinesVersion,
+  }) {
+    memberAccepted.add([termsVersion, guidelinesVersion]);
+    return onAcceptMember(termsVersion, guidelinesVersion);
+  }
 
   @override
   Future<LegalDocument> document(LegalDocumentKind kind) {

@@ -73,14 +73,21 @@ class AuthRepositoryImpl implements AuthRepository {
           ),
         );
       case AccessGated(:final code):
+        // The account changed: nobody may join an older read.
+        _epoch++;
         _emit(
           SessionLocked(switch (code) {
             AccessGated.hostTermsRequired => AccessLock.hostTermsRequired,
             AccessGated.accountDeactivated => AccessLock.deactivated,
             AccessGated.accountUnverified => AccessLock.unverified,
+            AccessGated.dateOfBirthRequired => AccessLock.dateOfBirthRequired,
+            AccessGated.ageRestricted => AccessLock.ageRestricted,
             _ => AccessLock.verificationPending,
           }),
         );
+      case TermsAcceptanceRequired():
+        _epoch++;
+        _emit(const SessionTermsRequired());
     }
   }
 
@@ -242,6 +249,19 @@ class AuthRepositoryImpl implements AuthRepository {
       await guardApi(
         () => _remote.updateProfile(
           AccountModel.setupBody(setup, account.city ?? ''),
+        ),
+      );
+    } finally {
+      _epoch++;
+    }
+  }
+
+  @override
+  Future<void> confirmDateOfBirth(DateTime dateOfBirth) async {
+    try {
+      await guardApi(
+        () => _remote.confirmDateOfBirth(
+          AccountModel.dateOfBirthBody(dateOfBirth),
         ),
       );
     } finally {

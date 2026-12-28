@@ -9,9 +9,32 @@ enum ReportCategory {
   harassment('harassment'),
   impersonation('impersonation'),
   inappropriateContent('inappropriate_content'),
-  other('other');
+  offlineMeetingSolicitation('offline_meeting_solicitation'),
+  seriousSafety('serious_safety'),
+  other('other'),
+  minorInvolved('minor_involved', childSafety: true),
+  childExploitation('child_exploitation', childSafety: true),
+  csam('csam', childSafety: true),
+  groomingSolicitation('grooming_solicitation', childSafety: true);
 
-  const ReportCategory(this.wireName);
+  const ReportCategory(this.wireName, {this.childSafety = false});
+
+  final String wireName;
+
+  /// Listed under "Child safety".
+  final bool childSafety;
+}
+
+/// Where a report was made from (`POST /safety/reports` `source`).
+enum ReportSource {
+  profile('profile'),
+  chat('chat'),
+  call('call'),
+  randomMatch('random_match'),
+  story('story'),
+  storyComment('story_comment');
+
+  const ReportSource(this.wireName);
 
   final String wireName;
 }
@@ -26,6 +49,9 @@ class MemberReport extends Equatable {
     this.blockScope,
     this.conversationId,
     this.messageIds = const [],
+    this.source,
+    this.callId,
+    this.storyCommentId,
   });
 
   final int userId;
@@ -46,6 +72,13 @@ class MemberReport extends Equatable {
   final int? conversationId;
   final List<int> messageIds;
 
+  /// Where the report was made from.
+  final ReportSource? source;
+
+  /// A report from a call, or about a story comment.
+  final int? callId;
+  final int? storyCommentId;
+
   @override
   List<Object?> get props => [
     userId,
@@ -55,6 +88,9 @@ class MemberReport extends Equatable {
     blockScope,
     conversationId,
     messageIds,
+    source,
+    callId,
+    storyCommentId,
   ];
 }
 

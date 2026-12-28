@@ -107,7 +107,7 @@ void main() {
       'code': 'account_inactive',
     });
     await boot(tester, token: 'revoked');
-    expect(find.text('Find your kind of spark.'), findsOneWidget);
+    expect(find.text('Find your kind of conversation.'), findsOneWidget);
     // An admin suspended the account: admin changes never toast the member.
     expect(find.text('Your account is not active.'), findsNothing);
     expect(await tester.runAsync(() => sl<TokenStore>().read()), isNull);

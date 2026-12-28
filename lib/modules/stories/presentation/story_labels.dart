@@ -43,14 +43,20 @@ String storyStatusLabel(AppText l10n, Story story, {DateTime? now}) =>
               ),
     };
 
-String storyReportLabel(AppText l10n, StoryReportCategory category) =>
-    switch (category) {
-      StoryReportCategory.inappropriateMedia =>
-        l10n.storiesReportInappropriateMedia,
-      StoryReportCategory.nudity => l10n.storiesReportNudity,
-      StoryReportCategory.harassment => l10n.storiesReportHarassment,
-      StoryReportCategory.spam => l10n.storiesReportSpam,
-      StoryReportCategory.fakeOrMisleading =>
-        l10n.storiesReportFakeOrMisleading,
-      StoryReportCategory.other => l10n.storiesReportOther,
-    };
+String storyReportLabel(
+  AppText l10n,
+  StoryReportCategory category,
+) => switch (category) {
+  StoryReportCategory.inappropriateMedia =>
+    l10n.storiesReportInappropriateMedia,
+  StoryReportCategory.nudity => l10n.storiesReportNudity,
+  StoryReportCategory.harassment => l10n.storiesReportHarassment,
+  StoryReportCategory.spam => l10n.storiesReportSpam,
+  StoryReportCategory.fakeOrMisleading => l10n.storiesReportFakeOrMisleading,
+  StoryReportCategory.minorInvolved => l10n.safetyReportCategoryMinorInvolved,
+  StoryReportCategory.childExploitation =>
+    l10n.safetyReportCategoryChildExploitation,
+  StoryReportCategory.csam => l10n.safetyReportCategoryCsam,
+  StoryReportCategory.seriousSafety => l10n.safetyReportCategorySeriousSafety,
+  StoryReportCategory.other => l10n.storiesReportOther,
+};

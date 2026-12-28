@@ -16,7 +16,6 @@ class MainActivity : FlutterActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var ringback: CallRingback? = null
     private var phoneAuth: PhoneAuthChannel? = null
-    private var developerOptions: DeveloperOptionsChannel? = null
     private var playBilling: PlayBillingChannel? = null
     private var started = false
 
@@ -297,8 +296,6 @@ class MainActivity : FlutterActivity() {
         AppInfoChannel(applicationContext, messenger)
         IncomingCallChannel(this, messenger) { updateLockScreenFlags(dismissKeyguard = true) }
         PermissionAccessChannel(this, messenger)
-        developerOptions?.dispose()
-        developerOptions = DeveloperOptionsChannel(this, messenger)
         phoneAuth?.dispose()
         phoneAuth = PhoneAuthChannel(this, messenger)
         playBilling?.dispose()
@@ -325,8 +322,6 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         phoneAuth?.dispose()
         phoneAuth = null
-        developerOptions?.dispose()
-        developerOptions = null
         playBilling?.dispose()
         playBilling = null
         ringback?.stop()

@@ -65,6 +65,10 @@ Map<String, Object?> reportBody(MemberReport report) {
     if (conversation != null) 'conversation_id': conversation,
     if (conversation != null && report.messageIds.isNotEmpty)
       'message_ids': report.messageIds,
+    if (report.source case final source?) 'source': source.wireName,
+    if (report.callId case final callId?) 'call_id': callId,
+    if (report.storyCommentId case final commentId?)
+      'story_comment_id': commentId,
   };
 }
 

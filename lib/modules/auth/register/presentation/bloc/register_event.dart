@@ -16,6 +16,7 @@ final class RegisterSubmitted extends RegisterEvent {
     required this.dateOfBirth,
     required this.adultConsent,
     required this.notificationsEnabled,
+    this.termsAccepted = false,
     this.referralCode,
   });
 
@@ -26,6 +27,7 @@ final class RegisterSubmitted extends RegisterEvent {
   final String accountType;
   final DateTime dateOfBirth;
   final bool adultConsent;
+  final bool termsAccepted;
   final bool notificationsEnabled;
 
   /// Optional referral code the page sends for boys only.
@@ -38,6 +40,7 @@ final class RegisterSubmitted extends RegisterEvent {
     accountType,
     dateOfBirth,
     adultConsent,
+    termsAccepted,
     notificationsEnabled,
     referralCode,
   ];

@@ -208,6 +208,7 @@ Future<ScriptedActiveCallBloc> pumpLive(
   double textScale = 1,
   DateTime Function()? now,
   FakeRtc? rtc,
+  Widget page = const LiveCallPage(),
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -239,7 +240,7 @@ Future<ScriptedActiveCallBloc> pumpLive(
             textScale: textScale,
             child: child ?? const SizedBox.shrink(),
           ),
-          home: const LiveCallPage(),
+          home: page,
         ),
       ),
     ),

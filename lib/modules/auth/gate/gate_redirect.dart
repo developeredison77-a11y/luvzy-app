@@ -23,7 +23,12 @@ const _authRoutes = {
   AppRoutes.register,
 };
 
-const _legalRoutes = {AppRoutes.terms, AppRoutes.privacy, AppRoutes.guidelines};
+const _legalRoutes = {
+  AppRoutes.terms,
+  AppRoutes.privacy,
+  AppRoutes.guidelines,
+  AppRoutes.childSafety,
+};
 
 /// Pages behind every gate: support, account deletion, documents
 /// (the backend keeps support and deletion open for a locked account).
@@ -54,6 +59,27 @@ const deactivatedRoutes = {
 
 /// Pages a member whose verification was removed may open.
 const unverifiedRoutes = {AppRoutes.accountUnverified, ..._gatedCommonRoutes};
+
+/// Pages a member who still has to confirm a date of birth may open: support,
+/// account deletion, the documents (no Host Terms), the wallet and a host's
+/// earnings, withdrawals and payout account (the server refuses purchases and
+/// withdrawal requests).
+const dateOfBirthRoutes = {AppRoutes.confirmDateOfBirth, ..._ageCommonRoutes};
+
+/// Pages an under-18 account may open: the same, from its lock page.
+const ageRestrictedRoutes = {AppRoutes.ageRestricted, ..._ageCommonRoutes};
+
+const _ageCommonRoutes = {
+  AppRoutes.help,
+  AppRoutes.supportRequests,
+  AppRoutes.newSupportRequest,
+  AppRoutes.deleteAccount,
+  AppRoutes.wallet,
+  AppRoutes.earnings,
+  AppRoutes.withdraw,
+  AppRoutes.payoutAccount,
+  ..._legalRoutes,
+};
 
 /// Pages a host who must accept the Host Terms may open: also her earnings,
 /// payout account and withdrawals, her notifications inbox and her blocked
@@ -94,6 +120,14 @@ String? gateRedirect(AuthGateState state, String location) {
           : AppRoutes.accountUnverified;
     case AuthGateHostTermsRequired():
       return _allowed(hostTermsRoutes, location) ? null : AppRoutes.hostTerms;
+    case AuthGateDateOfBirthRequired():
+      return _allowed(dateOfBirthRoutes, location)
+          ? null
+          : AppRoutes.confirmDateOfBirth;
+    case AuthGateAgeRestricted():
+      return _allowed(ageRestrictedRoutes, location)
+          ? null
+          : AppRoutes.ageRestricted;
     case AuthGateActive():
       // Right after registration the first-profile step follows.
       if (location == AppRoutes.register) return AppRoutes.setup;
@@ -101,6 +135,8 @@ String? gateRedirect(AuthGateState state, String location) {
           location == AppRoutes.verificationPending ||
           location == AppRoutes.accountDeactivated ||
           location == AppRoutes.accountUnverified ||
+          location == AppRoutes.confirmDateOfBirth ||
+          location == AppRoutes.ageRestricted ||
           location == AppRoutes.hostTerms) {
         return AppRoutes.home;
       }

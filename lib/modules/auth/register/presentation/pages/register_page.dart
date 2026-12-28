@@ -59,6 +59,7 @@ class _RegisterPageState extends State<RegisterPage> {
   DateTime? _dateOfBirth = AccountAge.latestBirthDate();
   DateOfBirthError? _dobError;
   bool _adultConsent = false;
+  bool _termsAccepted = false;
   bool _notifications = true;
 
   @override
@@ -90,6 +91,7 @@ class _RegisterPageState extends State<RegisterPage> {
         accountType: _accountType,
         dateOfBirth: dateOfBirth,
         adultConsent: _adultConsent,
+        termsAccepted: _termsAccepted,
         notificationsEnabled: _notifications,
         referralCode: _accountType == Account.roleBoy && referral.isNotEmpty
             ? referral
@@ -273,6 +275,13 @@ class _RegisterPageState extends State<RegisterPage> {
                             onPressed: () => context.push(AppRoutes.privacy),
                             child: Text(l10n.registrationFormReadPrivacy),
                           ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: () => context.push(AppRoutes.guidelines),
+                            child: Text(l10n.registrationFormReadGuidelines),
+                          ),
                         ],
                       ),
                       CheckboxListTile(
@@ -291,6 +300,23 @@ class _RegisterPageState extends State<RegisterPage> {
                         ),
                       ),
                       if (error('adult_consent') case final message?)
+                        _FieldError(message),
+                      CheckboxListTile(
+                        value: _termsAccepted,
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        onChanged: busy
+                            ? null
+                            : (value) {
+                                setState(() => _termsAccepted = value ?? false);
+                                _edited('terms_accepted');
+                              },
+                        title: Text(
+                          l10n.registrationFormTermsConsent,
+                          style: Styles.quicksand13,
+                        ),
+                      ),
+                      if (error('terms_accepted') case final message?)
                         _FieldError(message),
                       CheckboxListTile(
                         value: _notifications,
@@ -319,7 +345,7 @@ class _RegisterPageState extends State<RegisterPage> {
                             ? l10n.registrationFormCreating
                             : l10n.registrationFormSubmit,
                         busy: busy,
-                        onPressed: busy ? null : _submit,
+                        onPressed: busy || !_termsAccepted ? null : _submit,
                       ),
                     ],
                   ),

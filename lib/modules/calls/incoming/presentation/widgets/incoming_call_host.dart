@@ -3,7 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../core/text/text.dart';
-import '../../../../../core/lifecycle/call_block.dart';
 import '../../../../../core/navigation/app_back_handler.dart';
 import '../../../../../core/navigation/app_routes.dart';
 import '../../../../../shared/widgets/app_toast.dart';
@@ -37,7 +36,6 @@ class IncomingCallHost extends StatefulWidget {
     required this.navigatorKey,
     required this.child,
     this.backBlockers,
-    this.callBlock,
     super.key,
   });
 
@@ -45,9 +43,6 @@ class IncomingCallHost extends StatefulWidget {
   /// never accepts or declines a call by accident.
   final AppBackBlockers? backBlockers;
 
-  /// While it says blocked, a call answered from the notification is
-  /// rejected instead of accepted.
-  final CallBlock? callBlock;
   final GoRouter router;
   final GlobalKey<NavigatorState> navigatorKey;
   final Widget child;
@@ -286,11 +281,7 @@ class _IncomingCallHostState extends State<IncomingCallHost> {
       BlocListener<IncomingCallBloc, IncomingCallState>(
         listenWhen: (previous, next) => next is IncomingCallAnswering,
         listener: (context, state) {
-          if (widget.callBlock?.blocked ?? false) {
-            _decline();
-          } else {
-            _accept((state as IncomingCallAnswering).call);
-          }
+          _accept((state as IncomingCallAnswering).call);
         },
       ),
       BlocListener<IncomingCallBloc, IncomingCallState>(

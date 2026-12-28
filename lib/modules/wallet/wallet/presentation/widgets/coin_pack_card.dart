@@ -43,7 +43,9 @@ String? coinPackBonusText(CoinPackage package, String locale) {
 /// The icon of a promotional badge label.
 IconData coinPackBadgeIcon(String label) {
   final lower = label.toLowerCase();
-  if (lower.contains('hot')) return Icons.local_fire_department_rounded;
+  if (lower.contains('hot') || lower.contains('trending')) {
+    return Icons.local_fire_department_rounded;
+  }
   if (lower.contains('popular')) return Icons.star_rounded;
   return Icons.auto_awesome_rounded;
 }

@@ -23,6 +23,9 @@ class ReportTarget extends Equatable {
     this.blockScope,
     this.conversationId,
     this.messageIds = const [],
+    this.source,
+    this.callId,
+    this.storyCommentId,
   });
 
   final int userId;
@@ -39,6 +42,12 @@ class ReportTarget extends Equatable {
   final int? conversationId;
   final List<int> messageIds;
 
+  /// Where the report is made from, with the call or story comment it is
+  /// about.
+  final ReportSource? source;
+  final int? callId;
+  final int? storyCommentId;
+
   @override
   List<Object?> get props => [
     userId,
@@ -46,6 +55,9 @@ class ReportTarget extends Equatable {
     blockScope,
     conversationId,
     messageIds,
+    source,
+    callId,
+    storyCommentId,
   ];
 }
 
@@ -116,9 +128,29 @@ class _ReportMemberSheetState extends State<ReportMemberSheet> {
         blockScope: target.blockScope,
         conversationId: target.conversationId,
         messageIds: target.messageIds,
+        source: target.source,
+        callId: target.callId,
+        storyCommentId: target.storyCommentId,
       ),
     );
   }
+
+  Widget _categoryTile(
+    ReportMemberBloc bloc,
+    ReportMemberState state,
+    ReportCategory category,
+    bool sending,
+  ) => ListTile(
+    minTileHeight: 48,
+    leading: const Icon(Icons.flag_outlined, color: Palette.gold),
+    title: Text(reportCategoryLabel(appText, category)),
+    trailing: state.category == category
+        ? const Icon(Icons.check_rounded, color: Palette.violet)
+        : null,
+    selected: state.category == category,
+    enabled: !sending,
+    onTap: () => bloc.add(ReportCategorySelected(category)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -191,20 +223,28 @@ class _ReportMemberSheetState extends State<ReportMemberSheet> {
                   ),
                 ),
                 for (final category in ReportCategory.values)
-                  ListTile(
-                    minTileHeight: 48,
-                    leading: const Icon(
-                      Icons.flag_outlined,
-                      color: Palette.gold,
+                  if (!category.childSafety)
+                    _categoryTile(bloc, state, category, sending),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.safetyReportChildSafetyGroup,
+                      style: Styles.quicksand14Bold,
                     ),
-                    title: Text(reportCategoryLabel(l10n, category)),
-                    trailing: state.category == category
-                        ? const Icon(Icons.check_rounded, color: Palette.violet)
-                        : null,
-                    selected: state.category == category,
-                    enabled: !sending,
-                    onTap: () => bloc.add(ReportCategorySelected(category)),
                   ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 2),
+                  child: Text(
+                    l10n.safetyReportEmergencyHelper,
+                    style: Styles.quicksand12,
+                  ),
+                ),
+                for (final category in ReportCategory.values)
+                  if (category.childSafety)
+                    _categoryTile(bloc, state, category, sending),
                 if (categoryError != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
@@ -271,6 +311,14 @@ String reportCategoryLabel(AppText l10n, ReportCategory category) =>
       ReportCategory.inappropriateContent =>
         l10n.safetyReportCategoryInappropriateContent,
       ReportCategory.other => l10n.safetyReportCategoryOther,
+      ReportCategory.minorInvolved => l10n.safetyReportCategoryMinorInvolved,
+      ReportCategory.childExploitation =>
+        l10n.safetyReportCategoryChildExploitation,
+      ReportCategory.csam => l10n.safetyReportCategoryCsam,
+      ReportCategory.groomingSolicitation => l10n.safetyReportCategoryGrooming,
+      ReportCategory.seriousSafety => l10n.safetyReportCategorySeriousSafety,
+      ReportCategory.offlineMeetingSolicitation =>
+        l10n.safetyReportCategoryOfflineMeeting,
     };
 
 /// Text for a failed safety request: a rate limit in the app's own words,

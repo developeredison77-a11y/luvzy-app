@@ -145,7 +145,7 @@ void defineJourneys() {
       serveMember(member);
 
       await boot(tester);
-      expect(find.text('Find your kind of spark.'), findsOneWidget);
+      expect(find.text('Find your kind of conversation.'), findsOneWidget);
 
       await tapText(tester, 'Get started');
       await tester.enterText(find.byType(TextFormField), '9876543210');
@@ -174,10 +174,15 @@ void defineJourneys() {
         tester,
         'I confirm I am 18 or older and accept the Terms and Privacy Policy.',
       );
+      await tapText(
+        tester,
+        'I agree to the Terms of Service and Community Guidelines',
+      );
       await tapText(tester, 'Create account');
       final register = adapter.sent('POST', '/auth/register').single.json;
       expect(register['registration_token'], registrationToken);
       expect(register['adult_consent'], true);
+      expect(register['terms_accepted'], true);
       expect(register['account_type'], 'boy');
       expect(register['date_of_birth'], isA<String>());
 
@@ -253,7 +258,7 @@ void defineJourneys() {
       await idle(tester);
       await tester.pumpAndSettle();
       expect(adapter.sent('POST', '/auth/logout'), hasLength(1));
-      expect(find.text('Find your kind of spark.'), findsOneWidget);
+      expect(find.text('Find your kind of conversation.'), findsOneWidget);
       expect(await tester.runAsync(() => sl<TokenStore>().read()), isNull);
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();

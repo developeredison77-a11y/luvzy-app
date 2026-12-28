@@ -342,6 +342,43 @@ void main() {
       expect(stack.tokens.token, 'good');
     });
 
+    test('403 age codes keep the token and report the lock', () async {
+      stack.tokens.token = 'good';
+      stack.adapter
+        ..reply('GET', '/wallet', 403, {
+          'message': 'Confirm your date of birth.',
+          'code': 'date_of_birth_required',
+        })
+        ..reply('GET', '/home', 403, {
+          'message': 'Adults only.',
+          'code': 'age_restricted',
+        });
+      await expectLater(stack.client.get('/wallet'), throwsA(anything));
+      await expectLater(stack.client.get('/home'), throwsA(anything));
+      await settle();
+      expect(changes, const [
+        SessionLocked(AccessLock.dateOfBirthRequired),
+        SessionLocked(AccessLock.ageRestricted),
+      ]);
+      expect(stack.tokens.token, 'good');
+    });
+
+    test('age_check is read and the date of birth is posted', () async {
+      stack.tokens.token = 'good';
+      stack.adapter
+        ..reply('GET', '/auth/me', 200, {
+          'user': userJson(ageCheck: 'required'),
+        })
+        ..reply('POST', '/profile/date-of-birth', 200, {'age_check': null});
+      final account = await stack.repository.currentAccount();
+      expect(account.ageCheck, AgeCheck.required);
+      await stack.repository.confirmDateOfBirth(DateTime(1995, 6, 5));
+      expect(
+        stack.adapter.sent('POST', '/profile/date-of-birth'),
+        hasLength(1),
+      );
+    });
+
     test('a 401 with a code ends the session with its notice', () async {
       stack.tokens.token = 'good';
       stack.adapter.reply('GET', '/wallet', 401, {

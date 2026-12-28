@@ -41,8 +41,7 @@ abstract final class DiscoveryPlaceholders {
     work: 'Product designer',
     bio:
         'Coffee, long walks and old Hindi songs. I love travelling to small '
-        'towns, trying street food and good conversations that last past '
-        'midnight.',
+        'towns, trying street food and good conversations.',
     interests: ['Travel', 'Music', 'Photography', 'Cooking', 'Yoga'],
     verified: true,
     role: MemberProfile.roleGirl,

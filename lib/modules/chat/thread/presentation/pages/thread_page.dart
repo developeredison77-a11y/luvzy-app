@@ -21,6 +21,7 @@ import '../../../../calls/domain/entities/call_record.dart';
 import '../../../../calls/domain/entities/call_target.dart';
 import '../../../../calls/live_call/presentation/start_call.dart';
 import '../../../../safety/domain/entities/blocked_member.dart';
+import '../../../../safety/domain/entities/member_report.dart';
 import '../../../../safety/report/presentation/widgets/report_member_sheet.dart';
 import '../../../../safety/safety_module.dart';
 import '../../../domain/entities/chat_conversation.dart';
@@ -267,6 +268,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
         blockScope: BlockScope.chat,
         conversationId: conversation.id,
         messageIds: incoming,
+        source: ReportSource.chat,
       ),
     );
     if (outcome?.blocked == true) bloc.add(const ThreadRefreshRequested());
@@ -361,7 +363,9 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     return _header(
       context,
       conversation: state is ThreadReady ? state.conversation : null,
-      menu: state is ThreadReady ? _menu(context, state) : null,
+      menu: state is ThreadReady && !state.conversation.participant.deleted
+          ? _menu(context, state)
+          : null,
     );
   }
 
@@ -420,12 +424,15 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
   }) {
     final l10n = appText;
     final participant = conversation?.participant;
-    final name = participant?.name.isNotEmpty == true
+    final deleted = participant?.deleted ?? false;
+    final name = deleted
+        ? l10n.chatDeletedMember
+        : participant?.name.isNotEmpty == true
         ? participant!.name
         : (widget.seed.name?.isNotEmpty == true
               ? widget.seed.name!
               : l10n.chatThreadConversation);
-    final photo = skeleton
+    final photo = skeleton || deleted
         ? null
         : participant?.photoUrl ?? widget.seed.photoUrl;
     final allowance = conversation?.messaging;
@@ -440,7 +447,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       ),
       // The photo and name open the member's profile.
       title: InkWell(
-        onTap: participant == null || skeleton
+        onTap: participant == null || skeleton || deleted
             ? null
             : () => _openProfile(participant.id),
         borderRadius: BorderRadius.circular(12),
@@ -496,6 +503,7 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
       actions: [
         if (conversation != null &&
             participant != null &&
+            !deleted &&
             conversation.canCallHost &&
             allowance?.blocked == null) ...[
           if (participant.videoEnabled)
@@ -599,7 +607,9 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     final name = conversation.participant.name;
     final blocked = allowance.blocked != null;
     final chatOff = allowance.chatOff != null;
+    final deleted = conversation.participant.deleted;
     final showBanner =
+        !deleted &&
         !blocked &&
         !chatOff &&
         (allowance.locked ||
@@ -648,9 +658,27 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
                     ),
                   ),
                 )
-              else if (!blocked && !chatOff)
+              else if (!deleted && !blocked && !chatOff)
                 _safetyNote(context),
-              if (blocked)
+              if (deleted) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                  child: Text(
+                    l10n.chatThreadDeletedMemberNote,
+                    style: Styles.quicksand12.copyWith(
+                      color: AppColors.of(context).textMuted,
+                    ),
+                  ),
+                ),
+                ThreadComposer(
+                  controller: _input,
+                  hint: l10n.chatThreadInputHint,
+                  enabled: false,
+                  sending: false,
+                  onChanged: () {},
+                  onSend: () {},
+                ),
+              ] else if (blocked)
                 BlockedBar(
                   name: name,
                   blockedByMe: allowance.blockedByMe,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/composition/session_hooks.dart';
+import '../../../../../core/lifecycle/call_activity.dart';
 import '../../../domain/entities/account.dart';
 import '../../../domain/entities/session_change.dart';
 import '../../../domain/usecases/refresh_session.dart';
@@ -21,6 +22,8 @@ import 'auth_gate_state.dart';
 ///   repository and are applied in order.
 /// - Every change of the signed-in account's gate runs [SessionHooks]
 ///   (realtime, incoming-call polling); leaving the session ends them.
+/// - The date-of-birth and under-18 screens never open over a call: they wait
+///   until it ends.
 class AuthGateBloc extends Bloc<AuthGateEvent, AuthGateState> {
   AuthGateBloc({
     required RestoreSession restoreSession,
@@ -28,7 +31,9 @@ class AuthGateBloc extends Bloc<AuthGateEvent, AuthGateState> {
     required WatchSessionChanges watchSessionChanges,
     required WatchAccountChanges watchAccountChanges,
     required SessionHooks hooks,
-  }) : _restoreSession = restoreSession,
+    CallActivity Function()? callActivity,
+  }) : _resolveCallActivity = callActivity,
+       _restoreSession = restoreSession,
        _refreshSession = refreshSession,
        _watchSessionChanges = watchSessionChanges,
        _watchAccountChanges = watchAccountChanges,
@@ -42,6 +47,7 @@ class AuthGateBloc extends Bloc<AuthGateEvent, AuthGateState> {
     );
     on<AuthGateRefreshRequested>(_onRefreshRequested);
     on<AuthGateNoticeShown>(_onNoticeShown);
+    on<AuthGateCallEnded>(_onCallEnded);
   }
 
   final RestoreSession _restoreSession;
@@ -49,6 +55,14 @@ class AuthGateBloc extends Bloc<AuthGateEvent, AuthGateState> {
   final WatchSessionChanges _watchSessionChanges;
   final WatchAccountChanges _watchAccountChanges;
   final SessionHooks _hooks;
+
+  /// Resolved only once an age screen is due.
+  final CallActivity Function()? _resolveCallActivity;
+  CallActivity? _callActivity;
+  StreamSubscription<bool>? _callChanges;
+
+  /// An age screen is waiting for the call to end.
+  Account? _afterCall;
 
   StreamSubscription<SessionChange>? _changes;
   StreamSubscription<void>? _accountChanges;
@@ -112,9 +126,13 @@ class AuthGateBloc extends Bloc<AuthGateEvent, AuthGateState> {
         // requests are announced once.
         if (!state.hasSession) return;
         emit(AuthGateSignedOut(notice: notice));
+        _afterCall = null;
         _endSession();
       case SessionLocked(:final lock):
         await _lock(lock, emit);
+      case SessionTermsRequired():
+        // Read what has to be accepted.
+        if (state.hasSession) add(const AuthGateRefreshRequested());
     }
   }
 
@@ -130,11 +148,18 @@ class AuthGateBloc extends Bloc<AuthGateEvent, AuthGateState> {
           account,
           currentVersion: account.hostTerms?.currentVersion ?? '',
         ),
+        AccessLock.dateOfBirthRequired => AuthGateDateOfBirthRequired(account),
+        AccessLock.ageRestricted => AuthGateAgeRestricted(account),
       };
       // Already behind this gate: nothing new to learn.
       if (next.runtimeType == state.runtimeType) return;
-      emit(next);
-      _startSession(account, active: false);
+      // During a call the re-read below decides, and waits for it to end.
+      final ageScreen =
+          next is AuthGateDateOfBirthRequired || next is AuthGateAgeRestricted;
+      if (!ageScreen || !_callInProgress()) {
+        emit(next);
+        _startSession(account, active: false);
+      }
     }
     // The re-read brings the exact gate and the Host Terms version.
     add(const AuthGateRefreshRequested());
@@ -154,13 +179,39 @@ class AuthGateBloc extends Bloc<AuthGateEvent, AuthGateState> {
     }
   }
 
+  void _onCallEnded(AuthGateCallEnded event, Emitter<AuthGateState> emit) {
+    final account = _afterCall;
+    if (account != null && state.hasSession) _enter(account, emit);
+  }
+
   void _onNoticeShown(AuthGateNoticeShown event, Emitter<AuthGateState> emit) {
     if (state case AuthGateSignedOut(notice: _?)) {
       emit(const AuthGateSignedOut());
     }
   }
 
+  /// Also starts watching, so a waiting age screen follows the call's end.
+  bool _callInProgress() {
+    final activity = _callActivity ??= _resolveCallActivity?.call();
+    if (activity == null) return false;
+    _callChanges ??= activity.changes.listen((inProgress) {
+      if (inProgress) return;
+      if (_afterCall != null) add(const AuthGateCallEnded());
+    });
+    return activity.isInProgress;
+  }
+
   void _enter(Account account, Emitter<AuthGateState> emit) {
+    final gate = account.gate;
+    final ageScreen =
+        gate == AccountGate.dateOfBirthRequired ||
+        gate == AccountGate.ageRestricted;
+    _afterCall = null;
+    if (ageScreen && _callInProgress()) {
+      _afterCall = account;
+      // Stay where the member is (a first start cannot have a call).
+      if (state.hasSession) return;
+    }
     emit(switch (account.gate) {
       AccountGate.active => AuthGateActive(account: account),
       AccountGate.deactivated => AuthGateDeactivated(account),
@@ -170,6 +221,8 @@ class AuthGateBloc extends Bloc<AuthGateEvent, AuthGateState> {
         account,
         currentVersion: account.hostTerms?.currentVersion ?? '',
       ),
+      AccountGate.dateOfBirthRequired => AuthGateDateOfBirthRequired(account),
+      AccountGate.ageRestricted => AuthGateAgeRestricted(account),
     });
     _startSession(account, active: account.gate == AccountGate.active);
   }
@@ -194,6 +247,7 @@ class AuthGateBloc extends Bloc<AuthGateEvent, AuthGateState> {
   Future<void> close() async {
     await _changes?.cancel();
     await _accountChanges?.cancel();
+    await _callChanges?.cancel();
     return super.close();
   }
 }

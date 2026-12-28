@@ -58,6 +58,9 @@ class AuthRemoteDataSource {
 
   Future<void> logout() => _api.post(ApiSupport.authLogout);
 
+  Future<void> confirmDateOfBirth(Map<String, Object?> body) =>
+      _api.post(ApiSupport.profileDateOfBirth, body: body);
+
   Future<void> updateProfile(Map<String, Object?> body) =>
       _api.patch(ApiSupport.profile, body: body);
 }

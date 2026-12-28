@@ -10,6 +10,7 @@ class ChatMessage extends Equatable {
     required this.createdAt,
     this.readAt,
     this.deliveredAt,
+    this.removed = false,
   });
 
   final int id;
@@ -20,6 +21,9 @@ class ChatMessage extends Equatable {
   final DateTime? readAt;
   final DateTime? deliveredAt;
 
+  /// The text was erased (its sender deleted their account).
+  final bool removed;
+
   @override
   List<Object?> get props => [
     id,
@@ -29,5 +33,6 @@ class ChatMessage extends Equatable {
     createdAt,
     readAt,
     deliveredAt,
+    removed,
   ];
 }

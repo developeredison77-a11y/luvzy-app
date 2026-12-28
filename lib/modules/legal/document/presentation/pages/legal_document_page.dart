@@ -51,6 +51,10 @@ class LegalDocumentPage extends StatelessWidget {
         l10n.legalGuidelinesTitle,
         l10n.legalGuidelinesSubtitle,
       ),
+      LegalDocumentKind.childSafety => (
+        l10n.legalChildSafetyTitle,
+        l10n.legalChildSafetySubtitle,
+      ),
     };
     return Scaffold(
       appBar: AppBar(

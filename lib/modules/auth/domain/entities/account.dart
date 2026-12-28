@@ -18,7 +18,16 @@ enum AccountGate {
 
   /// A verified girl who has not accepted the current Host Terms.
   hostTermsRequired,
+
+  /// No confirmed date of birth yet; nothing opens until it is given.
+  dateOfBirthRequired,
+
+  /// The confirmed date of birth is under 18.
+  ageRestricted,
 }
+
+/// The server's `age_check`: what the 18+ rule still asks of the account.
+enum AgeCheck { none, required, restricted }
 
 /// The server's `account_lock`: why the session is restricted, if it is.
 enum AccountLock { none, deactivated, unverified }
@@ -51,6 +60,26 @@ class HostTermsStatus extends Equatable {
   ];
 }
 
+/// The member's acceptance of the current Terms of Service and Community
+/// Guidelines (`member_terms`).
+class MemberTermsStatus extends Equatable {
+  const MemberTermsStatus({
+    required this.accepted,
+    this.termsVersion = '',
+    this.guidelinesVersion = '',
+  });
+
+  /// False only while the server says `required`.
+  final bool accepted;
+
+  /// The current versions, sent back on acceptance.
+  final String termsVersion;
+  final String guidelinesVersion;
+
+  @override
+  List<Object?> get props => [accepted, termsVersion, guidelinesVersion];
+}
+
 /// The signed-in member's account (`user` of the auth answers).
 class Account extends Equatable {
   const Account({
@@ -64,7 +93,9 @@ class Account extends Equatable {
     this.notificationsEnabled = false,
     this.verificationPending = false,
     this.lock = AccountLock.none,
+    this.ageCheck = AgeCheck.none,
     this.hostTerms,
+    this.memberTerms,
     this.communication,
   });
 
@@ -92,8 +123,19 @@ class Account extends Equatable {
   /// Why the session is restricted ([AccountLock.none] when it is not).
   final AccountLock lock;
 
+  final AgeCheck ageCheck;
+
   /// Hosts only; null for boys.
   final HostTermsStatus? hostTerms;
+
+  /// Null when the server does not report it (treated as accepted).
+  final MemberTermsStatus? memberTerms;
+
+  /// The current Terms and Guidelines still have to be accepted.
+  bool get memberTermsRequired {
+    final terms = memberTerms;
+    return terms != null && !terms.accepted;
+  }
 
   /// How boys may reach her; girls only, null for boys.
   final CommunicationSettings? communication;
@@ -107,11 +149,14 @@ class Account extends Equatable {
   }
 
   /// The gate that applies, in the backend's order: deactivated, unverified,
-  /// waiting for verification, Host Terms.
+  /// waiting for verification, date of birth, Host Terms. An under-18 account
+  /// is stopped before the two that could still be completed.
   AccountGate get gate {
     if (lock == AccountLock.deactivated) return AccountGate.deactivated;
     if (lock == AccountLock.unverified) return AccountGate.unverified;
+    if (ageCheck == AgeCheck.restricted) return AccountGate.ageRestricted;
     if (verificationPending) return AccountGate.verificationPending;
+    if (ageCheck == AgeCheck.required) return AccountGate.dateOfBirthRequired;
     if (hostTermsRequired) return AccountGate.hostTermsRequired;
     return AccountGate.active;
   }
@@ -128,7 +173,9 @@ class Account extends Equatable {
     notificationsEnabled,
     verificationPending,
     lock,
+    ageCheck,
     hostTerms,
+    memberTerms,
     communication,
   ];
 }

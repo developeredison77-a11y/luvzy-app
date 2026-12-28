@@ -9,7 +9,6 @@ import 'core/composition/session_hooks.dart';
 import 'core/config/app_env.dart';
 import 'core/lifecycle/app_lifecycle.dart';
 import 'core/lifecycle/call_activity.dart';
-import 'core/lifecycle/call_block.dart';
 import 'core/navigation/app_navigator.dart';
 import 'core/phone/phone_auth_service.dart';
 import 'core/push/notification_tap_source.dart';
@@ -95,8 +94,6 @@ Future<void> initDependencyInjection({
         },
       ),
     )
-    // Whether calls are forbidden (the developer options gate is up).
-    ..registerLazySingleton<CallBlock>(CallBlock.new)
     ..registerLazySingleton<RealtimeHub>(
       () => RealtimeHub(
         client: sl(),

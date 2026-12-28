@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/modules/safety/domain/entities/member_report.dart';
+import 'package:luvzy_app/modules/safety/report/presentation/widgets/report_member_sheet.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/modules/stories/comments/presentation/bloc/comments_bloc.dart';
 import 'package:luvzy_app/modules/stories/comments/presentation/bloc/comments_event.dart';
@@ -47,6 +49,9 @@ void main() {
     }
   }
 
+  final reports = <ReportTarget>[];
+  setUp(reports.clear);
+
   Future<void> show(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -56,7 +61,12 @@ void main() {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: BlocProvider<CommentsBloc>.value(
           value: bloc..add(const CommentsStarted(11)),
-          child: const StoryCommentsPage(),
+          child: StoryCommentsPage(
+            reportSheet: (context, target) async {
+              reports.add(target);
+              return null;
+            },
+          ),
         ),
       ),
     );
@@ -96,6 +106,23 @@ void main() {
     });
     return asked;
   }
+
+  testWidgets('only someone else\'s comment can be reported', (tester) async {
+    useTallScreen(tester);
+    kit.adapter.reply('GET', '/home/stories/11/comments', 200, {
+      'data': {
+        'data': [commentJson(1, 'mine', mine: true), commentJson(2, 'theirs')],
+        'current_page': 1,
+        'last_page': 1,
+      },
+    });
+    await show(tester);
+    await tester.tap(find.byTooltip('Report'));
+    await tester.pump();
+    expect(reports.single.userId, 9);
+    expect(reports.single.storyCommentId, 2);
+    expect(reports.single.source, ReportSource.storyComment);
+  });
 
   testWidgets('loads the next page near the bottom, one request at a time', (
     tester,

@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/api/session_signal.dart';
 import '../../../../../core/errors/failure.dart';
 import '../../../domain/usecases/get_call.dart';
 import '../../../domain/usecases/rate_call.dart';
@@ -206,10 +207,13 @@ class CallSummaryBloc extends Bloc<CallSummaryEvent, CallSummaryState> {
   /// 409 (already rated or skipped, or the rating window passed) and 403
   /// (rating not available, for example after a block): nothing is left to
   /// ask, so close quietly. Anything else keeps the form (and the stars) for
-  /// another try.
+  /// another try. A 403 `terms_acceptance_required` also keeps the form: the
+  /// terms prompt opens, and the member can send the rating once accepted.
   CallSummaryShown _afterFailure(CallSummaryReady from, Failure failure) {
-    if (failure.kind == FailureKind.conflict ||
-        failure.kind == FailureKind.forbidden) {
+    final needsTerms = failure.code == TermsAcceptanceRequired.codeName;
+    if (!needsTerms &&
+        (failure.kind == FailureKind.conflict ||
+            failure.kind == FailureKind.forbidden)) {
       return CallSummaryFinished(
         call: from.call,
         reason: from.reason,

@@ -35,6 +35,9 @@ class FakeAuthRepository implements AuthRepository {
       testBoy;
   Future<void> Function(ProfileSetup setup) onCompleteSetup = (_) async {};
 
+  Future<void> Function(DateTime date) onConfirmDateOfBirth = (_) async {};
+  final confirmedDates = <DateTime>[];
+
   /// Runs before [signOut] ends the session (throw to fail it).
   Future<void> Function()? onSignOut;
 
@@ -124,6 +127,12 @@ class FakeAuthRepository implements AuthRepository {
     return onCompleteSetup(setup);
   }
 
+  @override
+  Future<void> confirmDateOfBirth(DateTime dateOfBirth) {
+    confirmedDates.add(dateOfBirth);
+    return onConfirmDateOfBirth(dateOfBirth);
+  }
+
   /// The answer of [sessionId].
   String? currentSessionId = 'session-1';
 
@@ -200,6 +209,7 @@ Map<String, Object?> userJson({
   String verification = 'verified',
   String? accountLock,
   Map<String, Object?>? hostTerms,
+  String? ageCheck,
 }) => {
   'id': id,
   'name': name,
@@ -212,6 +222,7 @@ Map<String, Object?> userJson({
   'verification_status': verification,
   'account_lock': accountLock,
   'host_terms': hostTerms,
+  'age_check': ageCheck,
 };
 
 Map<String, Object?> hostTermsJson({

@@ -130,8 +130,7 @@ final _screens = <_Screen>[
             ..._member(1, 'Aadhya Nair', online: true),
             'bio':
                 'Coffee, long walks and old Hindi songs. I love travelling to '
-                'small towns, trying street food and good conversations that '
-                'last past midnight.',
+                'small towns, trying street food and good conversations.',
             'work': 'Product designer',
             'city': 'Bengaluru',
             'interests': ['Travel', 'Music', 'Photography', 'Cooking', 'Yoga'],

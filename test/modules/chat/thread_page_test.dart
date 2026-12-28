@@ -140,6 +140,27 @@ Future<_Page> _pump(
 }
 
 void main() {
+  testWidgets('a deleted counterpart cannot be opened or written to', (
+    tester,
+  ) async {
+    final conversation = chatConversationJson();
+    (conversation['participant'] as Map<String, Object?>)['deleted'] = true;
+    await _pump(
+      tester,
+      setup: (kit) => kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+        'data': conversation,
+      }),
+    );
+    await tester.pump();
+    expect(find.text(appText.chatDeletedMember), findsOneWidget);
+    expect(find.text('Ananya'), findsNothing);
+    expect(find.text(appText.chatThreadDeletedMemberNote), findsOneWidget);
+    expect(
+      tester.widget<ThreadComposer>(find.byType(ThreadComposer)).enabled,
+      isFalse,
+    );
+  });
+
   testWidgets('the photo and name open the member profile on top', (
     tester,
   ) async {
@@ -621,21 +642,24 @@ void main() {
       )
       ..reply('PATCH', '/chat/conversations/6/read', 200, {'read_count': 1});
 
-    test('signing out drops every draft; a new session start keeps them', () async {
-      final kit = ModuleTestKit();
-      sl.registerSingleton<ChatRepository>(ChatKit(kit).repository);
-      addTearDown(resetServiceLocator);
-      ThreadDrafts.write('1:6', 'half a message');
+    test(
+      'signing out drops every draft; a new session start keeps them',
+      () async {
+        final kit = ModuleTestKit();
+        sl.registerSingleton<ChatRepository>(ChatKit(kit).repository);
+        addTearDown(resetServiceLocator);
+        ThreadDrafts.write('1:6', 'half a message');
 
-      const module = ChatModule();
-      await module.onSessionStarted(
-        const SessionContext(userId: 1, role: 'boy', isActive: true),
-      );
-      expect(ThreadDrafts.read('1:6'), 'half a message');
+        const module = ChatModule();
+        await module.onSessionStarted(
+          const SessionContext(userId: 1, role: 'boy', isActive: true),
+        );
+        expect(ThreadDrafts.read('1:6'), 'half a message');
 
-      await module.onSessionEnded();
-      expect(ThreadDrafts.read('1:6'), isNull);
-    });
+        await module.onSessionEnded();
+        expect(ThreadDrafts.read('1:6'), isNull);
+      },
+    );
 
     testWidgets('comes back for the same account and conversation', (
       tester,

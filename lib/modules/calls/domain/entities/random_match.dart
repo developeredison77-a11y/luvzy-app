@@ -14,7 +14,11 @@ class RandomMatchHost extends Equatable {
     required this.paidHost,
     required this.billable,
     required this.coinsPerMinute,
+    this.userId,
   });
+
+  /// The host's account id, for report and block; null when not sent.
+  final int? userId;
 
   /// Opaque key that identifies the host in `POST /calls`. A new key is
   /// issued on every answer.
@@ -44,6 +48,7 @@ class RandomMatchHost extends Equatable {
     paidHost,
     billable,
     coinsPerMinute,
+    userId,
   ];
 }
 

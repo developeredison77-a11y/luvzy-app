@@ -11,6 +11,7 @@ class Registration extends Equatable {
     required this.accountType,
     required this.dateOfBirth,
     required this.adultConsent,
+    this.termsAccepted = false,
     this.notificationsEnabled = false,
     this.referralCode,
   });
@@ -31,6 +32,9 @@ class Registration extends Equatable {
   final DateTime dateOfBirth;
 
   final bool adultConsent;
+
+  /// The member agreed to the Terms of Service and Community Guidelines.
+  final bool termsAccepted;
   final bool notificationsEnabled;
 
   /// Optional referral code (boys only; trimmed and uppercase).
@@ -46,6 +50,7 @@ class Registration extends Equatable {
     accountType,
     dateOfBirth,
     adultConsent,
+    termsAccepted,
     notificationsEnabled,
     referralCode,
   ];

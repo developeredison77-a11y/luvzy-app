@@ -45,6 +45,20 @@ const _args = RegisterArgs(
   registrationToken: '1234567890abcdefABCDEF1234',
 );
 
+/// Ticks the Terms box when it is not ticked yet (Create account is off
+/// until then).
+Future<void> _acceptTerms(WidgetTester tester) async {
+  final box = find.widgetWithText(
+    CheckboxListTile,
+    'I agree to the Terms of Service and Community Guidelines',
+  );
+  await tester.ensureVisible(box);
+  if (!tester.widget<CheckboxListTile>(box).value!) {
+    await tester.tap(box);
+    await tester.pump();
+  }
+}
+
 void main() {
   group('registration page', () {
     late AuthStack stack;
@@ -106,6 +120,7 @@ void main() {
         ),
       );
       await tester.pump();
+      await _acceptTerms(tester);
       await tester.ensureVisible(find.text('Create account').last);
       await tester.tap(find.text('Create account').last);
       await tester.pump();
@@ -203,6 +218,7 @@ void main() {
         find.widgetWithText(TextFormField, 'Full name'),
         'Asha Rao',
       );
+      await _acceptTerms(tester);
       await tester.ensureVisible(find.text('Create account').last);
       await tester.tap(find.text('Create account').last);
       await tester.pumpAndSettle();
@@ -217,11 +233,15 @@ void main() {
     });
 
     testWidgets('an invalid name is caught before any request', (tester) async {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await pumpRegister(tester);
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Full name'),
         'A',
       );
+      await _acceptTerms(tester);
       await tester.ensureVisible(find.text('Create account').last);
       await tester.tap(find.text('Create account').last);
       await tester.pumpAndSettle();

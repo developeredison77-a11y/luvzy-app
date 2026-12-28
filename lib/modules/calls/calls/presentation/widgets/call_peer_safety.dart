@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../safety/block/presentation/widgets/block_member_sheet.dart';
 import '../../../../safety/domain/entities/blocked_member.dart';
+import '../../../../safety/domain/entities/member_report.dart';
 import '../../../../safety/report/presentation/widgets/report_member_sheet.dart';
 import '../../../../safety/safety_module.dart';
 import '../../../domain/entities/call_record.dart';
@@ -29,6 +30,8 @@ Future<void> reportCallPeer(
     ReportTarget(
       userId: call.peer.id,
       name: callPeerName(context, call.peer.name),
+      source: ReportSource.call,
+      callId: call.id,
     ),
   );
 }

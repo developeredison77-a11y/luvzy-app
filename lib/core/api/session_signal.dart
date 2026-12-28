@@ -23,8 +23,7 @@ final class SessionExpired extends SessionSignal {
 }
 
 /// A 403 that locks the account behind a gate; the token is kept.
-/// [code] is [verificationPending], [hostTermsRequired], [accountDeactivated]
-/// or [accountUnverified].
+/// [code] is one of [codes].
 final class AccessGated extends SessionSignal {
   const AccessGated({required String super.code, super.serverMessage});
 
@@ -36,10 +35,26 @@ final class AccessGated extends SessionSignal {
 
   /// An admin removed the member's verification (lock session).
   static const accountUnverified = 'account_unverified';
+
+  /// No confirmed date of birth is saved yet.
+  static const dateOfBirthRequired = 'date_of_birth_required';
+
+  /// The confirmed date of birth is under 18.
+  static const ageRestricted = 'age_restricted';
   static const codes = {
     verificationPending,
     hostTermsRequired,
     accountDeactivated,
     accountUnverified,
+    dateOfBirthRequired,
+    ageRestricted,
   };
+}
+
+/// A 403 `terms_acceptance_required`: the current Terms and Community
+/// Guidelines must be accepted first. The session is unaffected.
+final class TermsAcceptanceRequired extends SessionSignal {
+  const TermsAcceptanceRequired({super.serverMessage}) : super(code: codeName);
+
+  static const codeName = 'terms_acceptance_required';
 }

@@ -37,6 +37,9 @@ final class ReportSubmitted extends ReportMemberEvent {
     this.blockScope,
     this.conversationId,
     this.messageIds = const [],
+    this.source,
+    this.callId,
+    this.storyCommentId,
   });
 
   final int userId;
@@ -46,6 +49,9 @@ final class ReportSubmitted extends ReportMemberEvent {
   final BlockScope? blockScope;
   final int? conversationId;
   final List<int> messageIds;
+  final ReportSource? source;
+  final int? callId;
+  final int? storyCommentId;
 
   @override
   List<Object?> get props => [
@@ -54,5 +60,8 @@ final class ReportSubmitted extends ReportMemberEvent {
     blockScope,
     conversationId,
     messageIds,
+    source,
+    callId,
+    storyCommentId,
   ];
 }

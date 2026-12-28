@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 /// The public documents shown as legal pages.
-enum LegalDocumentKind { terms, privacy, guidelines }
+enum LegalDocumentKind { terms, privacy, guidelines, childSafety }
 
 /// A table inside a section.
 class LegalTable extends Equatable {

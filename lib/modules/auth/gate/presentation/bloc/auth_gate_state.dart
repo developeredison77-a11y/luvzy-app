@@ -84,6 +84,26 @@ final class AuthGateHostTermsRequired extends AuthGateState {
   List<Object?> get props => [account, currentVersion];
 }
 
+/// The member has to confirm a date of birth before anything else opens.
+final class AuthGateDateOfBirthRequired extends AuthGateState {
+  const AuthGateDateOfBirthRequired(this.account);
+
+  final Account account;
+
+  @override
+  List<Object?> get props => [account];
+}
+
+/// The confirmed date of birth is under 18: LUVZY stays locked.
+final class AuthGateAgeRestricted extends AuthGateState {
+  const AuthGateAgeRestricted(this.account);
+
+  final Account account;
+
+  @override
+  List<Object?> get props => [account];
+}
+
 extension AuthGateStateX on AuthGateState {
   /// The signed-in account, when known.
   Account? get account => switch (this) {
@@ -92,6 +112,8 @@ extension AuthGateStateX on AuthGateState {
     AuthGateDeactivated(:final account) => account,
     AuthGateVerificationRemoved(:final account) => account,
     AuthGateHostTermsRequired(:final account) => account,
+    AuthGateDateOfBirthRequired(:final account) => account,
+    AuthGateAgeRestricted(:final account) => account,
     AuthGateChecking() || AuthGateSignedOut() => null,
   };
 
@@ -101,7 +123,9 @@ extension AuthGateStateX on AuthGateState {
     AuthGateVerificationPending() ||
     AuthGateDeactivated() ||
     AuthGateVerificationRemoved() ||
-    AuthGateHostTermsRequired() => true,
+    AuthGateHostTermsRequired() ||
+    AuthGateDateOfBirthRequired() ||
+    AuthGateAgeRestricted() => true,
     AuthGateChecking() || AuthGateSignedOut() => false,
   };
 }

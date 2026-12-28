@@ -177,7 +177,7 @@ void main() {
       await _pump(tester, setup: (home) => home.featured = featuredJson());
       final order = [
         find.text('A PRIVATE SPACE TO CONNECT'),
-        find.text('Active Girls'),
+        find.text('Online Hosts'),
         find.text('Random Video Calls'),
         find.text('YOUR DAILY MOMENT'),
         find.text('Stories'),
@@ -195,18 +195,18 @@ void main() {
       await _pump(tester);
       for (final text in [
         'A PRIVATE SPACE TO CONNECT',
-        'Meet new people, start a video call, chat, and make real connections.',
+        'Chat and call with members.',
         'Start Random Call',
         'Explore People',
         'NOW ONLINE · LIVE',
-        'Active Girls',
+        'Online Hosts',
         'Explore members who are online now.',
         '7 active now',
         'View all online',
         'Online',
-        '✦ EXPLORE A SURPRISE CONNECTION',
+        '✦ TRY A RANDOM VIDEO CALL',
         'Random Video Calls',
-        'Get a surprise suggestion from active profiles and start a spontaneous video call.',
+        'Get a surprise suggestion from active profiles and start a video call with an available host.',
         'Verified profiles matched to your balance',
         'Find Random Call',
         'YOUR DAILY MOMENT',
@@ -521,8 +521,8 @@ void main() {
   group('random call banner', () {
     for (final text in const [
       'Random Video Calls',
-      '✦ EXPLORE A SURPRISE CONNECTION',
-      'Get a surprise suggestion from active profiles and start a spontaneous video call.',
+      '✦ TRY A RANDOM VIDEO CALL',
+      'Get a surprise suggestion from active profiles and start a video call with an available host.',
       'Verified profiles matched to your balance',
     ]) {
       testWidgets('tapping "$text" starts one random call', (tester) async {
@@ -588,7 +588,7 @@ void main() {
       await _pump(tester, role: 'girl');
       expect(find.text('A PRIVATE SPACE TO CONNECT'), findsOneWidget);
       expect(find.text('Active Boys'), findsOneWidget);
-      expect(find.text('Active Girls'), findsNothing);
+      expect(find.text('Online Hosts'), findsNothing);
       expect(find.text('Random Video Calls'), findsNothing);
       expect(find.text('Start Random Call'), findsNothing);
       expect(find.text('Find Random Call'), findsNothing);
@@ -787,7 +787,7 @@ void main() {
       // The rest of the page is there while the strip still loads.
       expect(_placeholderCards, findsWidgets);
       final skeletonHeight = tester.getSize(_placeholderCards.first).height;
-      expect(find.text('Active Girls'), findsOneWidget);
+      expect(find.text('Online Hosts'), findsOneWidget);
       expect(find.text('Liked you'), findsOneWidget);
       expect(find.byKey(const ValueKey('home-active-k2')), findsNothing);
       gate.complete(

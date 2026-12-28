@@ -79,6 +79,12 @@ class SettingsLinks extends StatelessWidget {
         AppRoutes.guidelines,
       ),
       (
+        Icons.child_care_rounded,
+        l10n.legalChildSafetyTitle,
+        l10n.legalChildSafetySubtitle,
+        AppRoutes.childSafety,
+      ),
+      (
         Icons.description_outlined,
         l10n.legalTermsTitle,
         l10n.legalTermsSubtitle,

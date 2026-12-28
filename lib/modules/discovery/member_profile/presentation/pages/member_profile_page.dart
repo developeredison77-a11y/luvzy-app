@@ -19,6 +19,7 @@ import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../calls/domain/entities/call_record.dart';
 import '../../../../safety/block/presentation/widgets/block_member_sheet.dart';
 import '../../../../safety/domain/entities/blocked_member.dart';
+import '../../../../safety/domain/entities/member_report.dart';
 import '../../../../safety/report/presentation/widgets/report_member_sheet.dart';
 import '../../../../safety/safety_module.dart';
 import '../../../domain/entities/interaction.dart';
@@ -116,7 +117,11 @@ class MemberProfilePage extends StatelessWidget {
       case _SafetyAction.report:
         final outcome = await reportSheet(
           context,
-          ReportTarget(userId: member.id, name: member.name),
+          ReportTarget(
+            userId: member.id,
+            name: member.name,
+            source: ReportSource.profile,
+          ),
         );
         if (outcome?.blocked == true && context.mounted) {
           _leave(context, blocked: true);

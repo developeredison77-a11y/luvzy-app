@@ -43,6 +43,7 @@ class RegisterBloc extends Bloc<RegisterEvent, RegisterState> {
           accountType: event.accountType,
           dateOfBirth: event.dateOfBirth,
           adultConsent: event.adultConsent,
+          termsAccepted: event.termsAccepted,
           notificationsEnabled: event.notificationsEnabled,
           referralCode: event.referralCode,
         ),

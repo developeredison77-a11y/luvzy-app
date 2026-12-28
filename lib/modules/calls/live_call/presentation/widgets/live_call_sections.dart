@@ -30,6 +30,7 @@ class CallTopBar extends StatelessWidget {
     required this.chip,
     required this.chipColor,
     this.onMinimize,
+    this.onSafety,
     super.key,
   });
 
@@ -44,6 +45,9 @@ class CallTopBar extends StatelessWidget {
   /// Shown as a minimize button: leaves the screen, the call keeps running in
   /// the floating call window.
   final VoidCallback? onMinimize;
+
+  /// Shown as a shield button: report or block the other person.
+  final VoidCallback? onSafety;
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +93,20 @@ class CallTopBar extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           _StatusChip(label: chip, color: chipColor),
+          if (onSafety != null) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              key: const ValueKey('call-safety'),
+              onPressed: onSafety,
+              tooltip: l10n.safetyMenuTooltip,
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(
+                Icons.shield_outlined,
+                color: Palette.white,
+                size: 22,
+              ),
+            ),
+          ],
           if (onMinimize != null) ...[
             const SizedBox(width: 4),
             IconButton(

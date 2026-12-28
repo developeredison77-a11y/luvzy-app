@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:luvzy_app/core/api/session_signal.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
 import 'package:luvzy_app/shared/widgets/gradient_button.dart';
@@ -326,6 +327,27 @@ void main() {
       expect(find.text(en.earningsWithdrawSheetTitle), findsNothing);
       expect(find.text('₹500.50 · HDFC ••••1234'), findsOneWidget);
       expect(rig.adapter.sent('GET', '/host/earnings/overview'), hasLength(2));
+      await settleToasts(tester);
+    });
+
+    testWidgets('an age review hold shows the server message', (tester) async {
+      stubHostEarnings(rig.adapter);
+      rig.adapter.reply('POST', '/host/withdrawals', 403, {
+        'code': 'withdrawal_on_hold_age_review',
+        'message': 'Withdrawals are on hold during the age review.',
+      });
+      final signals = <SessionSignal>[];
+      final subscription = rig.kit.api.sessionSignals.listen(signals.add);
+      addTearDown(subscription.cancel);
+      await pump(tester, initial: AppRoutes.withdraw);
+      await tester.enterText(find.byType(TextField), '500');
+      await tester.tap(find.text(en.earningsWithdrawSheetSubmit));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Withdrawals are on hold during the age review.'),
+        findsOneWidget,
+      );
+      expect(signals, isEmpty);
       await settleToasts(tester);
     });
 

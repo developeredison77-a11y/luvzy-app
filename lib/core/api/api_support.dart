@@ -76,8 +76,12 @@ abstract final class ApiSupport {
   static const documentTerms = 'terms-of-service';
   static const documentPrivacy = 'privacy-policy';
   static const documentGuidelines = 'community-guidelines';
+  static const documentChildSafety = 'child-safety-standards';
   static const documentFaq = 'faq';
   static const hostTermsAcceptance = '/host-terms/acceptance';
+
+  /// The member's acceptance of the Terms and Community Guidelines.
+  static const legalAcceptance = '/legal/acceptance';
 
   // ---- Home, discovery, profile ----
   static const home = '/home';
@@ -95,6 +99,7 @@ abstract final class ApiSupport {
   static const presence = '/home/presence';
   static const communication = '/home/communication';
   static const profile = '/home/profile';
+  static const profileDateOfBirth = '/profile/date-of-birth';
   static const profilePhoto = '/home/profile/photo';
   static const profilePhotoStatus = '/home/profile/photo/status';
 

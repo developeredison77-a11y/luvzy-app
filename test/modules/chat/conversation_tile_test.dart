@@ -33,6 +33,22 @@ Icon? _tick(WidgetTester tester, String state) {
 }
 
 void main() {
+  testWidgets('a deleted member has no name, only Deleted member', (
+    tester,
+  ) async {
+    final json = chatConversationJson();
+    (json['participant'] as Map<String, Object?>)['deleted'] = true;
+    await pumpApp(
+      tester,
+      ConversationTile(
+        conversation: ChatModels.conversation(json),
+        onTap: () {},
+      ),
+    );
+    expect(find.text(_en.chatDeletedMember), findsOneWidget);
+    expect(find.text('Ananya'), findsNothing);
+  });
+
   testWidgets('my last message not yet delivered shows one tick', (
     tester,
   ) async {

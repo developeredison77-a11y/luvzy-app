@@ -25,6 +25,20 @@ import '../../helpers/field_error_finders.dart';
 const _adultText =
     'I confirm I am 18 or older and accept the Terms and Privacy Policy.';
 
+/// Ticks the Terms box when it is not ticked yet (Create account is off
+/// until then).
+Future<void> _acceptTerms(WidgetTester tester) async {
+  final box = find.widgetWithText(
+    CheckboxListTile,
+    'I agree to the Terms of Service and Community Guidelines',
+  );
+  await tester.ensureVisible(box);
+  if (!tester.widget<CheckboxListTile>(box).value!) {
+    await tester.tap(box);
+    await tester.pump();
+  }
+}
+
 void main() {
   late FakeAuthRepository repository;
 
@@ -146,12 +160,16 @@ void main() {
     }
 
     Future<void> tapCreate(WidgetTester tester) async {
+      await _acceptTerms(tester);
       await tester.ensureVisible(find.text('Create account').last);
       await tester.tap(find.text('Create account').last);
       await tester.pumpAndSettle();
     }
 
     testWidgets('client messages clear on the first keystroke', (tester) async {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await pumpRegister(tester);
       final name = find.widgetWithText(TextFormField, 'Full name');
       final city = find.widgetWithText(TextFormField, 'City');

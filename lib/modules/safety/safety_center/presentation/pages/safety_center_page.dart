@@ -50,6 +50,12 @@ class SafetyCenterPage extends StatelessWidget {
               onTap: () => context.push(AppRoutes.help),
             ),
             _LinkTile(
+              icon: Icons.child_care_rounded,
+              title: l10n.legalChildSafetyTitle,
+              subtitle: l10n.legalChildSafetySubtitle,
+              onTap: () => context.push(AppRoutes.childSafety),
+            ),
+            _LinkTile(
               icon: Icons.delete_outline_rounded,
               title: l10n.safetyDeleteAccountAction,
               subtitle: l10n.safetyCenterDeleteSubtitle,

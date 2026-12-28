@@ -44,7 +44,7 @@ abstract final class WalletPlaceholders {
     _pack(3, 300, 149),
     _pack(4, 400, 199),
     _pack(5, 600, 299),
-    _pack(6, 1000, 499, 'Hot'),
+    _pack(6, 1000, 499, 'Trending'),
     _pack(7, 2000, 899, 'Popular'),
     _pack(8, 4000, 1799),
     _pack(9, 10000, 4499, 'Best value'),

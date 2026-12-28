@@ -178,6 +178,24 @@ void main() {
       },
     );
 
+    test('a 403 terms_acceptance_required keeps the stars for a retry once '
+        'the terms are accepted', () async {
+      h.api.reply('POST', '/calls/5/rating', 403, {
+        'message': 'Please accept the current Terms.',
+        'code': 'terms_acceptance_required',
+      });
+      await openRatable();
+      bloc
+        ..add(const CallSummaryStarsChosen(4))
+        ..add(const CallSummaryRatingSubmitted(''));
+      final ready =
+          await _next(bloc, (s) => s is CallSummaryReady && s.failure != null)
+              as CallSummaryReady;
+      expect(ready.stars, 4);
+      expect(ready.failure!.code, 'terms_acceptance_required');
+      expect(ready.canRate, isTrue);
+    });
+
     for (final (status, message) in [
       (409, 'You already rated or skipped this call.'),
       (409, 'The time to rate this call has passed.'),

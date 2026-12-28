@@ -3,8 +3,7 @@ import 'dart:async';
 /// Whether an audio/video call is ringing, being set up, running or ending,
 /// and when that changes. Built from the call blocs in
 /// `injection_container.dart`, so features that must never interrupt a call
-/// (the app status gate) or must end one (the developer options gate) do not
-/// depend on the calls module.
+/// (the app status gate) do not depend on the calls module.
 class CallActivity {
   CallActivity({
     required bool Function() inProgress,

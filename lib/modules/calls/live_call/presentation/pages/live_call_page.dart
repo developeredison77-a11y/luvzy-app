@@ -19,6 +19,8 @@ import '../../../call_summary/presentation/bloc/call_summary_state.dart';
 import '../../../call_summary/presentation/widgets/call_summary_view.dart';
 import '../../../data/services/rtc_video_views.dart';
 import '../../../domain/entities/call_gift.dart';
+import '../../../../safety/safety_module.dart';
+import '../../../calls/presentation/widgets/call_peer_safety.dart';
 import '../../../domain/entities/call_record.dart';
 import '../bloc/active_call_bloc.dart';
 import '../bloc/active_call_event.dart';
@@ -38,7 +40,15 @@ import '../widgets/live_call_sections.dart';
 /// connected is over it leaves with the reason; an answered call stays on a
 /// summary (talk time, coins, the caller's rating) until Done.
 class LiveCallPage extends StatefulWidget {
-  const LiveCallPage({super.key});
+  const LiveCallPage({
+    this.reportSheet = SafetySheets.report,
+    this.blockSheet = SafetySheets.block,
+    super.key,
+  });
+
+  /// The safety module's sheets (tests pass fakes).
+  final CallReportSheet reportSheet;
+  final CallBlockSheet blockSheet;
 
   @override
   State<LiveCallPage> createState() => _LiveCallPageState();
@@ -70,6 +80,7 @@ class _LiveCallPageState extends State<LiveCallPage> with RouteAware {
   bool _closePending = false;
   bool _walletOpen = false;
   bool _giftSheetOpen = false;
+  bool _safetyOpen = false;
 
   // The gift pop-up: counts up with every gift sent or received.
   int _burstSeq = 0;
@@ -152,6 +163,7 @@ class _LiveCallPageState extends State<LiveCallPage> with RouteAware {
         !_left &&
         !_walletOpen &&
         !_giftSheetOpen &&
+        !_safetyOpen &&
         ModalRoute.of(context)?.isCurrent == true &&
         (state is ActiveCallRinging || state is ActiveCallOngoing);
     if (_pipAllowedSent == allowed) return;
@@ -199,6 +211,8 @@ class _LiveCallPageState extends State<LiveCallPage> with RouteAware {
       _deferredEnd = ended;
       return;
     }
+    // A safety sheet belongs to the call that is over.
+    _closeSafetySheets();
     _leaveDeferred = false;
     _deferredEnd = null;
     _left = true;
@@ -304,7 +318,9 @@ class _LiveCallPageState extends State<LiveCallPage> with RouteAware {
       !_left &&
       !_walletOpen &&
       !_inPip &&
-      (ModalRoute.of(context)?.isCurrent == true || _giftSheetOpen);
+      (ModalRoute.of(context)?.isCurrent == true ||
+          _giftSheetOpen ||
+          _safetyOpen);
 
   /// A tap on the dimmed Gift button says why it is off.
   void _explainGift(String reason) {
@@ -441,6 +457,57 @@ class _LiveCallPageState extends State<LiveCallPage> with RouteAware {
       await show();
     } finally {
       _giftSheetOpen = false;
+    }
+    if (!mounted) return;
+    _syncPipEligibility();
+    if (_closePending && !_walletOpen) {
+      _closePending = false;
+      _close();
+    }
+  }
+
+  /// Removes the sheets opened over this page (and only those).
+  void _closeSafetySheets() {
+    final page = ModalRoute.of(context);
+    if (!_safetyOpen || page == null) return;
+    final navigator = Navigator.of(context);
+    while (true) {
+      Route<dynamic>? top;
+      navigator.popUntil((route) {
+        top = route;
+        return true;
+      });
+      final route = top;
+      if (route == null || route == page) return;
+      navigator.removeRoute(route);
+    }
+  }
+
+  /// Report or block the other person, in sheets over the running call. Back
+  /// closes a sheet only; the call is untouched.
+  Future<void> _openSafety(CallRecord call) async {
+    if (!mounted || _safetyOpen || _left || _walletOpen || _giftSheetOpen) {
+      return;
+    }
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    _safetyOpen = true;
+    _syncPipEligibility();
+    try {
+      final choice = await showModalBottomSheet<_SafetyChoice>(
+        context: context,
+        builder: (_) => const _SafetyMenu(),
+      );
+      // The call may have ended meanwhile: nothing more to open.
+      if (!mounted || _left || choice == null) return;
+      switch (choice) {
+        case _SafetyChoice.report:
+          await reportCallPeer(context, call, sheet: widget.reportSheet);
+        // The server ends a blocked call; the call-ended flow takes over.
+        case _SafetyChoice.block:
+          await blockCallPeer(context, call, sheet: widget.blockSheet);
+      }
+    } finally {
+      _safetyOpen = false;
     }
     if (!mounted) return;
     _syncPipEligibility();
@@ -967,6 +1034,12 @@ class _LiveCallPageState extends State<LiveCallPage> with RouteAware {
                             onMinimize: payload != null && !view.ending
                                 ? _minimize
                                 : null,
+                            onSafety:
+                                payload != null &&
+                                    !view.ending &&
+                                    canReportCallPeer(payload)
+                                ? () => _openSafety(payload)
+                                : null,
                           ),
                           CoinPill(
                             compact: compact,
@@ -1099,6 +1172,34 @@ class _LiveCallPageState extends State<LiveCallPage> with RouteAware {
       },
     );
   }
+}
+
+enum _SafetyChoice { report, block }
+
+/// The two safety actions of a running call.
+class _SafetyMenu extends StatelessWidget {
+  const _SafetyMenu();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          minTileHeight: 56,
+          leading: const Icon(Icons.flag_outlined, color: Palette.gold),
+          title: Text(appText.safetyMenuReport),
+          onTap: () => Navigator.of(context).pop(_SafetyChoice.report),
+        ),
+        ListTile(
+          minTileHeight: 56,
+          leading: const Icon(Icons.block_rounded, color: Palette.danger),
+          title: Text(appText.safetyMenuBlock),
+          onTap: () => Navigator.of(context).pop(_SafetyChoice.block),
+        ),
+      ],
+    ),
+  );
 }
 
 extension on _LiveCallPageState {

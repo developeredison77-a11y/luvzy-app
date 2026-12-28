@@ -12,6 +12,11 @@ import '../../../../../shared/style/palette.dart';
 import '../../../../../shared/style/text_styles.dart';
 import '../../../../../shared/widgets/app_toast.dart';
 import '../../../../../shared/widgets/gradient_button.dart';
+import '../../../../safety/block/presentation/widgets/block_member_sheet.dart';
+import '../../../../safety/domain/entities/member_report.dart';
+import '../../../../safety/report/presentation/widgets/report_member_sheet.dart';
+import '../../../../safety/safety_module.dart';
+import '../../../calls/presentation/widgets/call_peer_safety.dart';
 import '../../../../wallet/domain/entities/coin_package.dart';
 import '../../../../wallet/purchase/presentation/bloc/purchase_bloc.dart';
 import '../../../../wallet/purchase/presentation/bloc/purchase_event.dart';
@@ -41,7 +46,15 @@ import '../widgets/random_match_orbit.dart';
 /// Needs a [RandomMatchBloc] and a [PurchaseBloc] above it, the app's
 /// `ActiveCallBloc` and a `MediaAuth` for photos.
 class RandomMatchPage extends StatefulWidget {
-  const RandomMatchPage({super.key});
+  const RandomMatchPage({
+    this.reportSheet = SafetySheets.report,
+    this.blockSheet = SafetySheets.block,
+    super.key,
+  });
+
+  /// The safety module's sheets (tests pass fakes).
+  final CallReportSheet reportSheet;
+  final CallBlockSheet blockSheet;
 
   @override
   State<RandomMatchPage> createState() => _RandomMatchPageState();
@@ -131,6 +144,32 @@ class _RandomMatchPageState extends State<RandomMatchPage> {
       onBuy: _buy,
       onOpenWallet: _openWallet,
     ).whenComplete(() => _sheetOpen = false);
+  }
+
+  /// Reports the matched host; a report that also blocks looks for someone
+  /// else.
+  Future<void> _report(RandomMatchHost host, int userId) async {
+    final outcome = await widget.reportSheet(
+      context,
+      ReportTarget(
+        userId: userId,
+        name: host.name,
+        source: ReportSource.randomMatch,
+      ),
+    );
+    if (mounted && (outcome?.blocked ?? false)) {
+      _bloc.add(const RandomMatchShuffleRequested());
+    }
+  }
+
+  Future<void> _block(RandomMatchHost host, int userId) async {
+    final scope = await widget.blockSheet(
+      context,
+      BlockTarget(userId: userId, name: host.name),
+    );
+    if (mounted && scope != null) {
+      _bloc.add(const RandomMatchShuffleRequested());
+    }
   }
 
   Future<void> _buy(CoinPackage pack) async {
@@ -336,6 +375,8 @@ class _RandomMatchPageState extends State<RandomMatchPage> {
                                     state is RandomMatchShuffling ||
                                     state is RandomMatchInitial),
                             onAddCoins: _openSheet,
+                            onReport: _report,
+                            onBlock: _block,
                           ),
                         ),
                       ),
@@ -358,11 +399,15 @@ class _Content extends StatelessWidget {
     required this.state,
     required this.animate,
     required this.onAddCoins,
+    required this.onReport,
+    required this.onBlock,
   });
 
   final RandomMatchState state;
   final bool animate;
   final VoidCallback onAddCoins;
+  final void Function(RandomMatchHost host, int userId) onReport;
+  final void Function(RandomMatchHost host, int userId) onBlock;
 
   @override
   Widget build(BuildContext context) {
@@ -405,6 +450,8 @@ class _Content extends StatelessWidget {
                     animate: animate,
                     bloc: bloc,
                     onAddCoins: onAddCoins,
+                    onReport: onReport,
+                    onBlock: onBlock,
                   ),
                 ),
               ],
@@ -554,7 +601,12 @@ class _Bottom extends StatelessWidget {
     required this.animate,
     required this.bloc,
     required this.onAddCoins,
+    required this.onReport,
+    required this.onBlock,
   });
+
+  final void Function(RandomMatchHost host, int userId) onReport;
+  final void Function(RandomMatchHost host, int userId) onBlock;
 
   final RandomMatchState state;
   final bool animate;
@@ -792,6 +844,27 @@ class _Bottom extends StatelessWidget {
             label: l10n.randomMatchCancel,
             onPressed: _cancel,
           ),
+          if (host.userId case final userId?) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  key: const ValueKey('random-report'),
+                  onPressed: () => onReport(host, userId),
+                  icon: const Icon(Icons.flag_outlined, color: Palette.gold),
+                  label: Text(l10n.safetyMenuReport),
+                ),
+                TextButton.icon(
+                  key: const ValueKey('random-block'),
+                  onPressed: () => onBlock(host, userId),
+                  icon: const Icon(Icons.block_rounded, color: Palette.danger),
+                  label: Text(l10n.safetyMenuBlock),
+                ),
+              ],
+            ),
+          ],
         ] else if (cancel != null)
           cancel,
       ],

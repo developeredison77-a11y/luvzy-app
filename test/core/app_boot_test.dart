@@ -23,8 +23,8 @@ void main() {
   ) async {
     await tester.pumpWidget(const LuvzyApp());
     await tester.pumpAndSettle();
-    expect(find.text('Find your kind of spark.'), findsOneWidget);
-    final context = tester.element(find.text('Find your kind of spark.'));
+    expect(find.text('Find your kind of conversation.'), findsOneWidget);
+    final context = tester.element(find.text('Find your kind of conversation.'));
     expect(Theme.of(context).brightness, Brightness.dark);
     expect(Localizations.localeOf(context), const Locale('en'));
   });
@@ -35,10 +35,10 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({'luvzy_app_language': 'ml'});
     await tester.pumpWidget(const LuvzyApp());
     await tester.pumpAndSettle();
-    expect(find.text('Find your kind of spark.'), findsOneWidget);
+    expect(find.text('Find your kind of conversation.'), findsOneWidget);
     expect(
       Localizations.localeOf(
-        tester.element(find.text('Find your kind of spark.')),
+        tester.element(find.text('Find your kind of conversation.')),
       ),
       const Locale('en'),
     );

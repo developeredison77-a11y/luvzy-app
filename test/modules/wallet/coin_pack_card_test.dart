@@ -182,8 +182,8 @@ void main() {
     });
 
     testWidgets('shows the label with its icon', (tester) async {
-      await _pumpCard(tester, _pack(1, 100, 0, label: 'Hot'), onBuy: () {});
-      expect(find.text('Hot'), findsOneWidget);
+      await _pumpCard(tester, _pack(1, 100, 0, label: 'Trending'), onBuy: () {});
+      expect(find.text('Trending'), findsOneWidget);
       expect(badgeIcon(tester), Icons.local_fire_department_rounded);
     });
 
