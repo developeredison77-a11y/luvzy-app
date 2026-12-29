@@ -60,6 +60,7 @@ enum PlayPurchaseRejection {
   testPurchaseRefused,
   quantityUnsupported,
   orderClosed,
+  livePurchaseRefused,
   other;
 
   static PlayPurchaseRejection fromReason(String? reason) => switch (reason) {
@@ -68,6 +69,7 @@ enum PlayPurchaseRejection {
     'test_purchase_refused' => testPurchaseRefused,
     'quantity_unsupported' => quantityUnsupported,
     'order_closed' => orderClosed,
+    'live_purchase_refused' => livePurchaseRefused,
     _ => other,
   };
 }

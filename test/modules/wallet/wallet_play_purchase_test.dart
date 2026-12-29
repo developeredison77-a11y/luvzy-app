@@ -178,6 +178,7 @@ void main() {
       'test_purchase_refused': PlayPurchaseRejection.testPurchaseRefused,
       'quantity_unsupported': PlayPurchaseRejection.quantityUnsupported,
       'order_closed': PlayPurchaseRejection.orderClosed,
+      'live_purchase_refused': PlayPurchaseRejection.livePurchaseRefused,
       'something_new': PlayPurchaseRejection.other,
     };
     for (final entry in cases.entries) {

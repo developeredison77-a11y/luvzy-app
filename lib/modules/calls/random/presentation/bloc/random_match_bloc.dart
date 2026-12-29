@@ -2,9 +2,14 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/api/dio_api_client.dart' show clientPlatformName;
 import '../../../../../core/errors/failure.dart';
 import '../../../../home/domain/entities/home_promo.dart';
 import '../../../../home/domain/usecases/get_home_promo.dart';
+import '../../../../wallet/domain/entities/payments_info.dart';
+import '../../../../wallet/domain/entities/play_checkout.dart';
+import '../../../../wallet/domain/services/play_billing.dart';
+import '../../../../wallet/domain/usecases/query_play_products.dart';
 import '../../../../wallet/domain/usecases/get_wallet_summary.dart';
 import '../../../../wallet/domain/usecases/watch_wallet_changes.dart';
 import '../../../domain/entities/call_record.dart';
@@ -27,6 +32,9 @@ class RandomMatchBloc extends Bloc<RandomMatchEvent, RandomMatchState> {
     required GetHomePromo getPromo,
     required GetWalletSummary getWallet,
     required WatchWalletChanges watchWallet,
+    QueryPlayProducts? queryPlayProducts,
+    bool playSupported = true,
+    String Function() platformName = clientPlatformName,
     this.type = CallType.video,
     this.countdownSeconds = 5,
     this.minSearch = const Duration(seconds: 2),
@@ -36,6 +44,9 @@ class RandomMatchBloc extends Bloc<RandomMatchEvent, RandomMatchState> {
        _getPromo = getPromo,
        _getWallet = getWallet,
        _watchWallet = watchWallet,
+       _queryPlayProducts = queryPlayProducts,
+       _playSupported = playSupported,
+       _platformName = platformName,
        super(const RandomMatchInitial()) {
     on<RandomMatchStarted>(_onStarted);
     on<RandomMatchCancelRequested>(_onCancel);
@@ -51,6 +62,7 @@ class RandomMatchBloc extends Bloc<RandomMatchEvent, RandomMatchState> {
     on<RandomMatchCallStarted>((_, _) => _callStarted = true);
     on<RandomMatchCallFailed>(_onCallFailed);
     on<RandomMatchTicked>(_onTicked);
+    on<RandomMatchPlayPricesRequested>((_, emit) => _loadPlayProducts(emit));
   }
 
   /// Most profile keys sent as exclusions (the server accepts 50).
@@ -66,6 +78,11 @@ class RandomMatchBloc extends Bloc<RandomMatchEvent, RandomMatchState> {
   final GetHomePromo _getPromo;
   final GetWalletSummary _getWallet;
   final WatchWalletChanges _watchWallet;
+  final QueryPlayProducts? _queryPlayProducts;
+
+  /// False for a sideloaded Razorpay test build.
+  final bool _playSupported;
+  final String Function() _platformName;
 
   final _exclude = <String>[];
   final _waits = <Timer, Completer<void>>{};
@@ -329,6 +346,13 @@ class RandomMatchBloc extends Bloc<RandomMatchEvent, RandomMatchState> {
     }
     if (_stale(generation)) return;
     final offered = promo is HomeCoinPacksPromo;
+    final play =
+        offered &&
+        isPlayPurchase(
+          platform: promo.platform ?? _platformName(),
+          playSupported: _playSupported,
+          playBilling: promo.playBilling,
+        );
     final next = RandomMatchInsufficientCoins(
       requiredCoins: failure.requiredCoins ?? 0,
       packs: offered ? promo.packs : const [],
@@ -337,11 +361,79 @@ class RandomMatchBloc extends Bloc<RandomMatchEvent, RandomMatchState> {
       testMode: offered && promo.testMode,
       playBilling: offered && promo.playBilling,
       alternativeBilling: offered && promo.alternativeBilling,
+      play: play ? const PlayCheckout() : null,
       balance: _balance,
       orbitPhotos: _orbit,
     );
     emit(next);
+    await _loadPlayProducts(emit);
   }
+
+  /// Play's prices of the coins panel's packs, when Play sells them; none
+  /// when Play cannot say.
+  Future<void> _loadPlayProducts(Emitter<RandomMatchState> emit) async {
+    final query = _queryPlayProducts;
+    final asked = state;
+    if (query == null ||
+        asked is! RandomMatchCoinsState ||
+        asked.play == null ||
+        asked.packs.isEmpty) {
+      return;
+    }
+    Map<String, PlayProduct> products;
+    try {
+      products = await query([
+        for (final pack in asked.packs)
+          if (pack.playProductId case final id? when id.isNotEmpty) id,
+      ]);
+    } on Exception {
+      products = const {};
+    }
+    if (isClosed || emit.isDone) return;
+    final current = state;
+    // The panel may have closed, or show newer packs, meanwhile.
+    if (current is! RandomMatchCoinsState || current.packs != asked.packs) {
+      return;
+    }
+    final next = _withCoins(
+      current,
+      balance: current.balance,
+      play: PlayCheckout(products),
+    );
+    if (next != current) emit(next);
+  }
+
+  RandomMatchCoinsState _withCoins(
+    RandomMatchCoinsState s, {
+    required int? balance,
+    required PlayCheckout? play,
+  }) => switch (s) {
+    RandomMatchInsufficientCoins() => RandomMatchInsufficientCoins(
+      requiredCoins: s.requiredCoins,
+      packs: s.packs,
+      checkoutOffered: s.checkoutOffered,
+      platform: s.platform,
+      testMode: s.testMode,
+      playBilling: s.playBilling,
+      alternativeBilling: s.alternativeBilling,
+      play: play,
+      balance: balance,
+      orbitPhotos: s.orbitPhotos,
+    ),
+    RandomMatchPurchasing() => RandomMatchPurchasing(
+      requiredCoins: s.requiredCoins,
+      packs: s.packs,
+      checkoutOffered: s.checkoutOffered,
+      platform: s.platform,
+      testMode: s.testMode,
+      playBilling: s.playBilling,
+      alternativeBilling: s.alternativeBilling,
+      play: play,
+      buyingId: s.buyingId,
+      balance: balance,
+      orbitPhotos: s.orbitPhotos,
+    ),
+  };
 
   void _onCancel(
     RandomMatchCancelRequested event,
@@ -420,6 +512,7 @@ class RandomMatchBloc extends Bloc<RandomMatchEvent, RandomMatchState> {
         testMode: current.testMode,
         playBilling: current.playBilling,
         alternativeBilling: current.alternativeBilling,
+        play: current.play,
         buyingId: event.packId,
         balance: _balance,
         orbitPhotos: _orbit,
@@ -442,6 +535,7 @@ class RandomMatchBloc extends Bloc<RandomMatchEvent, RandomMatchState> {
         testMode: current.testMode,
         playBilling: current.playBilling,
         alternativeBilling: current.alternativeBilling,
+        play: current.play,
         balance: _balance,
         orbitPhotos: _orbit,
       ),
@@ -556,28 +650,10 @@ class RandomMatchBloc extends Bloc<RandomMatchEvent, RandomMatchState> {
         balance: b,
         orbitPhotos: orbit,
       ),
-      RandomMatchInsufficientCoins() => RandomMatchInsufficientCoins(
-        requiredCoins: s.requiredCoins,
-        packs: s.packs,
-        checkoutOffered: s.checkoutOffered,
-        platform: s.platform,
-        testMode: s.testMode,
-        playBilling: s.playBilling,
-        alternativeBilling: s.alternativeBilling,
+      RandomMatchInsufficientCoins() || RandomMatchPurchasing() => _withCoins(
+        s as RandomMatchCoinsState,
         balance: b,
-        orbitPhotos: orbit,
-      ),
-      RandomMatchPurchasing() => RandomMatchPurchasing(
-        requiredCoins: s.requiredCoins,
-        packs: s.packs,
-        checkoutOffered: s.checkoutOffered,
-        platform: s.platform,
-        testMode: s.testMode,
-        playBilling: s.playBilling,
-        alternativeBilling: s.alternativeBilling,
-        buyingId: s.buyingId,
-        balance: b,
-        orbitPhotos: orbit,
+        play: s.play,
       ),
       RandomMatchNoHosts() => RandomMatchNoHosts(
         exhausted: s.exhausted,

@@ -70,6 +70,11 @@ class HomeModule extends AppModule {
           setMemberInterested: sl(),
           lifecycle: sl<AppLifecycle>(),
           reopenPending: () => sl<RealtimeHub>().reopenPending,
+          // A sideloaded Razorpay test build never touches Play.
+          playSupported: sl<PlayBillingServerFlags>().playSupported,
+          queryPlayProducts: sl<PlayBillingServerFlags>().playSupported
+              ? sl()
+              : null,
         ),
       );
   }

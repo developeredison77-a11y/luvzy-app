@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/modules/home/home/presentation/widgets/boy/boy_home_coin_packs_card.dart';
 import 'package:luvzy_app/modules/wallet/domain/entities/coin_package.dart';
+import 'package:luvzy_app/modules/wallet/domain/entities/play_checkout.dart';
 import 'package:luvzy_app/modules/wallet/domain/services/play_billing.dart';
 import 'package:luvzy_app/modules/wallet/wallet/presentation/widgets/balance_pill.dart';
 import 'package:luvzy_app/modules/wallet/wallet/presentation/widgets/coin_pack_card.dart';
@@ -25,6 +27,25 @@ CoinPackage _pack(
   currency: 'INR',
   label: label,
   imageUrl: imageUrl,
+);
+
+const _playPack = CoinPackage(
+  id: 1,
+  code: 'P1',
+  name: 'Pack 1',
+  coins: 100,
+  bonusCoins: 0,
+  totalCoins: 100,
+  priceMinor: 47999,
+  currency: 'INR',
+  playProductId: 'coins_100',
+);
+
+const _product = PlayProduct(
+  productId: 'coins_100',
+  formattedPrice: '₹500.00',
+  priceMicros: 500000000,
+  currencyCode: 'INR',
 );
 
 List<CoinPackage> _packs(int n) => [
@@ -182,7 +203,11 @@ void main() {
     });
 
     testWidgets('shows the label with its icon', (tester) async {
-      await _pumpCard(tester, _pack(1, 100, 0, label: 'Trending'), onBuy: () {});
+      await _pumpCard(
+        tester,
+        _pack(1, 100, 0, label: 'Trending'),
+        onBuy: () {},
+      );
       expect(find.text('Trending'), findsOneWidget);
       expect(badgeIcon(tester), Icons.local_fire_department_rounded);
     });
@@ -330,12 +355,13 @@ void main() {
         ),
       );
       expect(find.text('₹45.00'), findsOneWidget);
-      // The packs Play does not sell keep their price and cannot be bought.
-      expect(find.text('₹47.02'), findsOneWidget);
-      expect(find.text('₹47.03'), findsOneWidget);
+      // The packs Play does not sell show no price and cannot be bought.
+      expect(find.text('₹47.02'), findsNothing);
+      expect(find.text('₹47.03'), findsNothing);
+      expect(find.text('—'), findsNWidgets(2));
 
-      await tester.tap(find.text('₹47.02'));
-      await tester.tap(find.text('₹47.03'));
+      await tester.tap(find.text('—').first);
+      await tester.tap(find.text('—').last);
       expect(bought, isEmpty);
       await tester.tap(find.text('₹45.00'));
       expect(bought, [1]);
@@ -356,6 +382,57 @@ void main() {
       );
       await tester.tap(find.text('₹47.01'));
       expect(bought, [1]);
+    });
+  });
+
+  group('price per path', () {
+    Widget grid(Map<String, PlayProduct>? products) => SingleChildScrollView(
+      child: CoinPackGrid(
+        packages: [_playPack],
+        onBuy: (_) {},
+        playProducts: products,
+      ),
+    );
+    Widget home(PlayCheckout? play) => BoyHomeCoinPacksCard(
+      packs: [_playPack],
+      onOpenWallet: () {},
+      onBuy: (_) {},
+      play: play,
+    );
+
+    testWidgets('wallet and random tiles', (tester) async {
+      await pumpApp(tester, grid(null));
+      await tester.pumpAndSettle();
+      expect(find.text('₹479.99'), findsOneWidget);
+
+      await pumpApp(tester, grid(const {}));
+      await tester.pumpAndSettle();
+      expect(find.text('—'), findsOneWidget);
+      expect(find.text('₹479.99'), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp('Price not available yet')),
+        findsOne,
+      );
+
+      await pumpApp(tester, grid(const {'coins_100': _product}));
+      await tester.pumpAndSettle();
+      expect(find.text('₹500.00'), findsOneWidget);
+      expect(find.text('₹479.99'), findsNothing);
+    });
+
+    testWidgets('home tiles', (tester) async {
+      await pumpApp(tester, home(null));
+      expect(find.text('100 coins · ₹479.99'), findsOneWidget);
+
+      await pumpApp(tester, home(const PlayCheckout()));
+      expect(find.text('100 coins · —'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Price not available yet')),
+        findsOne,
+      );
+
+      await pumpApp(tester, home(const PlayCheckout({'coins_100': _product})));
+      expect(find.text('100 coins · ₹500.00'), findsOneWidget);
     });
   });
 }

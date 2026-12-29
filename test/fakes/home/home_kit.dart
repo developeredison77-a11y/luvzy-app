@@ -26,12 +26,14 @@ import 'package:luvzy_app/modules/spotlight/domain/usecases/watch_spotlight_chan
 import 'package:luvzy_app/modules/stories/rail/presentation/bloc/stories_rail_bloc.dart';
 import 'package:luvzy_app/modules/wallet/domain/usecases/get_coin_packages.dart';
 import 'package:luvzy_app/modules/wallet/domain/usecases/get_wallet_summary.dart';
+import 'package:luvzy_app/modules/wallet/domain/usecases/query_play_products.dart';
 
 import '../core/fake_http_adapter.dart';
 import '../discovery/discovery_kit.dart';
 import '../shell/shell_kit.dart';
 import '../stories/stories_kit.dart';
 import '../support/module_test_kit.dart';
+import '../wallet/wallet_kit.dart';
 
 /// One member online now as `GET /home/active-profiles` sends it.
 Map<String, Object?> activeJson(
@@ -92,7 +94,9 @@ Map<String, Object?> packJson(
   int coins,
   int priceMinor, {
   String? label,
+  String? playProductId,
 }) => {
+  'play_product_id': playProductId,
   'id': id,
   'code': 'pack-$id',
   'name': 'Pack $id',
@@ -323,6 +327,9 @@ class HomeKit {
 
   MediaAuth get mediaAuth => MediaAuth(kit.api);
 
+  /// Google Play as the Home page asks it for prices.
+  final play = FakePlayBilling();
+
   /// The promo use case as the Home page wires it.
   GetHomePromo get promo => GetHomePromo(
     wallet: GetWalletSummary(shell.wallet),
@@ -338,6 +345,7 @@ class HomeKit {
   }) => HomeBloc(
     lifecycle: lifecycle,
     reopenPending: reopenPending,
+    queryPlayProducts: QueryPlayProducts(play, userChoiceEnabled: () => false),
     getMyProfile: shell.profile.getMyProfile,
     watchProfileChanges: WatchProfileChanges(shell.profile.repository),
     getActiveProfiles: GetActiveProfiles(discovery),

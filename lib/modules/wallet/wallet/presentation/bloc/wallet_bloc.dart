@@ -58,6 +58,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     on<WalletOrdersOpened>(_onOrdersOpened);
     on<WalletRefreshRequested>(_onRefresh);
     on<WalletBalanceApplied>(_onBalanceApplied);
+    on<WalletPlayPricesRequested>((event, emit) => _loadPlayProducts(emit));
     on<WalletPlayRecoveryRequested>(
       (event, emit) => _recovery?.request(force: event.force),
     );
@@ -102,6 +103,11 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
   /// order is closed. Recovery sends such a purchase once per app run, so the
   /// notice shows once for it.
   Stream<void> get closedNotices => _closedNotices.stream;
+
+  final _liveRefusedNotices = StreamController<void>.broadcast();
+
+  /// Like [closedNotices], for a live purchase a test server refused.
+  Stream<void> get liveRefusedNotices => _liveRefusedNotices.stream;
   int _summaryGeneration = 0;
 
   /// Rows per page the server sends by default for both lists.
@@ -182,6 +188,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
   ) {
     final summary = event.summary;
     if (summary.closed > 0) _closedNotices.add(null);
+    if (summary.liveRefused > 0) _liveRefusedNotices.add(null);
     if (summary.credited > 0) {
       add(const WalletRefreshRequested(includePackages: true));
     }
@@ -213,14 +220,15 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
         if (pack.playProductId case final id? when id.isNotEmpty) id,
     };
     if (onlyNew && _queriedProductIds.containsAll(ids)) return;
-    Map<String, PlayProduct> products;
+    Map<String, PlayProduct>? products;
     try {
       products = await query(ids.toList());
     } on Exception {
-      return;
+      // Not known: no stale price, and no pack counts as unsold.
+      products = null;
     }
     if (isClosed) return;
-    _queriedProductIds = ids;
+    _queriedProductIds = products == null ? const {} : ids;
     final current = _ready;
     emit(
       WalletReady(
@@ -453,6 +461,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     await _recoveryResults?.cancel();
     await _pendingNotices.close();
     await _closedNotices.close();
+    await _liveRefusedNotices.close();
     return super.close();
   }
 }

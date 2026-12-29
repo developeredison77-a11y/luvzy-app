@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/modules/wallet/domain/usecases/query_play_products.dart';
+import 'package:luvzy_app/modules/wallet/domain/services/play_billing.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/modules/calls/domain/entities/call_record.dart';
 import 'package:luvzy_app/modules/safety/block/presentation/widgets/block_member_sheet.dart';
@@ -54,6 +56,25 @@ const _pack = CoinPackage(
   totalCoins: 110,
   priceMinor: 2000,
   currency: 'INR',
+);
+
+const _playPack = CoinPackage(
+  id: 1,
+  code: 'STARTER',
+  name: 'Starter',
+  coins: 100,
+  bonusCoins: 10,
+  totalCoins: 110,
+  priceMinor: 900,
+  currency: 'INR',
+  playProductId: 'coins_starter',
+);
+
+const _playProduct = PlayProduct(
+  productId: 'coins_starter',
+  formattedPrice: '₹10.00',
+  priceMicros: 10000000,
+  currencyCode: 'INR',
 );
 
 /// An active-call bloc that ignores call requests: the test scripts what the
@@ -138,6 +159,10 @@ class _Rig {
       getPromo: promo,
       getWallet: wallet,
       watchWallet: changes,
+      queryPlayProducts: QueryPlayProducts(
+        play,
+        userChoiceEnabled: () => false,
+      ),
     );
     calls = CallRig(
       api: api,
@@ -184,6 +209,7 @@ class _Rig {
   final promo = FakeGetHomePromo();
   final wallet = FakeGetWalletSummary();
   final changes = FakeWatchWalletChanges();
+  final play = FakePlayBilling()..products = const [_playProduct];
 
   GoRouter get router => calls.router;
 
@@ -412,6 +438,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(CoinPackGrid), findsOneWidget);
     expect(find.text(_en.randomMatchViewPacks), findsNothing);
+    // Razorpay: the server's price.
+    expect(find.text('₹20'), findsOneWidget);
     expect(find.text(_en.randomMatchNotEnough(40, 10)), findsWidgets);
     await rig.tearDown(tester);
   });
@@ -801,7 +829,7 @@ void main() {
   ) async {
     final rig = _Rig(scriptedPurchase: true);
     rig.promo.result = const HomeCoinPacksPromo(
-      [_pack],
+      [_playPack],
       platform: 'android',
       playBilling: true,
     );
@@ -823,18 +851,63 @@ void main() {
     expect(offered.playBilling, isTrue);
     expect(offered.alternativeBilling, isFalse);
 
+    // Play's price, not the server's ₹9.
+    expect(find.text('₹10.00'), findsOneWidget);
+    expect(find.text('₹9'), findsNothing);
     await tester.tap(find.byType(CoinPackCard));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.text(_en.walletConfirmPackMessagePlay('110', '₹10.00')),
+      findsOneWidget,
+    );
     await tester.tap(find.text(_en.walletConfirmPackConfirm));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
     final request = rig.scripted!.requests.single;
-    expect(request.package, _pack);
+    expect(request.package, _playPack);
     expect(request.platform, 'android');
     expect(request.playBilling, isTrue);
     expect(request.alternativeBilling, isFalse);
+    await rig.tearDown(tester);
+  });
+
+  testWidgets('no Play price: a toast, no dialog, no purchase, then the price '
+      'is asked again', (tester) async {
+    final rig = _Rig(scriptedPurchase: true);
+    rig.promo.result = const HomeCoinPacksPromo(
+      [_playPack],
+      platform: 'android',
+      playBilling: true,
+    );
+    rig.play.productsError = const PlayBillingException('query_failed');
+    rig.find.handler = (n, e) => Future.error(
+      const Failure(
+        FailureKind.validation,
+        statusCode: 422,
+        requiredCoins: 40,
+        balance: 10,
+      ),
+    );
+    rig.wallet.balance = 10;
+    await rig.open(tester);
+    await _pumpFor(tester, const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 400));
+    rig.play.productsError = null;
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('₹9'), findsNothing);
+
+    await tester.tap(find.byType(CoinPackCard));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text(_en.walletPlayPriceUnavailable), findsOneWidget);
+    expect(find.text(_en.walletConfirmPackTitle), findsNothing);
+    expect(rig.scripted!.requests, isEmpty);
+    expect(rig.play.productQueries, 2);
+    expect(find.text('₹10.00'), findsOneWidget);
+    await settleToasts(tester);
     await rig.tearDown(tester);
   });
 }

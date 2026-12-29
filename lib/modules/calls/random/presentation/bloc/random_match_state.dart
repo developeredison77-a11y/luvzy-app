@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../wallet/domain/entities/coin_package.dart';
+import '../../../../wallet/domain/entities/play_checkout.dart';
 import '../../../domain/entities/random_match.dart';
 
 /// Why a Random Call search failed, for the page to word.
@@ -103,6 +104,7 @@ sealed class RandomMatchCoinsState extends RandomMatchState {
     this.testMode = false,
     this.playBilling = false,
     this.alternativeBilling = false,
+    this.play,
     super.balance,
     super.orbitPhotos,
   });
@@ -115,6 +117,9 @@ sealed class RandomMatchCoinsState extends RandomMatchState {
   final bool playBilling;
   final bool alternativeBilling;
 
+  /// Set when [packs] are sold through Google Play.
+  final PlayCheckout? play;
+
   @override
   List<Object?> get props => [
     ...super.props,
@@ -125,6 +130,7 @@ sealed class RandomMatchCoinsState extends RandomMatchState {
     testMode,
     playBilling,
     alternativeBilling,
+    play,
   ];
 }
 
@@ -138,6 +144,7 @@ final class RandomMatchInsufficientCoins extends RandomMatchCoinsState {
     super.testMode,
     super.playBilling,
     super.alternativeBilling,
+    super.play,
     super.balance,
     super.orbitPhotos,
   });
@@ -155,6 +162,7 @@ final class RandomMatchPurchasing extends RandomMatchCoinsState {
     super.testMode,
     super.playBilling,
     super.alternativeBilling,
+    super.play,
     super.balance,
     super.orbitPhotos,
   });

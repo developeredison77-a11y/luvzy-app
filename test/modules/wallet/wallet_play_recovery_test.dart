@@ -228,6 +228,26 @@ void main() {
       expect(rig.verifier.verified, ['tok-1']);
     });
 
+    test('a refused live purchase has its own notice, once', () async {
+      await make();
+      var closed = 0;
+      var live = 0;
+      rig.bloc.closedNotices.listen((_) => closed++);
+      rig.bloc.liveRefusedNotices.listen((_) => live++);
+      rig.play.purchases = [playPurchase()];
+      rig.verifier.results['tok-1'] = PlayPurchaseRejectedFailure(
+        const Failure(FailureKind.validation, reason: 'live_purchase_refused'),
+      );
+
+      await rig.start();
+      rig.bloc.add(const WalletPlayRecoveryRequested(force: true));
+      await pumpEventQueue();
+
+      expect(live, 1);
+      expect(closed, 0);
+      expect(rig.verifier.verified, ['tok-1']);
+    });
+
     test('a reset stops a run at its next purchase', () async {
       await make();
       rig.play.purchases = [playPurchase(token: 'a'), playPurchase(token: 'b')];

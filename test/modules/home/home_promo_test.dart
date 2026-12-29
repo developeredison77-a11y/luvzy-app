@@ -11,6 +11,8 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luvzy_app/modules/wallet/purchase/presentation/bloc/purchase_state.dart';
+import 'package:luvzy_app/modules/wallet/domain/services/play_billing.dart';
 import 'package:go_router/go_router.dart';
 import 'package:luvzy_app/core/navigation/app_routes.dart';
 import 'package:luvzy_app/core/text/text.dart';
@@ -114,7 +116,76 @@ void _packs(HomeKit home) {
 
 void _plan(HomeKit home) => home.hostPlan = hostPlanJson();
 
+/// Coin packs Google Play sells: the server price (₹9) is not Play's.
+void _playPacks(HomeKit home) {
+  home
+    ..paymentsEnabled = false
+    ..playBillingEnabled = true
+    ..packs = [packJson(1, 100, 900, playProductId: 'coins_100')];
+}
+
+const _playProduct = PlayProduct(
+  productId: 'coins_100',
+  formattedPrice: '₹10.00',
+  priceMicros: 10000000,
+  currencyCode: 'INR',
+);
+
 void main() {
+  group('boy coin packs on Google Play', () {
+    testWidgets('card and confirm show the price Play answered', (
+      tester,
+    ) async {
+      final page = await _pump(
+        tester,
+        setup: (home) {
+          _playPacks(home);
+          home.play.products = const [_playProduct];
+        },
+      );
+      expect(find.textContaining('₹10.00'), findsOneWidget);
+      expect(find.textContaining('₹9'), findsNothing);
+      await _tap(tester, find.byKey(const ValueKey('home-promo-pack-1')));
+      expect(
+        find.text(appText.walletConfirmPackMessagePlay('100', '₹10.00')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Razorpay'), findsNothing);
+      await tester.tap(find.text(appText.commonActionCancel));
+      await tester.pumpAndSettle();
+      expect(page.purchase.bloc.state, isA<PurchaseIdle>());
+    });
+
+    testWidgets('no Play price: a toast, no dialog, no purchase, and a new '
+        'price query', (tester) async {
+      final page = await _pump(
+        tester,
+        setup: (home) {
+          _playPacks(home);
+          home.play.productsError = const PlayBillingException('query_failed');
+        },
+      );
+      expect(find.textContaining('₹9'), findsNothing);
+      expect(find.text('100 coins · —'), findsOneWidget);
+      final queries = page.home.play.productQueries;
+      final states = <PurchaseState>[];
+      final sub = page.purchase.bloc.stream.listen(states.add);
+      addTearDown(sub.cancel);
+      page.home.play
+        ..productsError = null
+        ..products = const [_playProduct];
+
+      await _tap(tester, find.byKey(const ValueKey('home-promo-pack-1')));
+
+      expect(find.text(appText.walletPlayPriceUnavailable), findsOneWidget);
+      expect(find.text(appText.walletConfirmPackTitle), findsNothing);
+      expect(states, isEmpty);
+      expect(page.home.play.productQueries, queries + 1);
+      expect(find.textContaining('₹10.00'), findsOneWidget);
+      await settleToasts(tester);
+    });
+  });
+
   group('boy coin packs', () {
     testWidgets('checkout disabled, not Android: no card, no requests', (
       tester,

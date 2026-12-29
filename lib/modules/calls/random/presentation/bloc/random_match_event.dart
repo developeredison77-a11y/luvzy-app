@@ -65,6 +65,11 @@ final class RandomMatchPurchaseCompleted extends RandomMatchEvent {
   List<Object?> get props => [verified];
 }
 
+/// A pack was tapped without a Google Play price: ask Play again.
+final class RandomMatchPlayPricesRequested extends RandomMatchEvent {
+  const RandomMatchPlayPricesRequested();
+}
+
 /// The member came back from the wallet page.
 final class RandomMatchReturnedFromWallet extends RandomMatchEvent {
   const RandomMatchReturnedFromWallet();

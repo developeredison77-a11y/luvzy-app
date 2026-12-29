@@ -2946,6 +2946,11 @@ class AppText {
 
   String get walletBalanceLabel => 'AVAILABLE CALLING BALANCE';
 
+  String get walletCheckoutPlayMessage =>
+      'Payments are processed by Google Play. LUVZY never sees your card or UPI details.';
+
+  String get walletCheckoutPlayTitle => 'Google Play checkout';
+
   String get walletCheckoutSecureMessage =>
       'Payments are processed securely by Razorpay. Your card or UPI details never reach LUVZY.';
 
@@ -2967,6 +2972,10 @@ class AppText {
     return 'Buy $coins coins for $price? You will pay securely with Razorpay.';
   }
 
+  String walletConfirmPackMessagePlay(Object coins, Object price) {
+    return 'Buy $coins coins for $price? You will pay with Google Play.';
+  }
+
   String walletConfirmPackMessageTest(Object coins, Object price) {
     return 'Buy $coins coins for $price? You will pay securely with Razorpay. Razorpay test mode is on, so no real money is charged.';
   }
@@ -2975,6 +2984,9 @@ class AppText {
 
   String get walletConfirmingMessage =>
       'Please keep this screen open while Razorpay and LUVZY confirm the payment.';
+
+  String get walletConfirmingMessagePlay =>
+      'Please keep this screen open while Google Play and LUVZY confirm the payment.';
 
   String get walletConfirmingTitle => 'Confirming your payment';
 
@@ -3038,6 +3050,16 @@ class AppText {
   String get walletPurchasePlayCancelled =>
       'Google cancelled this purchase. You have not been charged.';
 
+  String get walletPlayPricePlaceholder => '—';
+
+  String get walletPlayPriceUnknown => 'Price not available yet';
+
+  String get walletPlayPriceUnavailable =>
+      'The Google Play price for this pack is not available right now. Please try again in a moment.';
+
+  String get walletPurchasePlayLiveRefused =>
+      'This test version of LUVZY accepts only Google Play test purchases. No coins were added, and Google Play refunds this purchase automatically.';
+
   String get walletPurchasePlayOrderClosed =>
       'This purchase can no longer be applied because its order is closed. If Google charged you, it is refunded automatically; contact support if it is not.';
 
@@ -3065,6 +3087,12 @@ class AppText {
 
   String get walletScreenSubtitle =>
       'Top up your calling balance. Payments are handled by Razorpay.';
+
+  /// While the app does not know yet who handles payments.
+  String get walletScreenSubtitleNeutral => 'Top up your calling balance.';
+
+  String get walletScreenSubtitlePlay =>
+      'Top up your calling balance. Payments are handled by Google Play.';
 
   String get walletScreenTitle => 'Buy calling coins';
 

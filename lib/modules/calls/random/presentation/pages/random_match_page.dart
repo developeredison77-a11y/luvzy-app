@@ -177,8 +177,17 @@ class _RandomMatchPageState extends State<RandomMatchPage> {
     final purchase = context.read<PurchaseBloc>();
     final state = match.state;
     if (state is! RandomMatchCoinsState) return;
-    final yes = await confirmCoinPack(context, pack, testMode: state.testMode);
-    if (!yes || !mounted) return;
+    final yes = await confirmCoinPack(
+      context,
+      pack,
+      testMode: state.testMode,
+      play: state.play,
+    );
+    if (!mounted) return;
+    if (state.play != null && state.play!.priceOf(pack) == null) {
+      match.add(const RandomMatchPlayPricesRequested());
+    }
+    if (!yes) return;
     match.add(RandomMatchPurchaseStarted(pack.id));
     purchase.add(
       PurchaseRequested(

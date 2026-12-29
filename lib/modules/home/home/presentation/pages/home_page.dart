@@ -20,6 +20,7 @@ import '../../../../spotlight/domain/entities/featured_member.dart';
 import '../../../domain/entities/home_promo.dart';
 import '../../../domain/entities/home_spotlight.dart';
 import '../../../../wallet/domain/entities/coin_package.dart';
+import '../../../../wallet/domain/entities/play_checkout.dart';
 import '../../../../wallet/purchase/presentation/bloc/purchase_bloc.dart';
 import '../../../../wallet/purchase/presentation/bloc/purchase_event.dart';
 import '../../../../wallet/purchase/presentation/bloc/purchase_state.dart';
@@ -188,6 +189,7 @@ class HomePage extends StatelessWidget {
         promo: state.promo,
         spotlight: state.spotlight,
         pendingLikes: state.pendingLikes,
+        play: state.play,
       ),
     ),
   );
@@ -227,7 +229,10 @@ class HomePage extends StatelessWidget {
       if (promo is HomeSectionReady<HomePromo> &&
           promo.value is HomeCoinPacksPromo) ...[
         const SizedBox(height: BoyHomeTokens.gapM),
-        _CoinPacksBuy(promo: promo.value as HomeCoinPacksPromo),
+        _CoinPacksBuy(
+          promo: promo.value as HomeCoinPacksPromo,
+          play: sections.play,
+        ),
       ],
       gap,
       BoyHomeActiveSection(
@@ -301,6 +306,7 @@ class HomePage extends StatelessWidget {
       promo: state.promo,
       spotlight: state.spotlight,
       pendingLikes: state.pendingLikes,
+      play: state.play,
     ),
     interested: state.featuredInterested,
     interestBusy: state.featuredInterestBusy,
@@ -459,8 +465,10 @@ class _Sections {
     required this.promo,
     required this.spotlight,
     this.pendingLikes = const {},
+    this.play,
   });
 
+  final PlayCheckout? play;
   final HomeSection<ActiveProfiles> active;
   final HomeSection<ReceivedLikesPage> likes;
   final HomeSection<HomePromo> promo;
@@ -474,9 +482,12 @@ class _Sections {
 /// packs reload quietly, and Back waits while it runs. The header balance
 /// follows the server's wallet update. "View all packs" opens the wallet.
 class _CoinPacksBuy extends StatefulWidget {
-  const _CoinPacksBuy({required this.promo});
+  const _CoinPacksBuy({required this.promo, this.play});
 
   final HomeCoinPacksPromo promo;
+
+  /// Set when Google Play sells the packs.
+  final PlayCheckout? play;
 
   @override
   State<_CoinPacksBuy> createState() => _CoinPacksBuyState();
@@ -492,8 +503,14 @@ class _CoinPacksBuyState extends State<_CoinPacksBuy> {
       context,
       package,
       testMode: widget.promo.testMode,
+      play: widget.play,
     );
-    if (!yes || !mounted) return;
+    if (!mounted) return;
+    // No Play price yet: read the packs and prices again.
+    if (widget.play != null && widget.play!.priceOf(package) == null) {
+      context.read<HomeBloc>().add(const HomePromoRefreshRequested());
+    }
+    if (!yes) return;
     setState(() => _buyingId = package.id);
     purchase.add(
       PurchaseRequested(
@@ -530,6 +547,7 @@ class _CoinPacksBuyState extends State<_CoinPacksBuy> {
               onOpenWallet: busy ? null : () => context.push(AppRoutes.wallet),
               onBuy: busy ? null : _buy,
               busyId: busy ? _buyingId : null,
+              play: widget.play,
             ),
           );
         },

@@ -24,6 +24,7 @@ class CoinPackGrid extends StatelessWidget {
     required this.onBuy,
     this.busyId,
     this.playProducts,
+    this.disableUnsold = true,
     super.key,
   });
 
@@ -36,9 +37,11 @@ class CoinPackGrid extends StatelessWidget {
   final int? busyId;
 
   /// The Play products by id when Play sells the packs and answered: a pack
-  /// shows its Play price, and one Play does not know cannot be bought.
-  /// Null: show the server price and leave buying to [onBuy].
+  /// shows its Play price, and one Play does not know cannot be bought
+  /// (unless [disableUnsold] is off: [onBuy] then says why).
+  /// Null (Razorpay): show the server price and leave buying to [onBuy].
   final Map<String, PlayProduct>? playProducts;
+  final bool disableUnsold;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +54,7 @@ class CoinPackGrid extends StatelessWidget {
         final buy = onBuy;
         final products = playProducts;
         final product = products?[package.playProductId];
-        final unsold = products != null && product == null;
+        final unsold = disableUnsold && products != null && product == null;
         return EntranceAnimation(
           id: 'pack-${package.id}',
           index: i,
@@ -60,6 +63,7 @@ class CoinPackGrid extends StatelessWidget {
             tier: tiers[i],
             busy: busyId == package.id,
             playPrice: product?.formattedPrice,
+            onPlay: products != null,
             onBuy: buy == null || unsold ? null : () => buy(package),
           ),
         );

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../../../core/text/text.dart';
 import '../../../../../../shared/style/text_styles.dart';
 import '../../../../../wallet/domain/entities/coin_package.dart';
+import '../../../../../wallet/domain/entities/play_checkout.dart';
 import '../../../../../wallet/wallet/presentation/format/coin_formats.dart';
 import 'boy_home_parts.dart';
 import 'boy_home_tokens.dart';
@@ -18,6 +19,7 @@ class BoyHomeCoinPacksCard extends StatelessWidget {
     required this.onOpenWallet,
     required this.onBuy,
     this.busyId,
+    this.play,
     super.key,
   });
 
@@ -31,6 +33,9 @@ class BoyHomeCoinPacksCard extends StatelessWidget {
 
   /// The pack being bought, shown with a spinner.
   final int? busyId;
+
+  /// Set when Google Play sells the packs: its prices replace the server's.
+  final PlayCheckout? play;
 
   static const _cardWidth = 150.0;
   static const _rowHeight = 90.0;
@@ -76,6 +81,8 @@ class BoyHomeCoinPacksCard extends StatelessWidget {
               separatorBuilder: (_, _) => const SizedBox(width: 10),
               itemBuilder: (context, index) => _PackTile(
                 pack: packs[index],
+                playPrice: play?.priceOf(packs[index]),
+                onPlay: play != null,
                 busy: packs[index].id == busyId,
                 onTap: onBuy == null ? null : () => onBuy!(packs[index]),
               ),
@@ -102,16 +109,24 @@ class _PackTile extends StatelessWidget {
     required this.pack,
     required this.busy,
     required this.onTap,
+    this.playPrice,
+    this.onPlay = false,
   });
 
   final CoinPackage pack;
   final bool busy;
   final VoidCallback? onTap;
+  final String? playPrice;
+
+  /// Google Play sells the pack: never show the server's price.
+  final bool onPlay;
 
   @override
   Widget build(BuildContext context) {
     final text = appText;
     final badge = pack.label?.trim();
+    final coins = formatCoins(text.localeName, pack.totalCoins);
+    final noPlayPrice = onPlay && playPrice == null;
     return SizedBox(
       width: BoyHomeCoinPacksCard._cardWidth,
       child: Material(
@@ -150,13 +165,22 @@ class _PackTile extends StatelessWidget {
                       ],
                       Text(
                         text.homePromoPackLine(
-                          formatCoins(text.localeName, pack.totalCoins),
-                          formatMoneyMinor(
-                            text.localeName,
-                            pack.priceMinor,
-                            pack.currency,
-                          ),
+                          coins,
+                          playPrice ??
+                              (onPlay
+                                  ? text.walletPlayPricePlaceholder
+                                  : formatMoneyMinor(
+                                      text.localeName,
+                                      pack.priceMinor,
+                                      pack.currency,
+                                    )),
                         ),
+                        semanticsLabel: noPlayPrice
+                            ? text.homePromoPackLine(
+                                coins,
+                                text.walletPlayPriceUnknown,
+                              )
+                            : null,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Styles.quicksand14SemiBold.copyWith(

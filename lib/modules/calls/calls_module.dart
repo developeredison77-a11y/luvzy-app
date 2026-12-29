@@ -13,6 +13,7 @@ import '../../core/push/push_registrar.dart';
 import '../../injection_container.dart';
 import '../app_status/gate/presentation/bloc/app_status_bloc.dart';
 import '../app_status/gate/presentation/bloc/app_status_state.dart';
+import '../wallet/domain/services/play_billing_flags.dart';
 import '../wallet/purchase/presentation/bloc/purchase_bloc.dart';
 import 'call_alerts/presentation/bloc/call_alerts_bloc.dart';
 import 'call_alerts/presentation/bloc/call_alerts_event.dart';
@@ -255,6 +256,11 @@ class CallsModule extends AppModule {
           getPromo: sl(),
           getWallet: sl(),
           watchWallet: sl(),
+          // A sideloaded Razorpay test build never touches Play.
+          playSupported: sl<PlayBillingServerFlags>().playSupported,
+          queryPlayProducts: sl<PlayBillingServerFlags>().playSupported
+              ? sl()
+              : null,
           type: type,
         ),
       )

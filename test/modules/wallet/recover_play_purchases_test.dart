@@ -165,6 +165,20 @@ void main() {
     },
   );
 
+  test('a refused live purchase is counted apart and not sent again', () async {
+    play.purchases = [playPurchase(token: 'live')];
+    repo.results['live'] = PlayPurchaseRejectedFailure(
+      const Failure(FailureKind.validation, reason: 'live_purchase_refused'),
+    );
+
+    final first = await recover(playAccountId: 'acc');
+    final second = await recover(playAccountId: 'acc');
+
+    expect(first, const PlayRecoverySummary(liveRefused: 1));
+    expect(second, const PlayRecoverySummary());
+    expect(repo.verified, ['live']);
+  });
+
   test('never throws when Play cannot be reached', () async {
     play.connectError = const PlayBillingException('not_connected');
     expect(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/api/dio_api_client.dart' show clientPlatformName;
 import '../../../../../core/errors/failure.dart';
 import '../../../../../core/lifecycle/app_lifecycle.dart';
 import '../../../../discovery/domain/entities/active_profile.dart';
@@ -15,6 +16,11 @@ import '../../../../discovery/domain/usecases/watch_discovery_changes.dart';
 import '../../../../profile/domain/entities/my_profile.dart';
 import '../../../../profile/domain/usecases/get_my_profile.dart';
 import '../../../../profile/domain/usecases/watch_profile_changes.dart';
+import '../../../../wallet/domain/entities/coin_package.dart';
+import '../../../../wallet/domain/entities/payments_info.dart';
+import '../../../../wallet/domain/entities/play_checkout.dart';
+import '../../../../wallet/domain/services/play_billing.dart';
+import '../../../../wallet/domain/usecases/query_play_products.dart';
 import '../../../../spotlight/domain/entities/featured_member.dart';
 import '../../../../spotlight/domain/usecases/watch_spotlight_changes.dart';
 import '../../../domain/entities/home_promo.dart';
@@ -46,7 +52,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     required SetMemberInterested setMemberInterested,
     AppLifecycle? lifecycle,
     bool Function()? reopenPending,
+    QueryPlayProducts? queryPlayProducts,
+    bool playSupported = true,
+    String Function() platformName = clientPlatformName,
   }) : _lifecycle = lifecycle,
+       _queryPlayProducts = queryPlayProducts,
+       _playSupported = playSupported,
+       _platformName = platformName,
        _reopenPending = reopenPending,
        _getMyProfile = getMyProfile,
        _watchProfileChanges = watchProfileChanges,
@@ -96,6 +108,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   /// (it closed the socket in the background); null: never.
   final bool Function()? _reopenPending;
 
+  final QueryPlayProducts? _queryPlayProducts;
+
+  /// False for a sideloaded Razorpay test build.
+  final bool _playSupported;
+  final String Function() _platformName;
+  Map<String, PlayProduct> _playProducts = const {};
+
   /// The Home strip shows at most this many members (the website's
   /// carousel limit); the online count stays the full one.
   static const _activeStripLimit = 20;
@@ -144,7 +163,24 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
           ? false
           : null,
       featuredInterestBusy: _featuredBusy,
+      play: _playPacks == null ? null : PlayCheckout(_playProducts),
     );
+  }
+
+  /// The promo's coin packs when Google Play sells them, else null.
+  List<CoinPackage>? get _playPacks {
+    final section = _promo;
+    if (section is! HomeSectionReady<HomePromo>) return null;
+    final promo = section.value;
+    if (promo is! HomeCoinPacksPromo ||
+        !isPlayPurchase(
+          platform: promo.platform ?? _platformName(),
+          playSupported: _playSupported,
+          playBilling: promo.playBilling,
+        )) {
+      return null;
+    }
+    return promo.packs;
   }
 
   /// Shows the model: the page once the profile is known, the failure when
@@ -374,21 +410,43 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
   /// The promo card: needs the role, from the profile or, on the first load,
   /// from [girl] (the account the app already holds).
-  Future<void> _loadPromo(Emitter<HomeState> emit, {bool? girl}) {
+  Future<void> _loadPromo(Emitter<HomeState> emit, {bool? girl}) async {
     final forGirl = girl ?? _profile?.isGirl;
-    if (forGirl == null) return Future.value();
+    if (forGirl == null) return;
     // A promo loaded for the other role must not stay on screen.
     if (_promoForGirl != null && _promoForGirl != forGirl) {
       _promo = const HomeSectionLoading();
     }
     _promoForGirl = forGirl;
-    return _section<HomePromo>(
+    await _section<HomePromo>(
       'promo',
       emit,
       fetch: () => _getPromo(girl: forGirl),
       read: () => _promo,
       write: (section) => _promo = section,
     );
+    await _loadPlayProducts(emit);
+  }
+
+  /// Play's prices of the promo's packs; none when Play cannot say.
+  Future<void> _loadPlayProducts(Emitter<HomeState> emit) async {
+    final query = _queryPlayProducts;
+    final packs = _playPacks;
+    if (query == null || packs == null || packs.isEmpty) return;
+    final generation = (_generations['play'] ?? 0) + 1;
+    _generations['play'] = generation;
+    Map<String, PlayProduct> products;
+    try {
+      products = await query([
+        for (final pack in packs)
+          if (pack.playProductId case final id? when id.isNotEmpty) id,
+      ]);
+    } on Exception {
+      products = const {};
+    }
+    if (generation != _generations['play'] || isClosed) return;
+    _playProducts = products;
+    _emitModel(emit);
   }
 
   Future<void> _loadSpotlight(Emitter<HomeState> emit) async {

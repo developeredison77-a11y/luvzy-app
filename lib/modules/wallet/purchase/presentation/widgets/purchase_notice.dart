@@ -64,6 +64,8 @@ PurchaseNotice? purchaseNotice(
             l10n.walletPurchasePlayTestRefused,
           PlayPurchaseRejection.orderClosed =>
             l10n.walletPurchasePlayOrderClosed,
+          PlayPurchaseRejection.livePurchaseRefused =>
+            l10n.walletPurchasePlayLiveRefused,
           _ => l10n.walletPurchasePlayRejected,
         },
         _ => l10n.walletPurchasePlayRejected,

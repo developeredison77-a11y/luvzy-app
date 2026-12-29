@@ -112,6 +112,9 @@ class RandomCoinsSheet extends StatelessWidget {
                   if (state.checkoutOffered)
                     CoinPackGrid(
                       packages: state.packs,
+                      playProducts: state.play?.products,
+                      // A tap without a price says why and asks again.
+                      disableUnsold: false,
                       onBuy: running ? null : onBuy,
                       busyId: buyingId,
                     )

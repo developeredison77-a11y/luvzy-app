@@ -4,6 +4,7 @@ import '../../../../../core/errors/failure.dart';
 import '../../../../discovery/domain/entities/active_profile.dart';
 import '../../../../discovery/domain/entities/received_like.dart';
 import '../../../../profile/domain/entities/my_profile.dart';
+import '../../../../wallet/domain/entities/play_checkout.dart';
 import '../../../domain/entities/home_promo.dart';
 import '../../../domain/entities/home_spotlight.dart';
 
@@ -77,6 +78,7 @@ final class HomeLoaded extends HomeState {
     this.pendingLikes = const {},
     this.featuredInterested,
     this.featuredInterestBusy = false,
+    this.play,
   });
 
   final MyProfile profile;
@@ -88,6 +90,9 @@ final class HomeLoaded extends HomeState {
   final bool? featuredInterested;
   final bool featuredInterestBusy;
 
+  /// Set when the promo's coin packs are sold through Google Play.
+  final PlayCheckout? play;
+
   @override
   List<Object?> get props => [
     profile,
@@ -98,6 +103,7 @@ final class HomeLoaded extends HomeState {
     pendingLikes,
     featuredInterested,
     featuredInterestBusy,
+    play,
   ];
 }
 
@@ -116,6 +122,7 @@ final class HomeInterestSet extends HomeLoaded {
          pendingLikes: from.pendingLikes,
          featuredInterested: from.featuredInterested,
          featuredInterestBusy: from.featuredInterestBusy,
+         play: from.play,
        );
 
   final String name;
@@ -138,6 +145,7 @@ final class HomeActionFailed extends HomeLoaded {
         pendingLikes: from.pendingLikes,
         featuredInterested: from.featuredInterested,
         featuredInterestBusy: from.featuredInterestBusy,
+        play: from.play,
       );
 
   final Failure failure;

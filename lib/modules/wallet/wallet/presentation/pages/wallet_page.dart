@@ -20,6 +20,8 @@ import '../../../../../shared/widgets/pagination/load_more_trigger.dart';
 import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../domain/entities/coin_order.dart';
 import '../../../domain/entities/coin_package.dart';
+import '../../../domain/entities/payments_info.dart';
+import '../../../domain/entities/play_checkout.dart';
 import '../../../domain/entities/wallet_transaction.dart';
 import '../../../domain/entities/wallet_summary.dart';
 import '../../../purchase/presentation/bloc/purchase_bloc.dart';
@@ -47,6 +49,7 @@ class WalletPage extends StatefulWidget {
   const WalletPage({
     required this.checkoutEnabled,
     this.playSupported = true,
+    this.playExpected = false,
     super.key,
   });
 
@@ -55,6 +58,10 @@ class WalletPage extends StatefulWidget {
   /// False for a sideloaded Razorpay test build, which never buys through
   /// Play.
   final bool playSupported;
+
+  /// The server last said it sells through Play: used while the wallet
+  /// summary is not there.
+  final bool playExpected;
 
   @override
   State<WalletPage> createState() => _WalletPageState();
@@ -79,6 +86,9 @@ class _WalletPageState extends State<WalletPage> {
   /// Background Play recovery met a purchase whose order is closed.
   StreamSubscription<void>? _closedNotices;
 
+  /// Background Play recovery met a live purchase a test server refused.
+  StreamSubscription<void>? _liveRefusedNotices;
+
   ScrollController get _scroll =>
       _tab == _Tab.history ? _historyScroll : _ordersScroll!;
 
@@ -101,12 +111,24 @@ class _WalletPageState extends State<WalletPage> {
         type: AppToastType.error,
       );
     });
+    _liveRefusedNotices ??= context
+        .read<WalletBloc>()
+        .liveRefusedNotices
+        .listen((_) {
+          if (!mounted) return;
+          AppToast.show(
+            context,
+            appText.walletPurchasePlayLiveRefused,
+            type: AppToastType.error,
+          );
+        });
   }
 
   @override
   void dispose() {
     _pendingNotices?.cancel();
     _closedNotices?.cancel();
+    _liveRefusedNotices?.cancel();
     _historyScroll.dispose();
     _ordersScroll?.dispose();
     super.dispose();
@@ -132,12 +154,18 @@ class _WalletPageState extends State<WalletPage> {
     BuildContext context,
     CoinPackage package,
     WalletSummary? summary,
+    PlayCheckout? play,
   ) async {
     final purchase = context.read<PurchaseBloc>();
+    // No Play price: the dialog says so below; ask Play again.
+    if (play != null && play.priceOf(package) == null) {
+      context.read<WalletBloc>().add(const WalletPlayPricesRequested());
+    }
     final yes = await confirmCoinPack(
       context,
       package,
       testMode: summary?.payments.isTestMode ?? false,
+      play: play,
     );
     if (yes) {
       _buyingId = package.id;
@@ -271,7 +299,11 @@ class _WalletPageState extends State<WalletPage> {
           PageHeading(
             eyebrow: l10n.walletScreenEyebrow,
             title: l10n.walletScreenTitle,
-            subtitle: l10n.walletScreenSubtitle,
+            subtitle: summary == null
+                ? l10n.walletScreenSubtitleNeutral
+                : _usesPlay(summary)
+                ? l10n.walletScreenSubtitlePlay
+                : l10n.walletScreenSubtitle,
           ),
           state.summary is SectionLoading<WalletSummary>
               ? const PageSkeleton(
@@ -328,6 +360,18 @@ class _WalletPageState extends State<WalletPage> {
       ),
     );
   }
+
+  /// Coins are bought through Google Play here.
+  bool _usesPlay(WalletSummary? summary) =>
+      summary?.payments.usesPlay(
+        clientPlatform: clientPlatformName(),
+        playSupported: widget.playSupported,
+      ) ??
+      isPlayPurchase(
+        platform: clientPlatformName(),
+        playSupported: widget.playSupported,
+        playBilling: widget.playExpected,
+      );
 
   /// Purchases are open: Play on Android when the server sells through it,
   /// or the Razorpay lock and the server both allow it.
@@ -405,16 +449,20 @@ class _WalletPageState extends State<WalletPage> {
             ),
           ];
         }
+        final play = _usesPlay(summary)
+            ? PlayCheckout(state.playProducts ?? const {})
+            : null;
         return [
           CoinPackGrid(
             packages: data,
             busyId: busy ? _buyingId : null,
-            playProducts: summary?.payments.playBillingEnabled ?? false
-                ? state.playProducts
-                : null,
+            playProducts: play?.products,
+            // Only a pack Play answered without is unsold; while the prices
+            // are unknown a tap says so and asks again.
+            disableUnsold: state.playProducts != null,
             onBuy: busy || unavailable
                 ? null
-                : (package) => _buy(context, package, summary),
+                : (package) => _buy(context, package, summary, play),
           ),
         ];
     }
@@ -429,11 +477,22 @@ class _WalletPageState extends State<WalletPage> {
         child: StateNote(
           icon: Icons.hourglass_top,
           title: l10n.walletConfirmingTitle,
-          message: l10n.walletConfirmingMessage,
+          message: _usesPlay(summary)
+              ? l10n.walletConfirmingMessagePlay
+              : l10n.walletConfirmingMessage,
         ),
       );
     }
-    final test = summary?.payments.isTestMode ?? false;
+    // Who handles payments is not known yet: name no provider.
+    if (summary == null) return const SizedBox.shrink();
+    if (_usesPlay(summary)) {
+      return StateNote(
+        icon: Icons.info_outline,
+        title: l10n.walletCheckoutPlayTitle,
+        message: l10n.walletCheckoutPlayMessage,
+      );
+    }
+    final test = summary.payments.isTestMode;
     return StateNote(
       icon: Icons.info_outline,
       title: test

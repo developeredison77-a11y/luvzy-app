@@ -198,6 +198,7 @@ class WalletModule extends AppModule {
         child: WalletPage(
           checkoutEnabled: sl<AppEnv>().razorpayCheckoutEnabled,
           playSupported: _playSupported(sl),
+          playExpected: sl<PlayBillingServerFlags>().playBillingEnabled,
         ),
       ),
     ),

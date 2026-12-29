@@ -158,15 +158,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The Play price replaces the server price; the unsold pack keeps it.
+    // The Play price replaces the server price; the unsold pack shows none.
     expect(find.text('Rs 19.00'), findsOneWidget);
     expect(find.text('₹20.01'), findsNothing);
-    expect(find.text('₹20.02'), findsOneWidget);
+    expect(find.text('₹20.02'), findsNothing);
+    expect(find.text('—'), findsOneWidget);
     expect(play.productQueries, 1);
 
     // The pack Play does not sell cannot be bought.
-    await tester.ensureVisible(find.text('₹20.02'));
-    await tester.tap(find.text('₹20.02'));
+    await tester.ensureVisible(find.text('—'));
+    await tester.tap(find.text('—'));
     await tester.pumpAndSettle();
     expect(find.text(en.walletConfirmPackTitle), findsNothing);
     expect(spy.requests, isEmpty);
@@ -212,6 +213,18 @@ void main() {
       getOrders: GetWalletOrders(repository),
       watchChanges: WatchWalletChanges(repository),
       watchCallActivity: _CallActivity(),
+      queryPlayProducts: QueryPlayProducts(
+        FakePlayBilling()
+          ..products = const [
+            PlayProduct(
+              productId: 'coins_starter',
+              formattedPrice: 'Rs 19.00',
+              priceMicros: 19000000,
+              currencyCode: 'INR',
+            ),
+          ],
+        userChoiceEnabled: () => false,
+      ),
       platformName: () => 'android',
     )..add(const WalletStarted());
     final gateway = FakeRazorpayGateway();
@@ -259,8 +272,8 @@ void main() {
       );
 
       expect(find.text(en.walletPurchasesUnavailableTitle), findsNothing);
-      await tester.ensureVisible(find.text('₹20.01'));
-      await tester.tap(find.text('₹20.01'));
+      await tester.ensureVisible(find.text('Rs 19.00'));
+      await tester.tap(find.text('Rs 19.00'));
       await tester.pumpAndSettle();
       expect(find.text(en.walletConfirmPackTitle), findsOneWidget);
       await tester.tap(find.text(en.walletConfirmPackConfirm));

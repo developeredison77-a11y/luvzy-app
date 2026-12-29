@@ -59,6 +59,7 @@ class CoinPackCard extends StatelessWidget {
     this.tier = 1,
     this.busy = false,
     this.playPrice,
+    this.onPlay = false,
     super.key,
   });
 
@@ -75,6 +76,10 @@ class CoinPackCard extends StatelessWidget {
   /// server price when set.
   final String? playPrice;
 
+  /// Google Play sells this pack: without [playPrice] the tile shows no price,
+  /// never the server's.
+  final bool onPlay;
+
   @override
   Widget build(BuildContext context) {
     final l10n = appText;
@@ -82,14 +87,17 @@ class CoinPackCard extends StatelessWidget {
     final locale = l10n.localeName;
     final bonus = coinPackBonusText(package, locale);
     final playPrice = this.playPrice;
-    final price = playPrice != null && playPrice.isNotEmpty
+    final noPlayPrice = onPlay && (playPrice == null || playPrice.isEmpty);
+    final price = noPlayPrice
+        ? l10n.walletPlayPricePlaceholder
+        : playPrice != null && playPrice.isNotEmpty
         ? playPrice
         : formatMoneyMinor(locale, package.priceMinor, package.currency);
     final total = formatCoins(locale, package.totalCoins);
     final label = [
       l10n.walletPackTotalCoins(total),
       if (bonus != null) bonus,
-      price,
+      noPlayPrice ? l10n.walletPlayPriceUnknown : price,
     ].join(', ');
     final badge = package.label?.trim();
     return Stack(

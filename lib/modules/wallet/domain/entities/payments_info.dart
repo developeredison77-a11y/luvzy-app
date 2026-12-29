@@ -40,6 +40,15 @@ class PaymentsInfo extends Equatable {
 
   bool get isTestMode => mode == 'test';
 
+  /// Whether a purchase from this app goes through Google Play.
+  /// [clientPlatform] stands in when the server did not say its platform.
+  bool usesPlay({required String clientPlatform, bool playSupported = true}) =>
+      isPlayPurchase(
+        platform: platform ?? clientPlatform,
+        playSupported: playSupported,
+        playBilling: playBillingEnabled,
+      );
+
   /// Whether this app may buy coins: through Google Play on Android when the
   /// server sells through Play (the build's Razorpay lock does not apply to
   /// it), or through Razorpay when the build allows it and the server too.
@@ -51,9 +60,7 @@ class PaymentsInfo extends Equatable {
     required String clientPlatform,
     bool playSupported = true,
   }) =>
-      (playSupported &&
-          playBillingEnabled &&
-          (platform ?? clientPlatform) == 'android') ||
+      usesPlay(clientPlatform: clientPlatform, playSupported: playSupported) ||
       (checkoutEnabled && enabled);
 
   /// True when the server withholds purchases for this app platform.
@@ -71,6 +78,14 @@ class PaymentsInfo extends Equatable {
     playAccountId,
   ];
 }
+
+/// The one rule for "this purchase goes through Google Play": Android, a
+/// build that may buy through Play, and a server that sells through it.
+bool isPlayPurchase({
+  required String platform,
+  required bool playSupported,
+  required bool playBilling,
+}) => platform == 'android' && playSupported && playBilling;
 
 /// Reasons for which the app shows the neutral "not available in the app
 /// yet" copy rather than a generic outage message.

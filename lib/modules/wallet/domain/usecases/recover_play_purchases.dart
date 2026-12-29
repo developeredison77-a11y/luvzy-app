@@ -12,6 +12,7 @@ class PlayRecoverySummary extends Equatable {
     this.pending = 0,
     this.failed = 0,
     this.closed = 0,
+    this.liveRefused = 0,
   });
 
   /// Purchases the server answered 200 for (an earlier credit counts too).
@@ -21,15 +22,19 @@ class PlayRecoverySummary extends Equatable {
   final int pending;
 
   /// Purchases the server could not be asked, or refused for another reason
-  /// than a closed order.
+  /// than [closed] and [liveRefused].
   final int failed;
 
   /// Purchases the server refused because their order is closed (`order_closed`,
   /// the order was refunded or replaced). Reported once per purchase.
   final int closed;
 
+  /// Live purchases a test server refused (`live_purchase_refused`). Reported
+  /// once per purchase.
+  final int liveRefused;
+
   @override
-  List<Object?> get props => [credited, pending, failed, closed];
+  List<Object?> get props => [credited, pending, failed, closed, liveRefused];
 }
 
 /// Sends the Play purchases Play still lists for this member to the server
@@ -40,7 +45,7 @@ class PlayRecoverySummary extends Equatable {
 /// Only purchases of this member are sent: a purchase must carry a LUVZY
 /// profile id and the member's own [playAccountId]. Another account's
 /// purchase on the same device is skipped (the server would raise a payment
-/// alert for each such request). A purchase the server refused as closed is
+/// alert for each such request). A purchase the server refused for good is
 /// not sent again during this app run. Never throws for one bad purchase and
 /// never logs a purchase token.
 class RecoverPlayPurchases {
@@ -59,7 +64,7 @@ class RecoverPlayPurchases {
 
   static final _profileId = RegExp(r'^lvz_cp_\d+$');
 
-  /// Tokens the server refused as closed: never sent again in this app run.
+  /// Tokens the server refused for good: never sent again in this app run.
   final _closedTokens = <String>{};
 
   /// [isCurrent] turns false when the session changed (sign out, another
@@ -83,6 +88,7 @@ class RecoverPlayPurchases {
     var pending = 0;
     var failed = 0;
     var closed = 0;
+    var liveRefused = 0;
     final seen = <String>{};
     for (final purchase in purchases) {
       if (!current()) break;
@@ -104,11 +110,15 @@ class RecoverPlayPurchases {
           credited++;
         }
       } on PlayPurchaseRejectedFailure catch (failure) {
-        if (failure.rejection == PlayPurchaseRejection.orderClosed) {
-          _closedTokens.add(purchase.purchaseToken);
-          closed++;
-        } else {
-          failed++;
+        switch (failure.rejection) {
+          case PlayPurchaseRejection.orderClosed:
+            _closedTokens.add(purchase.purchaseToken);
+            closed++;
+          case PlayPurchaseRejection.livePurchaseRefused:
+            _closedTokens.add(purchase.purchaseToken);
+            liveRefused++;
+          default:
+            failed++;
         }
       } on Exception {
         failed++;
@@ -119,6 +129,7 @@ class RecoverPlayPurchases {
       pending: pending,
       failed: failed,
       closed: closed,
+      liveRefused: liveRefused,
     );
   }
 

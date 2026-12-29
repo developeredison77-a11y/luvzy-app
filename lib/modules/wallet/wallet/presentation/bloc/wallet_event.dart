@@ -85,6 +85,11 @@ final class WalletMoreOrdersRetried extends WalletEvent {
   const WalletMoreOrdersRetried();
 }
 
+/// A pack was tapped without a Google Play price: ask Play again.
+final class WalletPlayPricesRequested extends WalletEvent {
+  const WalletPlayPricesRequested();
+}
+
 /// Look for Play purchases of this member that the server has not credited
 /// yet (wallet load, app resume, a purchase that needs recovery, a Play
 /// purchase update while no purchase is running). [force] skips the

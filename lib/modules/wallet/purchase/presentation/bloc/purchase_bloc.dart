@@ -144,9 +144,11 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
     emit(const PurchaseInProgress(PurchasePhase.creatingOrder));
     _packageId = package.id;
     final platform = event.platform ?? _platformName();
-    if (platform == 'android' &&
-        _playSupported &&
-        event.playBilling &&
+    if (isPlayPurchase(
+          platform: platform,
+          playSupported: _playSupported,
+          playBilling: event.playBilling,
+        ) &&
         _createPlayOrder != null &&
         _verifyPlayPurchase != null) {
       await _buyWithPlay(event, emit);
