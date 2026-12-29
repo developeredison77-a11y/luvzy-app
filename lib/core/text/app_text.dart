@@ -3464,7 +3464,7 @@ class AppText {
   String get appStatusOptionalUpdateMessageGeneric =>
       'A new version of LUVZY is available with the latest improvements.';
   String get appStatusUpdateNow => 'Update now';
-  String get appStatusSkip => 'Skip';
+  String get appStatusLater => 'Later';
   String get appStatusStoreUnavailable =>
       'The store could not be opened. Please try again.';
 

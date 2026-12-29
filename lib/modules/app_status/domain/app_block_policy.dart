@@ -5,10 +5,12 @@ import 'entities/app_status.dart';
 /// What to do for [status] on an app whose `versionName` is [installed].
 /// Pure.
 ///
-/// Precedence: maintenance, migration, forced update, optional update.
-/// A disabled update switch skips both update checks.
-/// The effective minimum version is `latest_version` when the mode is
-/// mandatory and a latest version is set, otherwise `minimum_version`.
+/// Precedence: maintenance, migration, then the update.
+/// A disabled update switch skips the update check in both modes.
+/// The update version is `latest_version`, or `minimum_version` when no
+/// latest version is set. An app older than it gets, by the update type:
+/// - mandatory: the blocking update screen;
+/// - optional: the Update now / Later prompt, never a block.
 /// Versions that are missing or cannot be read never block.
 AppBlock decideAppBlock(AppStatus? status, String? installed) {
   if (status == null) return const AppBlockNone();
@@ -31,23 +33,20 @@ AppBlock decideAppBlock(AppStatus? status, String? installed) {
   }
   final update = status.update;
   if (!update.enabled) return const AppBlockNone();
-  final latest = update.latestVersion;
-  final minimum = update.mode == UpdateMode.mandatory && latest != null
-      ? latest
-      : update.minimumVersion;
-  if (isOlderVersion(installed, minimum)) {
-    return AppBlockForcedUpdate(
-      requiredVersion: minimum,
+  final target = update.latestVersion ?? update.minimumVersion;
+  if (target == null || !isOlderVersion(installed, target)) {
+    return const AppBlockNone();
+  }
+  return switch (update.mode) {
+    UpdateMode.mandatory => AppBlockForcedUpdate(
+      requiredVersion: target,
       storeUrl: update.storeUrl,
       message: update.message,
-    );
-  }
-  if (latest != null && isOlderVersion(installed, latest)) {
-    return AppBlockOptionalUpdate(
-      latestVersion: latest,
+    ),
+    UpdateMode.optional => AppBlockOptionalUpdate(
+      latestVersion: target,
       storeUrl: update.storeUrl,
       message: update.message,
-    );
-  }
-  return const AppBlockNone();
+    ),
+  };
 }

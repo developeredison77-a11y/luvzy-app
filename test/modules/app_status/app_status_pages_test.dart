@@ -196,6 +196,7 @@ void main() {
       repository.status = const AppStatus(
         update: UpdateStatus(
           minimumVersion: '2.0.0',
+          mode: UpdateMode.mandatory,
           storeUrl: _store,
           message: 'Please update now.',
         ),
@@ -231,7 +232,11 @@ void main() {
     testWidgets('Log out only when signed in', (tester) async {
       repository.version = '1.0.0';
       repository.status = const AppStatus(
-        update: UpdateStatus(minimumVersion: '2.0.0', storeUrl: _store),
+        update: UpdateStatus(
+          minimumVersion: '2.0.0',
+          mode: UpdateMode.mandatory,
+          storeUrl: _store,
+        ),
       );
       await startBloc(tester);
       await pumpPage(tester, const ForceUpdatePage(signedIn: false));
@@ -297,7 +302,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Update now'), findsOneWidget);
-      expect(find.text('Skip'), findsOneWidget);
+      expect(find.text('Later'), findsOneWidget);
 
       await tester.tap(find.text('Update now'));
       await afterWork(tester);
@@ -305,11 +310,11 @@ void main() {
       expect(find.text(appText.appStatusOptionalUpdateTitle), findsOneWidget);
     });
 
-    testWidgets('Skip closes it and is remembered', (tester) async {
+    testWidgets('Later closes it and is remembered', (tester) async {
       await pumpApp(tester);
       bloc.add(const AppStatusStarted());
       await afterWork(tester);
-      await tester.tap(find.text('Skip'));
+      await tester.tap(find.text('Later'));
       await afterWork(tester);
       expect(find.text(appText.appStatusOptionalUpdateTitle), findsNothing);
       expect(bloc.state, const AppStatusClear());
@@ -336,7 +341,11 @@ void main() {
     testWidgets('a forced block moves the router to the update screen and '
         'back when lifted', (tester) async {
       repository.status = const AppStatus(
-        update: UpdateStatus(minimumVersion: '2.0.0', storeUrl: _store),
+        update: UpdateStatus(
+          minimumVersion: '2.0.0',
+          mode: UpdateMode.mandatory,
+          storeUrl: _store,
+        ),
       );
       await pumpApp(tester);
       bloc.add(const AppStatusStarted());

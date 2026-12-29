@@ -57,23 +57,26 @@ void main() {
       expect(decideAppBlock(status, '1.0.0'), isA<AppBlockMigration>());
     });
 
-    test('forced update beats an optional one', () {
-      final status = _status(
-        update: const UpdateStatus(
-          latestVersion: '3.0.0',
-          minimumVersion: '2.0.0',
-        ),
+    test('the update type decides: optional never blocks, even below the '
+        'minimum', () {
+      const update = UpdateStatus(
+        latestVersion: '3.0.0',
+        minimumVersion: '2.0.0',
       );
-      expect(decideAppBlock(status, '1.0.0'), isA<AppBlockForcedUpdate>());
+      expect(
+        decideAppBlock(_status(update: update), '1.0.0'),
+        const AppBlockOptionalUpdate(latestVersion: '3.0.0'),
+      );
     });
   });
 
   group('versions', () {
-    test('installed below minimum_version: forced', () {
+    test('mandatory, installed below the version: forced', () {
       final status = _status(
         update: const UpdateStatus(
           latestVersion: '1.0.10',
           minimumVersion: '1.0.10',
+          mode: UpdateMode.mandatory,
           storeUrl: 'https://play.google.com/x',
           message: 'Please update',
         ),
@@ -198,14 +201,60 @@ void main() {
       expect(decideAppBlock(status, '1.0.0'), isA<AppBlockOptionalUpdate>());
     });
 
-    test('enabled optional below the minimum is forced', () {
+    test('enabled optional below the minimum is still only optional', () {
       final status = _status(
         update: const UpdateStatus(
           latestVersion: '3.0.0',
           minimumVersion: '2.0.0',
         ),
       );
-      expect(decideAppBlock(status, '1.0.0'), isA<AppBlockForcedUpdate>());
+      expect(decideAppBlock(status, '1.0.0'), isA<AppBlockOptionalUpdate>());
+      expect(decideAppBlock(status, '2.5.0'), isA<AppBlockOptionalUpdate>());
+      expect(decideAppBlock(status, '3.0.0'), const AppBlockNone());
+    });
+
+    test('optional with only a minimum version offers that version', () {
+      final status = _status(
+        update: const UpdateStatus(minimumVersion: '1.2.0', storeUrl: 'u'),
+      );
+      expect(
+        decideAppBlock(status, '1.0.0'),
+        const AppBlockOptionalUpdate(latestVersion: '1.2.0', storeUrl: 'u'),
+      );
+      expect(decideAppBlock(status, '1.2.0'), const AppBlockNone());
+    });
+
+    test('mandatory with only a minimum version blocks below it', () {
+      final status = _status(
+        update: const UpdateStatus(
+          minimumVersion: '1.2.0',
+          mode: UpdateMode.mandatory,
+        ),
+      );
+      expect(
+        decideAppBlock(status, '1.0.0'),
+        const AppBlockForcedUpdate(requiredVersion: '1.2.0'),
+      );
+    });
+
+    test('disabled beats mandatory with only a minimum version', () {
+      final status = _status(
+        update: const UpdateStatus(
+          enabled: false,
+          minimumVersion: '1.2.0',
+          mode: UpdateMode.mandatory,
+        ),
+      );
+      expect(decideAppBlock(status, '1.0.0'), const AppBlockNone());
+    });
+
+    test('no version set: nothing in either mode', () {
+      for (final mode in UpdateMode.values) {
+        expect(
+          decideAppBlock(_status(update: UpdateStatus(mode: mode)), '1.0.0'),
+          const AppBlockNone(),
+        );
+      }
     });
   });
 }

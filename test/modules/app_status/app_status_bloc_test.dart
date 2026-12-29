@@ -27,6 +27,7 @@ const _forced = AppStatus(
   update: UpdateStatus(
     minimumVersion: '2.0.0',
     latestVersion: '2.0.0',
+    mode: UpdateMode.mandatory,
     storeUrl: _store,
   ),
 );
