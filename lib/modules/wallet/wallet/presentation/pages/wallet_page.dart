@@ -299,7 +299,8 @@ class _WalletPageState extends State<WalletPage> {
           PageHeading(
             eyebrow: l10n.walletScreenEyebrow,
             title: l10n.walletScreenTitle,
-            subtitle: summary == null
+            // No provider is named while purchases are unknown or closed.
+            subtitle: summary == null || !_canBuy(summary)
                 ? l10n.walletScreenSubtitleNeutral
                 : _usesPlay(summary)
                 ? l10n.walletScreenSubtitlePlay
@@ -483,8 +484,9 @@ class _WalletPageState extends State<WalletPage> {
         ),
       );
     }
-    // Who handles payments is not known yet: name no provider.
-    if (summary == null) return const SizedBox.shrink();
+    // Who handles payments is not known yet, or purchases are closed (the
+    // availability note explains): name no provider.
+    if (summary == null || !_canBuy(summary)) return const SizedBox.shrink();
     if (_usesPlay(summary)) {
       return StateNote(
         icon: Icons.info_outline,

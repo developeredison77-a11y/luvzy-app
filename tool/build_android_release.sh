@@ -104,8 +104,9 @@ check_release_env() {
     echo "ERROR: LUVZY_RAZORPAY_CHECKOUT in .env must be empty or exactly false for a release build (Razorpay Test Mode is sideloaded-debug only)." >&2
     return 1
   fi
-  if [[ -n "$user_choice" && "$user_choice" != "true" && "$user_choice" != "false" ]]; then
-    echo "ERROR: LUVZY_USER_CHOICE_BILLING in .env must be empty, true or false for a release build." >&2
+  # Launch decision: Google Play Billing only. User choice billing would offer Razorpay next to Play.
+  if [[ -n "$user_choice" && "$user_choice" != "false" ]]; then
+    echo "ERROR: LUVZY_USER_CHOICE_BILLING in .env must be empty or exactly false for a release build (LUVZY sells coins in the Android app through Google Play Billing only; alternative billing is not allowed)." >&2
     return 1
   fi
   if [[ -n "$reverb_host" && "$reverb_scheme" != "https" ]]; then

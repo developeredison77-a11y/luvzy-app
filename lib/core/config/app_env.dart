@@ -63,9 +63,10 @@ class AppEnv extends Equatable {
       // builds, and the release script rejects it.
       sideloadTestBilling:
           !releaseMode && read('LUVZY_SIDELOAD_TEST_BILLING') == 'true',
-      // Only the literal `true`. Unlike the Razorpay flags it is read in release
-      // builds too: the production switch for Play user choice billing.
-      userChoiceBilling: read('LUVZY_USER_CHOICE_BILLING') == 'true',
+      // Only the literal `true`. Release builds ignore it and the release script
+      // rejects it: the Android app sells coins through Google Play Billing only.
+      userChoiceBilling:
+          !releaseMode && read('LUVZY_USER_CHOICE_BILLING') == 'true',
       apiLogMode: switch (read('API_LOG').toLowerCase()) {
         'basic' => ApiLogMode.basic,
         'full' => ApiLogMode.full,
@@ -115,9 +116,10 @@ class AppEnv extends Equatable {
   /// test mode and an `rzp_test_` key. Off unless `.env` says exactly `true`.
   final bool sideloadTestBilling;
 
-  /// Google Play user choice billing (Razorpay next to Play, India). Read in
-  /// release builds too; the server still needs `alternative_billing`. Off
-  /// unless `.env` says exactly `true`.
+  /// Google Play user choice billing (Razorpay next to Play, India). Debug and
+  /// profile builds only: release builds ignore it and `tool/build_android_release.sh`
+  /// rejects it (launch decision: Google Play Billing only). The server still
+  /// needs `alternative_billing`. Off unless `.env` says exactly `true`.
   final bool userChoiceBilling;
   final ApiLogMode apiLogMode;
 

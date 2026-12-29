@@ -56,7 +56,7 @@ void main() {
     expect(debug.sideloadTestBilling, isTrue);
   });
 
-  test('user choice billing: only the literal true, also in release', () {
+  test('user choice billing: only the literal true, never in release', () {
     expect(AppEnv.fromMap(const {}).userChoiceBilling, isFalse);
     expect(AppEnv.fromDotenv().userChoiceBilling, isFalse);
     for (final value in ['TRUE', '1', 'yes', ' false', 'false', '']) {
@@ -68,7 +68,14 @@ void main() {
     }
     const values = {'LUVZY_USER_CHOICE_BILLING': ' true '};
     expect(AppEnv.fromMap(values).userChoiceBilling, isTrue);
-    expect(AppEnv.fromMap(values, releaseMode: true).userChoiceBilling, isTrue);
+    expect(
+      AppEnv.fromMap(values, releaseMode: false).userChoiceBilling,
+      isTrue,
+    );
+    expect(
+      AppEnv.fromMap(values, releaseMode: true).userChoiceBilling,
+      isFalse,
+    );
     expect(
       AppEnv.fromMap(values, releaseMode: true).razorpayCheckoutEnabled,
       isFalse,

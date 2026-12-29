@@ -74,6 +74,8 @@ Future<_StuckPurchaseBloc> _pump(
   FakePlayBilling? play,
   int summaryStatus = 200,
   bool start = true,
+  bool enabled = true,
+  bool checkoutEnabled = true,
 }) async {
   final kit = ModuleTestKit();
   kit.adapter
@@ -81,7 +83,7 @@ Future<_StuckPurchaseBloc> _pump(
       'data': {
         'balance': 5,
         'payments': {
-          'enabled': true,
+          'enabled': enabled,
           'mode': mode,
           'platform': 'android',
           'play_billing': {
@@ -139,7 +141,7 @@ Future<_StuckPurchaseBloc> _pump(
   useTallScreen(tester);
   await pumpApp(
     tester,
-    const WalletPage(checkoutEnabled: true),
+    WalletPage(checkoutEnabled: checkoutEnabled),
     scaffold: false,
     providers: [
       BlocProvider<WalletBloc>.value(value: wallet),
@@ -299,6 +301,25 @@ void main() {
     _noRazorpayWords();
     await settleToasts(tester);
   });
+
+  for (final closed in ['server', 'build lock']) {
+    testWidgets('purchases closed by the $closed: no provider is named', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        playBilling: false,
+        mode: 'test',
+        enabled: closed != 'server',
+        checkoutEnabled: closed != 'build lock',
+      );
+
+      expect(find.text('Top up your calling balance.'), findsOneWidget);
+      expect(find.text('Purchases unavailable'), findsOneWidget);
+      expect(find.text('Secure checkout'), findsNothing);
+      _noRazorpayWords();
+    });
+  }
 
   testWidgets('summary failed: no provider is named', (tester) async {
     await _pump(tester, playBilling: true, mode: 'test', summaryStatus: 422);
