@@ -13,9 +13,11 @@ class CreateWithdrawal {
     required String amount,
     required int payoutAccountId,
     required String idempotencyKey,
+    WithdrawalFee? shownFee,
   }) => _repository.createWithdrawal(
     amount: amount,
     payoutAccountId: payoutAccountId,
     idempotencyKey: idempotencyKey,
+    shownFee: shownFee,
   );
 }

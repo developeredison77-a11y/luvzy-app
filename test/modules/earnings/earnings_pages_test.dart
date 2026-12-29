@@ -20,6 +20,7 @@ import 'package:luvzy_app/modules/earnings/withdraw/presentation/bloc/withdraw_b
 import 'package:luvzy_app/modules/earnings/withdraw/presentation/bloc/withdraw_event.dart';
 import 'package:luvzy_app/modules/earnings/withdraw/presentation/pages/withdraw_page.dart';
 
+import '../../fakes/core/fake_http_adapter.dart';
 import '../../fakes/earnings/earnings_kit.dart';
 import '../../fakes/support/module_test_kit.dart';
 import '../../helpers/field_error_finders.dart';
@@ -274,6 +275,101 @@ void main() {
   });
 
   group('WithdrawPage', () {
+    final breakdown = find.byKey(const ValueKey('withdraw-fee-breakdown'));
+
+    testWidgets('shows the fee breakdown while the amount is typed', (
+      tester,
+    ) async {
+      stubHostEarnings(
+        rig.adapter,
+        withdrawalFee: withdrawalFeeJson(500, '5.00'),
+      );
+      await pump(tester, initial: AppRoutes.withdraw);
+      expect(breakdown, findsNothing);
+      await tester.enterText(find.byType(TextField), '4363.23');
+      await tester.pump();
+      expect(find.text('Service fee (5%)'), findsOneWidget);
+      expect(find.text('₹218.16'), findsOneWidget);
+      expect(find.text(en.earningsWithdrawFeeFree), findsOneWidget);
+      expect(find.text('₹4,145.07'), findsOneWidget);
+      expect(find.text(en.earningsWithdrawFeeNote), findsOneWidget);
+    });
+
+    testWidgets('hides the breakdown when the fee is off', (tester) async {
+      stubHostEarnings(
+        rig.adapter,
+        withdrawalFee: withdrawalFeeJson(0, '0.00'),
+      );
+      await pump(tester, initial: AppRoutes.withdraw);
+      await tester.enterText(find.byType(TextField), '600');
+      await tester.pump();
+      expect(breakdown, findsNothing);
+      expect(find.text(en.earningsWithdrawFeeNote), findsNothing);
+    });
+
+    testWidgets('a history row shows fee and net only when a fee applied', (
+      tester,
+    ) async {
+      stubHostEarnings(rig.adapter);
+      rig.adapter.reply('GET', '/host/withdrawals', 200, {
+        'data': {
+          'data': [
+            {...withdrawalJson(2, '4363.23', 'pending'), ...feeAppliedJson},
+            withdrawalJson(1, '300.50', 'completed'),
+          ],
+          'current_page': 1,
+          'last_page': 1,
+        },
+      });
+      await pump(tester);
+      await openWithdrawalsTab(tester);
+      expect(find.text('₹4,363.23 · HDFC ••••1234'), findsOneWidget);
+      expect(find.text('Fee ₹218.16 · You receive ₹4,145.07'), findsOneWidget);
+      expect(find.textContaining('You receive'), findsOneWidget);
+    });
+
+    testWidgets('sends the shown fee and reloads it when the server refuses', (
+      tester,
+    ) async {
+      const message =
+          'The withdrawal fee has changed. Review the new amount and '
+          'submit again.';
+      stubHostEarnings(
+        rig.adapter,
+        withdrawalFee: withdrawalFeeJson(500, '5.00'),
+      );
+      rig.adapter.on('POST', '/host/withdrawals', (request) {
+        stubHostEarnings(
+          rig.adapter,
+          withdrawalFee: withdrawalFeeJson(1000, '10.00'),
+        );
+        return FakeResponse.json(422, {
+          'message': message,
+          'errors': {
+            'amount': [message],
+          },
+        });
+      });
+      await pump(tester, initial: AppRoutes.withdraw);
+      await tester.enterText(find.byType(TextField), '600');
+      await tester.pump();
+      expect(find.text('Service fee (5%)'), findsOneWidget);
+
+      await tester.ensureVisible(find.text(en.earningsWithdrawSheetSubmit));
+      await tester.tap(find.text(en.earningsWithdrawSheetSubmit));
+      await tester.pumpAndSettle();
+
+      final body = rig.adapter.sent('POST', '/host/withdrawals').single.json;
+      expect(body['expected_service_fee_basis_points'], 500);
+      expect(body['expected_handling_charge'], '0.00');
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('Service fee (10%)'), findsOneWidget);
+      expect(
+        rig.adapter.sent('GET', '/host/withdrawals/eligibility'),
+        hasLength(2),
+      );
+    });
+
     testWidgets('requests a withdrawal from the withdraw page', (tester) async {
       stubHostEarnings(rig.adapter);
       rig.adapter.reply('POST', '/host/withdrawals', 201, {

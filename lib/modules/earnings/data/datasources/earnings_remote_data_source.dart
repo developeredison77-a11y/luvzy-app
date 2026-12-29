@@ -57,17 +57,22 @@ class EarningsRemoteDataSource {
     },
   );
 
-  /// `POST /host/withdrawals` (6 a minute).
+  /// `POST /host/withdrawals` (6 a minute). The `expected_*` fields carry
+  /// the fee the host was shown; the server refuses (422) if it changed.
   Future<Map<String, Object?>> createWithdrawal({
     required String amount,
     required int payoutAccountId,
     required String idempotencyKey,
+    int? expectedServiceFeeBasisPoints,
+    Object? expectedHandlingCharge,
   }) => _api.post(
     ApiSupport.withdrawals,
     body: {
       'amount': amount,
       'payout_account_id': payoutAccountId,
       'idempotency_key': idempotencyKey,
+      'expected_service_fee_basis_points': ?expectedServiceFeeBasisPoints,
+      'expected_handling_charge': ?expectedHandlingCharge,
     },
   );
 

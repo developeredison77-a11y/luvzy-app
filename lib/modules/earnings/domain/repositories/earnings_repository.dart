@@ -40,6 +40,7 @@ abstract interface class EarningsRepository {
     required String amount,
     required int payoutAccountId,
     required String idempotencyKey,
+    WithdrawalFee? shownFee,
   });
 
   /// Cancels a pending withdrawal request; the answer is the updated record.

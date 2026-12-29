@@ -95,11 +95,20 @@ class WithdrawalEligibilityModel extends WithdrawalEligibility {
     super.payoutTargetDays,
     super.checks,
     super.blockingReasons,
+    super.fee,
   });
 
   factory WithdrawalEligibilityModel.fromJson(Map<String, Object?> json) {
     final data = asMap(json['data']);
+    final fee = asMap(data['withdrawal_fee']);
     return WithdrawalEligibilityModel(
+      fee: WithdrawalFee(
+        basisPoints: asInt(fee['service_fee_basis_points']),
+        percent: asString(fee['service_fee_percent'], '0.00'),
+        handlingCharge: asString(fee['handling_charge'], '0.00'),
+        quoted: data['withdrawal_fee'] is Map,
+        quotedHandlingCharge: fee['handling_charge'],
+      ),
       eligible: asBool(data['is_eligible']),
       minimum: asStringOrNull(data['minimum_withdrawal']),
       maximum: asStringOrNull(data['maximum_withdrawal']),
@@ -195,6 +204,12 @@ class WithdrawalRecordModel extends WithdrawalRecord {
     super.cancelledAt,
     super.canCancel,
     super.suggestedPayoutAt,
+    super.grossAmount,
+    super.serviceFeePercent,
+    super.serviceFeeAmount,
+    super.handlingChargeAmount,
+    super.netAmount,
+    super.feeApplied,
   });
 
   factory WithdrawalRecordModel.fromJson(Object? json) {
@@ -204,6 +219,12 @@ class WithdrawalRecordModel extends WithdrawalRecord {
       id: asInt(map['id']),
       reference: asString(map['reference']),
       amount: asString(map['amount'], '0'),
+      grossAmount: asStringOrNull(map['gross_amount']),
+      serviceFeePercent: asString(map['service_fee_percent'], '0.00'),
+      serviceFeeAmount: asString(map['service_fee_amount'], '0.00'),
+      handlingChargeAmount: asString(map['handling_charge_amount'], '0.00'),
+      netAmount: asStringOrNull(map['net_amount']),
+      feeApplied: asBool(map['fee_applied']),
       status: asString(map['status'], 'pending'),
       requestedAt: asDate(map['requested_at']),
       bankName: asStringOrNull(method['bank_name']),

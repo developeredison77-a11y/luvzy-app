@@ -103,6 +103,7 @@ class WithdrawBloc extends Bloc<WithdrawEvent, WithdrawState> {
         amount: amount,
         payoutAccountId: payout.id,
         idempotencyKey: _key ?? _newKey(),
+        shownFee: current.eligibility.fee,
       );
       _fingerprint = null;
       _key = null;
@@ -114,7 +115,17 @@ class WithdrawBloc extends Bloc<WithdrawEvent, WithdrawState> {
         _fingerprint = null;
         _key = null;
       }
-      emit(WithdrawFailed(current.eligibility, payout, failure));
+      // A refused amount may mean the fee or the limits changed: read them
+      // again so the form shows the server's current figures.
+      var eligibility = current.eligibility;
+      if (failure.statusCode == 422 && failure.fieldError('amount') != null) {
+        try {
+          eligibility = await _getEligibility();
+        } on Failure {
+          // Keep the old figures; the refusal below is still shown.
+        }
+      }
+      emit(WithdrawFailed(eligibility, payout, failure));
     }
   }
 }

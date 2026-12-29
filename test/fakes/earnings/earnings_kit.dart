@@ -29,6 +29,24 @@ Map<String, Object?> payoutJson({String status = 'verified'}) => {
   'verified_at': null,
 };
 
+/// The fee fields of a withdrawal of 4363.23 at 5%.
+const feeAppliedJson = <String, Object?>{
+  'gross_amount': '4363.23',
+  'service_fee_percent': '5.00',
+  'service_fee_amount': '218.16',
+  'handling_charge_amount': '0.00',
+  'net_amount': '4145.07',
+  'fee_applied': true,
+};
+
+/// The eligibility `withdrawal_fee` of a server charging [basisPoints].
+Map<String, Object?> withdrawalFeeJson(int basisPoints, String percent) => {
+  'service_fee_basis_points': basisPoints,
+  'service_fee_percent': percent,
+  'handling_charge': '0.00',
+  'rounding': 'half_up_paise',
+};
+
 /// A server withdrawal payload.
 Map<String, Object?> withdrawalJson(int id, String amount, String status) => {
   'id': id,
@@ -56,6 +74,7 @@ void stubHostEarnings(
   Map<String, Object?>? payout,
   bool noPayout = false,
   int transactionPages = 2,
+  Map<String, Object?>? withdrawalFee,
 }) {
   adapter
     ..reply('GET', '/host/earnings/overview', 200, {
@@ -124,6 +143,7 @@ void stubHostEarnings(
           },
         ],
         'blocking_reasons': eligible ? [] : ['Payout account verified'],
+        'withdrawal_fee': ?withdrawalFee,
       },
     })
     ..reply('GET', '/host/payout-account', 200, {

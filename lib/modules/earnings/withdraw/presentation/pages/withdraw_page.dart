@@ -18,6 +18,7 @@ import '../../../../../shared/widgets/gradient_button.dart';
 import '../../../../../shared/widgets/page_scroll.dart';
 import '../../../../../shared/widgets/page_skeleton.dart';
 import '../../../../../shared/widgets/skeletons.dart';
+import '../../../domain/entities/withdrawal.dart';
 import '../../../earnings/presentation/widgets/earnings_placeholders.dart';
 import '../../../earnings/presentation/format/rupee_format.dart';
 import '../../../earnings/presentation/widgets/pending_earnings_note.dart';
@@ -196,6 +197,12 @@ class _WithdrawPageState extends State<WithdrawPage> {
               errorMaxLines: 3,
             ),
           ),
+          if (eligibility.fee.enabled)
+            ListenableBuilder(
+              listenable: _amount,
+              builder: (context, _) =>
+                  _FeeBreakdown(fee: eligibility.fee, amount: _amount.text),
+            ),
           if (payout != null) ...[
             const SizedBox(height: 10),
             Text(
@@ -243,4 +250,69 @@ class _WithdrawPageState extends State<WithdrawPage> {
       failure.fieldError('amount') ??
       failure.fieldError('withdrawal') ??
       failure.fieldError('payout_account_id');
+}
+
+/// The estimated fee and payout for the typed amount; empty until the amount
+/// is a positive rupee amount.
+class _FeeBreakdown extends StatelessWidget {
+  const _FeeBreakdown({required this.fee, required this.amount});
+
+  final WithdrawalFee fee;
+  final String amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = fee.preview(amount);
+    if (preview == null) return const SizedBox.shrink();
+    final l10n = appText;
+    final colors = AppColors.of(context);
+    final locale = l10n.localeName;
+    final muted = Styles.quicksand13.copyWith(color: colors.textMuted);
+    final strong = Styles.quicksand14Bold.copyWith(color: colors.textPrimary);
+    // "5.00" reads as "5", "2.50" as "2.5".
+    final percent = fee.percent.contains('.')
+        ? fee.percent.replaceFirst(RegExp(r'\.?0+$'), '')
+        : fee.percent;
+    Widget row(String label, String value, TextStyle style) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: style)),
+          const SizedBox(width: 8),
+          Text(value, style: style),
+        ],
+      ),
+    );
+    return Padding(
+      key: const ValueKey('withdraw-fee-breakdown'),
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row(
+            l10n.earningsWithdrawFeeLabel(percent),
+            formatRupees(locale, preview.feePaise / 100),
+            muted,
+          ),
+          row(
+            l10n.earningsWithdrawFeeHandling,
+            preview.handlingPaise == 0
+                ? l10n.earningsWithdrawFeeFree
+                : formatRupees(locale, preview.handlingPaise / 100),
+            muted,
+          ),
+          row(
+            l10n.earningsWithdrawFeeReceive,
+            formatRupees(locale, preview.netPaise / 100),
+            strong,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.earningsWithdrawFeeNote,
+            style: Styles.quicksand11.copyWith(color: colors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
 }

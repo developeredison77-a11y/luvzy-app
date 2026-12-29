@@ -36,6 +36,7 @@ class _WithdrawalRepository implements EarningsRepository {
     required String amount,
     required int payoutAccountId,
     required String idempotencyKey,
+    WithdrawalFee? shownFee,
   }) {
     keys.add(idempotencyKey);
     if (keys.length == 1) return first.future;

@@ -84,11 +84,16 @@ class EarningsRepositoryImpl implements EarningsRepository {
     required String amount,
     required int payoutAccountId,
     required String idempotencyKey,
+    WithdrawalFee? shownFee,
   }) => guardApi(() async {
     final json = await _remote.createWithdrawal(
       amount: amount,
       payoutAccountId: payoutAccountId,
       idempotencyKey: idempotencyKey,
+      expectedServiceFeeBasisPoints: shownFee != null && shownFee.quoted
+          ? shownFee.basisPoints
+          : null,
+      expectedHandlingCharge: shownFee?.quotedHandlingCharge,
     );
     return WithdrawalRecordModel.fromJson(json['data']);
   });

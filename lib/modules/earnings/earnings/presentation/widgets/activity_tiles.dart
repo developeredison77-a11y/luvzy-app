@@ -157,6 +157,15 @@ class WithdrawalTile extends StatelessWidget {
                     color: colors.textPrimary,
                   ),
                 ),
+                // A released request pays nothing out, so no "You receive".
+                if (record.feeApplied && !cancelled && !rejected)
+                  Text(
+                    l10n.earningsWithdrawalsFeeLine(
+                      formatRupees(locale, record.serviceFeeAmount),
+                      formatRupees(locale, record.netAmount),
+                    ),
+                    style: Styles.quicksand11.copyWith(color: colors.textMuted),
+                  ),
                 if (requestedAt != null)
                   Text(
                     l10n.earningsWithdrawalsRequestedOn(

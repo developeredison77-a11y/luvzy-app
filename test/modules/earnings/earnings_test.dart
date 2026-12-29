@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luvzy_app/core/errors/failure.dart';
 import 'package:luvzy_app/modules/earnings/data/models/earnings_models.dart';
+import 'package:luvzy_app/modules/earnings/domain/entities/withdrawal.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_bloc.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_event.dart';
 import 'package:luvzy_app/modules/earnings/earnings/presentation/bloc/earnings_state.dart';
@@ -62,6 +63,59 @@ void main() {
       expect(eligibility.maximum, '1240.50');
       expect(eligibility.checks.single.key, 'payout_account');
       expect(eligibility.checks.single.passed, isTrue);
+    });
+
+    test('parses the fee fields of eligibility and withdrawals', () {
+      final eligibility = WithdrawalEligibilityModel.fromJson({
+        'data': {'withdrawal_fee': withdrawalFeeJson(500, '5.00')},
+      });
+      expect(eligibility.fee.basisPoints, 500);
+      expect(eligibility.fee.percent, '5.00');
+      expect(eligibility.fee.handlingCharge, '0.00');
+      final record = WithdrawalRecordModel.fromJson({
+        ...withdrawalJson(1, '4363.23', 'pending'),
+        ...feeAppliedJson,
+      });
+      expect(record.amount, '4363.23');
+      expect(record.grossAmount, '4363.23');
+      expect(record.serviceFeePercent, '5.00');
+      expect(record.serviceFeeAmount, '218.16');
+      expect(record.handlingChargeAmount, '0.00');
+      expect(record.netAmount, '4145.07');
+      expect(record.feeApplied, isTrue);
+    });
+
+    test('an older server without fee fields means no fee', () {
+      final eligibility = WithdrawalEligibilityModel.fromJson({'data': {}});
+      expect(eligibility.fee.enabled, isFalse);
+      expect(eligibility.fee.preview('500'), isNull);
+      final record = WithdrawalRecordModel.fromJson(
+        withdrawalJson(1, '300.50', 'pending'),
+      );
+      expect(record.grossAmount, '300.50');
+      expect(record.netAmount, '300.50');
+      expect(record.serviceFeeAmount, '0.00');
+      expect(record.handlingChargeAmount, '0.00');
+      expect(record.feeApplied, isFalse);
+    });
+
+    test('previews the fee in whole paise, rounding half up', () {
+      const fee = WithdrawalFee(basisPoints: 500, percent: '5.00');
+      (int, int)? paise(String amount) {
+        final preview = fee.preview(amount);
+        return preview == null ? null : (preview.feePaise, preview.netPaise);
+      }
+
+      expect(paise('4363.23'), (21816, 414507));
+      expect(paise('0.10'), (1, 9));
+      expect(paise('0.09'), (0, 9));
+      expect(paise('500'), (2500, 47500));
+      expect(paise('500.'), (2500, 47500));
+      expect(paise('500.5'), (2503, 47547));
+      expect(paise(''), isNull);
+      expect(paise('0'), isNull);
+      expect(paise('1.234'), isNull);
+      expect(paise('1..2'), isNull);
     });
 
     test('parses a per-call row with its minutes and reduction', () {

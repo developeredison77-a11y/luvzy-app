@@ -546,7 +546,7 @@ void main() {
         favourite: _favourite,
         actions: _three(),
       ),
-      'narrow cell, 3 actions wrap': (w) => ProfileCard(
+      'narrow cell, 3 actions': (w) => ProfileCard(
         name: 'Aadhya',
         title: 'Aadhya Nair, 27',
         width: (w - 44) / 2,
@@ -616,7 +616,16 @@ void main() {
               final finder = find.byKey(ValueKey(key));
               if (finder.evaluate().isEmpty) return;
               final s = tester.getSize(finder);
-              expect(s.width, greaterThanOrEqualTo(48), reason: key);
+              // Three buttons on one line in a 2-column cell of a 320dp
+              // phone share the row: full 48 px height, narrower width.
+              final narrowRow =
+                  card.actions.length == 3 &&
+                  ProfileCardMetrics.buttonsPerRow(card.width!) < 3;
+              expect(
+                s.width,
+                greaterThanOrEqualTo(narrowRow ? 36 : 48),
+                reason: key,
+              );
               expect(s.height, greaterThanOrEqualTo(48), reason: key);
             }
 
@@ -634,7 +643,7 @@ void main() {
       }
     }
 
-    testWidgets('three buttons wrap in a narrow cell instead of overflowing', (
+    testWidgets('three buttons stay on one line in a narrow cell', (
       tester,
     ) async {
       await _pump(
@@ -646,7 +655,7 @@ void main() {
         find.byKey(const ValueKey('act-video')),
       );
       final chatTop = tester.getTopLeft(find.byKey(const ValueKey('act-chat')));
-      expect(chatTop.dy, greaterThan(videoTop.dy));
+      expect(chatTop.dy, closeTo(videoTop.dy, 1));
     });
 
     testWidgets('reserveActionRow keeps the height of a card with actions', (
@@ -753,6 +762,78 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byType(ProfileCard), findsNWidgets(5));
     });
+  });
+
+  group('every Video, Audio and Chat combination stays on one line', () {
+    const kinds = [
+      ProfileCardActionKind.video,
+      ProfileCardActionKind.audio,
+      ProfileCardActionKind.chat,
+    ];
+    // All eight combinations, from none to all three.
+    final combos = [
+      for (var mask = 0; mask < 8; mask++)
+        [
+          for (var i = 0; i < kinds.length; i++)
+            if (mask & (1 << i) != 0) kinds[i],
+        ],
+    ];
+
+    // 120: tiny; 134: a 2-column grid cell on a 320dp phone; 154: on 360dp;
+    // 164: Home strip tile; 200: wide.
+    for (final width in [120.0, 134.0, 154.0, 164.0, 200.0]) {
+      testWidgets('card ${width.toInt()} wide', (tester) async {
+        double? rowHeight;
+        for (final shown in combos) {
+          await _pump(
+            tester,
+            ProfileCard(
+              name: 'Julia',
+              title: 'Julia, 18',
+              width: width,
+              actions: [
+                for (final kind in shown) _action(kind, onPressed: _noop),
+              ],
+            ),
+            width: 320,
+          );
+          final names = shown.map((k) => k.name).join('+');
+          expect(tester.takeException(), isNull, reason: names);
+          final card = tester.getRect(find.byType(ProfileCard));
+          for (final kind in kinds) {
+            expect(
+              find.byKey(ValueKey('act-${kind.name}')),
+              shown.contains(kind) ? findsOneWidget : findsNothing,
+              reason: '$names: ${kind.name}',
+            );
+          }
+          if (shown.isEmpty) continue;
+          final buttons = [
+            for (final kind in shown)
+              tester.getRect(find.byKey(ValueKey('act-${kind.name}'))),
+          ];
+          for (final button in buttons) {
+            // One line: every button shares the first one's vertical centre,
+            // keeps a full-height tap target and stays inside the card.
+            expect(
+              button.center.dy,
+              closeTo(buttons.first.center.dy, 1),
+              reason: names,
+            );
+            expect(
+              button.height,
+              greaterThanOrEqualTo(ProfileCardMetrics.tap - 1),
+              reason: names,
+            );
+            expect(button.left, greaterThanOrEqualTo(card.left), reason: names);
+            expect(button.right, lessThanOrEqualTo(card.right), reason: names);
+          }
+          // Every non-empty combination gives the card the same height.
+          rowHeight ??= card.height;
+          expect(card.height, closeTo(rowHeight, 0.5), reason: names);
+        }
+      });
+    }
   });
 
   group('contact actions fill the row', () {

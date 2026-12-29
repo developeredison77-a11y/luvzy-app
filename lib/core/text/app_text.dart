@@ -1711,6 +1711,23 @@ class AppText {
 
   String get earningsWithdrawSheetEyebrow => 'WITHDRAWAL';
 
+  String earningsWithdrawFeeLabel(Object percent) {
+    return 'Service fee ($percent%)';
+  }
+
+  String get earningsWithdrawFeeHandling => 'Handling charge';
+
+  String get earningsWithdrawFeeFree => 'FREE';
+
+  String get earningsWithdrawFeeReceive => 'You receive';
+
+  String get earningsWithdrawFeeNote =>
+      'The final amount is confirmed by LUVZY when the request is created.';
+
+  String earningsWithdrawalsFeeLine(Object fee, Object net) {
+    return 'Fee $fee · You receive $net';
+  }
+
   String earningsWithdrawSheetPaidTo(Object account) {
     return 'Paid to $account';
   }

@@ -162,8 +162,7 @@ abstract final class ProfileCardMetrics {
       );
 
   /// The height of the action row: 0 without actions (unless [reserve]),
-  /// one line for an [interest] pill, otherwise as many 48 px lines as the
-  /// buttons wrap into.
+  /// otherwise one 48 px line (the buttons never wrap).
   static double actionRowHeight(
     double width, {
     required int actionCount,
@@ -171,9 +170,7 @@ abstract final class ProfileCardMetrics {
     bool reserve = false,
   }) {
     if (actionCount == 0) return reserve ? tap : 0;
-    if (interest) return tap;
-    final rows = (actionCount / buttonsPerRow(width)).ceil();
-    return rows * tap;
+    return tap;
   }
 
   /// The height of each detail at [width], at the current text scale.
@@ -593,9 +590,23 @@ class ProfileCard extends StatelessWidget {
     // Three round buttons already spread across the row. One or two would
     // leave a gap, so they share the whole row as equal buttons.
     if (sorted.length < 3) return _FilledActions(actions: sorted);
-    return Wrap(
-      alignment: WrapAlignment.spaceEvenly,
-      children: [for (final action in sorted) _RoundButton(action: action)],
+    // One line always: round buttons where they fit, else the equal-width
+    // buttons (icons only when narrow). A wrapped second line would make
+    // this card taller than its neighbours. The fixed height answers the
+    // grid's intrinsic-height question.
+    return SizedBox(
+      height: ProfileCardMetrics.tap,
+      child: LayoutBuilder(
+        builder: (context, constraints) =>
+            constraints.maxWidth >= sorted.length * ProfileCardMetrics.tap
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (final action in sorted) _RoundButton(action: action),
+                ],
+              )
+            : _FilledActions(actions: sorted),
+      ),
     );
   }
 }
@@ -840,6 +851,7 @@ class _LabelButton extends StatelessWidget {
   final bool showLabel;
 
   static const _sidePadding = 10.0;
+  static const _iconOnlyPadding = 4.0;
   static const _icon = 18.0;
   static const _iconGap = 6.0;
 
@@ -878,7 +890,11 @@ class _LabelButton extends StatelessWidget {
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, ProfileCardMetrics.visual),
                 fixedSize: const Size.fromHeight(ProfileCardMetrics.visual),
-                padding: const EdgeInsets.symmetric(horizontal: _sidePadding),
+                // Icons only on a narrow row: a smaller side padding keeps
+                // three buttons inside a 2-column grid cell.
+                padding: EdgeInsets.symmetric(
+                  horizontal: showLabel ? _sidePadding : _iconOnlyPadding,
+                ),
                 foregroundColor: ProfileCardTokens.text,
                 disabledForegroundColor: ProfileCardTokens.text,
                 shape: const StadiumBorder(),
