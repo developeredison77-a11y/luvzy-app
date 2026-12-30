@@ -101,13 +101,16 @@ void main() {
         stubHostEarnings(rig.adapter);
         await pump(tester);
         expect(find.text('₹1,240.50'), findsOneWidget);
-        expect(find.text('Lifetime ₹5,000 · Withdrawn ₹3,000'), findsOneWidget);
+        expect(
+          find.text('Lifetime ₹5,000.00 · Withdrawn ₹3,000.00'),
+          findsOneWidget,
+        );
         expect(find.text(en.earningsSummaryHeading), findsOneWidget);
-        expect(find.text('₹120'), findsOneWidget);
+        expect(find.text('₹120.00'), findsOneWidget);
         expect(find.text('+20%'), findsOneWidget);
         expect(find.text('-20%'), findsOneWidget);
         expect(
-          find.text('Total earnings in this period: ₹640'),
+          find.text('Total earnings in this period: ₹640.00'),
           findsOneWidget,
         );
         // The day is formatted in the page's language ("Nov 14"), not the server label.
@@ -120,9 +123,9 @@ void main() {
         expect(find.text('+₹12.50'), findsNWidgets(2));
         expect(find.text('HDFC ••••1234'), findsOneWidget);
         expect(find.text(en.earningsPayoutVerified), findsOneWidget);
-        expect(find.text('₹500 · HDFC ••••1234'), findsNothing);
+        expect(find.text('₹500.00 · HDFC ••••1234'), findsNothing);
         await openWithdrawalsTab(tester);
-        expect(find.text('₹500 · HDFC ••••1234'), findsOneWidget);
+        expect(find.text('₹500.00 · HDFC ••••1234'), findsOneWidget);
         expect(find.text('Name mismatch'), findsOneWidget);
         // An unknown server status is shown as sent.
         expect(find.text('Under review'), findsOneWidget);
@@ -178,13 +181,13 @@ void main() {
         stubHostEarnings(rig.adapter);
         await pump(tester, initial: AppRoutes.withdraw);
         // Only the minimum is named: there is no other maximum.
-        expect(find.text('Amount in ₹ · minimum ₹500'), findsOneWidget);
+        expect(find.text('Amount in ₹ · minimum ₹500.00'), findsOneWidget);
         expect(find.textContaining('max'), findsNothing);
 
         await tester.enterText(find.byType(TextField), '499.99');
         await tester.tap(find.text(en.earningsWithdrawSheetSubmit));
         await tester.pump();
-        expect(find.text('The minimum withdrawal is ₹500.'), findsOneWidget);
+        expect(find.text('The minimum withdrawal is ₹500.00.'), findsOneWidget);
 
         await tester.enterText(find.byType(TextField), '1240.51');
         await tester.tap(find.text(en.earningsWithdrawSheetSubmit));
@@ -377,7 +380,7 @@ void main() {
       });
       await pump(tester);
       await openWithdrawalsTab(tester);
-      expect(find.text('₹500 · HDFC ••••1234'), findsOneWidget);
+      expect(find.text('₹500.00 · HDFC ••••1234'), findsOneWidget);
       expect(find.text('₹500.50 · HDFC ••••1234'), findsNothing);
 
       await tester.ensureVisible(
@@ -902,8 +905,8 @@ void main() {
     ) async {
       stubBalance('33.00');
       await pump(tester);
-      expect(find.text('Minimum withdrawal: ₹100'), findsOneWidget);
-      expect(find.text('₹67 more to reach the minimum'), findsOneWidget);
+      expect(find.text('Minimum withdrawal: ₹100.00'), findsOneWidget);
+      expect(find.text('₹67.00 more to reach the minimum'), findsOneWidget);
       expect(barValue(tester), closeTo(0.33, 0.001));
     });
 
@@ -929,7 +932,7 @@ void main() {
     ) async {
       stubBalance('450.00', minimum: '500.00');
       await pump(tester);
-      expect(find.text('₹50 more to reach the minimum'), findsOneWidget);
+      expect(find.text('₹50.00 more to reach the minimum'), findsOneWidget);
       expect(find.text(en.earningsMinimumReached), findsNothing);
       expect(find.text(en.earningsMinimumReachedOnly), findsNothing);
       expect(barValue(tester), closeTo(0.9, 0.001));
@@ -1019,7 +1022,7 @@ void main() {
         tester
             .widget<Text>(find.byKey(const ValueKey('earnings-reserved')))
             .data,
-        'Reserved for withdrawal requests: ₹500',
+        'Reserved for withdrawal requests: ₹500.00',
       );
       expect(
         find.byKey(const ValueKey('earnings-reserved-note')),
@@ -1032,7 +1035,7 @@ void main() {
               find.byKey(const ValueKey('earnings-total-withdrawn')),
             )
             .data,
-        contains('Withdrawn ₹3,000'),
+        contains('Withdrawn ₹3,000.00'),
       );
     });
 
@@ -1159,7 +1162,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(en.earningsWithdrawalsCancelConfirmMessage('₹200')),
+        find.text(en.earningsWithdrawalsCancelConfirmMessage('₹200.00')),
         findsOneWidget,
       );
       expect(rig.adapter.sent('POST', '/host/withdrawals/5/cancel'), isEmpty);

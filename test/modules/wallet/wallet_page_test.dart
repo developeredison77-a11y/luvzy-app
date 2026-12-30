@@ -217,14 +217,14 @@ void main() {
       expect(find.text('610'), findsOneWidget);
       expect(find.text('110'), findsOneWidget);
       expect(find.text('10% More'), findsOneWidget);
-      expect(find.text('₹20'), findsOneWidget);
+      expect(find.text('₹20.00'), findsOneWidget);
       expect(find.text('Popular'), findsOneWidget);
       expect(find.text(en.walletCheckoutTestTitle), findsOneWidget);
       expect(find.text('Coin purchase · Starter'), findsOneWidget);
       expect(find.text('+110'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('₹20'));
-      await tester.tap(find.text('₹20'));
+      await tester.ensureVisible(find.text('₹20.00'));
+      await tester.tap(find.text('₹20.00'));
       await tester.pumpAndSettle();
       expect(find.text(en.walletConfirmPackTitle), findsOneWidget);
       await tester.tap(find.text(en.walletConfirmPackConfirm));
@@ -332,8 +332,8 @@ void main() {
     }
 
     Future<void> buyPack(WidgetTester tester) async {
-      await tester.ensureVisible(find.text('₹20'));
-      await tester.tap(find.text('₹20'));
+      await tester.ensureVisible(find.text('₹20.00'));
+      await tester.tap(find.text('₹20.00'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(en.walletConfirmPackConfirm));
       await _pumpWhileBusy(tester);

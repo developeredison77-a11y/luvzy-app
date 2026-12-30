@@ -1616,7 +1616,7 @@ Future<void> main() async {
     );
     expect(find.text('Call gift'), findsOneWidget);
     expect(find.byIcon(Icons.card_giftcard), findsOneWidget);
-    expect(find.text('+₹12'), findsOneWidget);
+    expect(find.text('+₹12.00'), findsOneWidget);
   });
 
   group('lifecycle on the screen', () {

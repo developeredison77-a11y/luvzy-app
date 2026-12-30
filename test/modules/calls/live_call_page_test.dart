@@ -668,7 +668,7 @@ void _timeWarningTests() {
       );
       expect(find.text('Call ending soon'), findsOneWidget);
       expect(
-        find.text('Call ends in 01:30. Tap to buy coins.'),
+        find.text('Call ends in about 01:30. Tap to buy coins.'),
         findsOneWidget,
       );
       expect(find.text('Buy coins'), findsOneWidget);

@@ -24,6 +24,7 @@ import '../../../../safety/domain/entities/blocked_member.dart';
 import '../../../../safety/domain/entities/member_report.dart';
 import '../../../../safety/report/presentation/widgets/report_member_sheet.dart';
 import '../../../../safety/safety_module.dart';
+import '../../../../wallet/wallet/presentation/format/coin_formats.dart';
 import '../../../domain/entities/chat_conversation.dart';
 import '../../../domain/entities/chat_message.dart';
 import '../bloc/thread_bloc.dart';
@@ -49,9 +50,17 @@ class ThreadSeed {
 /// One conversation: header with calls and menu, messages, allowance
 /// banner, composer or the blocked bar. Website: Chats page (thread side).
 class ThreadPage extends StatefulWidget {
-  const ThreadPage({this.seed = const ThreadSeed(), super.key});
+  const ThreadPage({
+    this.seed = const ThreadSeed(),
+    this.liveBalance,
+    super.key,
+  });
 
   final ThreadSeed seed;
+
+  /// The coin balance now, for the buy confirmation. Without it (or when it
+  /// fails) the conversation's last known balance is shown.
+  final Future<int> Function()? liveBalance;
 
   @override
   State<ThreadPage> createState() => _ThreadPageState();
@@ -235,19 +244,46 @@ class _ThreadPageState extends State<ThreadPage> with WidgetsBindingObserver {
     }
   }
 
+  /// A buy confirmation is being prepared or shown (no second dialog).
+  bool _confirming = false;
+
   Future<void> _buy(ThreadReady state) async {
     final offer = state.conversation.messaging.extension;
-    if (offer == null) return;
+    if (offer == null || _confirming) return;
+    _confirming = true;
     final l10n = appText;
     final bloc = context.read<ThreadBloc>();
+    var balance = offer.walletBalance;
+    try {
+      balance =
+          await widget.liveBalance?.call().timeout(
+            const Duration(seconds: 2),
+          ) ??
+          balance;
+    } on Object {
+      // Keep the conversation's balance.
+    }
+    // The member may have left or opened something else meanwhile.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      _confirming = false;
+      return;
+    }
+    // The live balance no longer covers the pack: offer coins, not a
+    // confirmation with a negative balance.
+    if (balance < offer.coins) {
+      _confirming = false;
+      context.push(AppRoutes.wallet);
+      return;
+    }
     final yes = await showConfirmDialog(
       context,
       title: l10n.chatExtensionTitle,
       message:
-          '${l10n.chatExtensionMessage(offer.coins, offer.messages, state.conversation.participant.name)}\n'
-          '${l10n.chatExtensionBalanceAfter(offer.walletBalance - offer.coins)}',
+          '${l10n.chatExtensionMessage(formatCoins(l10n.localeName, offer.coins), offer.messages, state.conversation.participant.name)}\n'
+          '${l10n.chatExtensionBalanceAfter(formatCoins(l10n.localeName, balance - offer.coins))}',
       confirm: l10n.chatExtensionConfirm,
     );
+    _confirming = false;
     if (yes == true) bloc.add(const ThreadExtensionRequested());
   }
 

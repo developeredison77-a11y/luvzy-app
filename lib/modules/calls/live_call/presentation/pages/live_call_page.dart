@@ -20,6 +20,7 @@ import '../../../call_summary/presentation/widgets/call_summary_view.dart';
 import '../../../data/services/rtc_video_views.dart';
 import '../../../domain/entities/call_gift.dart';
 import '../../../../safety/safety_module.dart';
+import '../../../../wallet/wallet/presentation/format/coin_formats.dart';
 import '../../../calls/presentation/widgets/call_peer_safety.dart';
 import '../../../domain/entities/call_record.dart';
 import '../bloc/active_call_bloc.dart';
@@ -830,7 +831,11 @@ class _LiveCallPageState extends State<LiveCallPage> with RouteAware {
     } else if (!billable) {
       coinLine = l10n.callsLiveCoinLineFree;
     } else {
-      coinLine = l10n.callsLiveCoinLineBalance(view.balance ?? '—', rate);
+      final balance = view.balance;
+      coinLine = l10n.callsLiveCoinLineBalance(
+        balance == null ? '—' : formatCoins(l10n.localeName, balance),
+        rate,
+      );
     }
     final gift = view.gift;
     final giftOptions = gift?.options;

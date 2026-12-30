@@ -29,7 +29,7 @@ void main() {
 
   test('rupee formatting handles whole, fractional, negative and missing', () {
     expect(formatRupees('en', '1240.50'), '₹1,240.50');
-    expect(formatRupees('en', '5000.00'), '₹5,000');
+    expect(formatRupees('en', '5000.00'), '₹5,000.00');
     expect(formatRupees('en', 12.5), '₹12.50');
     expect(formatRupees('en', -12.5), '-₹12.50');
     expect(formatRupees('en', null), '—');

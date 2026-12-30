@@ -82,7 +82,7 @@ void main() {
 
     expect(find.text('0:05 · Earned ₹2.40'), findsOneWidget);
     expect(find.text('Reduced −₹2.40'), findsOneWidget);
-    expect(find.text('+₹0'), findsOneWidget);
+    expect(find.text('+₹0.00'), findsOneWidget);
   });
 
   testWidgets('a legacy per-minute row renders without call details', (

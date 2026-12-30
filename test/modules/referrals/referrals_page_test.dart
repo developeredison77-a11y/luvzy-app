@@ -116,9 +116,9 @@ void main() {
     expect(find.byType(ReferralQrCode), findsOneWidget);
     expect(tester.getSize(find.byType(ReferralQrCode)), const Size(200, 200));
     expect(find.text(_en.referralsTitle), findsWidgets);
-    expect(find.text(_en.referralsHowBody('₹500', 500)), findsOneWidget);
+    expect(find.text(_en.referralsHowBody('₹500.00', 500)), findsOneWidget);
     expect(find.text('Friend 3 K.'), findsOneWidget);
-    expect(find.text('Spent ₹200 of ₹500'), findsWidgets);
+    expect(find.text('Spent ₹200.00 of ₹500.00'), findsWidgets);
     expect(find.text(_en.referralsStatusInProgress), findsWidgets);
     expect(find.textContaining('GST'), findsNothing);
     // 40% of the bar's track.
@@ -237,7 +237,7 @@ void main() {
     expect(find.text(_en.referralsStatusUnderReview), findsOneWidget);
     expect(find.text(_en.referralsStatusNotEligible), findsNWidgets(2));
     expect(find.text(_en.referralsStatusReversed), findsOneWidget);
-    expect(find.text('Spent ₹500 of ₹500'), findsNWidgets(2));
+    expect(find.text('Spent ₹500.00 of ₹500.00'), findsNWidgets(2));
     expect(find.text('+500 coins'), findsNWidgets(2));
   });
 

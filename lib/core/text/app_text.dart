@@ -612,7 +612,7 @@ class AppText {
   String get callsTimeWarningTitle => 'Call ending soon';
 
   String callsTimeWarningCountdown(Object mmss) {
-    return 'Call ends in $mmss. Tap to buy coins.';
+    return 'Call ends in about $mmss. Tap to buy coins.';
   }
 
   String get callsTimeWarningAlert2m =>

@@ -6,6 +6,7 @@ import '../../core/composition/app_module.dart';
 import '../../core/composition/session_hooks.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../injection_container.dart';
+import '../wallet/domain/usecases/get_wallet_summary.dart';
 import 'chats/presentation/bloc/chats_bloc.dart';
 import 'chats/presentation/bloc/chats_event.dart';
 import 'chats/presentation/pages/chats_page.dart';
@@ -106,6 +107,7 @@ class ChatModule extends AppModule {
             ),
           child: ThreadPage(
             seed: ThreadSeed(name: args.name, photoUrl: args.photoUrl),
+            liveBalance: () async => (await sl<GetWalletSummary>()()).balance,
           ),
         );
       },

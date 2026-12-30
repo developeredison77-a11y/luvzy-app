@@ -144,7 +144,7 @@ void main() {
         },
       );
       expect(find.textContaining('₹10.00'), findsOneWidget);
-      expect(find.textContaining('₹9'), findsNothing);
+      expect(find.textContaining('₹9.00'), findsNothing);
       await _tap(tester, find.byKey(const ValueKey('home-promo-pack-1')));
       expect(
         find.text(appText.walletConfirmPackMessagePlay('100', '₹10.00')),
@@ -165,7 +165,7 @@ void main() {
           home.play.productsError = const PlayBillingException('query_failed');
         },
       );
-      expect(find.textContaining('₹9'), findsNothing);
+      expect(find.textContaining('₹9.00'), findsNothing);
       expect(find.text('100 coins · —'), findsOneWidget);
       final queries = page.home.play.productQueries;
       final states = <PurchaseState>[];
@@ -354,7 +354,7 @@ void main() {
       expect(find.byKey(const ValueKey('home-promo-pack-3')), findsNothing);
       expect(find.byKey(const ValueKey('home-promo-pack-2')), findsOneWidget);
       expect(find.text('Welcome pack'), findsOneWidget);
-      expect(find.text('500 coins · ₹199'), findsOneWidget);
+      expect(find.text('500 coins · ₹199.00'), findsOneWidget);
       expect(find.text('View all packs'), findsOneWidget);
     });
 

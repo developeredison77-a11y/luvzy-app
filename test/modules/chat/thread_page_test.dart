@@ -87,6 +87,7 @@ Future<_Page> _pump(
   void Function(ModuleTestKit kit)? setup,
   int accountId = 1,
   int conversationId = 5,
+  Future<int> Function()? liveBalance,
 }) async {
   _ignoreTestFontOverflow();
   useTallScreen(tester);
@@ -126,7 +127,7 @@ Future<_Page> _pump(
             create: (_) =>
                 chat.threadBloc()
                   ..add(ThreadStarted(conversationId: conversationId)),
-            child: const ThreadPage(),
+            child: ThreadPage(liveBalance: liveBalance),
           ),
         ),
       ),
@@ -448,6 +449,64 @@ void main() {
     expect(find.text(_en.chatBannerAddCoins), findsOneWidget);
     expect(find.text(_en.chatBannerGetMessages(20)), findsNothing);
     expect(find.text(reason), findsOneWidget);
+  });
+
+  for (final (name, liveBalance, after) in [
+    ('the live balance', () async => 2060, '2,000'),
+    ('the last known balance when that fails', () async => throw 'down', '40'),
+  ]) {
+    testWidgets('the buy confirmation counts from $name', (tester) async {
+      await _pump(
+        tester,
+        liveBalance: liveBalance,
+        setup: (kit) => kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+          'data': chatConversationJson(
+            remaining: 0,
+            limitReached: true,
+            extension: {
+              'messages': 20,
+              'coins': 60,
+              'plan_name': 'Gold',
+              'wallet_balance': 100,
+            },
+          ),
+        }),
+      );
+      await tester.tap(find.text(_en.chatBannerGetMessages(20)));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(_en.chatExtensionBalanceAfter(after)),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('a live balance below the pack price opens the wallet, not '
+      'a confirmation', (tester) async {
+    final page = await _pump(
+      tester,
+      liveBalance: () async => 40,
+      setup: (kit) => kit.adapter.reply('GET', '/chat/conversations/5', 200, {
+        'data': chatConversationJson(
+          remaining: 0,
+          limitReached: true,
+          extension: {
+            'messages': 20,
+            'coins': 60,
+            'plan_name': 'Gold',
+            'wallet_balance': 100,
+          },
+        ),
+      }),
+    );
+    await tester.tap(find.text(_en.chatBannerGetMessages(20)));
+    await tester.pumpAndSettle();
+    expect(find.text(_en.chatExtensionTitle), findsNothing);
+    expect(find.text('wallet screen'), findsOneWidget);
+    expect(
+      page.kit.adapter.sent('POST', '/chat/conversations/5/extensions'),
+      isEmpty,
+    );
   });
 
   testWidgets('chat off by them: read-only bar, no composer or banner', (

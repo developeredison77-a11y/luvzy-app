@@ -3,13 +3,13 @@ import 'package:intl/intl.dart' show NumberFormat;
 import '../../../../../core/text/formats.dart';
 
 /// The server's rupee amount ("1240.50", 12.5 or paise-free number) in the
-/// page's language: whole rupees without decimals, otherwise two decimals.
+/// page's language, always with two decimals (₹1,240.50).
 /// "—" when the server has no figure. Display only; the server computes
 /// every amount.
 String formatRupees(String localeName, Object? value) {
   final amount = value is num ? value.toDouble() : _parse(value);
   if (amount == null) return '—';
-  final decimals = amount == amount.roundToDouble() ? 0 : 2;
+  final decimals = 2;
   for (final locale in [
     localeName == 'en' ? 'en_IN' : localeName.replaceAll('-', '_'),
     'en_IN',

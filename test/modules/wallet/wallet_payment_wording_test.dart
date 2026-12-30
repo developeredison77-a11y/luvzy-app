@@ -211,10 +211,10 @@ void main() {
         findsOneWidget,
       );
 
-      await _tapPrice(tester, '₹9');
+      await _tapPrice(tester, '₹9.00');
       expect(
         find.text(
-          'Buy 100 coins for ₹9? You will pay securely with Razorpay.'
+          'Buy 100 coins for ₹9.00? You will pay securely with Razorpay.'
           '${test ? ' Razorpay test mode is on, so no real money is charged.' : ''}',
         ),
         findsOneWidget,
@@ -250,7 +250,7 @@ void main() {
     );
     _noRazorpayWords();
 
-    expect(find.text('₹9'), findsNothing);
+    expect(find.text('₹9.00'), findsNothing);
     await _tapPrice(tester, '₹10.00');
     expect(
       find.text('Buy 100 coins for ₹10.00? You will pay with Google Play.'),
@@ -280,7 +280,7 @@ void main() {
       mode: 'test',
       play: play,
     );
-    expect(find.text('₹9'), findsNothing);
+    expect(find.text('₹9.00'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('Price not available yet')), findsOne);
     final queries = play.productQueries;
     play.productsError = null;

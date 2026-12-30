@@ -439,7 +439,7 @@ void main() {
     expect(find.byType(CoinPackGrid), findsOneWidget);
     expect(find.text(_en.randomMatchViewPacks), findsNothing);
     // Razorpay: the server's price.
-    expect(find.text('₹20'), findsOneWidget);
+    expect(find.text('₹20.00'), findsOneWidget);
     expect(find.text(_en.randomMatchNotEnough(40, 10)), findsWidgets);
     await rig.tearDown(tester);
   });
@@ -853,7 +853,7 @@ void main() {
 
     // Play's price, not the server's ₹9.
     expect(find.text('₹10.00'), findsOneWidget);
-    expect(find.text('₹9'), findsNothing);
+    expect(find.text('₹9.00'), findsNothing);
     await tester.tap(find.byType(CoinPackCard));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -896,7 +896,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     rig.play.productsError = null;
     expect(find.text('—'), findsOneWidget);
-    expect(find.text('₹9'), findsNothing);
+    expect(find.text('₹9.00'), findsNothing);
 
     await tester.tap(find.byType(CoinPackCard));
     await tester.pump();

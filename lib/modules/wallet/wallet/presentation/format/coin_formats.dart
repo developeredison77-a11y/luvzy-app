@@ -2,12 +2,11 @@ import 'package:intl/intl.dart' show NumberFormat;
 
 import '../../../../../core/text/formats.dart';
 
-/// Rupees from the server's paise, in the page's language: whole rupees
-/// without decimals, otherwise two decimals (₹20, ₹49.50). Display only;
-/// the server decides every amount.
+/// Rupees from the server's paise, in the page's language, always with two
+/// decimals (₹20.00, ₹49.50). Display only; the server decides every amount.
 String formatMoneyMinor(String localeName, int minor, String currency) {
   final symbol = currency == 'INR' ? '₹' : '$currency ';
-  final decimals = minor % 100 == 0 ? 0 : 2;
+  final decimals = 2;
   final value = minor / 100;
   for (final locale in [_numberLocale(localeName), 'en_IN']) {
     try {
